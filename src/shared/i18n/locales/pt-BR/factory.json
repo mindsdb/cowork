@@ -200,7 +200,8 @@
       "starts": "Iniciar também inicia o coordenador de {project}.",
       "resumes": "Iniciar também retoma o coordenador de {project}.",
       "missed": "O coordenador de {project} não foi iniciado.",
-      "openPanel": "Abra o painel dele para iniciá-lo."
+      "openPanel": "Abra o painel dele para iniciá-lo.",
+      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
     }
   },
   "trySample": {
@@ -640,7 +641,12 @@
       "dontAsk": "modo sem perguntas",
       "bypassPermissions": "ignorar permissões"
     },
-    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto."
+    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto.",
+    "resumeSkillUnavailable": "Não foi possível retomar: uma habilidade que este agente usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e retome o agente.",
+    "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
+    "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
+    "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -719,6 +725,11 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
+      "skillUnavailableYours": "{agent} não pode iniciar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e tente novamente.",
+      "skillUnavailableTeam": "{agent} não pode iniciar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e tente novamente.",
+      "skillUnavailableManaged": "{agent} não pode iniciar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e tente novamente.",
+      "team_sources_unreadable": "{agent} não pode iniciar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e tente novamente.",
       "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
       "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
       "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",

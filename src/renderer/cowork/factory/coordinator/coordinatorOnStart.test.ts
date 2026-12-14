@@ -9,7 +9,7 @@ vi.mock('../work/newWorkCoordinator', () => ({ readNewWorkCoordinator: vi.fn(), 
 vi.mock('./coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
 
 import { startCoordinator } from './coordinatorApi';
-import { bringCoordinator, coordinatorStep } from './coordinatorOnStart';
+import { bringCoordinator, coordinatorStep, sameCoordinatorStep } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
 
 const PROJECT = '09aca8eb-f48a-46a9-8771-b97447cbd320';
@@ -45,6 +45,21 @@ describe('coordinatorStep', () => {
   });
 });
 
+describe('sameCoordinatorStep', () => {
+  const resume = { kind: 'resume' as const, session };
+  it.each([
+    ['no step and no step', null, null, true],
+    ['a start and a start', { kind: 'start' as const }, { kind: 'start' as const }, true],
+    ['a resume of the same launch, failed since', resume, { kind: 'resume' as const, session: { ...session, state: 'failed' as const } }, true],
+    ['no step and a start', null, { kind: 'start' as const }, false],
+    ['a start and a resume', { kind: 'start' as const }, resume, false],
+    ['a resume of another launch', resume, { kind: 'resume' as const, session: { ...session, launch_seq: 8 } }, false],
+  ])('answers for %s', (_label, a, b, same) => {
+    expect(sameCoordinatorStep(a, b)).toBe(same);
+    expect(sameCoordinatorStep(b, a)).toBe(same);
+  });
+});
+
 describe('bringCoordinator', () => {
   const started = { kind: 'started' as const, receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
 
@@ -55,7 +70,17 @@ describe('bringCoordinator', () => {
     expect(startCoordinator).toHaveBeenCalledWith({
       request_id: expect.any(String), project_id: PROJECT, pick: { model: null, effort: null, ultracode: false }, memory_level: null,
     });
-    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, {});
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, { checkContext: { projectId: PROJECT, flowAgent: 'coordinator' } });
+  });
+
+  it('launches with the warnings the Start box showed, so only one it didn’t show holds the go', async () => {
+    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [warning])).resolves.toBe(true);
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, {
+      acknowledgedWarnings: [warning], checkContext: { projectId: PROJECT, flowAgent: 'coordinator' },
+    });
   });
 
   it('counts one another start began as running, and launches nothing', async () => {

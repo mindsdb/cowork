@@ -1895,4 +1895,52 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
     expect(startCoordinator).toHaveBeenCalledOnce();
   });
+
+  it('reads the coordinator again when one of this app’s tabs opens, as the panel’s start does', async () => {
+    coordinatorOn(null);
+    const opened: ((agent: unknown) => void)[] = [];
+    vi.mocked(host.onOpened as (listener: (agent: unknown) => void) => () => void)
+      .mockImplementation(listener => { opened.push(listener); return () => {}; });
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    expect(await screen.findByText(starts)).toBeVisible();
+    /* The panel's start card started it. */
+    vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead({ ...stopped, state: 'starting' }));
+    act(() => opened.forEach(listener => listener({ sessionId: stopped.session_id, workItemId: null })));
+    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+  });
+
+  it('shows the new line and waits for another click when the coordinator changed since the line drew', async () => {
+    /* The line drew while the coordinator was idle; its `/exit` ended it since. */
+    coordinatorOn({ ...stopped, state: 'idle' }, { ...stopped, state: 'idle', launch_seq: 8 });
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
+    expect(screen.queryByText(starts)).toBeNull();
+    vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
+    await userEvent.click(start());
+    expect(await screen.findByText('alpha’s coordinator changed. Check the line under Start, then click Start again.')).toBeVisible();
+    expect(screen.getByText(starts)).toBeVisible();
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalled();
+    vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(host.launch.mock.calls.map(call => call[0])).toEqual(['coordinator-ask', 'ask12']);
+  });
+
+  it('carries the warnings the user started anyway on to the coordinator’s launch', async () => {
+    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
+    coordinatorOn(null, { ...stopped, state: 'idle' });
+    renderBox(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    expect(await screen.findByText(starts)).toBeVisible();
+    host.preflight.mockResolvedValue([warning]);
+    fireEvent(window, new Event('focus'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(host.launch).toHaveBeenNthCalledWith(1, 'coordinator-ask', undefined, {
+      acknowledgedWarnings: [warning], checkContext: { projectId: alpha.id, flowAgent: 'coordinator' },
+    });
+  });
 });

@@ -407,11 +407,21 @@ function StartDraftForm({
     if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
     /* A first click brings the coordinator the line under Start names, once:
-       a retry of the same request leaves it as it is. */
-    const coordinatorStep = !latest.request && !latest.receipt ? coordinator.step : null;
+       a retry of the same request leaves it as it is. A step that changed
+       since the line drew waits for a click on the new line. */
+    const firstClick = !latest.request && !latest.receipt;
+    const confirmed = firstClick ? coordinator.confirm(coordinator.step, signal) : true;
+    if (confirmed !== true && !await confirmed) {
+      signal.throwIfAborted();
+      throw new StartRequestError(t('startBox.coordinator.changed', { project: projectLabel }));
+    }
+    const coordinatorStep = firstClick ? coordinator.step : null;
     if (coordinatorStep) {
       setCoordinatorMissed(null);
-      if (!await bringCoordinator(projectId, coordinatorStep)) setCoordinatorMissed({ id: projectId, label: projectLabel });
+      /* The warnings shown are Claude Code's, as the coordinator's, only
+         when the Start box starts Claude Code. */
+      const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
+      if (!await bringCoordinator(projectId, coordinatorStep, seenWarnings)) setCoordinatorMissed({ id: projectId, label: projectLabel });
       coordinator.reload();
       signal.throwIfAborted();
     }
