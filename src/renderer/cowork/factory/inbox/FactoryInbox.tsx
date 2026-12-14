@@ -21,11 +21,12 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { RestoreCard } from './RestoreCard';
+import { reviewCountLabel } from './inboxLabels';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine, LIST_STALE } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
 import { matchesChips, showsProjectQuestions } from './workItemFilters';
 
@@ -105,6 +106,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  // A card names a repository by as much of its key as tells it from the work item's other repositories.
+  const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
+  const review = entry ? reviewCountLabel(t, entry) : null;
   const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
   const prompts = entry ? terminalPrompts(asks, {
     projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
@@ -129,8 +133,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
             agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
             onOpenPage={onOpenPage} />}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={LIST_STALE} />}>
-      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
-        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
+      {review && <button type="button" className="factory-rule-count"
+        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
         {/* A rule card shows while it waits, and after a save while its Undo holds; History keeps the rest. */}
         {entry && asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
@@ -140,11 +144,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
           <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
             onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
             agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
-            agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
+            agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')}
+            repositoryKeys={repositoryKeys} />)}
         {entry?.hasOutsideEdit && asks.filter(isOpenSlotChange)
-          .filter(ask => ask.project_id === entry.item.project_id && ask.storeEpoch === load.snapshot?.epoch)
+          .filter(ask => outsideEditBelongsTo(ask, entry.item) && ask.storeEpoch === load.snapshot?.epoch)
           .map(ask => <MemoryChangeCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])}
-            ask={ask} onAnswer={answer} refresh={load.retry} />)}
+            ask={ask} onAnswer={answer} refresh={load.retry} repositoryKeys={repositoryKeys} />)}
       </div>
     </WorkItemPage>
   </>;

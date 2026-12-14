@@ -32,7 +32,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, type Translate } from './inboxLabels';
+import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -104,6 +104,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const canReopen = showReopen && item.item_type === 'work_item' && reopen;
   const retained = retainedLabel(t, entry);
   const selected = keys.isSelected(item.id);
+  const review = reviewCountLabel(t, entry);
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
   const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
     : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
@@ -119,9 +120,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
       {retained}
-      {entry.ruleCount > 0 && <button type="button" className="factory-work-rules" onClick={onOpen}>
-        {t('rules.count', { count: entry.ruleCount })}
-      </button>}
+      {review && <button type="button" className="factory-work-rules" onClick={onOpen}>{review}</button>}
     </>}
     chips={[
       item.work_kind && <WorkKindChip kind={item.work_kind} />,
