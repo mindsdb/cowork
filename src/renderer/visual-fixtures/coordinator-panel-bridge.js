@@ -22,9 +22,19 @@ const STARTED = {
   ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: SYNC_JOB_ID, work_item_title: 'Add retry to the sync job',
   started_at: minutesAgo(8),
 };
+const lifecycle = ['replace', 'restart', 'review', 'writing'].includes(fixtureCase) ? {
+  session_id: SESSION.session_id, ask_id: 'coordinator-card', kind: fixtureCase === 'restart' ? 'coordinator_restart' : 'coordinator_replace',
+  stage: ['review', 'writing'].includes(fixtureCase) ? fixtureCase : 'offer',
+  stopped_at: ['review', 'restart'].includes(fixtureCase) ? minutesAgo(3) : null,
+  note: ['review', 'restart'].includes(fixtureCase) ? {
+    page_id: 'pg_0123456789abcdef0123456789abcdef', version: 1,
+    markdown: 'The sync retry is in review. Check the two remaining findings before merging.',
+    written_at: minutesAgo(3), writer_kind: 'session', writer_name: SESSION.name, changed_since_stop: false,
+  } : null,
+} : null;
 const coordinator = projectId => projectId === 'p-none'
   ? { project_id: projectId, name: 'coord-general', coordinator: null, replies: [], started: [] }
-  : { project_id: projectId, name: 'coord-general', coordinator: SESSION, replies: [REPLY], started: [STARTED] };
+  : { project_id: projectId, name: 'coord-general', coordinator: lifecycle?.stopped_at ? { ...SESSION, state: 'stopped' } : SESSION, lifecycle, replies: [REPLY], started: [STARTED] };
 const QUESTION = {
   ask_id: 'ask-c1', kind: 'question', session_id: 'coord-1', agent_name: 'coord-general', project_id: 'p1', work_item_id: null,
   summary: 'Which work item goes first?', grant: null, secret: false, state: 'open', opened_at: minutesAgo(2),

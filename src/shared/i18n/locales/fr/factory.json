@@ -1087,6 +1087,17 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
+    "afterStopped": "Après son arrêt",
+    "contextFull": "Lorsqu’il est bloqué ou que son contexte est plein",
+    "waitsOnYou": "Coordinateur, en attente de votre réponse",
+    "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
+    "restartBody": "Il s’est arrêté à {time} et a noté où il en était. Il redémarrera à partir de cette note.",
+    "replaceTitle": "Remplacer le coordinateur ?",
+    "replaceBody": "Le nouveau coordinateur démarre à partir de la note de l’ancien, qui prend fin. Vos éléments de travail restent inchangés.",
+    "replace": "Remplacer",
+    "openNote": "Ouvrir sa note",
+    "writing": "En attente de la rédaction de la note et de l’arrêt du coordinateur.",
+    "actionFailed": "Impossible de terminer cette action. Vérifiez la carte actuelle et réessayez.",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger le coordinateur.",
     "retry": "Réessayer",

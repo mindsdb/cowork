@@ -31,6 +31,18 @@ function host(result: LaunchResult = { ok: true, agent: fresh }) {
 const answer = (value: unknown) => vi.fn<typeof fetch>().mockResolvedValue(Response.json(value));
 
 describe('fresh hosted continuation from the reviewed note', () => {
+  it('binds the replacement ask and editable line to a fresh coordinator launch', async () => {
+    const old = { ...coordinator, state: 'stopped' as const };
+    const { launcher, launch } = host({ ok: true, agent: { ...fresh, flowAgent: 'coordinator', workItemId: null } });
+    const request = answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness,
+      work_item_id: null, work_kind: null, expected_holder: null, part_label: null });
+    expect(await launchNoteContinuation(connection, old, launcher, { ...preview, agent: old, coordinator: null }, 'My line', request, 'replace-1'))
+      .toMatchObject({ sessionId: fresh.sessionId });
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ revision: preview.revision,
+      target_session_id: old.session_id, missing_transcript: false, replacement_ask_id: 'replace-1', start_line: 'My line' });
+    expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, { harness: old.harness, expectedOpenedSeq: opening.opened_seq }, connection.current);
+  });
+
   it('launches the writer with the exact trusted opening, current folder holder and part', async () => {
     const { launcher, launch } = host();
     const request = answer(opening);

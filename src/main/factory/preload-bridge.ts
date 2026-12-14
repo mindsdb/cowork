@@ -109,6 +109,10 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
+    coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
+    promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),
+    replaceCoordinator: (sessionId, revision, edits, replacement) =>
+      ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
     continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),

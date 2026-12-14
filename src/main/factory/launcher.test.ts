@@ -3685,6 +3685,20 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     expect(saved).toEqual([]);
   });
 
+  it('retires only the confirmed predecessor when the replacement spawn acknowledgement is retried', async () => {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'row_pending' } });
+    expect(agentEnded).not.toHaveBeenCalled();
+    h.client.putHostedTab.mockResolvedValue({ ok: true, replacedSession: 'old-coordinator' });
+    await launcher.reregisterTokens();
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false);
+    expect(h.client.endSession).not.toHaveBeenCalled();
+    expect(launcher.agents().map(agent => agent.sessionId)).toContain(SESSION);
+  });
+
   it('stops a spawned claude whose tab the sidecar has not confirmed, and a later Start on its ask starts nothing', async () => {
     const h = harness();
     h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 503, launchEnded: false });

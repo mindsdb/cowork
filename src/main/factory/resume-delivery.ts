@@ -10,10 +10,13 @@ export { deliverNonterminalResume } from './resume-nonterminal';
 
 /** Spend the one-use go for the reviewed note through the regular hosted launcher. */
 export async function launchNoteContinuation(
-  connection: StopConnection, target: ResumeTarget, launcher: FactoryLauncher, preview: ResumePreview, startLine?: string, request = fetch,
+  connection: StopConnection, target: ResumeTarget, launcher: FactoryLauncher, preview: ResumePreview, startLine?: string, request = fetch, replacementAsk?: string,
 ): Promise<{ sessionId: string; launchSeq: number; turnSeq: number } | null> {
   if (!connection.current() || (!target.note && !startLine?.trim()) || target.harness !== 'claude_code' && target.harness !== 'codex_tab') return null;
-  if (!(target.state === 'done' && target.flow_agent === 'coordinator') && !(target.replacement && target.harness === 'claude_code')) return null;
+  const replacesCoordinator = !!replacementAsk && target.flow_agent === 'coordinator' && target.session_id === preview.agent.session_id
+    && target.state === 'stopped' && !!target.note && !!startLine?.trim() && !preview.coordinator;
+  if (replacementAsk && !replacesCoordinator) return null;
+  if (!replacesCoordinator && !(target.state === 'done' && target.flow_agent === 'coordinator') && !(target.replacement && target.harness === 'claude_code')) return null;
   if (target.project_id !== preview.agent.project_id || (target.session_id !== preview.agent.session_id
     && target.session_id !== preview.coordinator?.session_id)) return null;
   const path = SESSION_RESUME_CONTINUATION_PATH.replace('{session_id}', encodeURIComponent(preview.agent.session_id));
@@ -22,7 +25,8 @@ export async function launchNoteContinuation(
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
       headers: { ...connection.headers, [FACTORY_SIGNED_IN_HEADER]: '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision: preview.revision, target_session_id: target.session_id,
-        missing_transcript: preview.agent.replacement === true, ...(!target.note && { start_line: startLine }) }),
+        missing_transcript: !replacesCoordinator && preview.agent.replacement === true,
+        ...(replacesCoordinator && { replacement_ask_id: replacementAsk }), ...((replacesCoordinator || !target.note) && { start_line: startLine }) }),
     });
     if (!response.ok || !connection.current()) return null;
     const opening: unknown = await response.json();

@@ -235,14 +235,21 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
+    const prompt = electron.handlers.get(IPC.FACTORY_COORDINATOR_PROMPT)!;
+    const replacement = electron.handlers.get(IPC.FACTORY_COORDINATOR_REPLACE)!;
+    const choice = { ask_id: 'a', project_id: 'p', start_line: 'Next step' };
     for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
       expect(await preview({ senderFrame }, 's')).toBeNull();
+      expect(await prompt({ senderFrame }, 's', 'rev', 'Hello')).toEqual({ ok: false, reason: 'not_main_frame' });
+      expect(await replacement({ senderFrame }, 's', 'rev', [], choice)).toEqual({ ok: false, reason: 'not_main_frame' });
       expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     }
+    expect(await replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, ask_id: '' })).toEqual({ ok: false, reason: 'stale' });
+    expect(await prompt({ senderFrame: top }, 's', 'rev', {})).toEqual({ ok: false, reason: 'stale' });
     current = false;
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     current = true;
@@ -867,7 +874,7 @@ describe('the launch IPC', () => {
 
   it('refuses stops from a subframe, another window, an expired store or malformed input', async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      coordinatorLifecycle: vi.fn(async () => true), stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -899,7 +906,7 @@ describe('the launch IPC', () => {
 
   it("refuses Stop's wrap-up from a subframe, another window, an expired store or a malformed session id", async () => {
     const stops: AgentStops = {
-      stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
+      coordinatorLifecycle: vi.fn(async () => true), stopNow: vi.fn(async () => true), stopAllNow: vi.fn(async () => true), stop: vi.fn(async () => true), stopAll: vi.fn(async () => true),
       ready: vi.fn(async () => true), clear: vi.fn(),
     };
     let access = true;
@@ -916,7 +923,13 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(false);
     expect(stops.stop).not.toHaveBeenCalled();
     expect(stops.stopAll).not.toHaveBeenCalled();
+    const choice = { project_id: 'p', session_id: 's1', ask_id: 'a', action: 'replace' };
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, choice)).toBe(false);
     access = true;
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromSubframe, choice)).toBe(false);
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, { ...choice, action: 'start' })).toBe(false);
+    expect(await call(IPC.FACTORY_COORDINATOR_LIFECYCLE, fromTop, choice)).toBe(true);
+    expect(stops.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith(choice);
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1');
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);

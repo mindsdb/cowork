@@ -2,7 +2,7 @@ import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
   proposesFirstAgent, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
+  type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
@@ -10,7 +10,7 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close';
+  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
@@ -195,6 +195,7 @@ export interface FactoryAsk {
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
+  replaces?: string | null;
   part_label?: string;
   flow_agent: FlowAgent;
   /** The work item's kind of work, which decides with the agent whether its
@@ -344,6 +345,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     ...proposalHeads(row.start_line_heads),
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
+    ...(row.replaces !== undefined && { replaces: stringOrNull(row.replaces) }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
   };

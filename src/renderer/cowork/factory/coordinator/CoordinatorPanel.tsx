@@ -38,6 +38,7 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { launchHarness } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
+import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { startCoordinator } from './coordinatorApi';
 import { useCoordinator } from './useCoordinator';
 
@@ -210,6 +211,13 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     setFootLine(null);
     let outcome: SendTypeOutcome;
     try {
+      if (session?.state === 'stopped' && loaded?.lifecycle?.kind === 'coordinator_restart') {
+        const resumed = await restartCoordinator(sessionId, projectId, loaded.lifecycle.note, text);
+        if (!resumed) throw new Error();
+        setFootLine({ kind: 'typed', state: 'typed' });
+        view.reload();
+        return;
+      }
       outcome = await queue.type({ sessionId, box: 'dock', text });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
@@ -221,7 +229,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
       throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
     }
   }
-  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim());
+  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim())
+    && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer');
 
   /* The start card and its Start unmount once the coordinator runs. */
   useLayoutEffect(() => {
@@ -283,7 +292,8 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
     view.retry();
   }
 
-  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id) : [];
+  const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
+    && ask.kind !== 'coordinator_replace' && ask.kind !== 'coordinator_restart') : [];
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
   return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
@@ -312,6 +322,10 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
         pick={pick} modelMeta={modelMeta} onOwnSignIn={pick.launch_mode === 'mindshub' && !held ? () => changePick({ ...pick, launch_mode: 'own_login' }) : undefined} onFlexibleUltracode={setFlexibleUltracode}
         ready={!reconnecting} dismissed={dismissed} onDismiss={() => setDismissed(true)}
         failureMessage={failureMessage} refused={refused} onStart={start} />}
+      {session && loaded?.lifecycle && <CoordinatorLifecycleCard
+        key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id, loaded.lifecycle.note?.version].join('/')}
+        card={loaded.lifecycle} projectId={projectId} agentName={session.name} onOpenPage={onOpenPage}
+        disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, under the start card. */}
       {lines.length > 0 && <ol aria-label={t('coordinator.messages')} className="m-0 flex list-none flex-col gap-3.5 p-0">
         {lines.map(line => line.kind === 'started'

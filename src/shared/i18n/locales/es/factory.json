@@ -1087,6 +1087,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Después de detenerse",
+    "contextFull": "Cuando se atasca o su contexto está lleno",
+    "waitsOnYou": "Coordinador, espera tu respuesta",
+    "restartTitle": "¿Reiniciar el coordinador desde su nota?",
+    "restartBody": "Se detuvo a las {time} y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
+    "replaceTitle": "¿Reemplazar al coordinador?",
+    "replaceBody": "El nuevo coordinador empieza desde la nota del anterior y el anterior finaliza. Tus elementos de trabajo no cambian.",
+    "replace": "Reemplazar",
+    "openNote": "Abrir su nota",
+    "writing": "Esperando a que el coordinador escriba su nota y se detenga.",
+    "actionFailed": "No se pudo completar la acción. Revisa la tarjeta actual y vuelve a intentarlo.",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar el coordinador.",
     "retry": "Reintentar",

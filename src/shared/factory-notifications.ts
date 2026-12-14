@@ -127,7 +127,7 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
 }
 
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'coordinator_restart', 'coordinator_replace',
 ]);
 
 type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state'>;

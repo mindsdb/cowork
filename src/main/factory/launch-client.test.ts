@@ -579,6 +579,11 @@ describe('the other launch calls', () => {
     const put = (status: number, body?: unknown) => client(vi.fn(async () => (body === undefined ? new Response(null, { status }) : json(status, body))))
       .putHostedTab(SESSION, spawn);
     expect(await put(204)).toEqual({ ok: true });
+    const replaced = (oldId: string) => client(vi.fn(async () => new Response(null, {
+      status: 204, headers: { 'X-Factory-Replaced-Session': oldId },
+    }))).putHostedTab(SESSION, spawn);
+    expect(await replaced('old-coordinator')).toEqual({ ok: true, replacedSession: 'old-coordinator' });
+    expect(await replaced(SESSION)).toEqual({ ok: true });
     expect(await put(404, { detail: 'launch_ended' })).toEqual({ ok: false, status: 404, launchEnded: true });
     expect(await put(404, { detail: 'launch_not_found' })).toEqual({ ok: false, status: 404, launchEnded: false });
     expect(await put(503)).toEqual({ ok: false, status: 503, launchEnded: false });

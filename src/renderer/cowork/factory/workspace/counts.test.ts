@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { agent, snapshot } from '../inbox/inboxFixtures';
+import { agent, ask, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { factoryCountsOf, hasCount } from './counts';
 
@@ -26,6 +26,13 @@ describe('Factory counts', () => {
     const counts = factoryCountsOf(inbox(0, snapshot({ sessions: [agent('b1', '00000002-0000-4000-8000-000000000002')] })));
     expect(hasCount(counts.openAsks)).toBe(false);
     expect(counts.agents).toBe(1);
+  });
+
+  it.each(['coordinator_replace', 'coordinator_restart'] as const)('scopes the %s dot to the active Cowork project', kind => {
+    const card = ask('coordinator-ask', { kind, project_id: 'auth', session_id: 'old', work_item_id: null });
+    const loaded = inbox(1, snapshot({ open_asks: [card] }));
+    expect(factoryCountsOf(loaded, 'auth').coordinatorWaiting).toBe(true);
+    expect(factoryCountsOf(loaded, 'other').coordinatorWaiting).toBeUndefined();
   });
 
   it('has no agents count before the first snapshot', () => {

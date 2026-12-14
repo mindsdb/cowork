@@ -24,7 +24,7 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  LAUNCH_SEQ_HEADER,
+  LAUNCH_SEQ_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
@@ -148,7 +148,7 @@ export function relaunchNoReason(no: RelaunchNo): RelaunchNoReason {
    launch_ended, since the user ended the launch, so no retry of the row can
    land. The sidecar still takes the exit's receipt. */
 export type HostedTabPutResult =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly replacedSession?: string }
   | { readonly ok: false; readonly status: number | null; readonly launchEnded: boolean };
 
 /* End agent's post. `status` is null when the post got no answer (a timeout
@@ -792,7 +792,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     async putHostedTab(sessionId, body, seq) {
       const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, launchHeaders(seq));
       if (!response) return { ok: false, status: null, launchEnded: false };
-      if (response.ok) return { ok: true };
+      if (response.ok) {
+        const replaced = response.headers.get(REPLACED_SESSION_HEADER);
+        return { ok: true, ...(replaced && replaced !== sessionId && { replacedSession: replaced }) };
+      }
       const { status, detail } = await readRefusal(response);
       return { ok: false, status, launchEnded: status === 404 && detail === 'launch_ended' };
     },

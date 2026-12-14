@@ -241,7 +241,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
   'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
-  'rule_proposal', 'work_item_change', 'memory_change', 'session_close',
+  'rule_proposal', 'work_item_change', 'memory_change', 'session_close', 'coordinator_replace', 'coordinator_restart',
 ]);
 
 function isAskKind(value: unknown): value is AskKind {
