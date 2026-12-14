@@ -510,7 +510,11 @@
       "unreadable": "no se pudo leer",
       "updateToRecord": "actualiza para registrar esta pestaña por completo",
       "current": "actual",
-      "apiMismatch": "API {actual}, se esperaba {expected}",
+      "apiDiffers": "API distinta",
+      "sidecarLacks": "al servicio le falta {markers}",
+      "desktopLacks": "a esta app le falta {markers}",
+      "bothLack": "al servicio le falta {sidecarMarkers}; a esta app le falta {desktopMarkers}",
+      "predatesMarkers": "API {version}, anterior a los marcadores de API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

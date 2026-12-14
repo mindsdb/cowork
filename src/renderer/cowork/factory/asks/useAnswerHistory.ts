@@ -56,7 +56,7 @@ function readPage(scope: AnswerHistoryScope, before: string | null, signal: Abor
   const query: [keyof AnswerHistoryQuery, string][] = [scope.sessionId !== undefined ? ['session_id', scope.sessionId] : ['work_item_id', scope.workItemId]];
   if (before !== null) query.push(['before', before]);
   return readFactoryRoute(underBase(FACTORY_ANSWERS_PATH) + '?' + new URLSearchParams(query).toString(), signal).then(read => {
-    /* The paired sidecar always serves the route (EXPECTED_FACTORY_API_VERSION). */
+    /* The paired sidecar always serves the route: its factory-api-110 marker covers it. */
     if (read.kind !== 'body') throw new Error('The sidecar serves no answers route.');
     return parseAnswerHistory(read.body);
   });
