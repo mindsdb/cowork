@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
 import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
@@ -1371,4 +1372,15 @@ describe('a History row', () => {
     expect(chip(closed({ kind: 'next_agent', grant: null, summary: 'Start work runs on?', decision: 'start',
       go_pick: { ...pick, model: null, effort: 'medium' } }))).toHaveTextContent(new RegExp(`^${text}$`));
   });
+});
+
+it("closes the work item through the lifecycle action on Answer's final handoff", async () => {
+  const close = vi.fn();
+  render(<WorkItemActionsProvider value={{ close }}>{list([{
+    ...base, kind: 'next_agent', grant: null, opened_seq: 19, source: 'sidecar',
+    summary: 'Answer written.', handoff: { kind: 'final', flow_agent: 'answer', report_written: true },
+  }])}</WorkItemActionsProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+  expect(close).toHaveBeenCalledExactlyOnceWith([base.work_item_id]);
+  expect(onAnswer).not.toHaveBeenCalled();
 });

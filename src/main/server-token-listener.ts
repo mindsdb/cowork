@@ -179,7 +179,8 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
-      || /^\/api\/v1\/factory\/work-items\/[^/]+\/gate$/.test(path)
+      || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|done|drop|reopen)$/.test(path)
+      || path === '/api/v1/factory/work-items/bulk' || path === '/api/v1/factory/work-items/bulk/undo'
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }
 

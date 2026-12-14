@@ -79,6 +79,8 @@ function buildFactoryRelay(context) {
   execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-fobjc-arc', '-framework', 'Foundation',
     '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=13.0',
     path.join(root, 'scripts', 'factory-hook-relay-client.m'), '-o', path.join(folder, 'hook-relay-client')]);
+  execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-arch', 'arm64', '-arch', 'x86_64',
+    '-mmacosx-version-min=13.0', path.join(root, 'scripts', 'factory-writer-session.c'), '-o', path.join(folder, 'writer-session')]);
 }
 
 exports.default = async function afterPack(context) {

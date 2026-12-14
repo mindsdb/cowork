@@ -634,7 +634,12 @@
       "dontAsk": "don't ask mode",
       "bypassPermissions": "bypass permissions"
     },
-    "resumeExtraFolder": "Couldn’t resume: {folder} is missing or can’t be used. Put it back or take it off the list in Project settings."
+    "resumeExtraFolder": "Couldn’t resume: {folder} is missing or can’t be used. Put it back or take it off the list in Project settings.",
+    "resumeSkillUnavailable": "Couldn’t resume: a skill this agent uses from your Skills library, a team skill source in Code’s Skills Library, or your organization’s managed skills is over 8 MB or can’t be read. Fix or turn off that skill, then resume.",
+    "resumeSkillUnavailableYours": "Couldn’t resume: {skill}, a skill in your Skills library, is over 8 MB or can’t be read. Fix it or turn it off in the Skills library, then resume.",
+    "resumeSkillUnavailableTeam": "Couldn’t resume: {skill}, a skill from the team skill source {source}, is over 8 MB or can’t be read. Fix it in that source, or take it off this project in Code’s Skills Library, then resume.",
+    "resumeSkillUnavailableManaged": "Couldn’t resume: {skill}, one of your organization’s managed skills, is over 8 MB or can’t be read, or the managed skills folder can’t be read. Ask your administrator to fix it, or turn the skill off for yourself in the Skills library, then resume.",
+    "resumeTeamSourcesUnreadable": "Couldn’t resume: Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them, then resume."
   },
   "quitDialog": {
     "title": "Quit Cowork?",
@@ -713,6 +718,11 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
+      "skill_unavailable": "{agent} can't start: a skill it uses from your Skills library, a team skill source in Code's Skills Library, or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.",
+      "skillUnavailableYours": "{agent} can't start: {skill}, a skill in your Skills library, is over 8 MB or can't be read. Fix it or turn it off in the Skills library, then try again.",
+      "skillUnavailableTeam": "{agent} can't start: {skill}, a skill from the team skill source {source}, is over 8 MB or can't be read. Fix it in that source, or take it off this project in Code's Skills Library, then try again.",
+      "skillUnavailableManaged": "{agent} can't start: {skill}, one of your organization's managed skills, is over 8 MB or can't be read, or the managed skills folder can't be read. Ask your administrator to fix it, or turn the skill off for yourself in the Skills library, then try again.",
+      "team_sources_unreadable": "{agent} can't start: Cowork can't read the list of team skill sources. Open Code's Skills Library to check them, then try again.",
       "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle.",
       "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start.",
       "extraFolderTitle": "An extra folder isn’t available: {folder}",

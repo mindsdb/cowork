@@ -31,11 +31,12 @@ import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
 import { copyText } from '../../lib/clipboard';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import { usePageAction } from '../keys/workItemActions';
+import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
+import { retainedLabel } from './inboxLabels';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView } from './WorkItemActivity';
@@ -170,6 +171,7 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
   notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
+  const lifecycle = useWorkItemActions();
   const [view, setView] = useState<View>('overview');
   const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks);
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
@@ -211,7 +213,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const meta = <>
     <span className="factory-wi-title__meta">{[ticket, t('workItemPage.agentCount', { count: entry.agents.length })].filter(Boolean).join(' · ')}</span>
     <span className="factory-wi-title__state" data-standing={entry.standing}>
-      <StateDot state={STANDING_DOTS[entry.standing]} />{t(STANDING_WORDS[entry.standing])}
+      <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(STANDING_WORDS[entry.standing])}
     </span>
   </>;
   const details: [string, ReactNode][] = [
@@ -242,6 +244,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </PillsRow>
       {notice}
       <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
+        {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
         {children}
         {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}

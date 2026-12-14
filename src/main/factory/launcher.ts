@@ -13,6 +13,7 @@ import {
   type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
+  type RefusedSkill,
   type RelaunchIntent,
   type TelemetryChoice,
 } from '../../shared/factory-contract';
@@ -29,7 +30,7 @@ import {
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { ClaudeProcess } from './agent-list';
-import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
@@ -362,6 +363,7 @@ export interface FactoryLauncherDeps {
   readonly forkPtyHost: () => PtyHost;
   /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
   readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
+  readonly writerGroupStopped: (pid: number) => Promise<boolean | null>;
   /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
@@ -445,6 +447,8 @@ export const TYPING_CLOCK: TypingClock = {
 
 export interface FactoryLauncher {
   stopTerminal(sessionId: string): StopTerminal | null;
+  /** While the exact stopped writer is frozen, let its closed item give up the checkout. False asks for a retry. */
+  releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
   claudeHook(sessionId: string, hook: ClaudeHookSeen): void;
@@ -558,7 +562,7 @@ const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', g
 /* A screen read of a terminal that no longer runs. */
 const HOST_GONE: ScreenRead = { kind: 'unread', reason: 'host_gone' };
 /* What Start again answers while Codex doesn't trust Cowork's hooks. */
-const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'>>> = {
+const START_AGAIN_REFUSALS: Readonly<Record<Exclude<CodexHookTrust, 'trusted'>, Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable'>>> = {
   untrusted: 'hooks_untrusted',
   not_listed: 'hooks_not_listed',
   unread: 'hooks_unread',
@@ -817,9 +821,11 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
 }
 
 /* The window's refusal for the go check's. A refused extra folder names
-   the folder when the sidecar's header held one desktop main could read. */
+   the folder, and a refused skill names the skill, when the sidecar's
+   headers held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
+  if (no.code === 'skill_unavailable' && no.skill !== null) return { code: 'skill_unavailable', skill: no.skill };
   return { code: 'go_refused', go: no.code };
 }
 
@@ -2441,12 +2447,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
     /* `status` is the restore route's, when its answer is the reason.
-       `folder` is the extra folder that stopped the relaunch, which only the
-       window hears, and null when the sidecar's refusal named none. Only a
-       restore keeps a notice: a Resume or a reopen answers the agent's page,
-       which shows the refusal itself. */
-    const no = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null): ResumeResult => {
+       `folder` is the extra folder that stopped the relaunch, and `skill`
+       the skill the sidecar refused, which only the window hears, each null
+       when the sidecar's refusal named none. Only a restore keeps a folder
+       notice: a Resume or a reopen answers the agent's page, which shows the
+       refusal itself. */
+    const no = (
+      reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null,
+      skill: RefusedSkill | null = null,
+    ): ResumeResult => {
       diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+      if (reason === 'skill_unavailable') return { ok: false, reason, skill };
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
       if (folder !== null && options.intent === 'restore') extraFolderStopped(scope, sessionId, folder);
       return { ok: false, reason, folder };
@@ -2516,6 +2527,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        agent stays as restorable as it was, and no receipt is due. */
     if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'extra_folder_unavailable' && !endedNow()) {
       return no(relaunched.no.code, null, relaunched.no.folder);
+    }
+    /* The sidecar refuses a skill it can't bundle inside the relaunch's
+       write, so it records nothing either, and the agent's page names the
+       skill. */
+    if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'skill_unavailable' && !endedNow()) {
+      return no(relaunched.no.code, null, null, relaunched.no.skill);
     }
     if (!relaunched.ok) {
       if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {
@@ -2804,6 +2821,28 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!scope || !generation) return WORKTREE_UNREACHABLE;
       const preview = await deps.client.previewWorktree(opening);
       return scope === deps.currentScope() && generation === deps.generation() ? preview : WORKTREE_UNREACHABLE;
+    },
+    async releaseStoppedWriter(holder, release) {
+      const tab = currentTab(holder.session_id);
+      if (!tab?.host || tab.launchSeq !== holder.launch_seq
+        || tab.info.workItemId !== holder.work_item_id || (tab.info.harness ?? 'claude_code') !== holder.harness
+        || !writesCode(tab.info.flowAgent) || deps.quitting()) return true;
+      // An Enter in this launch supersedes this specific stop even if the sidecar has missed its hook.
+      if (tab.lastEnterAt !== undefined && tab.lastEnterAt >= Date.parse(holder.stopped_since)) return true;
+      if (transferring.has(holder.session_id)) return false;
+      const host = tab.host;
+      try {
+        return await withHolderStopped(holder.session_id, holder.stopped_since, async () => {
+          const stopped = await deps.writerGroupStopped(tab.row.pid);
+          if (stopped === null || currentTab(holder.session_id) !== tab || tab.host !== host || deps.quitting()) return true;
+          if (!tab.frozen || !stopped) return false;
+          return release();
+        });
+      } catch (error) {
+        // Enter supersedes this Stop. An inconclusive freeze or authority read needs a fresh grant.
+        return error instanceof WorktreeBusy || (error instanceof LaunchStepFailed &&
+          process.platform !== 'darwin' && process.platform !== 'linux');
+      }
     },
     async worktreeAuthority(sessionId) {
       const scope = deps.currentScope();
