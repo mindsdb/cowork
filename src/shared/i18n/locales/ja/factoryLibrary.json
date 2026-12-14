@@ -292,7 +292,7 @@
     "shared": "あなたとエージェントが随時更新します",
     "edit": "クリックして編集",
     "done": "完了",
-    "history": "履歴"
+    "versions": "バージョン"
   },
   "traySent": {
     "needsAttention": "要対応: {reason}",

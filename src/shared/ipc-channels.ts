@@ -117,6 +117,8 @@ export const IPC = {
      main → renderer), and the quit dialog: main pushes the ask, the window
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
+  FACTORY_RESUME_CONTINUE: 'factory:resume-continue',
+  FACTORY_RESUME_PREVIEW: 'factory:resume-preview',
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */

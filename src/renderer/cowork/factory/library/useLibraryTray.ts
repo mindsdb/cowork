@@ -25,6 +25,7 @@ import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared
 import type { ScreenBlocker, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
@@ -376,6 +377,7 @@ export interface LibraryTray {
 }
 
 interface UseLibraryTrayOptions {
+  requestResume: ReturnType<typeof useAgentResume>['requestResume'];
   pageId: string;
   connected: boolean;
   /* Counts the page's `tray_send.changed` events. */
@@ -388,7 +390,7 @@ interface UseLibraryTrayOptions {
   onStalePage: () => void;
 }
 
-export function useLibraryTray({ pageId, connected, changed, pageWriter, snapshot, onStalePage }: UseLibraryTrayOptions): LibraryTray {
+export function useLibraryTray({ pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume }: UseLibraryTrayOptions): LibraryTray {
   const source = useId();
   const [elsewhere, changedElsewhere] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -460,9 +462,6 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     return () => controller.current?.abort();
   }, []);
   const signal = () => controller.current?.signal ?? AbortSignal.abort();
-  const host = useRef({ onStalePage, pageId });
-  useLayoutEffect(() => { host.current = { onStalePage, pageId }; });
-  const stillShown = (forPage: string) => host.current.pageId === forPage;
 
   /* While the tray shows, it reads the folder authority of a writer that
      writes code, so the Send menu shows a writer factory-m0 paused, as the
@@ -471,6 +470,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const folder = useWorktreeAuthority(open ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = withFolder(listedRecipient, snapshot, folder.call);
   const canSend = recipient.kind === 'writer';
+  const writerId = canSend ? recipient.sessionId : null;
+  const host = useRef({ onStalePage, pageId, connected, writerId });
+  useLayoutEffect(() => { host.current = { onStalePage, pageId, connected, writerId }; });
+  const stillShown = (forPage: string) => host.current.pageId === forPage;
   const pageAnswer = answers.get(pageId) ?? null;
   const placements = current.placements?.pageId === pageId ? current.placements : null;
   const placement = (noteId: string) => placements?.byNote.get(noteId);
@@ -689,15 +692,27 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
        writer the user resumed in its tab takes the send at once. */
     let outcome: TraySendOutcome;
     try {
-      outcome = paused && await stillPaused(paused.sessionId)
-        ? { kind: 'returned', sendId: null, agentName: paused.name, reason: 'writer_paused', staleNoteIds: [] }
-        : await factoryTray.send({ pageId: forPage, notes: batch, sendAnyway });
+      if (paused && await stillPaused(paused.sessionId)) {
+        outcome = { kind: 'returned', sendId: null, agentName: paused.name, reason: 'writer_paused', staleNoteIds: [] };
+      } else {
+        if (listedRecipient.kind === 'writer' && (listedRecipient.state === 'resume' || listedRecipient.state === 'resumeWithCoordinator')) {
+          const current = () => !signal().aborted && stillShown(forPage) && host.current.connected
+            && host.current.writerId === listedRecipient.sessionId;
+          if (!current()) return null;
+          const resumed = await requestResume(listedRecipient.sessionId, { origin: 'send',
+            expectedCoordinator: paused ? undefined : listedRecipient.coordinatorId ?? null,
+            anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+          if (!resumed || !current()) return null;
+        }
+        outcome = await factoryTray.send({ pageId: forPage, notes: batch, sendAnyway });
+      }
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
+    } finally {
+      inFlight.current.delete(forPage);
+      if (!signal().aborted) setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
     }
     if (paused) folder.refresh();
-    inFlight.current.delete(forPage);
-    setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
     if (signal().aborted) return null;
     showOutcome(forPage, outcome, replaced, noteIds, version);
     return outcome;

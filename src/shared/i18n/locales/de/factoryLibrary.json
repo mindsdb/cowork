@@ -292,7 +292,7 @@
     "shared": "Du und die Agenten halten sie aktuell",
     "edit": "Zum Bearbeiten klicken",
     "done": "Fertig",
-    "history": "Verlauf"
+    "versions": "Versionen"
   },
   "traySent": {
     "needsAttention": "Braucht Aufmerksamkeit: {reason}",

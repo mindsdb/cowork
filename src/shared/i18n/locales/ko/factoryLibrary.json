@@ -292,7 +292,7 @@
     "shared": "사용자와 에이전트가 최신 상태로 유지합니다",
     "edit": "클릭하여 편집",
     "done": "완료",
-    "history": "기록"
+    "versions": "버전"
   },
   "traySent": {
     "needsAttention": "확인 필요: {reason}",

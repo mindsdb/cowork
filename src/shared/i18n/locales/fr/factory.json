@@ -160,6 +160,7 @@
       "small_fix": "Trois agents pour une petite correction",
       "debug": "Trois agents pour le débogage",
       "pr_review": "Un agent pour une revue de PR",
+      "pr_fix": "Un agent pour corriger votre PR",
       "refactor": "Trois agents pour une refactorisation",
       "tests": "Trois agents pour des tests",
       "docs": "Trois agents pour de la documentation",
@@ -176,6 +177,7 @@
       "small_fix": "Petite correction",
       "debug": "Débogage",
       "pr_review": "Revue de PR",
+      "pr_fix": "Corriger ma PR",
       "refactor": "Refactorisation",
       "tests": "Tests",
       "docs": "Documentation",
@@ -193,6 +195,14 @@
       "existingItem": "Cette demande correspond déjà à un élément de travail. Ouvrez-le depuis la boîte de réception.",
       "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour démarrer sans elle.",
       "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
+      "pr_out_of_project": "Cette PR n’est dans aucun des dépôts de {project}.",
+      "pr_unreadable": "Cowork n’a pas pu lire cette PR depuis GitHub. Vérifiez la connexion GitHub de {project} dans les paramètres du projet.",
+      "pr_not_open": "Cette PR est fermée. Corriger ma PR fonctionne sur une PR ouverte.",
+      "pr_head_in_fork": "La branche de cette PR est dans un fork. Corriger ma PR ne pousse que vers une branche du dépôt de {project}.",
+      "pr_not_yours": "Cette PR appartient à quelqu’un d’autre : utilisez Revue de PR."
     },
     "editInSkills": "Modifier dans Compétences",
     "forThisProject": "pour ce projet"
@@ -751,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Scinder à droite",
+    "inboxOptions": "Options de la boîte de réception",
     "closeSplit": "Fermer la vue scindée",
     "resizePanes": "Redimensionner les volets",
     "resizeTerminal": "Redimensionner le terminal",
@@ -914,7 +925,11 @@
       "unknown": "L’agent de {item} qui a écrit cette page.",
       "unknownNoItem": "L’agent qui a écrit cette page.",
       "none": "aucun auteur : vous avez écrit cette page",
-      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
+      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure",
+      "resume": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
+      "resumeNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
+      "resumeWithCoordinator": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes.",
+      "resumeWithCoordinatorNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes."
     },
     "reasons": {
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",
@@ -1150,6 +1165,8 @@
     "taken": "{repo} a déjà une branche qui occupe le nom {name}. Modifiez le nom pour activer Démarrer.",
     "unreachable": "Cowork n’a pas pu joindre le dépôt distant de {repo} pour vérifier le nom. Démarrer le vérifie à nouveau.",
     "missing": "{repo} ne fait plus partie de ce projet, ou n’a pas de copie locale sur cet ordinateur. Corrigez cela dans les paramètres du projet pour activer Démarrer.",
+    "checkedOut": "Basculez d’abord {repo} sur une autre branche que {branch} : Corriger ma PR travaille sur cette branche dans son propre dossier.",
+    "diverged": "Votre {branch} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord.",
     "invalid": "Git ne peut pas utiliser ce nom de branche. Modifiez-le pour activer Démarrer.",
     "gitFailed": "Cowork n’a pas pu créer la branche dans {repo}. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
     "gitFailedAnywhere": "Cowork n’a pas pu créer la branche. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
@@ -1414,6 +1431,43 @@
     "nothingRan": "Aucun agent n’a démarré. Aucune clé n’a été placée dans le terminal.",
     "updateDesktop": "Mettez à jour l’application de bureau Cowork pour lancer Claude sur MindsHub.",
     "ownSignIn": "Utiliser votre propre compte"
+  },
+  "history": {
+    "tab": "Historique",
+    "title": "Vos réponses à {agent}",
+    "titleWorkItem": "Vos réponses sur cet élément de travail",
+    "order": "· les plus récentes d’abord",
+    "empty": "Aucune réponse pour l’instant. Chaque demande à laquelle vous répondez arrive ici.",
+    "loading": "Chargement de vos réponses…",
+    "failed": "Impossible de charger vos réponses.",
+    "retry": "Réessayer",
+    "showMore": "Afficher plus",
+    "note": "Votre note : « {note} »",
+    "byAuto": "{answer} · par Auto",
+    "kinds": {
+      "sign_off": "Validation",
+      "picks": "Choix"
+    },
+    "answers": {
+      "allow": "Autorisé",
+      "own": "Votre propre réponse",
+      "allow_once": "Autorisé une fois",
+      "allow_rule": "Toujours autorisé",
+      "deny": "Refusé",
+      "start": "Démarré",
+      "not_now": "Pas maintenant",
+      "sign_off": "Validé",
+      "send_back": "Renvoyé",
+      "rerun": "Relancé",
+      "approve_review_edits": "Modifications approuvées",
+      "keep": "Conservé",
+      "revert": "Annulé",
+      "end_agent": "Agent arrêté",
+      "keep_running": "Continue",
+      "save": "Enregistré",
+      "edit": "Modifié et enregistré",
+      "drop": "Abandonné"
+    }
   },
   "sendRecord": {
     "list": "Vos messages à {agent}",

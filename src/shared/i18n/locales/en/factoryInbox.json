@@ -185,7 +185,9 @@
     "extraFolder": "Couldn’t come back: {folder} is missing or can’t be used. Put it back or take it off the list, then Retry.",
     "retry": "Retry",
     "projectSettings": "Project settings",
-    "notBack": "{count, plural, one {An agent couldn’t come back} other {# agents couldn’t come back}}"
+    "notBack": "{count, plural, one {An agent couldn’t come back} other {# agents couldn’t come back}}",
+    "interrupted": "It was in the middle of a step. Continue?",
+    "continue": "Continue"
   },
   "page": {
     "details": "Details",
@@ -250,6 +252,7 @@
     "small_fix": "Small fix",
     "debug": "Debug",
     "pr_review": "PR review",
+    "pr_fix": "Fix my PR",
     "refactor": "Refactor",
     "tests": "Tests",
     "docs": "Docs",

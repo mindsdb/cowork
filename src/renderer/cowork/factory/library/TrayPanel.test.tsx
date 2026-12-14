@@ -25,6 +25,8 @@ vi.mock('../../api', async importOriginal => ({
   authFetch: vi.fn(),
   BASE: 'http://localhost/api/v1',
 }));
+const requestResume = vi.hoisted(() => vi.fn<(id: string, options: { origin: string }) => Promise<boolean>>());
+vi.mock('../resume/AgentResume', () => ({ useAgentResume: () => ({ requestResume, popover: null, pending: false }) }));
 const traySend = vi.hoisted(() => vi.fn<(request: TraySendIpcRequest) => Promise<TraySendOutcome>>());
 const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>>());
 /* factory-m0's folder authority read, which the tray makes for a writer that
@@ -316,7 +318,7 @@ const GROUPS: Record<string, AgentGroup> = {
 function snapshot(state: string | null, watch: WatchLevel = 'full', harness = 'claude_code', cause: WatchCause | null = null,
   flowAgent = 'build', asks: readonly string[] = []): InboxSnapshot {
   const sessions = state === null ? [] : [{
-    session_id: 'build-1', work_item_id: 'w1', name: 'build-1', harness, flow_agent: flowAgent, pick: null, state,
+    session_id: 'build-1', project_id: 'auth', work_item_id: 'w1', name: 'build-1', harness, flow_agent: flowAgent, pick: null, state,
     state_since: new Date(Date.now() - 3 * MINUTE).toISOString(), group: GROUPS[state], watch_level: watch, watch_cause: cause,
   }];
   const openAsks = asks.map((kind, index) => ({ ask_id: `ask-${index}`, kind, state: 'open', session_id: 'build-1' }));
@@ -404,6 +406,7 @@ function later<T = void>(): { promise: Promise<T>; settle: (value: T) => void } 
 }
 
 beforeEach(() => {
+  requestResume.mockReset().mockResolvedValue(true);
   traySend.mockReset();
   trayRetry.mockReset();
   worktreeAuthority.mockReset();
@@ -1003,6 +1006,7 @@ describe('the Send menu', () => {
      queue, and a gone terminal, whose send returns, that they stay in the
      tray. */
   const NEEDS_YOU_LINE = `${WHO} · needs you: your notes wait in its queue until you answer`;
+  const RESUME_LINE = `${WHO} is stopped. Send resumes it, then delivers your notes.`;
   const STOPPED_LINE = `${WHO} · stopped until it resumes: your notes wait in its queue`;
   const NO_INPUT_LINE = `${WHO} · can’t take input right now: your notes wait in its queue`;
   const GONE_LINE = `${WHO} · its terminal is gone: your notes stay in the tray`;
@@ -1014,7 +1018,7 @@ describe('the Send menu', () => {
     ['needs_you', 'full', NEEDS_YOU_LINE],
     ['waiting_on_trust', 'full', NEEDS_YOU_LINE],
     ['waiting_on_approval', 'full', NEEDS_YOU_LINE],
-    ['stopped', 'full', `${WHO}. It’s idle, so your notes go into its input.`],
+    ['stopped', 'full', RESUME_LINE],
     ['interrupted', 'full', STOPPED_LINE],
     ['failed', 'full', STOPPED_LINE],
     ['starting', 'full', NO_INPUT_LINE],
@@ -1033,6 +1037,80 @@ describe('the Send menu', () => {
     expect(panel.getByRole('button', { name: /^Send/ })).toBeEnabled();
   });
 
+  it('names the writer’s stopped project coordinator in the menu without resuming either agent', async () => {
+    const inbox = snapshot('stopped');
+    const worker = inbox.sessions[0];
+    const coordinator = { ...worker, session_id: 'coord', name: 'coordinator', flow_agent: 'coordinator', work_item_id: null };
+    const { panel, option } = await menuLine({ ...inbox, sessions: [coordinator, worker] });
+    expect(option).toHaveTextContent(`${WHO} is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.`);
+    expect(requestResume).not.toHaveBeenCalled();
+    expect(traySend).not.toHaveBeenCalled();
+    requestResume.mockResolvedValueOnce(false);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ expectedCoordinator: 'coord' }));
+  });
+
+  it.each(['reader shortcut', 'Send button'])('holds a %s send until the stopped writer’s reviewed turn is acknowledged', async action => {
+    const resume = later<boolean>();
+    requestResume.mockReturnValue(resume.promise);
+    traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+    sidecar({ notes: [RUNS] });
+    const view = await show({ inbox: snapshot('stopped') });
+    if (action === 'reader shortcut') {
+      readerPane(view.container).focus();
+      fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
+    } else {
+      const panel = await openTray();
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    }
+    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ origin: 'send', expectedCoordinator: null }));
+    expect(traySend).not.toHaveBeenCalled();
+    act(() => { resume.settle(true); });
+    await waitFor(() => expect(traySend).toHaveBeenCalledOnce());
+    expect(traySend.mock.calls[0][0]).toMatchObject({ pageId: 'pg', notes: [{ note_id: RUNS.note_id }] });
+  });
+
+  it('keeps the notes when the store disconnects while the writer resumes', async () => {
+    const resume = later<boolean>();
+    requestResume.mockReturnValue(resume.promise);
+    sidecar({ notes: [RUNS] });
+    const view = await show({ inbox: snapshot('stopped') });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    view.again({ connected: false });
+    await settle();
+    act(() => { resume.settle(true); });
+    await settle();
+    expect(requestResume).toHaveBeenCalledOnce();
+    expect(traySend).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a known hook restriction', snapshot('stopped', 'agent_list', 'claude_code', 'trust_declined')],
+    ['an unanswered ask', snapshot('stopped', 'full', 'claude_code', null, 'build', ['permission'])],
+  ] as const)('uses the normal queue when a stopped writer has %s', async (_, inbox) => {
+    sidecar({ notes: [RUNS] });
+    traySend.mockResolvedValue({ kind: 'queued', sendId: 's1', agentName: 'build-1', reason: 'needs_you' });
+    await show({ inbox });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(requestResume).not.toHaveBeenCalled();
+    expect(traySend).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the notes in the tray after an unacknowledged resume', async () => {
+    requestResume.mockResolvedValue(false);
+    sidecar({ notes: [RUNS] });
+    await show({ inbox: snapshot('stopped') });
+    const panel = await openTray();
+    await userEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    expect(requestResume).toHaveBeenCalledOnce();
+    expect(traySend).not.toHaveBeenCalled();
+    expect(panel.getByRole('tab', { name: 'Notes 1' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   const RESTARTED_LINE = `${WHO} · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they wait in `
     + 'its queue';
   const UNWATCHED_LINE = `${WHO} · Cowork can’t tell when it takes input: your notes wait in its queue`;
@@ -1044,7 +1122,7 @@ describe('the Send menu', () => {
     ['an idle writer that ran while Cowork restarted', snapshot('idle', 'agent_list', 'claude_code', 'sidecar_restarted'), RESTARTED_LINE],
     ['a working writer that ran while Cowork restarted', snapshot('working', 'none', 'claude_code', 'sidecar_restarted'), RESTARTED_LINE],
     ['a Stopped writer that ran while Cowork restarted', snapshot('stopped', 'agent_list', 'claude_code', 'sidecar_restarted'),
-      RESTARTED_LINE],
+      RESUME_LINE],
     ['a restarted writer with an open ask', snapshot('working', 'agent_list', 'claude_code', 'sidecar_restarted', 'build', ['permission']),
       NEEDS_YOU_LINE],
     ['a restarted writer whose row needs the user', snapshot('needs_you', 'agent_list', 'claude_code', 'sidecar_restarted'), NEEDS_YOU_LINE],
@@ -1451,6 +1529,21 @@ describe('Send', () => {
     expect(traySend).not.toHaveBeenCalled();
   });
 
+  it('resumes a stopped writer when its branch’s folder becomes available at Send', async () => {
+    worktreeAuthority.mockResolvedValue(FROZEN);
+    sidecar({ notes: [RUNS] });
+    requestResume.mockResolvedValue(false);
+    await show({ inbox: snapshot('stopped') });
+    const panel = await openTray();
+    expect(await sendMenuOption(panel)).toHaveTextContent('paused without its branch’s folder');
+    await userEvent.setup().keyboard('{Escape}');
+    worktreeAuthority.mockResolvedValue(HOLDS);
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(requestResume).toHaveBeenCalledOnce();
+    expect(traySend).not.toHaveBeenCalled();
+  });
+
   it('sends to a writer the user resumed after the tray read its folder, and shows it idle again', async () => {
     worktreeAuthority.mockResolvedValue(FROZEN);
     sidecar({ notes: [RUNS] });
@@ -1636,7 +1729,7 @@ describe('Send', () => {
       snapshot('working', 'agent_list', 'claude_code', 'sidecar_restarted', 'build', ['rule_proposal']), RESTARTED_WORKING],
     ['the reason’s words for a restarted writer whose row reads starting', restarted('starting'), NO_INPUT_STATE],
     ['the reason’s words for a restarted writer at its usage limit', restarted('limit_reached'), NO_INPUT_STATE],
-    ['a message once it’s idle, for a restarted writer whose row reads stopped', restarted('stopped'), RESTARTED],
+    ['the reason’s words for a restarted writer whose row reads stopped', restarted('stopped'), NO_INPUT_STATE],
     ['the reason’s words for a restarted writer whose row reads interrupted', restarted('interrupted'), NO_INPUT_STATE],
     ['the cause and a restart for any other cause', snapshot('working', 'agent_list', 'claude_code', 'trust_declined'), UNTRUSTED],
     ['the reason’s words below full with no named cause', snapshot('starting', 'none'), NO_INPUT_STATE],

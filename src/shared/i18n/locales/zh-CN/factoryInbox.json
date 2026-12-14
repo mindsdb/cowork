@@ -185,7 +185,9 @@
     "extraFolder": "无法恢复运行：{folder} 缺失或无法使用。请将它放回原处或从列表中移除，然后选择重试。",
     "retry": "重试",
     "projectSettings": "项目设置",
-    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}"
+    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}",
+    "interrupted": "这个步骤尚未完成。要继续吗？",
+    "continue": "继续"
   },
   "page": {
     "details": "详细信息",
@@ -250,6 +252,7 @@
     "small_fix": "小修复",
     "debug": "调试",
     "pr_review": "PR 审查",
+    "pr_fix": "修复我的 PR",
     "refactor": "重构",
     "tests": "测试",
     "docs": "文档",

@@ -320,6 +320,106 @@ describe('the type IPC', () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
+  it('types one command for concurrent delivery controls, then accepts a new held batch', async () => {
+    const h = harness();
+    const request = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.', mailBatchId: 'a'.repeat(64) } as const;
+    const [first, second] = await Promise.all([h.queue.type(request), h.queue.type(request)]);
+    expect(first).toMatchObject({ kind: 'typed' });
+    expect(second).toEqual(first);
+    expect(await h.queue.type(request)).toEqual(first);
+    expect(h.typing.texts).toHaveLength(1);
+    expect(h.sidecar.calls[0]).toMatchObject({ body: { mail_batch_id: request.mailBatchId } });
+    expect(await h.queue.type({ ...request, mailBatchId: 'b'.repeat(64) })).toMatchObject({ kind: 'typed' });
+    expect(h.typing.texts).toHaveLength(2);
+  });
+
+  const mail = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.', mailBatchId: 'a'.repeat(64) } as const;
+
+  it('retries a mail claim whose reply was lost with its original ID and batch before typing once', async () => {
+    const h = harness();
+    const normal = h.sidecar.recordWith;
+    h.sidecar.recordWith = () => UNAVAILABLE;
+    const waiting = await h.queue.type(mail);
+    expect(waiting).toMatchObject({ kind: 'queued', id: RECORD_1 });
+    expect(await h.queue.type(mail)).toEqual(waiting);
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([]);
+    h.sidecar.recordWith = normal;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.calls.slice(0, 3)).toEqual(Array(3).fill(expect.objectContaining({
+      id: RECORD_1, body: expect.objectContaining({ state: 'queued', mail_batch_id: mail.mailBatchId }),
+    })));
+    expect(await h.queue.type(mail)).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.typing.texts.map(typed => typed.recordId)).toEqual([RECORD_1]);
+  });
+
+  it.each([true, false])('keeps new mail deliverable when a previous claim lost its reply (committed %s)', async committed => {
+    const h = harness();
+    const normal = h.sidecar.recordWith;
+    h.sidecar.recordWith = () => UNAVAILABLE;
+    await h.queue.type(mail);
+    const newer = { ...mail, mailBatchId: 'b'.repeat(64) };
+    h.sidecar.recordWith = (id, write) => write.state === 'queued' && write.mail_batch_id === mail.mailBatchId && !committed
+      ? refused(409, 'send_record_closed') : normal(id, write);
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toHaveLength(committed ? 1 : 0);
+    expect(items(h)).toEqual([]);
+    expect(await h.queue.type(newer)).toMatchObject({ kind: 'typed', id: RECORD_2 });
+    expect(h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued').map(call => [call.id, (call.body as SendRecordWrite).mail_batch_id]))
+      .toEqual([[RECORD_1, mail.mailBatchId], [RECORD_1, mail.mailBatchId], [RECORD_2, newer.mailBatchId]]);
+  });
+
+  it('drains an uncertain mail claim in its own store and lets the next account make its own claim', async () => {
+    const h = harness();
+    const original = new FakeSidecar();
+    h.stores.set(SCOPE, original);
+    const normal = h.sidecar.recordWith;
+    h.sidecar.recordWith = () => UNAVAILABLE;
+    await h.queue.type(mail);
+    h.state.scope = 'account:other';
+    expect(items(h)).toEqual([]);
+    expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    await h.queue.drainForSwitch();
+    expect(original.calls).toEqual([{ route: 'writeRecord', id: RECORD_1, body: expect.objectContaining({ state: 'removed', reason: 'switched_accounts' }) }]);
+    h.sidecar.recordWith = normal;
+    expect(await h.queue.type(mail)).toMatchObject({ kind: 'typed', id: RECORD_2 });
+    expect(h.typing.texts.map(typed => typed.recordId)).toEqual([RECORD_2]);
+  });
+
+  it('releases an uncertain mail claim left by a restart without typing it or returning it to a draft', async () => {
+    const before = harness();
+    before.sidecar.recordWith = () => UNAVAILABLE;
+    await before.queue.type(mail);
+    before.queue.stop();
+    const after = harness();
+    after.state.ids = 1;
+    after.sidecar.queuedWith = () => answered({ traySendIds: [], records: [{
+      recordId: RECORD_1, sessionId: mail.sessionId, agentName: 'build-7', box: mail.box, text: mail.text,
+    }], returned: [] });
+    await after.queue.startRead();
+    expect(after.sidecar.calls.at(-1)).toMatchObject({ id: RECORD_1, body: { state: 'removed', reason: 'restarted' } });
+    expect(after.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+    expect(after.typing.texts).toEqual([]);
+    expect(await after.queue.type(mail)).toMatchObject({ kind: 'typed', id: RECORD_2 });
+  });
+
+  it('keeps one fixed mail delivery behind a question and removes it without returning a draft', async () => {
+    const h = harness();
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: write.state, delivered: null }));
+    const request = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.' } as const;
+    const result = await h.queue.type(request);
+    expect(result).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    expect(await h.queue.type(request)).toEqual(result);
+    expect(h.queue.snapshot().queues[0].items).toHaveLength(1);
+    await h.queue.act({ action: 'edit_text', id: RECORD_1, text: 'different' });
+    expect(h.queue.snapshot().queues[0].items[0]).toMatchObject({ text: request.text });
+    expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+    expect(h.typing.texts).toEqual([]);
+  });
+
   it('answers next_step for a working writer, with the answer the typing reads', async () => {
     const h = harness();
     const prompts = [{ at: WALL, digest: 'd', queued: false, drained_at: null }];

@@ -68,7 +68,7 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
@@ -226,6 +226,33 @@ describe('storeSidecarTarget', () => {
   ])('is null for %s', (_case, scope, state) => {
     Object.assign(server, state);
     expect(storeSidecarTarget(scope)).toBeNull();
+  });
+});
+
+describe('the stopped agent resume IPC', () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+
+  it('accepts a preview and confirmation from the current top frame alone', async () => {
+    let current = true;
+    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    registerFactoryResumeHandlers(resume, () => window, () => current);
+    const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
+    const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
+    for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
+      expect(await preview({ senderFrame }, 's')).toBeNull();
+      expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    }
+    current = false;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    current = true;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [{ session_id: 's', markdown: 42 }])).toMatchObject({ reason: 'stale' });
+    expect(resume.continueStoppedAgent).not.toHaveBeenCalled();
+    expect(resume.previewStoppedAgent).not.toHaveBeenCalled();
+    await preview({ senderFrame: top }, 's');
+    expect(resume.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith('s');
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: true });
+    expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', []);
   });
 });
 
@@ -393,6 +420,17 @@ describe('the send queue IPC', () => {
     expect(queue.type).not.toHaveBeenCalled();
     expect(queue.act).not.toHaveBeenCalled();
     expect(queue.snapshot).not.toHaveBeenCalled();
+  });
+
+  it('accepts a mail delivery click only from the main document and supplies its fixed words', async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    const click = { sessionId: SESSION_ID, box: 'mail_delivery', mailBatchId: 'a'.repeat(64) };
+    await expect(call(IPC.FACTORY_SEND_TYPE, { senderFrame: {} }, click)).resolves.toMatchObject({ failure: 'not_main_frame' });
+    await expect(call(IPC.FACTORY_SEND_TYPE, fromTop, { ...click, text: 'some mail body' })).resolves.toMatchObject({ failure: 'unavailable' });
+    expect(queue.type).not.toHaveBeenCalled();
+    await call(IPC.FACTORY_SEND_TYPE, fromTop, click);
+    expect(queue.type).toHaveBeenCalledExactlyOnceWith({ ...click, text: 'Read your new messages with mail_read.' });
   });
 
   it('answers unavailable for a malformed request or action, and passes nothing on', async () => {
@@ -1377,6 +1415,10 @@ describe('quit recovery storage', () => {
       const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
       const spawned = spawnedWith(spawn.harness_session_id);
+      const withProfile = (profile: unknown) => ({ ...spawned, operation: { ...spawned.operation,
+        spawn: { ...spawned.operation.spawn, claude_config_dir: profile } } });
+      fs.writeFileSync(journal, JSON.stringify([withProfile('/Users/me/hosted-profile'), withProfile(null), withProfile('../other')]));
+      expect(restored.load()).toEqual([withProfile('/Users/me/hosted-profile'), withProfile(null)]);
       const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
         spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
       restored.save(rows);

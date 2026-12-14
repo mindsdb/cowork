@@ -1,5 +1,5 @@
 import {
-  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, harnessOffers, isOneOf,
+  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, firstAgentFor, harnessOffers, isOneOf,
   type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
@@ -89,7 +89,7 @@ async function readOpening(workItemId: string, route: string, signal: AbortSigna
 export async function readFirstStart(workItemId: string, signal: AbortSignal): Promise<FactoryFirstStart | null> {
   const record = await readOpening(workItemId, '/first-start', signal);
   if (!record) return null;
-  const flow_agent = record.work_kind === 'pr_review' ? 'pr_review' : 'start_work';
+  const flow_agent = firstAgentFor(record.work_kind);
   if (record.flow_agent !== flow_agent) throw new Error('Unexpected first agent');
   return { ...record, flow_agent };
 }

@@ -193,5 +193,6 @@ it('leaves an agent route alone when its session is not a coordinator, or the sn
   expect(coordinatorRoute({ kind: 'agent', id: 'zz' }, sessions)).toEqual({ kind: 'agent', id: 'zz' });
   expect(coordinatorRoute({ kind: 'agent', id: 'c1' }, undefined)).toEqual({ kind: 'agent', id: 'c1' });
   expect(coordinatorRoute({ kind: 'agents' }, sessions)).toEqual({ kind: 'agents' });
+  expect(coordinatorRoute({ kind: 'agent', id: 'c1', section: 'messages' }, sessions)).toEqual({ kind: 'coordinator', projectId: 'p1', section: 'messages' });
   expect(coordinatorRoute({ kind: 'agent', id: 'c1', section: 'chat' }, sessions)).toEqual({ kind: 'coordinator', projectId: 'p1' });
 });

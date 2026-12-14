@@ -292,7 +292,7 @@
     "shared": "You and the agents keep it up to date",
     "edit": "click to edit",
     "done": "Done",
-    "history": "History"
+    "versions": "Versions"
   },
   "traySent": {
     "needsAttention": "Needs attention: {reason}",

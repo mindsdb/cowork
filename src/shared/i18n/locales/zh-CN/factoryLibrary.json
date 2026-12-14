@@ -292,7 +292,7 @@
     "shared": "你和智能体共同维护此描述",
     "edit": "点击编辑",
     "done": "完成",
-    "history": "历史记录"
+    "versions": "版本"
   },
   "traySent": {
     "needsAttention": "需要处理：{reason}",

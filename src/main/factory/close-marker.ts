@@ -216,7 +216,8 @@ function parseRestoreCardAgent(value: unknown): RestoreCardAgent | null {
   if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId) || typeof name !== 'string') return null;
   if (!isOneOf(FLOW_AGENTS, flowAgent) || !isOneOf(RESTORE_CARD_BACKS, back)) return null;
   if ((workItemTitle !== null && typeof workItemTitle !== 'string') || (projectLabel !== null && typeof projectLabel !== 'string')) return null;
-  return { sessionId, name, flowAgent, workItemTitle, projectLabel, back };
+  if (value.interrupted !== undefined && typeof value.interrupted !== 'boolean') return null;
+  return { sessionId, name, flowAgent, workItemTitle, projectLabel, back, ...(value.interrupted === true && { interrupted: true }) };
 }
 
 /* A stored card, only when every field has its type, since the window draws it. */

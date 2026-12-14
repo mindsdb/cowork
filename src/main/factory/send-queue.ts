@@ -589,13 +589,14 @@ interface TrayEntry extends EntryBase {
   attemptId: string | null;
 }
 interface TextEntry extends EntryBase {
+  readonly mailBatchId?: string;
   readonly kind: 'text';
   readonly box: SendBox;
   text: string;
 }
 type Entry = TrayEntry | TextEntry;
 /* What a text send's record write and its returned words need. */
-type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope'>;
+type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope' | 'mailBatchId'>;
 /* What a tray report needs: the send and the store it belongs to. */
 type TraySend = Pick<TrayEntry, 'id' | 'scope'>;
 
@@ -690,6 +691,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      except those a switch drain closed, which it hands to their store's
      next start read. */
   const ownRecords = new Set<string>();
+  const lastMailDelivery = new Map<string, { scope: string | null; batch: string; result: Extract<SendTypeOutcome, { kind: 'typed' }> }>();
   /* The stores whose start read this run did. */
   const readScopes = new Set<string>();
   /* Each typed record's text, by record id, from its `written` write until
@@ -783,6 +785,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Puts a text send's words back on their way to their box, in the store
      the item belongs to, once. */
   function giveBack(entry: TextRecord, cause: SendReturnCause): void {
+    if (entry.box === 'mail_delivery') return;
     if (returned.some((back) => back.text.id === entry.id)) return;
     returned.push({
       scope: entry.scope,
@@ -815,7 +818,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* How the store or the writer changed since `since`: a switch drained the
      queues, or the session's agent ended for good. */
   function broken(since: JoinFence, sessionId: string): 'switched' | 'ended' | null {
-    if (since.switches !== switches) return 'switched';
+    if (since.switches !== switches || since.scope !== deps.scope()) return 'switched';
     return (endedAt.get(sessionId) ?? 0) > since.ends ? 'ended' : null;
   }
 
@@ -890,6 +893,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return {
       state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
       retry,
+      ...(entry.mailBatchId ? { mail_batch_id: entry.mailBatchId } : {}),
     };
   }
 
@@ -909,8 +913,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Writes a typed record `written` in its store, under persist's rules: a
      record that stays `queued` would give its typed words back at the
      store's next start read. */
-  async function recordWritten(entry: TextRecord, enteredAt: string, sendNow: boolean): Promise<void> {
-    keep(entry);
+  async function recordWritten(entry: TextRecord, enteredAt: string, sendNow: boolean, state: 'typed' | 'next_step'): Promise<void> {
+    if (entry.mailBatchId && deps.scope() === entry.scope) {
+      lastMailDelivery.set(entry.sessionId, { scope: entry.scope, batch: entry.mailBatchId, result: { kind: 'typed', id: entry.id, agentName: entry.agentName, state } });
+    }
+    /* A mail delivery's fixed nudge offers no Retry. */
+    if (entry.box !== 'mail_delivery') keep(entry);
     await persist('record_written', () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, 'written', null, enteredAt, sendNow)));
   }
 
@@ -1162,12 +1170,14 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   }
 
   async function releaseText(entry: TextEntry, mode: ReleaseMode, turn: TrayScreenRead | null): Promise<Released> {
+    if (entry.scope !== deps.scope()) return UNAVAILABLE;
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
     const answered = await deps.sidecar.writeRecord(entry.id, queuedWrite(entry, turn, sendNow));
     if (answered.kind === 'unavailable') return UNAVAILABLE;
     if (answered.kind === 'refused') {
-      if (!dropsItem(answered)) return UNAVAILABLE;
+      const claimedElsewhere = entry.box === 'mail_delivery' && answered.status === 409 && answered.refusal === 'send_record_queued';
+      if (!dropsItem(answered) && !claimedElsewhere) return UNAVAILABLE;
       if (!holds(entry)) return LEFT;
       /* The record closed elsewhere, as at a records delete: desktop main
          may hold the only copy of the words. */
@@ -1178,7 +1188,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const answer = answered.value;
     /* A quit or a drain came while the sidecar answered: type nothing. The
        drain closes the record. */
-    if (stopped) return UNAVAILABLE;
+    if (stopped || entry.scope !== deps.scope()) return UNAVAILABLE;
     if (!holds(entry)) return LEFT;
     entry.agentName = answer.agentName;
     if (answer.delivered === null) {
@@ -1203,7 +1213,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     ));
     if (result.kind === 'typed') {
       leave(entry);
-      await recordWritten(entry, result.enteredAt, sendNow);
+      await recordWritten(entry, result.enteredAt, sendNow, result.state);
       return { kind: 'typed', state: result.state };
     }
     /* A quit cut the typing short: the record stays `queued` for the
@@ -1276,17 +1286,38 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      again of a typed record under its own id. `closed` runs when the
      sidecar refuses the record write as closed, which only a Retry meets. */
   async function typeNew(request: SendTypeRequest, id: string, since: JoinFence, closed?: () => void): Promise<SendTypeOutcome> {
+    if (request.box === 'mail_delivery') {
+      const last = lastMailDelivery.get(request.sessionId);
+      if (last && last.scope === since.scope && last.batch === request.mailBatchId) {
+        ownRecords.delete(id);
+        return last.result;
+      }
+      const existing = queues.get(request.sessionId)?.find(entry => entry.kind === 'text' && entry.box === 'mail_delivery' && entry.scope === since.scope);
+      if (existing) {
+        ownRecords.delete(id);
+        return { kind: 'queued', id: existing.id, agentName: existing.agentName, reason: existing.reason };
+      }
+    }
     const screen = await deps.typing.screen(request.sessionId);
     if (screen.unread) diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${screen.unread}`);
     const entry: TextEntry = {
-      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text,
+      kind: 'text', id, sessionId: request.sessionId, agentName: '', box: request.box, text: request.text, mailBatchId: request.mailBatchId,
       reason: 'no_input_state', screen: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null,
       unreadLogged: new Set(), heldInput: null, typing: false,
     };
     const postedAt = deps.clock.now();
+    if (entry.box === 'mail_delivery' && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
     /* Only a Retry passes `closed`, so only a Retry writes `retry`. */
     const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false, closed !== undefined));
-    if (answered.kind === 'unavailable') return TYPE_UNAVAILABLE;
+    if (answered.kind === 'unavailable') {
+      if (entry.box !== 'mail_delivery' || stopped) return TYPE_UNAVAILABLE;
+      const fenced = broken(since, entry.sessionId);
+      if (fenced) return fencedOut(entry, fenced, false);
+      // The claim may already be durable. Release checks retry this ID and batch before typing.
+      entry.agentName = entry.sessionId;
+      add(entry);
+      return { kind: 'queued', id, agentName: entry.agentName, reason: entry.reason };
+    }
     if (answered.kind === 'refused') {
       if (answered.status === 409 && answered.refusal === 'send_record_closed') closed?.();
       const gone = (answered.status === 404 && answered.refusal === 'not_found') || answered.refusal === 'harness_not_supported';
@@ -1315,7 +1346,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       sendAnyway: false, sendNow: false, cancelled: () => broken(since, request.sessionId) !== null,
     }, postedAt);
     if (result.kind === 'typed') {
-      await recordWritten(entry, result.enteredAt, false);
+      await recordWritten(entry, result.enteredAt, false, result.state);
       return { kind: 'typed', ...named, state: result.state };
     }
     /* A quit cut the typing short: the record stays `queued` for the
@@ -1354,7 +1385,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   async function actOn(
     entry: Entry, action: Exclude<SendQueueAction, { action: 'take_returned' | 'edit_begin' | 'edit_end' | 'retry_record' | 'resolve_record' }>,
   ): Promise<SendQueueActionOutcome> {
-    if (!holds(entry)) return NOT_QUEUED;
+    if (!holds(entry) || entry.scope !== deps.scope()) return NOT_QUEUED;
     switch (action.action) {
       case 'send_now': {
         if (entry.reason === 'needs_you') return DIALOG_OPEN;
@@ -1371,7 +1402,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         if (entry.reason !== 'unsent_text') return stillQueued(entry);
         return actionOutcome(await release(entry, 'send_anyway'));
       case 'edit_text':
-        return entry.kind === 'text' ? editText(entry, action.text) : NOT_QUEUED;
+        return entry.kind === 'text' && entry.box !== 'mail_delivery' ? editText(entry, action.text) : NOT_QUEUED;
       case 'edit_notes':
         return entry.kind === 'tray' ? editNotes(entry, action.notes) : NOT_QUEUED;
       case 'remove':
@@ -1437,7 +1468,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        elsewhere, since desktop main holds the only copy. */
     leave(entry);
     giveBack(entry, 'removed_by_user');
-    return { kind: 'removed', text: entry.text };
+    return { kind: 'removed', text: entry.box === 'mail_delivery' ? null : entry.text };
   }
 
   /* Remove of a tray send the queue doesn't hold, as one whose join never
@@ -1583,7 +1614,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (action.action === 'resolve_record') return resolveRecord(action.id);
       const entry = find(action.id);
       if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
-      if (action.action === 'edit_begin' || action.action === 'edit_end') return editHold(entry, action.action === 'edit_begin');
+      if (action.action === 'edit_begin' || action.action === 'edit_end') {
+        return entry.kind === 'text' && entry.box === 'mail_delivery' ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
+      }
       const outcome = await exclusive(entry.sessionId, () => actOn(entry, action));
       /* A release check at once, as after each action. */
       if (queues.has(entry.sessionId) && !stopped) checkHead(entry.sessionId);
@@ -1624,6 +1657,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     agentEnded(sessionId, resumable) {
       if (stopped) return Promise.resolve();
       if (!resumable) {
+        lastMailDelivery.delete(sessionId);
         ends += 1;
         endedAt.set(sessionId, ends);
         /* A typing in flight presses no Enter into the ending agent. */
@@ -1642,6 +1676,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        sign-out never waits on an Enter a pending tool holds. */
     async drainForSwitch() {
       if (stopped) return;
+      lastMailDelivery.clear();
       switches += 1;
       for (const typing of typingNow.values()) typing.cancelled = true;
       await Promise.allSettled([...queues.keys()].map((sessionId) => drain(sessionId, 'switched_accounts')));
