@@ -207,15 +207,18 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
 }
 /* Each level's 13px line icon, in the crumb's muted ink, 6px before its
    name. Icon's scale has no 13px step, so it draws at 14 and the CSS sets
-   13. The first level's icon sits 12px after the search field, as
-   InboxA3-Linear-v4 draws the Inbox's glyph. */
+   13. */
 .factory-workspace__crumb-icon {
   flex: none;
   width: 13px;
   height: 13px;
   color: var(--ink-3);
 }
-.factory-workspace__crumb-icon:first-child {
+/* The Inbox's glyph keeps its 14px and sits 12px after the search field, as
+   InboxA3-Linear-v4 draws it. */
+.factory-workspace__crumb-icon--inbox {
+  width: 14px;
+  height: 14px;
   margin-left: 2px;
 }
 .factory-workspace__crumb-here {
@@ -228,11 +231,12 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
 }
 
 /* The Inbox's "···" menu button sits 4px after its name, as
-   InboxA3-Linear-v4 draws it. */
+   InboxA3-Linear-v4 draws it: the crumb's 6px gap less 2px. */
 .factory-workspace__crumb-more {
   flex: none;
   width: 26px;
   height: 26px;
+  margin-left: -2px;
   padding: 0;
   color: var(--ink-3);
 }

@@ -320,7 +320,8 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
       {parent && <><Icon of={parent.icon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />
         <button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
         <span className="factory-workspace__crumb-sep" aria-hidden="true">›</span></>}
-      {hereIcon && <Icon of={hereIcon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />}
+      {hereIcon && <Icon of={hereIcon} size={14} aria-hidden="true"
+        className={`factory-workspace__crumb-icon${route.kind === 'inbox' ? ' factory-workspace__crumb-icon--inbox' : ''}`} />}
       <span className="factory-workspace__crumb-here" aria-current="page">{title(route)}</span>
       {mark && <EditMark mark={mark} />}
       {route.kind === 'inbox' && <button type="button" className="icon-btn factory-workspace__crumb-more"
