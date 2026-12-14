@@ -207,8 +207,11 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect(await box(more)).toMatchObject({ width: 26, height: 26 });
   expect(await box(more.locator('svg'))).toMatchObject({ width: 16, height: 16 });
   expect(await style(more, 'color')).toBe('rgb(138, 151, 174)');
-  /* 6px from the glyph to the name, 2px more than the crumb's 4px gap after it. */
+  /* v4's spacing: 12px from the search field to the glyph, 6px to the name, 4px to the button. */
+  const field = page.getByRole('button', { name: 'Search', exact: true });
+  expect((await box(glyph)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(12, 0);
   expect((await box(name)).x - ((await box(glyph)).x + 14)).toBeCloseTo(6, 0);
+  expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
   await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split to the right/]);

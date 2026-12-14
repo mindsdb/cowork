@@ -213,11 +213,12 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   text-overflow: ellipsis;
 }
 
-/* The Inbox's breadcrumb: the side bar's Inbox glyph before its name, 6px
-   from it, and its "···" menu button 2px after it. */
+/* The Inbox's breadcrumb: the side bar's Inbox glyph 12px after the search
+   field and 6px before its name, then its "···" menu button 4px after the
+   name, as InboxA3-Linear-v4 draws them. */
 .factory-workspace__crumb-icon {
   flex: none;
-  margin-right: 2px;
+  margin: 0 2px;
   color: var(--ink-3);
 }
 .factory-workspace__crumb-more {
@@ -225,7 +226,6 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   width: 26px;
   height: 26px;
   padding: 0;
-  margin-left: 2px;
   color: var(--ink-3);
 }
 .factory-workspace__crumb-more[data-open="true"] {
