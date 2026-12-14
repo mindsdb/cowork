@@ -77,9 +77,10 @@ vi.mock('./stats/useArtifactStats', () => ({
 const headerMock = vi.hoisted(() => ({ layout: undefined }));
 vi.mock('./ArtifactViewerHeader', () => ({
   // Comments is a tab on the panel rail (ENG-4455), not here.
-  ArtifactViewerHeader: ({ workspace, layout }) => (
+  ArtifactViewerHeader: ({ workspace, layout, mobile }) => (
     <>
       {(() => { headerMock.layout = layout; return null; })()}
+      {mobile && <button type="button" onClick={mobile.toggleTools}>Artifact tools</button>}
       {/* The mode calls older callers still make (repair flows, notices). */}
       <button type="button" onClick={() => workspace.setMode('review')}>Review mode</button>
       <button type="button" onClick={() => workspace.setMode('edit')}>Edit mode</button>
@@ -465,12 +466,20 @@ describe.each([['a phone', 390], ['a narrow window', 800]])('ArtifactViewer on %
     act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
   });
 
+  function openRail() {
+    if (width === 390) {
+      expect(screen.queryByRole('toolbar', { name: 'Viewer panels' })).toBeNull();
+      click('Artifact tools');
+    }
+    return screen.getByRole('toolbar', { name: 'Viewer panels' });
+  }
+
   it('offers Edit and Stats on its rail, and opens with comments off', async () => {
     workspaceMock.capabilities = { canQuickEdit: true, canEdit: true };
     window.localStorage.setItem('cowork.artifactViewer.layers.v1', JSON.stringify({ comments: true }));
     renderViewer();
     await settle();
-    const rail = screen.getByRole('toolbar', { name: 'Viewer panels' });
+    const rail = openRail();
     expect(within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent))
       .toEqual(expect.arrayContaining(['Edit', 'Stats']));
     expect(within(rail).queryByRole('button', { name: 'Comments' })).toBeNull();
@@ -484,14 +493,14 @@ describe.each([['a phone', 390], ['a narrow window', 800]])('ArtifactViewer on %
     await settle();
     const bar = screen.getByTestId('ask-bar');
     const before = bar.dataset.focus;
-    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(within(openRail()).getByRole('button', { name: 'Edit' }));
     expect(Number(bar.dataset.focus)).toBe(Number(before) + 1);
   });
 
   it('offers no Edit where the artifact takes no asked-for changes', async () => {
     renderViewer();
     await settle();
-    expect(within(screen.getByRole('toolbar', { name: 'Viewer panels' })).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(within(openRail()).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
 

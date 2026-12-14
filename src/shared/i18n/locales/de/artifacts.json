@@ -446,6 +446,11 @@
     "csvShownOfTotal": "Die ersten {count, number} von {total, number} Zeilen werden angezeigt."
   },
   "header": {
+    "viewport": "Vorschauformat",
+    "phone": "Telefon",
+    "fitDesktop": "Desktop einpassen",
+    "desktop": "Desktop in Originalgröße",
+    "tools": "Artefaktwerkzeuge",
     "showInFinder": "Im Finder anzeigen",
     "showInFolder": "Im Ordner anzeigen",
     "cannotEdit": "Dieses Artefakt kann hier nicht bearbeitet werden",

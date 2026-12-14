@@ -17,9 +17,12 @@
 // ReactNode so views can mix values and accents (Projects highlights the
 // pinned count with `var(--accent)`).
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import { useTranslation } from '../../../lib/i18n';
 
 export interface FilterRowProps {
+  mobile?: boolean;
   search?: ReactNode;
   filter?: ReactNode;
   sort?: ReactNode;
@@ -29,9 +32,35 @@ export interface FilterRowProps {
   chips?: ReactNode;
 }
 
-export function FilterRow({ search, filter, sort, view, counts, right, chips }: FilterRowProps) {
+export function FilterRow({
+  search, filter, sort, view, counts, right, chips, mobile = false,
+}: FilterRowProps) {
+  const { t } = useTranslation('library');
+  const [expanded, setExpanded] = useState(false);
+  if (mobile) return (
+    <div className="mobile-collection-toolbar">
+      <div className="flex items-center gap-2">
+        {search}
+        <button type="button" className="mobile-collection-toggle" aria-expanded={expanded}
+          aria-label={[filter && t('collection.filter.label'), t('collection.sort')].filter(Boolean).join(', ')}
+          onClick={() => setExpanded(!expanded)}>
+          <SlidersHorizontal size={17} />
+        </button>
+      </div>
+      {expanded && (
+        <div className="flex flex-wrap items-center gap-2">
+          {filter}
+          {right}
+          <span className="flex-1" />
+          {sort}
+        </div>
+      )}
+      {chips}
+      {expanded && counts && <div className="text-xs text-ink-3">{counts}</div>}
+    </div>
+  );
   return (
-    <div className="flex flex-col px-8 pb-2">
+    <div className="flex flex-col px-8 pb-2 max-sm:px-3.5">
       <div className="flex flex-wrap items-center gap-2.5">
         {search}
         {filter}

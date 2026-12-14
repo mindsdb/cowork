@@ -446,6 +446,11 @@
     "csvShownOfTotal": "显示前 {count, number} 行，共 {total, number} 行。"
   },
   "header": {
+    "viewport": "预览布局",
+    "phone": "手机",
+    "fitDesktop": "桌面版适应屏幕",
+    "desktop": "桌面版原始大小",
+    "tools": "作品工具",
     "showInFinder": "在 Finder 中显示",
     "showInFolder": "在文件夹中显示",
     "cannotEdit": "无法在此处编辑此产物",

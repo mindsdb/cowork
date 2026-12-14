@@ -54,6 +54,11 @@
    current theme/skin (the body gf-theme bg) instead of the arcade backdrop,
    and drop the CRT scanline/vignette overlay. */
 .arc-root.welcome-loading { background: transparent; }
+html[data-shell] .welcome-loading {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .arc-root.welcome-loading::before,
 .arc-root.welcome-loading::after { content: none; display: none; }
 

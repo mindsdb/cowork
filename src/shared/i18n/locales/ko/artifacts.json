@@ -446,6 +446,11 @@
     "csvShownOfTotal": "전체 {total, number}행 중 처음 {count, number}행을 표시합니다."
   },
   "header": {
+    "viewport": "미리보기 레이아웃",
+    "phone": "휴대폰",
+    "fitDesktop": "데스크톱 화면 맞춤",
+    "desktop": "데스크톱 실제 크기",
+    "tools": "아티팩트 도구",
     "showInFinder": "Finder에서 보기",
     "showInFolder": "폴더에서 보기",
     "cannotEdit": "이 아티팩트는 여기서 편집할 수 없습니다",

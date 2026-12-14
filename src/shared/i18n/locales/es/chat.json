@@ -704,6 +704,8 @@
       "placeholder": "Elige un ejemplo o describe tu propia tarea"
     },
     "samplePrompts": "Ejemplos de instrucciones",
+    "startNew": "Empieza algo nuevo",
+    "allActions": "Todas las acciones",
     "pillsAriaLabel": "Tipos de tarea",
     "own-work": {
       "chipLabel": "Tu trabajo",

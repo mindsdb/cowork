@@ -1,6 +1,10 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { House, MessagesSquare, Folder, Files, ChevronLeft, Menu } from 'lucide-react';
+import { tapFeedback } from '../../lib/mobileFeedback';
+import { TabBar } from './ui/TabBar';
+import { useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
+import { MobileChatHeaderTarget } from './MobileChatHeader';
 import { Badge } from './ui';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -62,25 +66,19 @@ function MobileOrganizationPicker({ user }) {
 // How many chats the drawer lists under Chat before See all.
 export const RECENT_CHATS = 4;
 
-// In a chat the top bar's title opens the task menu (Pin, Rename, Move,
-// Delete), which ChatView owns: it listens for this, with the title's rect
-// to anchor the menu under.
-export const OPEN_TASK_MENU_EVENT = 'anton:open-task-menu';
-
 // `label` is a message key; translated at render.
 const SECTIONS = [
   { key: 'projects',  label: 'sidebar.nav.projects',  route: 'projects' },
   { key: 'scheduled', label: 'sidebar.nav.scheduled', route: 'scheduled' },
-  { key: 'artifacts', label: 'sidebar.nav.artifacts', route: 'artifacts' },
 ];
 
 function titleForRoute(t, route, { selectedProject, currentTask } = {}) {
-  if (route === 'home') return selectedProject?.name ? t('mobile.titles.newTaskIn', { project: projectLabel(selectedProject) }) : t('sidebar.newTask');
+  if (route === 'home') return selectedProject?.name ? projectLabel(selectedProject) : t('sidebar.newTask');
   if (route === 'task') return currentTask?.title || t('mobile.titles.conversation');
   if (route === 'projects') return projectLabel(selectedProject) || t('sidebar.nav.projects');
   if (route === 'scheduled' || route === 'schedule-detail') return t('mobile.titles.scheduled');
   if (route === 'artifacts') return t('rail.artifacts.title');
-  if (route === 'tasks') return t('mobile.tasks');
+  if (route === 'tasks') return t('mobile.chats');
   if (route === 'customize') return t('mobile.titles.connect');
   if (route === 'settings') return t('sidebar.settings');
   if (route === 'memory') return t('sidebar.nav.memories');
@@ -147,10 +145,55 @@ export function isTextEntry(el) {
   return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
 }
 
+// Observe touches without claiming them. Native back gestures can cancel
+// the sequence, and vertical scrolling stays under the browser's control.
+function useDrawerSwipe(enabled, open) {
+  const start = useRef(null);
+  function reset() { start.current = null; }
+
+  return {
+    onTouchStart({ touches, target, currentTarget }) {
+      reset();
+      if (!enabled || touches.length !== 1 || touches[0].clientX > 32) return;
+      // Portal events bubble through React even when a sheet covers the shell.
+      if (!currentTarget.contains(target) || target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="dialog"], [role="menu"], .phone-sheet')) return;
+      for (let el = target; el !== currentTarget; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) return;
+      }
+      const { clientX, clientY } = touches[0];
+      start.current = { x: clientX, y: clientY };
+    },
+    onTouchMove({ touches }) {
+      if (!start.current) return;
+      if (touches.length !== 1) return reset();
+      const dx = touches[0].clientX - start.current.x;
+      const dy = Math.abs(touches[0].clientY - start.current.y);
+      if (dx < -8 || (dy > 10 && dy > dx)) reset();
+    },
+    onTouchCancel: reset,
+    onTouchEnd({ touches, changedTouches }) {
+      const origin = start.current;
+      reset();
+      if (!enabled || !origin || touches.length || changedTouches.length !== 1) return;
+      const dx = changedTouches[0].clientX - origin.x;
+      const dy = Math.abs(changedTouches[0].clientY - origin.y);
+      if (dx >= 64 && dx >= 2 * dy) open();
+    },
+  };
+}
+
+const destinations = [
+  ['home', 'mobile.home', House],
+  ['tasks', 'mobile.chats', MessagesSquare],
+  ['projects', 'sidebar.nav.projects', Folder],
+  ['artifacts', 'sidebar.nav.artifacts', Files],
+];
+
 export default function MobileShell({
   route,
   currentTask,
   selectedProject,
+  homeProjectPicker,
   tasks,
   projects,
   scheduled,
@@ -167,13 +210,6 @@ export default function MobileShell({
   navLogo = null,        // Settings → Appearance → Sidebar logo override
   navLogoWide = false,   // the org's wordmark logo, not a square icon
   navTitleHidden = false, // the org chose logo only: no title, not even the product name
-  // Top-bar theme toggle, opposite the hamburger — the desktop
-  // floating-toggle-row has no room on mobile, and the coding-mode toggle
-  // that sits beside it there is dropped entirely rather than given a
-  // second spot here.
-  theme = 'dark',
-  showThemeToggle = true,
-  onToggleTheme,
   // The voice call icon beside the browser's ({label, onClick, live,
   // disabled}, as the composer's voiceCall); null hides it.
   callShortcut = null,
@@ -188,6 +224,7 @@ export default function MobileShell({
   children,
 }) {
   const { t } = useTranslation('shell');
+  const [chatHeader, setChatHeader] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The drawer's Chat row lists the newest chats; See all opens the rest in place.
   const [allChats, setAllChats] = useState(false);
@@ -198,6 +235,11 @@ export default function MobileShell({
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
   // Whether a text field in the page has focus, so the keyboard is up.
   const [typing, setTyping] = useState(false);
+  const drawerSwipe = useDrawerSwipe(!drawerOpen && !fabMenuOpen && !codeOfferOpen && !logoutOpen, () => {
+    if (isTextEntry(document.activeElement)) document.activeElement.blur();
+    setDrawerOpen(true);
+    void tapFeedback();
+  });
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
@@ -227,7 +269,7 @@ export default function MobileShell({
   const projectsList = useMemo(() => projects || [], [projects]);
   const tasksList = useMemo(() => tasks || [], [tasks]);
   const schedulesList = useMemo(() => scheduled || [], [scheduled]);
-  const artifactsList = useMemo(() => artifacts || [], [artifacts]);
+  const artifactCount = artifacts?.length ?? 0;
 
   // Lock body scroll while the drawer is open so swipe-to-scroll
   // doesn't bleed through to the content underneath.
@@ -292,6 +334,14 @@ export default function MobileShell({
     onNewTask?.();
   }, [closeDrawer, onNewTask]);
 
+  const chatOrigin = useRef({ route: 'tasks' });
+  useEffect(() => {
+    if (route !== 'task') {
+      chatOrigin.current = { route, project: route === 'projects' ? selectedProject : null };
+    }
+  }, [route, selectedProject]);
+  const projectComposer = route === 'projects' && Boolean(selectedProject);
+  const showTabs = !projectComposer && destinations.some(([key]) => key === route) && !typing && !drawerOpen;
   const title = titleForRoute(t, route, { selectedProject, currentTask });
 
   // FAB is the universal "create" affordance on mobile. Hidden on:
@@ -302,78 +352,70 @@ export default function MobileShell({
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
   // Also hidden while typing (see `typing`).
-  const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
+  const showFab = !typing && !projectComposer && !['home', 'task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
-    <div className="mshell">
+    <div className="mshell" {...drawerSwipe} data-tabs={showTabs || undefined}>
       <header className="mshell__top">
-        <button
-          type="button"
-          className={`mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
-          aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
-          aria-expanded={drawerOpen}
-          onClick={() => setDrawerOpen((v) => !v)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-        {route === 'task' && currentTask ? (
-          <button
-            type="button"
-            className="mshell__title mshell__title--menu"
-            title={title}
-            aria-haspopup="menu"
-            aria-label={t('mobile.taskMenu', { title })}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              window.dispatchEvent(new CustomEvent(OPEN_TASK_MENU_EVENT, { detail: { rect } }));
-            }}
-          >
-            <span className="mshell__title-text">{title}</span>
-            <span className="mshell__title-chev" aria-hidden="true">{Ico.chevDown(12)}</span>
+        {route === 'task' || projectComposer ? (
+          <button type="button" className="mshell__header-action" aria-label={t('mobile.back')}
+            onClick={() => {
+              if (projectComposer) return onNavigate?.('projects');
+              const origin = chatOrigin.current;
+              if (origin.project) onSelectProject?.(origin.project);
+              else onNavigate?.(origin.route);
+            }}>
+            <ChevronLeft size={20} />
           </button>
         ) : (
-          <div className="mshell__title" title={title}>{title}</div>
+          <button type="button" className="mshell__header-action" aria-expanded={drawerOpen}
+            aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
+            onClick={() => setDrawerOpen(!drawerOpen)}>
+            <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
+          </button>
         )}
-        {/* Right side, least used first so the call sits in the corner. The
-            theme toggle stays out of a chat, where the space goes to the
-            call; Settings → Appearance still has it. */}
-        <div className="mshell__actions">
-          {showThemeToggle && route !== 'task' && (
-            <button
-              type="button"
-              className="mshell__icon-btn"
-              aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
-              onClick={onToggleTheme}
-            >
-              {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
-            </button>
-          )}
-          {onShowBrowser && (
-            <button type="button" className="mshell__icon-btn mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
-              {Ico.globe(16)}
-            </button>
-          )}
-          {callShortcut && !fabCall && (
-            <button
-              type="button"
-              className={`mshell__call${callShortcut.live ? ' is-live' : ''}`}
-              aria-label={callShortcut.label}
-              aria-disabled={callShortcut.disabled || undefined}
-              onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
-            >
-              {Ico.voice(16)}
-            </button>
-          )}
-        </div>
+        {(route === 'task' || projectComposer) && <div className="mobile-chat-header" ref={setChatHeader} />}
+        {homeProjectPicker
+          ? <div className="mshell-project">{homeProjectPicker}</div>
+          : <div className="mshell__title" title={title}>{title}</div>}
+        {onShowBrowser && (
+          <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+            {Ico.globe(16)}
+          </button>
+        )}
+        {callShortcut && !fabCall && (
+          <button
+            type="button"
+            className={`mshell__header-action mshell__call${callShortcut.live ? ' is-live' : ''}`}
+            aria-label={callShortcut.label}
+            aria-disabled={callShortcut.disabled || undefined}
+            onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
+          >
+            {Ico.voice(20)}
+          </button>
+        )}
       </header>
 
-      <div className="mshell__body">{children}</div>
+      <MobileChatHeaderTarget.Provider value={chatHeader}>
+        <div className="mshell__body">{children}</div>
+      </MobileChatHeaderTarget.Provider>
+
+      {showTabs && (
+        <TabBar aria-label={t('mobile.navigation')}>
+          {destinations.map(([key, label, Icon]) => (
+            <TabBar.Item key={key} label={t(label)} icon={<Icon strokeWidth={1.75} />}
+              active={route === key} onClick={() => {
+                if (key === route) return;
+                void tapFeedback();
+                handleNavigate(key);
+              }} />
+          ))}
+        </TabBar>
+      )}
 
       {fabCall && (
         <button
@@ -575,17 +617,6 @@ export default function MobileShell({
                   ))}
                 </>
               );
-            } else if (section.key === 'artifacts') {
-              count = artifactsList.length;
-              content = artifactsList.length === 0 ? (
-                <div className="mshell-empty">{t('mobile.noArtifacts')}</div>
-              ) : (
-                <ListRow
-                  primary={t('mobile.viewAllArtifacts')}
-                  secondary={t('mobile.total', { count: artifactsList.length })}
-                  onClick={() => handleNavigate('artifacts')}
-                />
-              );
             } else if (section.key === 'tasks') {
               // Show only recently-touched tasks in the drawer so the
               // accordion stays scannable; full list is one tap away.
@@ -621,9 +652,24 @@ export default function MobileShell({
                 onToggle={() => handleSectionTap(section)}
               >
                 {content}
+                {section.key === 'projects' && onNewProject && (
+                  <ListRow primary={t('mobile.newProject')} onClick={() => { closeDrawer(); onNewProject(); }} />
+                )}
               </AccordionRow>
             );
           })}
+
+          <div className="mshell-accordion">
+            <button
+              type="button"
+              className="mshell-accordion__head"
+              onClick={() => handleNavigate('artifacts')}
+            >
+              <span className="mshell-accordion__label">{t('sidebar.nav.artifacts')}</span>
+              {artifactCount > 0 && <span className="mshell-accordion__count">{artifactCount}</span>}
+              <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
+            </button>
+          </div>
 
           {/* Connect + Settings are top-level nav too, so render them with
               the same accordion-row markup as the sections above — matching

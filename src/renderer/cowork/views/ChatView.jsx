@@ -10,12 +10,12 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Expand, Share2 } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
@@ -26,6 +26,7 @@ import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
+import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -88,7 +89,6 @@ import { nextScrollAnchor } from '../lib/scrollAnchor';
 import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
-import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -120,6 +120,7 @@ import { ChatScroller } from '../components/chat/ChatScroller';
 import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
+import { MobileChatIndex } from '../components/chat/MobileChatIndex';
 import { TurnActions } from '../components/chat/TurnActions';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
@@ -487,7 +488,7 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
     >
       {children}
       {state !== 'thinking' && (
-        <div className="flex items-center gap-2">
+        <div className="answer-turn-footer flex items-center gap-2">
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -1311,6 +1312,8 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     : !deleted && primaryAction
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
+  const { isMobile } = useBreakpoint();
+  const compactPreview = isMobile && openTarget === 'preview' && canActivate && !versionRevisionId;
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
    * Whole-card click → preview. The inner buttons (the primary action,
@@ -1343,7 +1346,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         : framed
           ? artifact.title
           : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-      className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      className={cn('railed chat-artifact-card', compactPreview && 'is-phone-preview', framed && 'is-inline')}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
     >
@@ -1379,7 +1382,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
               className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
             >{t('chatView.artifactCard.updatedSeeBelow')}</button>
           ) : (
-            <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+            <span className="shrink-0">{compactPreview && artifact.kind === 'html-app' ? 'HTML' : artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
           )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
@@ -1400,7 +1403,16 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
       >
-        {shareAction ? (
+        {compactPreview ? (
+          <>
+            {shareAction && <button type="button" aria-label={shareAction.label} onClick={shareAction.onClick}>
+              <Share2 size={16} />
+            </button>}
+            <button type="button" aria-label={activateLabel} onClick={handleOpen}>
+              <Expand size={17} />
+            </button>
+          </>
+        ) : shareAction ? (
           /* Preview stays the filled action, with Share a full outlined
              button after it: ActionBar would put its secondary before the
              primary, in the quiet style. */
@@ -1440,7 +1452,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >
           {status.text}
         </span>
-      ) : (
+      ) : compactPreview && !artifact.preview?.[0] ? null : (
         <span className="card__rail chat-artifact-card__loc text-xs text-ink-3" title={previewText}>
           {Ico.folder(12)}
           <span className="min-w-0 truncate">{previewText}</span>
@@ -2844,17 +2856,6 @@ export default function ChatView({
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState(null);
-  // On a phone the task menu opens from the top bar's title (MobileShell),
-  // anchored under it. A Compare pane has no task menu of its own.
-  useEffect(() => {
-    if (!isMobile || pane) return undefined;
-    const onOpen = (e) => {
-      setSettingsAnchor(e.detail?.rect || null);
-      setSettingsOpen(true);
-    };
-    window.addEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-  }, [isMobile, pane]);
   // Whether a data-vault form is currently active for this conversation.
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
@@ -3346,12 +3347,9 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
-  // A phone's top bar already names the task, and its title opens the task
-  // menu (MobileShell's 'anton:open-task-menu'), so the chat starts with the
-  // conversation, not a second header. Rename edits the title in place, so
-  // the header comes back for as long as that takes.
-  const showHeader = !pane && (!isMobile || titleEditing);
-  const headerRows = showHeader
+  // The header takes a grid row only when it renders inside the chat.
+  const headerTarget = useContext(MobileChatHeaderTarget);
+  const headerRows = !pane && !headerTarget
     ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
     : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
@@ -3628,6 +3626,13 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
+  const mobileNavigation = connectFormNavigation
+    ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
+    : [
+        project?.name && { id: 'project', label: t('chatView.header.openProject', { project: projectLabel(project) }), onClick: () => onOpenProject?.(project) },
+        { id: 'projects', label: t('chatView.header.allProjects'), onClick: onOpenProjectsList },
+      ].filter(Boolean);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
@@ -3664,7 +3669,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : headerRows} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3709,12 +3714,12 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {showHeader && (<div
+        {!pane && (<ChatHeaderPlacement><div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
           // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3724,7 +3729,8 @@ export default function ChatView({
               inject as the first assistant message — that's stable
               across the lifetime of the task whether or not the
               form is currently mounted in the rail. */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="chat-route-heading flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {!isMobile && <div className="chat-route-ancestors contents">
             {(() => {
               // The "Apps" crumb only makes sense while the form
               // panel is on screen — the user is mid-flow connecting
@@ -3733,11 +3739,10 @@ export default function ChatView({
               // pinned to a project, so the breadcrumb pivots to the
               // standard `Projects > <project>` shape and the Apps
               // context falls away.
-              const hasConnectIntro = Array.isArray(task?.messages)
-                && task.messages.some((m) => m && m._kind === 'connect_intro');
-              if (hasConnectIntro && formActive) {
+              if (connectFormNavigation) {
                 return (
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.apps')}
                     onClick={() => onNavigateToConnectors?.()}
                     title={t('chatView.header.connectAppsAndData')}
@@ -3747,6 +3752,7 @@ export default function ChatView({
               return (
                 <>
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.projects')}
                     onClick={() => onOpenProjectsList?.()}
                     title={t('chatView.header.allProjects')}
@@ -3755,6 +3761,7 @@ export default function ChatView({
                     <>
                       <CrumbSep />
                       <CrumbButton
+                        className="max-sm:min-h-11"
                         label={projectLabel(project)}
                         onClick={() => onOpenProject?.(project)}
                         title={t('chatView.header.openProject', { project: projectLabel(project) })}
@@ -3765,10 +3772,11 @@ export default function ChatView({
                 </>
               );
             })()}
-            <CrumbSep />
+            </div>}
+            {!isMobile && <CrumbSep />}
             <div
               {...titleHoverProps}
-              className="flex items-center gap-1 min-w-0 flex-1"
+              className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
                 <input
@@ -3797,6 +3805,9 @@ export default function ChatView({
                   // dbl-click edits), hence not the component itself.
                   className="flex-1 min-w-0 font-display font-semibold text-[13px] tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
                 />
+              ) : isMobile && !pane && !formActive ? (
+                <MobileChatIndex title={task.title || t('shell:mobile.untitledTask')} scrollRef={scrollRef}
+                  pause={stick.pause} scrollToBottom={scrollToBottom} />
               ) : (
                 <span
                   role="button"
@@ -3845,10 +3856,10 @@ export default function ChatView({
                     // inline — resting/hover background+color moved to className
                     // so hover: can win (see the rail-toggle button above for why).
                     style={{
-                      opacity: titleControlsShown ? 1 : 0,
-                      pointerEvents: titleControlsShown ? 'auto' : 'none',
+                      opacity: isMobile || titleControlsShown ? 1 : 0,
+                      pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -3862,13 +3873,14 @@ export default function ChatView({
               title now (above) so it stays visually attached to the
               task it acts on. */}
           <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </div></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
             here — the focused three-action set matches the project
             detail header's pattern. */}
         <TaskMenu
+          navigationItems={isMobile ? mobileNavigation : undefined}
           task={task}
           projects={projects}
           agentLabel={agentLabel}
@@ -3913,7 +3925,7 @@ export default function ChatView({
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (

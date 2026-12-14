@@ -446,6 +446,11 @@
     "csvShownOfTotal": "Showing first {count, number} of {total, number} rows."
   },
   "header": {
+    "viewport": "Preview layout",
+    "phone": "Phone",
+    "fitDesktop": "Fit desktop to screen",
+    "desktop": "Desktop at full size",
+    "tools": "Artifact tools",
     "showInFinder": "Show in Finder",
     "showInFolder": "Show in folder",
     "cannotEdit": "This artifact cannot be edited here",

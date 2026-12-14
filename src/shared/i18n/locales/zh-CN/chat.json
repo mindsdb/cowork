@@ -704,6 +704,8 @@
       "placeholder": "选择一个示例，或描述你自己的任务"
     },
     "samplePrompts": "示例提示词",
+    "startNew": "开始新任务",
+    "allActions": "全部操作",
     "pillsAriaLabel": "任务类型",
     "own-work": {
       "chipLabel": "你的工作",

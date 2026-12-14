@@ -48,6 +48,17 @@ test('live artifacts page accessibility with its header and empty state visible'
 
 for (const { view, title, action } of PAGES) {
   for (const width of [1440, 800, 390]) {
+    // The mobile shell owns the Artifacts title. The view starts with its empty state.
+    if (view === 'artifacts' && width === 390) {
+      test('Artifacts at 390px shows the empty state without a duplicate header', async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/?view=artifacts');
+        await expect(page.getByText('No artifacts yet')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Artifacts', exact: true })).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      });
+      continue;
+    }
     test(`${title} at ${width}px: the description wraps at its column edge`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/?view=${view}`);

@@ -704,6 +704,8 @@
       "placeholder": "Escolha um exemplo ou descreva sua própria tarefa"
     },
     "samplePrompts": "Exemplos de prompts",
+    "startNew": "Comece algo novo",
+    "allActions": "Todas as ações",
     "pillsAriaLabel": "Tipos de tarefa",
     "own-work": {
       "chipLabel": "Seu trabalho",

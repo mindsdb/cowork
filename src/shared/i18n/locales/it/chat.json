@@ -704,6 +704,8 @@
       "placeholder": "Scegli un esempio o descrivi la tua attività"
     },
     "samplePrompts": "Prompt di esempio",
+    "startNew": "Inizia qualcosa di nuovo",
+    "allActions": "Tutte le azioni",
     "pillsAriaLabel": "Tipi di attività",
     "own-work": {
       "chipLabel": "Il tuo lavoro",

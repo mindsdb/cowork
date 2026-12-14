@@ -201,6 +201,7 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  hideProjectPicker = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -1809,7 +1810,7 @@ export default function Composer({
                 {metaTrailing}
               </span>
             </>
-          ) : (
+          ) : hideProjectPicker ? null : (
             <>
               {/* Wrap the pill in its own relative anchor so the
                   menu (position: absolute) measures against the pill,

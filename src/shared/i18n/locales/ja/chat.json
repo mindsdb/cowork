@@ -704,6 +704,8 @@
       "placeholder": "サンプルを選ぶか、自分のタスクを入力してください"
     },
     "samplePrompts": "プロンプトの例",
+    "startNew": "新しいタスクを始める",
+    "allActions": "すべてのアクション",
     "pillsAriaLabel": "タスクの種類",
     "own-work": {
       "chipLabel": "自分の仕事",

@@ -151,3 +151,37 @@
 }
 .chat-minimap__prompt { -webkit-line-clamp: 1; font-weight: 500; }
 .chat-minimap__answer { -webkit-line-clamp: 3; color: var(--ink-3); }
+
+.mobile-index-trigger, .mobile-index-sheet button {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px;
+  cursor: pointer; color: var(--ink); border: 0; padding: 0; background: transparent;
+  font: 500 15px/1.35 var(--font-body); text-align: start;
+}
+.mobile-index-trigger svg, .mobile-index-sheet svg { flex: none; }
+.mobile-index-backdrop, .mobile-index-viewport { position: fixed; inset: 0; z-index: 1200; }
+.mobile-index-backdrop {
+  background: rgb(0 0 0 / 35%); opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  transition: opacity 220ms ease;
+}
+.mobile-index-viewport { display: flex; align-items: flex-end; pointer-events: none; }
+.mobile-index-sheet {
+  pointer-events: auto; width: 100%; max-height: 78dvh; display: flex; flex-direction: column;
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface); color: var(--ink); border-radius: 22px 22px 0 0;
+  transform: translateY(var(--drawer-swipe-movement-y, 0px));
+  transition: transform 250ms cubic-bezier(.32,.72,0,1);
+}
+.mobile-index-grip { width: 38px; height: 4px; background: var(--line); border-radius: 4px; align-self: center; flex: none; }
+.mobile-index-sheet button { min-width: 44px; justify-content: center; }
+.mobile-index-sheet > :last-child button {
+  width: 100%; justify-content: flex-start; min-height: 50px; padding: 10px 2px;
+  gap: 12px; font-size: 14px; font-weight: 400; border-top: 1px solid var(--line);
+}
+.mobile-index-sheet button span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.mobile-index-sheet button:active { background: var(--surface-2); }
+.mobile-index-sheet:is([data-starting-style], [data-ending-style]) { transform: translateY(100%); }
+.mobile-index-backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+.mobile-index-sheet[data-swiping], .mobile-index-backdrop[data-swiping] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mobile-index-sheet, .mobile-index-backdrop { transition: none; }
+}

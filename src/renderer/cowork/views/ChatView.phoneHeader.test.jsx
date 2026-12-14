@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../platform/host', () => ({
   host: {
@@ -14,7 +14,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
-import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
+import MobileShell from '../components/MobileShell';
 
 const task = {
   id: 'conv-a',
@@ -35,27 +35,30 @@ let wide;
 beforeEach(() => { wide = window.innerWidth; });
 afterEach(() => setWidth(wide));
 
-// On a phone the top bar (MobileShell) names the task and opens its menu, so
-// the chat drops its own breadcrumb header and starts with the conversation.
 describe('ChatView on a phone', () => {
-  it('has no breadcrumb header, and the top bar title opens the task menu', () => {
+  it('opens the task menu from the single mobile header and keeps the call in the corner', () => {
     setWidth(390);
-    render(<ChatView task={task} onSend={vi.fn()} onDeleteTask={vi.fn()} />);
+    const { container } = render(
+      <MobileShell route="task" currentTask={task} tasks={[task]} projects={[]} artifacts={[]} scheduled={[]}
+        callShortcut={{ label: 'Call Anton', onClick: vi.fn() }} onShowBrowser={vi.fn()}>
+        <ChatView task={task} onSend={vi.fn()} onDeleteTask={vi.fn()} />
+      </MobileShell>,
+    );
     expect(screen.getByText('Here they are.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
+    const top = container.querySelector('.mshell__top');
+    expect([...top.querySelectorAll('button')].slice(-2).map(b => b.getAttribute('aria-label')))
+      .toEqual(['Show browser', 'Call Anton']);
     expect(screen.queryByRole('menuitem', { name: /delete/i })).toBeNull();
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent(OPEN_TASK_MENU_EVENT, { detail: { rect: { top: 0, left: 0, bottom: 40, right: 200, width: 200, height: 40 } } }));
-    });
+    fireEvent.click(within(top).getByRole('button', { name: 'Task menu' }));
     expect(screen.getByRole('menuitem', { name: /delete/i })).toBeTruthy();
   });
 
-  it('keeps the breadcrumb header on a wider screen, where the top bar event does nothing', () => {
+  it('keeps the breadcrumb header on a wider screen', () => {
     setWidth(1280);
     render(<ChatView task={task} onSend={vi.fn()} onDeleteTask={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Projects' })).toBeTruthy();
-    act(() => { window.dispatchEvent(new CustomEvent(OPEN_TASK_MENU_EVENT, { detail: {} })); });
     expect(screen.queryByRole('menuitem', { name: /delete/i })).toBeNull();
   });
 });

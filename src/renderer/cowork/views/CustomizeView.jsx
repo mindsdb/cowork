@@ -870,17 +870,17 @@ export default function CustomizeView({
           title: t('connections.empty.title'),
           description: t('connections.empty.description', { agent: agentLabel }),
           action: { label: t('connections.empty.action'), onClick: handleConnectNew },
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
-          <CardGrid className="px-8 pb-[60px]">
+          <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
             {visible.map((c) => (
               <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </CardGrid>
         ) : (
-          <ListGroup className="mx-8 mb-[60px]">
+          <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
             {visible.map((c) => (
               <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
