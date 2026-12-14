@@ -1427,5 +1427,42 @@
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"
+  },
+  "history": {
+    "tab": "履歴",
+    "title": "{agent} へのあなたの回答",
+    "titleWorkItem": "この作業項目でのあなたの回答",
+    "order": "· 新しい順",
+    "empty": "まだ回答はありません。回答した確認はここに移ります。",
+    "loading": "回答を読み込んでいます…",
+    "failed": "回答を読み込めませんでした。",
+    "retry": "再試行",
+    "showMore": "さらに表示",
+    "note": "あなたのメモ:「{note}」",
+    "byAuto": "{answer} · Auto による",
+    "kinds": {
+      "sign_off": "承認",
+      "picks": "選択"
+    },
+    "answers": {
+      "allow": "許可",
+      "own": "自分で入力した回答",
+      "allow_once": "1 回だけ許可",
+      "allow_rule": "常に許可",
+      "deny": "拒否",
+      "start": "開始",
+      "not_now": "後で",
+      "sign_off": "承認済み",
+      "send_back": "差し戻し",
+      "rerun": "再実行",
+      "approve_review_edits": "変更を承認",
+      "keep": "保持",
+      "revert": "元に戻した",
+      "end_agent": "エージェントを終了",
+      "keep_running": "実行を継続",
+      "save": "保存済み",
+      "edit": "編集して保存",
+      "drop": "破棄"
+    }
   }
 }
