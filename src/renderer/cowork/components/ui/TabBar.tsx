@@ -29,7 +29,6 @@ import { cn } from "../../lib/cn";
 export function TabBarRoot({ className, ...props }: React.ComponentPropsWithoutRef<"nav">) {
   return (
     <nav
-      aria-label="Primary"
       data-slot="tab-bar"
       className={cn("grid shrink-0 auto-cols-fr grid-flow-col items-center gap-1 border-solid border-x-0 border-b-0 border-t border-line bg-surface px-2 py-1.5", className)}
       {...props}
