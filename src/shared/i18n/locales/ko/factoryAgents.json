@@ -112,7 +112,8 @@
     "taskDeleted": "작업이 삭제되었습니다",
     "chatDeleted": "채팅이 삭제되었습니다",
     "archived": "작업이 보관되었습니다",
-    "recordsDeleted": "기록 삭제됨 · 발견한 내용과 PR은 남습니다"
+    "recordsDeleted": "기록 삭제됨 · 발견한 내용과 PR은 남습니다",
+    "trayWorking": "트레이에서 보낸 메모를 처리하는 중 · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex가 아직 Cowork의 후크를 신뢰하지 않으므로 /hooks에서 신뢰하세요",

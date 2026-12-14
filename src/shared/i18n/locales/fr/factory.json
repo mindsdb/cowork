@@ -138,6 +138,13 @@
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
+    "noKind": "Choisi par « Démarrer le travail »",
+    "noKindName": "Type : choisi par « Démarrer le travail »",
+    "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
+    "offReasons": {
+      "project": "Choisissez un projet",
+      "text": "Décrivez le travail"
+    },
     "model": "Modèle",
     "effort": "Effort",
     "defaultModel": "Modèle par défaut",
@@ -1441,5 +1448,12 @@
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
     }
+  },
+  "sendRecord": {
+    "list": "Vos messages à {agent}",
+    "working": "{agent} travaille sur votre message · {time}",
+    "retryClosed": "Ce message ne peut plus être renvoyé. Résolvez-le.",
+    "resolveFailed": "Impossible de résoudre le message. Réessayez dans un instant.",
+    "reconnecting": "Reconnexion… vos messages à jour à {time}"
   }
 }

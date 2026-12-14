@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { TRAY_REASONS } from '../src/shared/factory-contract';
+import { TRAY_ATTENTION_REASONS, TRAY_REASONS, type TrayReason } from '../src/shared/factory-contract';
 import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 
 /* happy-dom has no layout, so whether the reader keeps its place when a new
@@ -442,7 +442,11 @@ function textLines(element: Element, share: number): { full: number; narrow: num
 const MAX_REASON_LINES = 5;
 /* Japanese and Korean words: kana or Hangul, which Chinese text has none of. */
 const KANA_OR_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const NOTICE_REASONS = TRAY_REASONS;
+/* The reasons a send comes back to the tray with. A `needs_attention`
+   send's own reasons show on its Sent row (stalledLine), never in the
+   footer, and `tab_gone` is both. */
+const NOTICE_REASONS = TRAY_REASONS.filter(reason =>
+  reason === 'tab_gone' || !(TRAY_ATTENTION_REASONS as readonly TrayReason[]).includes(reason));
 /* Desktop main's failures with words of their own, and those words' key. */
 const FAILURES = [['unavailable', 'failed'], ['page_check_failed', 'page_check_failed']] as const;
 /* The reasons whose send gets a row under Sent, and that row's words. */
@@ -805,7 +809,8 @@ test('the writer thread follows the first sent passage across edits and resolves
 
   await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(thread).toBeHidden();
-  const resolved = page.getByRole('button', { name: /Resolved.*1/ });
+  /* The page's own fold; the tray's Resolved fold counts the send too. */
+  const resolved = page.getByLabel('Page', { exact: true }).getByRole('button', { name: /Resolved.*1/ });
   await expect(resolved).toHaveAttribute('aria-expanded', 'false');
   const reopenedTray = await openThreadTray(page);
   const resolvedSends = reopenedTray.getByRole('button', { name: /Resolved/ });

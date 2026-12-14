@@ -342,8 +342,9 @@ export const FIRST_AGENTS = ['start_work', 'pr_review', 'review'] as const satis
 export type FirstAgent = (typeof FIRST_AGENTS)[number];
 
 /* Mirrored as first_agent in cowork-server's cowork/factory/first_start.py.
-   The agent a work item's first Start launches, by its kind of work. */
-export function firstAgentFor(kind: WorkKind): FirstAgent {
+   The agent a work item's first Start launches, by its kind of work: Start
+   work for a work item with no kind, which Start work picks. */
+export function firstAgentFor(kind: WorkKind | null): FirstAgent {
   if (kind === 'pr_review') return 'pr_review';
   return kind === 'pr_fix' ? 'review' : 'start_work';
 }
@@ -1222,6 +1223,13 @@ export const FACTORY_TRAY_RELEASE_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/r
    note, rebuilds the send's message from its stored lines, and answers the
    TraySendRow. Only on a `queued` send (`send_not_queued`). */
 export const FACTORY_TRAY_SEND_NOTES_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/notes';
+/* The user's Retry on a `needs_attention` send, or Ask again on a
+   `finished_unanswered` one. Desktop main posts a TrayRetry, and the sidecar
+   checks every note against the page's head, as Send does, and answers a
+   TraySendAnswer under the same send id: `to_type`, `queued` or `held`, or
+   the 422 `stale_passage` that returns the notes. Any other state answers
+   `send_not_retryable`. */
+export const FACTORY_TRAY_RETRY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/retry';
 
 /* A tray route with its `{note_id}` or `{send_id}` filled, encoded as one path segment. */
 export function trayNotePath(noteId: string): string {
@@ -1241,6 +1249,9 @@ export function trayReleasePath(sendId: string): string {
 }
 export function traySendNotesPath(sendId: string): string {
   return FACTORY_TRAY_SEND_NOTES_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
+export function trayRetryPath(sendId: string): string {
+  return FACTORY_TRAY_RETRY_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
 
 /* The longest message desktop main types into a Claude Code tab; a longer set
@@ -1272,6 +1283,17 @@ export const TRAY_DRAIN_MARGIN_SECONDS = 2;
    well inside it while a dialog that fires no hook holds the message, and
    the window reloads the tray once it passes. */
 export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
+/* How long a typed tray send or text send may wait for the prompt that
+   holds its message before it reads Needs attention, "typed, not sent":
+   counted from Cowork's Enter, from the latest `written` report while a
+   dialog holds the message, or, for a send typed while the writer's turn
+   ran, from that turn's end. */
+export const TRAY_SUBMIT_CHECK_SECONDS = 30;
+/* How long a send may wait in desktop main's send queue, past the later of
+   its queuing and the writer's last turn end, before it reads Needs
+   attention. A send held because the writer waits on the user (`needs_you`)
+   keeps waiting, since that ask waits in the Inbox. */
+export const TRAY_QUEUED_CHECK_SECONDS = 600;
 
 /* Where a send stands. `read` is recorded when a prompt the writer submitted
    holds the send's whole message: its send id and every typed part, in order
@@ -1294,11 +1316,27 @@ export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
    its message parts and its hold reason (TRAY_HOLD_REASONS), and desktop
    main keeps it in the writer's send queue. A release check that finds the
    writer can take text moves it to `sending`. Desktop main's `removed` or
-   `tab_gone` report returns it and closes it for good. */
-export const TRAY_SEND_STATES = ['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const;
+   `tab_gone` report returns it and closes it for good.
+
+   `needs_attention` is a send that stalled after it left the tray, with a
+   reason in TRAY_ATTENTION_REASONS: its notes stay out of the tray, and only
+   the user's Retry types it again. `finished_unanswered` is a send whose
+   reading turn ended with a Stop and no answer, which the user's Ask again
+   types again. Resolve or Back to tray ends either, and a late prompt that
+   reads a `typed_not_sent` send moves it to `read`. */
+export const TRAY_SEND_STATES = [
+  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
+  'finished_unanswered',
+] as const;
 export type TraySendState = (typeof TRAY_SEND_STATES)[number];
-/* The states the Sent tab lists and counts as open. */
-export const TRAY_OPEN_STATES = ['sending', 'queued', 'typed', 'next_step', 'read', 'answered'] as const satisfies readonly TraySendState[];
+/* The states the Sent tab lists and counts as open, with Resolve and Back to
+   tray, and that desktop main's limit of open sends for one tab counts. */
+export const TRAY_OPEN_STATES = [
+  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+] as const satisfies readonly TraySendState[];
+/* The states the user's Retry (`needs_attention`) and Ask again
+   (`finished_unanswered`) type again, under the same send id. */
+export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as const satisfies readonly TraySendState[];
 
 /* Why a send typed nothing, or waits in desktop main's send queue.
    `stale_passage`, `no_writer` and `harness_not_supported` are the send's 422
@@ -1346,14 +1384,32 @@ export const TRAY_OPEN_STATES = ['sending', 'queued', 'typed', 'next_step', 'rea
    (TRAY_REMOVED_REASONS) return a queued send that desktop main took out of
    its send queue unsent: the user's Remove, a quit or restart of Cowork, or
    a sign-out or account switch while the send was queued. Each closes the
-   send for good. */
+   send for good.
+
+   The last eight, with `tab_gone`, are a `needs_attention` send's reasons
+   (TRAY_ATTENTION_REASONS). */
 export const TRAY_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'tab_gone',
   'stale_passage', 'no_writer', 'harness_not_supported', 'input_not_clear', 'not_delivered', 'taken_back',
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
+  'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
+  'turn_error', 'writer_ended',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
+/* Why a send is `needs_attention`. `typed_not_sent`: no prompt held the
+   typed message within TRAY_SUBMIT_CHECK_SECONDS. `queued_too_long`: it
+   waited in the send queue TRAY_QUEUED_CHECK_SECONDS past the writer's last
+   turn end. `tab_gone`: its terminal went away while desktop main typed it.
+   The `writer_*` reasons and `turn_error` say how the turn that read the
+   notes ended: Cowork's Stop, an Interrupt the user's take-back didn't
+   cause or a quit of Cowork, a failure, the usage limit, an error the writer
+   reported, or the end of the writer's launch. */
+export const TRAY_ATTENTION_REASONS = [
+  'typed_not_sent', 'queued_too_long', 'tab_gone', 'writer_stopped', 'writer_interrupted', 'writer_failed',
+  'writer_limited', 'turn_error', 'writer_ended',
+] as const satisfies readonly TrayReason[];
+export type TrayAttentionReason = (typeof TRAY_ATTENTION_REASONS)[number];
 /* The reasons desktop main reports with a `queued` delivery. `needs_you`
    and `no_input_state` come from the agent list's fresh read just before
    Cowork types (tray-send.ts): the writer waits on the user (`waitingFor`),
@@ -1436,10 +1492,12 @@ export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
    the 422 reasons above. `send_queued` (409) refuses Resolve and Back to tray
    on a `queued` send, so the sidecar never closes a send desktop main may be
    typing. `send_not_queued` (409) refuses a release or a notes edit on a send
-   that is not `queued`. */
+   that is not `queued`. `send_not_retryable` (409) refuses Retry or Ask
+   again on a send outside TRAY_RETRY_STATES. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
+  'send_not_retryable',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -1523,6 +1581,8 @@ export interface TrayReturned {
   readonly agent_name: string;
   readonly reason: TrayReason;
   readonly returned_at: string;
+  /* The notes the returned send carried when it was made. */
+  readonly note_count: number;
 }
 export interface TrayNoteList {
   readonly notes: readonly TrayNote[];
@@ -1536,6 +1596,9 @@ export interface TraySendNote {
   readonly note_id: string;
   readonly resolved_version: number;
   readonly line: number;
+  /* The note's number in the tray, as the user saw it at Send, from 1. The
+     message names the passage by it, so the writer's answer can too. */
+  readonly number: number;
 }
 /* Mirrored as TrayScreenRead: what desktop main's mirror of one hosted tab
    read of its turn. The sidecar ignores a read of any session other than the
@@ -1745,6 +1808,15 @@ export interface TrayRelease {
   readonly attempt_id?: string | null;
 }
 
+/* Mirrored as TrayRetry: desktop main's body for the user's Retry or Ask
+   again. `attempt_id` names the try as a release's does, and the sidecar
+   answers a repeat of the try that moved the send to `sending`, while
+   nothing typed it yet, with `to_type` and the stored parts again. */
+export interface TrayRetry {
+  readonly screen: TrayScreenRead | null;
+  readonly attempt_id: string;
+}
+
 /* A release attempt's id (TrayRelease.attempt_id), which desktop main makes:
    `ra_` and 32 lowercase hex digits. */
 export const TRAY_RELEASE_ATTEMPT_ID_PATTERN = /^ra_[0-9a-f]{32}$/;
@@ -1772,6 +1844,18 @@ export interface TraySendChangedData {
   readonly note_count: number;
 }
 
+/* Mirrored as SendRecordChangedData in cowork-server's
+   cowork/factory/events.py: the data of a `send_record.changed` event, which
+   the sidecar writes at each move of a record that exists: desktop main's
+   writes, the sidecar's checks and joins, and the user's Resolve. The
+   envelope names the session the text went to. */
+export interface SendRecordChangedData {
+  readonly record_id: string;
+  readonly box: SendBox;
+  readonly state: SendRecordState;
+  readonly reason: SendRecordReason | null;
+}
+
 /*
  * Send records. A text send is the user's text that desktop main types into
  * a hosted tab from Chat or the coordinator's panel. Desktop main makes each
@@ -1797,6 +1881,12 @@ export const FACTORY_SEND_RECORD_PATH = FACTORY_SEND_RECORDS_PATH + '/{record_id
    `send_record_queued`, an unknown or malformed id 404 `not_found`, and a
    record already taken answers as it stands. */
 export const FACTORY_SEND_RECORD_TAKEN_PATH = FACTORY_SEND_RECORD_PATH + '/taken';
+/* The user's Resolve of a `needs_attention` or `finished_unanswered` record:
+   a POST with no body, behind the window's proof and scoped to the owner as
+   the PUT is. The sidecar moves the record to `resolved`, drops its text and
+   answers the SendRecordRow; a record already resolved answers as it
+   stands, and any other state answers 409 `send_record_not_open`. */
+export const FACTORY_SEND_RECORD_RESOLVE_PATH = FACTORY_SEND_RECORD_PATH + '/resolve';
 /* The start read: the owner's `queued` tray sends, with their notes, the
    `queued` send records nothing typed, with their text, and the closed
    records whose words no box took (QueuedSends). The sidecar first closes,
@@ -1812,16 +1902,22 @@ export function sendRecordPath(recordId: string): string {
 export function sendRecordTakenPath(recordId: string): string {
   return FACTORY_SEND_RECORD_TAKEN_PATH.replace('{record_id}', () => encodeURIComponent(recordId));
 }
+export function sendRecordResolvePath(recordId: string): string {
+  return FACTORY_SEND_RECORD_RESOLVE_PATH.replace('{record_id}', () => encodeURIComponent(recordId));
+}
 
 /* The method of each sidecar route desktop main's send queue calls
    (send-queue.ts), by the queue's name for the call. The paired contract
    test reads each route's method from the sidecar. */
 export const SEND_QUEUE_ROUTES = {
   release: { method: 'POST', path: FACTORY_TRAY_RELEASE_PATH },
+  retry: { method: 'POST', path: FACTORY_TRAY_RETRY_PATH },
   deliver: { method: 'POST', path: FACTORY_TRAY_DELIVERY_PATH },
   editNotes: { method: 'POST', path: FACTORY_TRAY_SEND_NOTES_PATH },
   writeRecord: { method: 'PUT', path: FACTORY_SEND_RECORD_PATH },
   takeRecord: { method: 'POST', path: FACTORY_SEND_RECORD_TAKEN_PATH },
+  resolveRecord: { method: 'POST', path: FACTORY_SEND_RECORD_RESOLVE_PATH },
+  records: { method: 'GET', path: FACTORY_SEND_RECORDS_PATH },
   queuedSends: { method: 'GET', path: FACTORY_QUEUED_SENDS_PATH },
 } as const;
 
@@ -1841,13 +1937,41 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    (`sign_off_delivery`). */
 export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
-/* Where a send record stands. `queued` waits in desktop main's send queue
-   and keeps its text. `written` is typed, and keeps only its text's SHA-256
-   and length, which mark the turn whose prompt holds it as the user's typed
-   words. `tab_gone` and `removed` left the queue unsent, and keep the text
-   until a box takes the words back (FACTORY_SEND_RECORD_TAKEN_PATH). */
-export const SEND_RECORD_STATES = ['queued', 'written', 'tab_gone', 'removed'] as const;
+/* The states desktop main writes. `queued` waits in desktop main's send
+   queue. `written` is typed; its text's SHA-256 and length mark the turn
+   whose prompt holds it as the user's typed words. `tab_gone` and `removed`
+   left the queue unsent, and keep the text until a box takes the words back
+   (FACTORY_SEND_RECORD_TAKEN_PATH). */
+export const SEND_RECORD_WRITE_STATES = ['queued', 'written', 'tab_gone', 'removed'] as const;
+export type SendRecordWriteState = (typeof SEND_RECORD_WRITE_STATES)[number];
+/* Where a send record stands: the states desktop main writes, and the ones
+   the sidecar moves a `written` record to after its typing. `read`: a prompt
+   of the writer's held the text. `answered`: its reading turn answered,
+   with Chat's reply, or for the coordinator's panel with a message to the
+   user or a work item change card. `needs_attention` stalled, with a reason
+   in SEND_RECORD_ATTENTION_REASONS. `finished_unanswered`: the reading turn
+   ended with a Stop and no answer. A record keeps its text from `queued`
+   until it is `answered` or `resolved` (SEND_RECORD_TEXT_STATES), so Retry
+   or Ask again, a `queued` write of the same text, can type it again. */
+export const SEND_RECORD_STATES = [
+  'queued', 'written', 'tab_gone', 'removed', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+  'resolved',
+] as const;
 export type SendRecordState = (typeof SEND_RECORD_STATES)[number];
+/* The states Retry or Ask again, a `queued` write, and Resolve take a
+   record from. */
+export const SEND_RECORD_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as const satisfies readonly SendRecordState[];
+/* The states the list of a session's records after their typing returns
+   (GET FACTORY_SEND_RECORDS_PATH?session_id=…, a SendRecordList, behind the
+   desktop's bearer and scoped to the owner), which the box that sent them
+   shows, oldest first. */
+export const SEND_RECORD_AFTER_STATES = [
+  'written', 'read', 'needs_attention', 'finished_unanswered',
+] as const satisfies readonly SendRecordState[];
+/* The states whose record keeps its text for a later Retry or Ask again. */
+export const SEND_RECORD_TEXT_STATES = [
+  'queued', 'written', 'read', 'needs_attention', 'finished_unanswered',
+] as const satisfies readonly SendRecordState[];
 /* A record's reason: why a `queued` record waits, the same hold reasons as
    TRAY_HOLD_REASONS, or why a `removed` record left the queue, the same as
    TRAY_REMOVED_REASONS, or `not_delivered`: its typing stopped after
@@ -1855,8 +1979,17 @@ export type SendRecordState = (typeof SEND_RECORD_STATES)[number];
 export const SEND_RECORD_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
   'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered',
+  'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
+  'turn_error', 'writer_ended',
 ] as const satisfies readonly TrayReason[];
 export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
+/* Why a record is `needs_attention`, as TRAY_ATTENTION_REASONS names them
+   for a tray send; a record whose terminal is gone closes `tab_gone`. */
+export const SEND_RECORD_ATTENTION_REASONS = [
+  'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
+  'turn_error', 'writer_ended',
+] as const satisfies readonly SendRecordReason[];
+export type SendRecordAttentionReason = (typeof SEND_RECORD_ATTENTION_REASONS)[number];
 /* The `detail` codes of the send record routes' refusals, which the sidecar
    also puts in ERROR_CODE_HEADER: `not_found` (404) for an unknown session
    or one the owner doesn't hold, `send_record_closed` (409) for a write on a
@@ -1864,9 +1997,11 @@ export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
    `invalid_argument` (422) for a body that breaks SendRecordWrite's rules,
    `harness_not_supported` (422) for a session that runs neither
    `claude_code` nor `codex_tab`, and `send_record_queued` (409) for a take
-   of a record still `queued`. */
+   of a record still `queued`, and `send_record_not_open` (409) for a
+   Resolve of a record outside SEND_RECORD_RETRY_STATES. */
 export const SEND_RECORD_REFUSALS = [
   'not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued',
+  'send_record_not_open',
 ] as const;
 export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
 
@@ -1884,7 +2019,9 @@ export interface SendRecordWrite {
   /* The answered sign-off whose line a `sign_off_delivery` record types:
      required with a queued write of that box, and refused otherwise. */
   readonly ask_id?: string | null;
-  readonly state: SendRecordState;
+  /* A `queued` write with `retry` on a record in SEND_RECORD_RETRY_STATES
+     is the user's Retry or Ask again, and carries the record's text. */
+  readonly state: SendRecordWriteState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;
   readonly box: SendBox;
@@ -1903,6 +2040,11 @@ export interface SendRecordWrite {
   /* When desktop main pressed Cowork's Enter, an aware time; required with
      `written`, refused otherwise. */
   readonly entered_at: string | null;
+  /* The user's Retry or Ask again, only with `queued`. The release check
+     writes `queued` again each second for an item still in the queue, so
+     without it a `queued` write on a record in SEND_RECORD_RETRY_STATES
+     answers the record as it stands, with no `delivered`. */
+  readonly retry: boolean;
 }
 
 /* Mirrored as SendRecordRow and SendRecordList: one text send as the
@@ -1922,6 +2064,11 @@ export interface SendRecordRow {
   readonly written_at: string | null;
   /* When a box took the words of a closed record back, or null. */
   readonly taken_at: string | null;
+  /* When a prompt of the writer's held the text, when its turn answered,
+     and when the user resolved the record. */
+  readonly read_at: string | null;
+  readonly answered_at: string | null;
+  readonly resolved_at: string | null;
 }
 export interface SendRecordList {
   readonly records: readonly SendRecordRow[];
@@ -2293,6 +2440,14 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* The `error` of cowork-server's 409 to a work item PATCH that names a kind
+   the work item can no longer take. The server's `patch_work_item`
+   (cowork/factory/work_items.py) refuses for three causes: the work item's
+   kind is fixed and the PATCH names another, the work item is closed and
+   Reopen returns it to In progress, or the work item has started and the kind
+   is PR review. */
+export const WORK_KIND_FIXED = 'work_kind_fixed';
+
 /* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [
   'feature', 'small_fix', 'debug', 'pr_review', 'pr_fix', 'refactor', 'tests',
@@ -2438,7 +2593,9 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  readonly work_kind: WorkKind;
+  /** Null when the user picked no kind: Start work then picks one as it
+   *  hands off. */
+  readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
   readonly opening?: StartPrefill | null;
   readonly memory_level: MemoryLevel | null;
@@ -2487,7 +2644,8 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  work_kind: WorkKind;
+  /** Null for a work item started with no kind, whose first agent is Start work. */
+  work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
   pick: FactoryStartPick;
