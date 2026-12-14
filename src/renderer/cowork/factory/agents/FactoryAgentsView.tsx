@@ -11,8 +11,9 @@
  * useFactoryInbox builds from the ask stream (useFactoryAsks), and never
  * opens a stream of its own. Its filters and Show cost are the user's saved
  * view. For its Anton agents' artifact links, it reads the artifact list of
- * each project an Anton agent works in (useProjectArtifacts). The load of the machine, which the line under the title showed,
- * is on the coordinator's page now (LoadCard). A row's Delete records… that
+ * each project an Anton agent works in (useProjectArtifacts). The load of
+ * the machine, which the line under the title showed, is on the
+ * coordinator's page now (LoadCard). A row's Delete records… that
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
