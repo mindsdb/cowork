@@ -12,7 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // Sharing off and already known, so the page doesn't hold its skeleton
@@ -100,6 +100,11 @@ const DESKTOP_ONLY = ['Preview', 'Show in Finder', 'Show in Explorer', 'Share', 
 
 function openKebab() {
   fireEvent.click(screen.getByLabelText('Artifact menu'));
+}
+
+// Delete from a card asks first; this accepts that confirm.
+async function confirmDelete() {
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 }
 
 afterEach(() => {
@@ -535,6 +540,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDelete();
 
     expect(api.unpublishArtifact).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
@@ -547,6 +553,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDelete();
 
     await vi.waitFor(() => expect(api.unpublishArtifact).toHaveBeenCalled());
   });
@@ -564,7 +571,7 @@ describe('delete gives feedback while it runs', () => {
     return { promise, resolve };
   };
 
-  it('marks the card Deleting… and disables the menu item', async () => {
+  it('marks the card and the confirm Deleting… until the delete ends', async () => {
     const gate = deferred();
     api.deleteArtifact.mockReturnValueOnce(gate.promise);
     toastAdd.mockClear();
@@ -574,15 +581,18 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDelete();
 
-    await screen.findByText('Deleting…');          // the menu item
-    expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(0);
+    // The confirm stays open and busy, and the card behind it says so too.
+    await within(screen.getByRole('dialog')).findByText('Deleting…');
+    expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(1);
 
     gate.resolve();
     // Dropping the card is App's job (it owns the list); see App.artifactsCount.test.jsx.
     await vi.waitFor(() => expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Deleted.', type: 'success' }),
     ));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('clears the phase when the delete fails, so the card is usable again', async () => {
@@ -593,6 +603,7 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDelete();
 
     // The row survives a failure, and must not be left stuck in Deleting….
     await vi.waitFor(() => expect(screen.queryByText('Deleting…')).toBeNull());

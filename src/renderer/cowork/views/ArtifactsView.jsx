@@ -34,6 +34,7 @@ import {
 import { noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
 import { deleteArtifactWithPage } from '../lib/artifactDelete';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../components/artifact/ArtifactDeleteConfirm';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../lib/liveAppSharing';
@@ -995,6 +996,14 @@ export default function ArtifactsView({
     }
   };
 
+  // A single delete from a card or row menu asks first, like the viewer's.
+  const deletion = useArtifactDeleteConfirm();
+  const [trashTarget, setTrashTarget] = useState(null);
+  const requestTrash = (artifact) => {
+    setTrashTarget(artifact);
+    deletion.request();
+  };
+
   const handleTrash = async (artifact) => {
     if (artifact?.capabilities?.canEdit === false) {
       showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
@@ -1261,7 +1270,7 @@ export default function ArtifactsView({
       onUpdate={handleUpdate}
       onShareLiveApp={setShareTarget}
       onLaunchLiveApp={launchOf(a)}
-      onDelete={handleTrash}
+      onDelete={requestTrash}
       onOpenProject={onOpenProject}
       phase={statusByPath[a.path]}
       isMacPlatform={isMacPlatform}
@@ -1448,6 +1457,10 @@ export default function ArtifactsView({
           showToast({ kind: 'ok', message: tp(action === REMOVE_ACTION.DELETE ? 'projectSharing.remove.deleted' : 'projectSharing.remove.givenBack') });
         }}
       />
+      <ArtifactDeleteConfirm
+        title={trashTarget ? displayTitle(trashTarget) : ''}
+        dialog={deletion.dialog(() => handleTrash(trashTarget))}
+      />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
@@ -1622,7 +1635,7 @@ export default function ArtifactsView({
               icon: Ico.trash(14),
               danger: true,
               disabled: busyA,
-              onClick: () => handleTrash(a),
+              onClick: () => requestTrash(a),
             });
           }
           // Someone else's artifact in the caller's own project: delete it or

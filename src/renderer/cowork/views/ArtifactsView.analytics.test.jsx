@@ -3,7 +3,7 @@
 // reports for itself (PublishMenu.viewerAnalytics.test.jsx).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../lib/deployment', () => ({ PLATFORM_UI: false }));
 // Sharing off and already known, so the page doesn't hold its skeleton
@@ -62,6 +62,11 @@ function openMenuItem(name) {
   fireEvent.click(screen.getByText(name));
 }
 
+// Delete from a card asks first; this accepts that confirm.
+async function confirmDelete() {
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+}
+
 describe('Artifacts page sharing analytics', () => {
   it("clears the card's page id on Stop sharing", async () => {
     api.unpublishArtifact.mockResolvedValue({});
@@ -98,6 +103,7 @@ describe('Artifacts page sharing analytics', () => {
     api.deleteArtifact.mockResolvedValue(undefined);
     render(<ArtifactsView artifacts={[published]} onArtifactChanged={vi.fn()} />);
     openMenuItem('Delete');
+    await confirmDelete();
     await waitFor(() => expect(report.reportWithdrawal).toHaveBeenCalledTimes(1));
     expect(report.reportWithdrawal.mock.calls[0][1]).toMatchObject({ entry: 'list_delete', leftLive: true });
   });
@@ -107,6 +113,7 @@ describe('Artifacts page sharing analytics', () => {
     api.deleteArtifact.mockResolvedValue(undefined);
     render(<ArtifactsView artifacts={[published]} onArtifactChanged={vi.fn()} />);
     openMenuItem('Delete');
+    await confirmDelete();
 
     await waitFor(() => expect(report.reportWithdrawal).toHaveBeenCalledTimes(1));
     expect(report.reportWithdrawal.mock.calls[0][1]).toMatchObject({
@@ -119,6 +126,7 @@ describe('Artifacts page sharing analytics', () => {
     api.deleteArtifact.mockResolvedValue(undefined);
     render(<ArtifactsView artifacts={[published]} onArtifactChanged={vi.fn()} />);
     openMenuItem('Delete');
+    await confirmDelete();
 
     await waitFor(() => expect(report.reportWithdrawal).toHaveBeenCalledTimes(1));
     expect(api.unpublishArtifact).not.toHaveBeenCalled();
@@ -133,12 +141,14 @@ describe('Artifacts page sharing analytics', () => {
     api.deleteArtifact.mockRejectedValueOnce(new Error('publisher unavailable'));
     const { unmount } = render(<ArtifactsView artifacts={[published]} onArtifactChanged={vi.fn()} />);
     openMenuItem('Delete');
+    await confirmDelete();
     await waitFor(() => expect(toast.add).toHaveBeenCalled());
     unmount();
 
     api.deleteArtifact.mockResolvedValue(undefined);
     render(<ArtifactsView artifacts={[unpublished]} onArtifactChanged={vi.fn()} />);
     openMenuItem('Delete');
+    await confirmDelete();
     await waitFor(() => expect(api.deleteArtifact).toHaveBeenCalledTimes(2));
 
     expect(report.reportWithdrawal).not.toHaveBeenCalled();

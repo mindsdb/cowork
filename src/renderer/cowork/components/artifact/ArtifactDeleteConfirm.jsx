@@ -1,6 +1,7 @@
-// Delete from a preview, the artifact viewer's and the doc pane's: the
-// confirmation, busy while the caller's delete runs, closed whichever way the
-// delete went. What a delete does and says is the caller's.
+// Delete of one artifact from the artifact viewer, the doc pane or a Live
+// Artifacts card or row: the confirmation, busy while the caller's delete
+// runs, closed whichever way the delete went. What a delete does and says is
+// the caller's.
 import { useState } from 'react';
 import { ConfirmModal } from '../ConfirmModal';
 import { useTranslation } from '../../../lib/i18n';
