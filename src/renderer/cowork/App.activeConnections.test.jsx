@@ -240,4 +240,3 @@ describe("the side panel's MCP tool sizes", () => {
       .toHaveTextContent('1 tool · about 700 tokens per message'));
   });
 });
-

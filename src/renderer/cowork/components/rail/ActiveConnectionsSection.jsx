@@ -134,7 +134,7 @@ function ToolContextLine({ name, row, loading }) {
  */
 export function ActiveConnectionsSection({ connections, disabledConnections = [], onToggleConnection }) {
   const { t } = useTranslation('shell');
-  const hasMcp = Array.isArray(connections) && connections.some(isMcpConnection);
+  const hasMcp = Array.isArray(connections) && connections.some((c) => isMcpConnection(c) && !needsReconnect(c));
   const context = useToolContext(disabledConnections, hasMcp);
   if (!Array.isArray(connections) || connections.length === 0) return null;
   const off = new Set((disabledConnections || []).map((d) => connectionMuteKey(d.engine, d.name)));

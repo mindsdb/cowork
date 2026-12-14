@@ -81,13 +81,23 @@ describe('ActiveConnectionsSection', () => {
     expect(screen.getByRole('switch', { name: 'Disable Work mail for this chat' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('shows no tool size for a revoked MCP connection', async () => {
+  it('asks for no tool sizes when the only MCP connection is revoked', () => {
     api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
-    render(<ActiveConnectionsSection connections={[{ ...HUBSPOT, status: 'needs_reconnect' }]} onToggleConnection={() => {}} />);
+    render(<ActiveConnectionsSection connections={[GMAIL, { ...HUBSPOT, status: 'needs_reconnect' }]} onToggleConnection={() => {}} />);
 
     expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
-    await waitFor(() => expect(api.fetchConnectionToolContext).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'Show the tools crm sends' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Listing tools…')).not.toBeInTheDocument();
+    expect(api.fetchConnectionToolContext).not.toHaveBeenCalled();
+  });
+
+  it('shows no tool size on a revoked MCP connection beside a working one', async () => {
+    const revoked = { ...CUSTOM, status: 'needs_reconnect' };
+    const revokedRow = { ...HUBSPOT_ROW, engine: CUSTOM.engine, name: CUSTOM.name };
+    api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW, revokedRow]);
+    render(<ActiveConnectionsSection connections={[HUBSPOT, revoked]} onToggleConnection={() => {}} />);
+
+    expect(await screen.findByRole('button', { name: 'Show the tools crm sends' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show the tools Acme Tracker sends' })).not.toBeInTheDocument();
   });
 
   it('leaves the switches unusable without a handler', () => {
