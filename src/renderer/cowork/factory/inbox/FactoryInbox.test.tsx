@@ -1513,25 +1513,24 @@ it.each([
   expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
-it("opens the work item's page from its title in a Library page's byline", async () => {
+it("opens the work item's page from its title in a Library page's Properties", async () => {
   const summary: PageSummary = {
     page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race', path: 'findings/retry-race.md',
     work_item_id: workItemUuid(12), work_item_title: 'Fix login', writer_session_id: 'start-12',
     writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
-    trashed_at: null, purge_at: null, file_missing: false,
+    trashed_at: null, file_missing: false,
   };
   const open = vi.fn();
   render(<WorkItemOpenerProvider value={open}>
     <LibraryPage summary={summary} listed connected onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
       onMarkUnread={() => {}} markDisabled markError={null} />
   </WorkItemOpenerProvider>);
-  const title = screen.getByRole('button', { name: 'Fix login' });
-  expect(title).toHaveClass('text-accent-2', 'dark:text-cyan-300', 'hover:underline', 'focus-visible:underline');
-  expect(title).not.toHaveClass('underline');
-  expect(title).not.toHaveClass('text-inherit');
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  const title = within(properties).getByRole('button', { name: 'Fix login' });
+  expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
   expect(open).toHaveBeenCalledWith(workItemUuid(12));
-  expect(screen.getByText(/Written by Start work on/)).toBeVisible();
+  expect(within(properties).getByText('Start work')).toBeVisible();
 });
 
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
@@ -1716,7 +1715,7 @@ describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
     work_item_id: workItemId, work_item_title: null, writer_session_id: 'b1', writer_flow_agent: 'build',
-    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, purge_at: null, file_missing: false,
+    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, file_missing: false,
   });
   const pages = [
     finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),

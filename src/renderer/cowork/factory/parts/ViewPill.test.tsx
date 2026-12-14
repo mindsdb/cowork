@@ -43,6 +43,22 @@ describe('ViewPill', () => {
     expect(screen.getByRole('tab', { name: 'Done 14' })).toHaveFocus();
   });
 
+  it('dims a disabled pill, which a press doesn\'t open', async () => {
+    render(<BaseTabs.Root defaultValue="open">
+      <PillsRow label="Work items">
+        <ViewPill value="open" count={8}>Open</ViewPill>
+        <ViewPill value="done" count={14} disabled>Done</ViewPill>
+      </PillsRow>
+    </BaseTabs.Root>);
+    const done = screen.getByRole('tab', { name: 'Done 14' });
+    expect(done).toHaveAttribute('aria-disabled', 'true');
+    expect(done).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('tab', { name: 'Open 8' })).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(done);
+    expect(done).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Open 8' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('keeps the actions outside the tablist', () => {
     render(<Views />);
     const filter = screen.getByRole('button', { name: 'Filter' });

@@ -49,7 +49,7 @@
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
     "note": "Aggiungi una nota al testo selezionato",
-    "toggleTray": "Apri o chiudi il vassoio",
+    "togglePanel": "Apri o chiudi il pannello destro",
     "sendTray": "Invia le note del vassoio",
     "oldestAsk": "Apri la richiesta meno recente",
     "hideSidebar": "Nascondi la barra laterale",

@@ -14,14 +14,19 @@ export function clockTime(timestamp: number): string {
 export interface VersionLabels {
   /* Who saved the version: the page's agent or another agent, "You", or "Your editor". */
   who: (version: PageVersion) => string;
+  /* What the version did, such as "Add the cause" or "restored version 2",
+     or null for a version that names nothing. */
+  detail: (version: PageVersion) => string | null;
   /* The line under "Version N": who saved it, then what the version did,
      such as "Build · Add the cause" or "You · restored version 2". */
   byline: (version: PageVersion) => string;
   /* A diff side's header, such as "Version 6 · Build". */
   side: (version: PageVersion) => string;
-  /* When the version was saved: "1 min ago" within the hour, "today, 9:02 PM"
-     later the same day, then the weekday within the past week, then the date. */
+  /* When the version was saved, as `at` names its time. */
   when: (version: PageVersion, now: number) => string;
+  /* An ISO time: "1 min ago" within the hour, "today, 9:02 PM" later the
+     same day, then the weekday within the past week, then the date. */
+  at: (time: string, now: number) => string;
 }
 
 /* The page whose versions the labels name. */
@@ -65,8 +70,15 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
     }
     return version.summary;
   }
+  function at(time: string, now: number): string {
+    const elapsed = now - Date.parse(time);
+    if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
+    const day = dayLabel(time, now, currentLocale());
+    return new Date(time).toDateString() === new Date(now).toDateString() ? t('history.today', { time: day }) : day;
+  }
   return {
     who,
+    detail,
     byline: version => {
       if (version.version === editBase) return t('edit.baseByline');
       const what = detail(version);
@@ -75,12 +87,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
     side: version => version.version === editBase
       ? t('edit.baseSide', { version: version.version })
       : t('history.side', { version: version.version, who: who(version) }),
-    when: (version, now) => {
-      const elapsed = now - Date.parse(version.created_at);
-      if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
-      const day = dayLabel(version.created_at, now, currentLocale());
-      return new Date(version.created_at).toDateString() === new Date(now).toDateString()
-        ? t('history.today', { time: day }) : day;
-    },
+    when: (version, now) => at(version.created_at, now),
+    at,
   };
 }

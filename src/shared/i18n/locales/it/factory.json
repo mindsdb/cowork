@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Cerca in Factory",
-    "hint": "Cerca elementi di lavoro, agenti, titoli delle pagine della Raccolta e oggetti dei messaggi.",
+    "hint": "Cerca elementi di lavoro, agenti, pagine della Raccolta e oggetti dei messaggi.",
     "noResults": "Nessun risultato in Factory.",
-    "onlyThisList": "Cerca solo in questo elenco:",
     "reminded": "Promemoria impostato",
     "onWorkItem": "Su {title}",
     "page": "Pagina",
@@ -875,11 +874,6 @@
     }
   },
   "tray": {
-    "button": "Vassoio",
-    "buttonNotes": "Vassoio, {count, plural, one {# nota} other {# note}}",
-    "buttonSent": "Vassoio, {count, plural, one {# inviato} other {# inviati}}",
-    "title": "Vassoio",
-    "notesTab": "Note",
     "sentTab": "Inviati",
     "countLine": "{count, plural, one {# nota in questa pagina} other {# note in questa pagina}}",
     "emptyTitle": "Ancora nessuna nota.",
@@ -902,38 +896,13 @@
       "resolve": "Impossibile risolvere l’invio.",
       "takeBack": "Impossibile riportare le note nel vassoio."
     },
-    "sendTo": "Invia a",
     "send": "Invia",
     "sending": "Invio in corso…",
     "sendAnyway": "Invia comunque",
     "writerFallback": "l’autore",
     "writer": {
-      "idle": "L’agente di {item} che ha scritto questa pagina. È inattivo, quindi le tue note vanno nel suo input.",
-      "idleNoItem": "L’agente che ha scritto questa pagina. È inattivo, quindi le tue note vanno nel suo input.",
-      "working": "L’agente di {item} che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
-      "workingNoItem": "L’agente che ha scritto questa pagina · al lavoro: le legge al prossimo passo",
-      "needs_you": "L’agente di {item} che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
-      "needs_youNoItem": "L’agente che ha scritto questa pagina · ha bisogno di te: le tue note attendono nella sua coda finché non rispondi",
-      "stopped": "L’agente di {item} che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
-      "stoppedNoItem": "L’agente che ha scritto questa pagina · fermo finché non riprende: le tue note attendono nella sua coda",
-      "no_input_state": "L’agente di {item} che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
-      "no_input_stateNoItem": "L’agente che ha scritto questa pagina · non può ricevere input adesso: le tue note attendono nella sua coda",
-      "tab_gone": "L’agente di {item} che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
-      "tab_goneNoItem": "L’agente che ha scritto questa pagina · il suo terminale non c’è più: le tue note restano nel vassoio",
-      "paused": "L’agente di {item} che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
-      "pausedNoItem": "L’agente che ha scritto questa pagina · in pausa senza la cartella del suo branch: le tue note attendono nella sua coda",
-      "restarted": "L’agente di {item} che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
-      "restartedNoItem": "L’agente che ha scritto questa pagina · Cowork si è riavviato mentre era in esecuzione: le tue note entrano solo se la sua scheda lo mostra inattivo, altrimenti attendono nella sua coda",
-      "unwatched": "L’agente di {item} che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
-      "unwatchedNoItem": "L’agente che ha scritto questa pagina · Cowork non sa quando riceve input: le tue note attendono nella sua coda",
-      "unknown": "L’agente di {item} che ha scritto questa pagina.",
-      "unknownNoItem": "L’agente che ha scritto questa pagina.",
-      "none": "nessun autore: hai scritto tu questa pagina",
-      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva",
-      "resume": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
-      "resumeNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
-      "resumeWithCoordinator": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note.",
-      "resumeWithCoordinatorNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note."
+      "none": "Nessun autore: hai scritto tu questa pagina.",
+      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva"
     },
     "reasons": {
       "needs_you": "Non inviato: {agent} ha bisogno di te. Rispondi alla sua richiesta, poi reinvia le note.",
@@ -952,7 +921,7 @@
       "writer_paused": "Non inviato: {agent} non riceve input finché Cowork non conferma che detiene la cartella del suo branch. Nella sua scheda premi «Riprendi agente», se compare, o attendi la riconnessione. Poi reinvia le note.",
       "taken_back_by_user": "Hai ripreso queste note da {agent}. Se {agent} ha già letto il messaggio di Cowork, potrebbe riceverle due volte.",
       "stopped_by_hook": "Un tuo hook ha fermato {agent} prima che rispondesse. Ha ancora il messaggio di Cowork e potrebbe agire su queste note, tornate nel vassoio. Se le reinvii, potrebbe riceverle due volte.",
-      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. Nella scheda Inviati delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
+      "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. In Inviati, dentro Commenti e note delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
       "switched_accounts": "Cowork ha cambiato account prima dell’invio."
