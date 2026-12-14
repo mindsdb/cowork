@@ -61,7 +61,7 @@ function rowText(label) {
 
 describe('UpdatesSection Factory row', () => {
   it('shows the digest of the Factory API markers when the Factory route answers', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'] });
+    routes.factory = async () => jsonRes({ factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-110'] });
     await renderDetails();
 
     expect(rowText('Factory')).toBe('Factory0123456789ab');

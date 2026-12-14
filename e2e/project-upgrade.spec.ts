@@ -67,7 +67,7 @@ test('desktop imports the legacy project catalogue once and keeps old project ID
     const before = catalogueSnapshot(home);
     sidecar = start();
     await waitForServer(sidecar, backend + '/api/v1/projects/', logPath);
-    expect((await (await fetch(backend + '/api/v1/factory/version')).json()).factory_api_markers).toContain('factory-api-91');
+    expect((await (await fetch(backend + '/api/v1/factory/version')).json()).factory_api_markers).toContain('factory-api-110');
     fixture(['--verify-backup']);
     expect(fs.readFileSync(logPath, 'utf8')).toContain('broken.json');
     expect(fs.readFileSync(logPath, 'utf8')).toContain('broken-folder.json');

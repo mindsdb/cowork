@@ -21,8 +21,8 @@ export const FACTORY_API_MARKER_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const FACTORY_API_MARKER_MAX_CHARS = 64;
 
 /* The marker that stands for the Factory API up to its last integer
-   version, 91: every route a gate on an integer version waits for. */
-export const FACTORY_API_BASELINE_MARKER = 'factory-api-91';
+   version, 110: every route a gate on an integer version waits for. */
+export const FACTORY_API_BASELINE_MARKER = 'factory-api-110';
 
 /* The digest the body carries in factory_api_version: the first 12 hex
    characters of the SHA-256 of the sorted markers joined by newlines

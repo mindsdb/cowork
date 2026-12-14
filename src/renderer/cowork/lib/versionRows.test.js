@@ -3,7 +3,7 @@ import { versionRows, BUILD_KIND_LABELS } from './versionRows';
 
 const info = (over = {}) => ({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null, ...over });
 const DIGEST = '0123456789ab';
-const FACTORY = { kind: 'version', version: DIGEST, markers: ['api-markers', 'factory-api-91'], branch: null, commit: null };
+const FACTORY = { kind: 'version', version: DIGEST, markers: ['api-markers', 'factory-api-110'], branch: null, commit: null };
 
 describe('versionRows', () => {
   it('reports the components in the settings panel order', () => {

@@ -20,7 +20,7 @@ beforeEach(() => {
   getVersionInfo.mockResolvedValue({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null });
   serverDiagnostics.mockResolvedValue({ recentLog: 'boom happened' });
   copyText.mockResolvedValue(true);
-  fetchFactoryVersion.mockResolvedValue({ kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-91'], branch: null, commit: null });
+  fetchFactoryVersion.mockResolvedValue({ kind: 'version', version: '0123456789ab', markers: ['api-markers', 'factory-api-110'], branch: null, commit: null });
 });
 
 const health = { server_version: '4.5.6', anton_version: '7.8.9' };

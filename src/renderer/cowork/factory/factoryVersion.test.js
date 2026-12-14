@@ -33,7 +33,7 @@ const jsonRes = (body, ok = true, status = 200) => ({
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
-const MARKERS = ['api-markers', 'factory-api-91'];
+const MARKERS = ['api-markers', 'factory-api-110'];
 /* factory_api_digest in cowork-server's cowork/factory/schemas.py. */
 const DIGEST = createHash('sha256').update(MARKERS.join('\n')).digest('hex').slice(0, 12);
 const body = (fields = {}) => ({ factory_api_version: DIGEST, factory_api_markers: MARKERS, ...fields });
@@ -57,7 +57,7 @@ describe('FACTORY_API_MARKERS', () => {
   });
 
   it.each([
-    ['factory-api-91', true],
+    ['factory-api-110', true],
     ['a', true],
     ['m'.repeat(FACTORY_API_MARKER_MAX_CHARS), true],
     ['m'.repeat(FACTORY_API_MARKER_MAX_CHARS + 1), false],
@@ -80,7 +80,7 @@ describe('compareFactoryApiMarkers', () => {
   });
 
   it('names the markers each side lacks', () => {
-    expect(compareFactoryApiMarkers(['factory-api-91', 'zz-new', 'aa-new'], MARKERS))
+    expect(compareFactoryApiMarkers(['factory-api-110', 'zz-new', 'aa-new'], MARKERS))
       .toEqual({ sidecarLacks: ['api-markers'], desktopLacks: ['aa-new', 'zz-new'] });
   });
 });
@@ -191,11 +191,11 @@ describe('fetchFactoryVersion', () => {
     ['a digest that is not 12 hex characters', body({ factory_api_version: DIGEST.toUpperCase() })],
     ['a long digest', body({ factory_api_version: `${DIGEST}0` })],
     ['no digest beside markers', { factory_api_markers: MARKERS }],
-    ['markers that are not a list', body({ factory_api_markers: 'factory-api-91' })],
+    ['markers that are not a list', body({ factory_api_markers: 'factory-api-110' })],
     ['null markers', body({ factory_api_markers: null })],
     ['an empty marker list', body({ factory_api_markers: [] })],
-    ['a marker that is not a string', body({ factory_api_markers: ['factory-api-91', 92] })],
-    ['a marker that breaks the pattern', body({ factory_api_markers: ['factory-api-91', 'Factory_API'] })],
+    ['a marker that is not a string', body({ factory_api_markers: ['factory-api-110', 92] })],
+    ['a marker that breaks the pattern', body({ factory_api_markers: ['factory-api-110', 'Factory_API'] })],
     ['a marker past the bound', body({ factory_api_markers: ['m'.repeat(FACTORY_API_MARKER_MAX_CHARS + 1)] })],
   ])('answers failed for %s', async (_label, payload) => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes(payload)));

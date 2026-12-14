@@ -4,7 +4,7 @@
 export const FACTORY_VERSION_PATH: '/factory/version';
 export const FACTORY_API_MARKER_PATTERN: RegExp;
 export const FACTORY_API_MARKER_MAX_CHARS: 64;
-export const FACTORY_API_BASELINE_MARKER: 'factory-api-91';
+export const FACTORY_API_BASELINE_MARKER: 'factory-api-110';
 export const BRANCH_MAX_CHARS: 255;
 
 /** The sorted contract markers this build is written against, one file each in ./api-markers. */

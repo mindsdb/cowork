@@ -103,13 +103,12 @@ describe('who Send reaches', () => {
     inbox(state, watch, 'Snapshot name', cause).sessions[0] as InboxAgent;
 
   /* cowork-server's STATE_ANSWERS in cowork/factory/tray.py, with `done`
-     read as a gone tab. A Stopped writer, whose turn the user's Stop ended,
-     takes text as an idle one does. The Inbox reads a state this build
+     read as a gone tab. Stopped writers require a confirmed resume. The Inbox reads a state this build
      lacks as null. */
   const answers: [string | null, TrayWriterState][] = [
     ['idle', 'idle'], ['working', 'working'],
     ['needs_you', 'needs_you'], ['waiting_on_trust', 'needs_you'], ['waiting_on_approval', 'needs_you'],
-    ['stopped', 'idle'], ['interrupted', 'stopped'], ['failed', 'stopped'],
+    ['stopped', 'stopped'], ['interrupted', 'stopped'], ['failed', 'stopped'],
     ['starting', 'no_input_state'], ['stopping', 'no_input_state'], ['waiting_outside', 'no_input_state'],
     ['limit_reached', 'no_input_state'], ['done', 'tab_gone'], [null, 'no_input_state'],
   ];
@@ -139,7 +138,7 @@ describe('who Send reaches', () => {
   it('reads a writer that ran while Cowork restarted by its row and its open ask', () => {
     const restarted = (state: string) => session(state, 'agent_list', 'sidecar_restarted');
     expect(writerState(restarted('idle'))).toBe('restarted');
-    expect(writerState(restarted('stopped'))).toBe('restarted');
+    expect(writerState(restarted('stopped'))).toBe('stopped');
     expect(writerState(restarted('working'))).toBe('restarted');
     expect(writerState(restarted('working'), true)).toBe('needs_you');
     expect(writerState(restarted('needs_you'))).toBe('needs_you');
@@ -149,7 +148,9 @@ describe('who Send reaches', () => {
   });
 
   it.each(WATCH_CAUSES.filter(cause => cause !== 'sidecar_restarted'))('reads a running writer below full for cause %s as unwatched', cause => {
-    for (const state of ['idle', 'stopped', 'working', 'needs_you', 'starting']) {
+    expect(writerState(session('stopped', 'agent_list', cause))).toBe('unwatched');
+    expect(writerState(session('stopped', 'agent_list', cause), true)).toBe('needs_you');
+    for (const state of ['idle', 'working', 'needs_you', 'starting']) {
       expect(writerState(session(state, 'agent_list', cause)), state).toBe('unwatched');
       expect(writerState(session(state, 'agent_list', cause), true), state).toBe('unwatched');
     }
@@ -185,7 +186,7 @@ describe('who Send reaches', () => {
     expect(writerState(session('working'), true)).toBe('needs_you');
     expect(writerState(session('working'), false)).toBe('working');
     expect(writerState(session('idle'), true)).toBe('idle');
-    expect(writerState(session('stopped'), true)).toBe('idle');
+    expect(writerState(session('stopped'), true)).toBe('needs_you');
     expect(writerState(session('interrupted'), true)).toBe('stopped');
     expect(trayRecipient(page, listed('claude_code'), asked('question'))).toMatchObject({ state: 'needs_you', row: 'working', openAsk: true });
     expect(trayRecipient(page, listed('claude_code'), asked('next_agent'))).toMatchObject({ state: 'working', openAsk: false });
@@ -284,7 +285,7 @@ describe('a writer factory-m0 paused', () => {
   });
 
   it.each(['build', 'debug', 'review'])('reads the folder of a running %s writer', flowAgent => {
-    for (const state of ['idle', 'stopped', 'working', 'needs_you', 'starting']) {
+    for (const state of ['idle', 'working', 'needs_you', 'starting']) {
       const snapshot = inbox(state, flowAgent);
       expect(folderWriter(trayRecipient(page, listed, snapshot), snapshot)).toBe('build-1');
     }

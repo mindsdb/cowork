@@ -139,7 +139,7 @@ beforeEach(() => {
 
 /* The version body of a sidecar that speaks API markers. */
 const FACTORY_VERSION_BODY = {
-  factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'], branch: 'factory-m0', commit: null,
+  factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-110'], branch: 'factory-m0', commit: null,
 };
 const factoryReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/version'));
 

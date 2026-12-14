@@ -20,7 +20,7 @@ vi.mock('../api', () => ({
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const MARKERS = ['api-markers', 'factory-api-91'];
+const MARKERS = ['api-markers', 'factory-api-110'];
 const version = (digest = '0123456789ab', markers = MARKERS) => json({
   factory_api_version: digest, factory_api_markers: markers, branch: 'factory-m0', commit: SHA,
 });

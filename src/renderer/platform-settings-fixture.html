@@ -27,8 +27,8 @@
       // one fewer (gap), or an integer version from before markers (integer).
       const health = new URLSearchParams(location.search).get('health');
       const sidecarVersion = {
-        match: { factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-91'] },
-        gap: { factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-91', 'resume-note'] },
+        match: { factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-110'] },
+        gap: { factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'resume-note'] },
         integer: { factory_api_version: 91 },
       }[health ?? 'match'];
       if (records !== null || health !== null) {
