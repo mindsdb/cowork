@@ -80,6 +80,7 @@
     "cannotClose": "„Schließen“ ist für {titles} nicht verfügbar.",
     "cannotDrop": "„Verwerfen“ ist für {titles} nicht verfügbar.",
     "cannotCloseOrDrop": "„Schließen“ und „Verwerfen“ sind für {titles} nicht verfügbar.",
+    "cannotRemind": "„Später erinnern“ ist für {titles} nicht verfügbar.",
     "row": "{title} auswählen",
     "all": "{selected} von {total} ausgewählt",
     "count": "{count} ausgewählt",
@@ -545,5 +546,73 @@
     "clear": "Filter löschen",
     "noMatch": "Keine Arbeitselemente passen zu diesen Filtern.",
     "hidden": "{count, plural, one {# Arbeitselement durch Filter ausgeblendet} other {# Arbeitselemente durch Filter ausgeblendet}}"
+  },
+  "newLine": {
+    "label": "Neu",
+    "ask": {
+      "permission": {
+        "command": "{agent} möchte {target} ausführen",
+        "file_write": "{agent} möchte {target} bearbeiten",
+        "network": "{agent} möchte {target} erreichen",
+        "tool": "{agent} möchte {target} verwenden"
+      },
+      "question": "{agent} hat eine Frage an dich",
+      "plan_review": "Der Plan von {agent} ist fertig",
+      "next_agent": "{agent} ist fertig. Als Nächstes kommt {other_agent}.",
+      "next_agent_final": "{agent} ist fertig",
+      "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
+      "sign_off": "{agent} bittet um deine Freigabe",
+      "reaches_people": "{agent} möchte: {target}"
+    },
+    "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
+    "waiting": "{agent} wartet auf dich",
+    "report": {
+      "findings": "Neuer Befund: {summary}",
+      "plan": "Neuer Plan: {summary}",
+      "answer": "Neue Antwort: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} geöffnet",
+      "merged": "PR #{number} gemergt",
+      "closed": "PR #{number} geschlossen"
+    },
+    "ci": {
+      "failing": "CI schlägt fehl: {checks}",
+      "passing_again": "CI läuft wieder durch"
+    },
+    "part": {
+      "done": "Teil {part} fertig",
+      "failed": "Teil {part} fehlgeschlagen"
+    },
+    "failed": "{agent} ist fehlgeschlagen",
+    "interrupted": "{agent} wurde unterbrochen",
+    "resume_needed": "{agent} kann fortfahren, öffne seinen Tab",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# Nachricht wird bis zur Fortsetzung zurückgehalten} other {# Nachrichten werden bis zur Fortsetzung zurückgehalten}}",
+      "loop_stopped": "{agent} und {other_agent} haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt",
+      "permission_class": "{agent}: {count, plural, one {# Nachricht zurückgehalten} other {# Nachrichten zurückgehalten}} · eine Regel hat das Wecken blockiert"
+    },
+    "notes_answered": "{agent} hat auf deine Notizen geantwortet",
+    "reminder_due": "Deine Erinnerung ist fällig",
+    "unnamed": {
+      "permission": "{agent} bittet um eine Berechtigung",
+      "reachesPeople": "{agent} möchte andere Personen kontaktieren",
+      "findings": "Neuer Befund",
+      "plan": "Neuer Plan",
+      "answer": "Neue Antwort",
+      "ciFailing": "CI schlägt fehl",
+      "trustPending": "Beantworte die Vertrauensabfrage im Terminal des Agenten",
+      "loopStopped": "{agent} und ein anderer Agent haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt"
+    }
+  },
+  "reminder": {
+    "today": "Heute, {time}",
+    "tomorrow": "Morgen, {time}",
+    "chip": "Zur Erinnerung vorgemerkt · {time}",
+    "clear": "Erinnerung entfernen",
+    "failed": "Die Erinnerung konnte nicht gesetzt werden. Versuche es erneut.",
+    "clearFailed": "Die Erinnerung konnte nicht entfernt werden. Versuche es erneut.",
+    "closed": "Die Erinnerung konnte nicht gesetzt werden: {count, plural, one {{titles} ist geschlossen} other {{titles} sind geschlossen}}.",
+    "outOfRange": "Die Erinnerung konnte nicht gesetzt werden: Wähle eine Zeit zwischen jetzt und einem Jahr ab heute."
   }
 }

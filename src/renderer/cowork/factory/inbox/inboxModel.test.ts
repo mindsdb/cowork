@@ -385,6 +385,47 @@ describe('the Work items tabs', () => {
   });
 });
 
+describe('New and reminded entries', () => {
+  const later = new Date(NOW + 3_600_000).toISOString();
+
+  it("reads each unread entry's line code and params, an unknown code as none, and a malformed entry as an error", () => {
+    const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test', number: null, mood: 'calm' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
+    ] });
+    expect(parsed.unread).toEqual([
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
+    ]);
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
+    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
+      .toThrow(MalformedBody);
+  });
+
+  it('gives a New entry its line and leaves the others without one', () => {
+    const data = fourGroups();
+    data.unread = [{ entry_key: workItemUuid(2), last_read_seq: 1, marked_seq: 5, unread_reason: 'pr.merged', unread_params: { number: 812 } }];
+    const entries = buildEntries(data, NOW);
+    expect(entries.find(entry => entry.item.id === workItemUuid(2))?.newLine).toEqual({ code: 'pr.merged', params: { number: 812 } });
+    expect(entries.filter(entry => entry.newLine !== null)).toHaveLength(1);
+  });
+
+  it('takes a reminded work item off the side bar and the Open tab until its time, and keeps it on All', () => {
+    const data = fourGroups();
+    data.work_items[1] = { ...data.work_items[1], snoozed_until: later };
+    const reminded = buildEntries(data, NOW);
+    expect(reminded.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBe(later);
+    expect(titles(sideBarGroups(reminded).in_progress)).toEqual([]);
+    expect(titles(pillRows(reminded, 'open'))).not.toContain('B runs');
+    expect(titles(pillRows(reminded, 'all'))).toContain('B runs');
+    const due = buildEntries(data, NOW + 3_600_000);
+    expect(due.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBeNull();
+    expect(titles(sideBarGroups(due).in_progress)).toEqual(['B runs']);
+  });
+});
+
 describe('the snapshot', () => {
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);

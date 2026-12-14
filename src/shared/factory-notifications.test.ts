@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { countOpenFactoryAsks, isCodexTabQuestion, isFactoryNotificationEvent, isFactoryNotificationSnapshot } from './factory-notifications';
+import {
+  countOpenFactoryAsks, isCodexTabQuestion, isFactoryNotificationEvent, isFactoryNotificationSnapshot, isRemindedLater,
+  remindedWorkItemIds,
+} from './factory-notifications';
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
@@ -9,6 +12,32 @@ describe('the Factory open-ask count', () => {
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
     expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(9);
     expect(countOpenFactoryAsks([])).toBe(0);
+  });
+
+  it('leaves out the asks of a work item reminded later', () => {
+    const now = Date.parse('2026-12-14T09:00:00Z');
+    const reminded = remindedWorkItemIds([
+      { id: 'w1', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', snoozed_until: null }, { id: 'w3' },
+    ], now);
+    expect([...reminded]).toEqual(['w1']);
+    const asks = [
+      { ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' },
+      { ask_id: 'a2', kind: 'question', state: 'open', work_item_id: 'w2' },
+      { ask_id: 'a3', kind: 'work_item_change', state: 'open', work_item_id: null },
+    ];
+    expect(countOpenFactoryAsks(asks, reminded)).toBe(2);
+    expect(countOpenFactoryAsks(asks)).toBe(3);
+  });
+
+  /* The snapshot keeps a reminder that came due until the sidecar releases
+     it, and the count takes its asks back at the due time, as the rows do. */
+  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+    const items = [{ id: 'w1', snoozed_until: '2026-12-15T09:00:00Z' }];
+    expect(isRemindedLater(items[0], Date.parse('2026-12-15T08:59:59Z'))).toBe(true);
+    expect(isRemindedLater(items[0], Date.parse('2026-12-15T09:00:00Z'))).toBe(false);
+    const reminded = remindedWorkItemIds(items, Date.parse('2026-12-15T09:00:01Z'));
+    expect(reminded.size).toBe(0);
+    expect(countOpenFactoryAsks([{ ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' }], reminded)).toBe(1);
   });
 });
 
@@ -40,6 +69,12 @@ describe('the desktop Factory wire contract', () => {
       { work_items: [{ ...stepped, agent_step: 3 }] },
       { work_items: [{ ...stepped, parts: [{ label: 'parser', state: 'running', session_id: ['s'] }] }] }]) {
       expect(isFactoryNotificationSnapshot({ ...snapshot, ...changes })).toBe(false);
+    }
+    /* A New entry's line, including a code this build doesn't know. */
+    const unread = { entry_key: 'w', last_read_seq: 3, unread_reason: 'ask.question', unread_params: { agent: 'build' }, marked_seq: 5 };
+    expect(isFactoryNotificationSnapshot({ ...snapshot, unread: [unread, { ...unread, unread_reason: 'future.code' }] })).toBe(true);
+    for (const row of [{ ...unread, marked_seq: -1 }, { ...unread, unread_params: null }, { ...unread, unread_reason: null }]) {
+      expect(isFactoryNotificationSnapshot({ ...snapshot, unread: [row] })).toBe(false);
     }
     const event = { seq: 2, kind: 'future.event', project_id: 'p', session_id: null, data: {} };
     expect(isFactoryNotificationEvent(event)).toBe(true);

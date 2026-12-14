@@ -176,6 +176,32 @@ describe('scoped Factory shortcuts', () => {
     expect(openAsk).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the asks of a work item reminded later, as the open-ask count does', () => {
+    const reminded = workItem(12, { snoozed_until: new Date(Date.now() + 3_600_000).toISOString() });
+    const waiting = ask('waiting', { opened_seq: 1, work_item_id: workItemUuid(12) });
+    const later = ask('later', { opened_seq: 2, work_item_id: workItemUuid(14) });
+    const openAsk = vi.fn();
+    const view = render(fixture({ page: false, actions: { openAsk }, state: snapshot({ work_items: [reminded, workItem(14)], open_asks: [waiting, later] }) }));
+    const content = screen.getByText('Content');
+    expect(fireEvent.keyDown(content, { key: 'a' })).toBe(false);
+    expect(openAsk).toHaveBeenCalledExactlyOnceWith(later);
+    /* A reminder that came due before the sidecar released it waits no more. */
+    const due = workItem(12, { snoozed_until: new Date(Date.now() - 60_000).toISOString() });
+    view.rerender(fixture({ page: false, actions: { openAsk }, state: snapshot({ work_items: [due, workItem(14)], open_asks: [waiting, later] }) }));
+    fireEvent.keyDown(content, { key: 'a' });
+    expect(openAsk).toHaveBeenLastCalledWith(waiting);
+  });
+
+  it('leaves Z alone on the page of a closed work item', () => {
+    const remind = vi.fn();
+    for (const state of ['done', 'dropped', 'combined'] as const) {
+      const view = render(fixture({ actions: { remind }, state: snapshot({ work_items: [workItem(12, { state })] }) }));
+      expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'z' })).toBe(true);
+      view.unmount();
+    }
+    expect(remind).not.toHaveBeenCalled();
+  });
+
   const proposal = ask('start-12', { kind: 'next_agent', opened_seq: 7, work_item_id: workItemUuid(12),
     proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } });
