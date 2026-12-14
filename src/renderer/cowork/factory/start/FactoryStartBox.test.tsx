@@ -1773,7 +1773,7 @@ describe('the Start box and the project’s coordinator', () => {
   const renderBox = (box: ReactElement) => render(box, { wrapper: ToastProvider });
   const starts = 'Start also starts alpha’s coordinator.';
   const resumes = 'Start also resumes alpha’s coordinator.';
-  const missed = 'alpha’s coordinator didn’t start. Open its panel to start it.';
+  const missed = 'alpha’s coordinator didn’t start. Open its page to start it.';
 
   /* The setting on, and the coordinator reads `first`, then `after` once Start ran. */
   function coordinatorOn(first: FactoryCoordinatorSession | null, after: FactoryCoordinatorSession | null = first) {
@@ -1903,7 +1903,8 @@ describe('the Start box and the project’s coordinator', () => {
     await screen.findByText(/alpha’s coordinator\./);
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
-    expect(await screen.findByRole('status')).toHaveTextContent(missed);
+    /* The launch empties the box, so "Describe the work" is a status line too. */
+    await waitFor(() => expect(screen.getAllByRole('status').map(line => line.textContent)).toContain(missed));
     /* The toast says so too, since a launched Start work moves away from the box. */
     expect(await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
@@ -1916,7 +1917,7 @@ describe('the Start box and the project’s coordinator', () => {
     await fill('Fix the flaky login test');
     await screen.findByText(starts);
     await userEvent.click(start());
-    const links = await screen.findAllByRole('button', { name: 'Open its panel to start it.' });
+    const links = await screen.findAllByRole('button', { name: 'Open its page to start it.' });
     expect(links).toHaveLength(2);
     await userEvent.click(links[0]);
     expect(openCoordinator).toHaveBeenCalledExactlyOnceWith(alpha.id);
@@ -1937,7 +1938,7 @@ describe('the Start box and the project’s coordinator', () => {
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('latest:' + id)} />);
     expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
     const toast = screen.getByText('alpha’s coordinator didn’t start.', { selector: 'h2' }).parentElement!;
-    await userEvent.click(within(toast.parentElement!).getByRole('button', { name: 'Open its panel to start it.' }));
+    await userEvent.click(within(toast.parentElement!).getByRole('button', { name: 'Open its page to start it.' }));
     expect(opened).toEqual(['latest:' + alpha.id]);
     await waitFor(() => expect(screen.queryByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeNull());
   });
