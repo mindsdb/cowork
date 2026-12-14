@@ -1,7 +1,8 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASK_MORE_TIME_PATH } from '../../../../shared/factory-contract';
+import { ASK_MORE_TIME_PATH, type AnswerReceipt } from '../../../../shared/factory-contract';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
@@ -9,12 +10,21 @@ import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
+const signOffLine = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
   factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null },
+  deliverFactorySignOff: signOffLine,
 }));
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1', submitAnswer: vi.fn() }));
+
+/* Records each diagnostic the hook logs, so a test can read its event. */
+const diagnosticSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/diagnostics', async importActual => ({
+  ...await importActual<typeof import('../../../../shared/diagnostics')>(),
+  diagnostic: diagnosticSpy,
+}));
 
 class Stream extends EventTarget {
   static instances: Stream[] = [];
@@ -1237,4 +1247,100 @@ it('closes a Codex engine ask and an Anton ask a restart withdrew as Cowork rest
   await waitFor(() => expect(screen.getAllByText(/· Cowork restarted$/)).toHaveLength(2));
   expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+});
+
+describe('a Sign off whose agent goes on after it', () => {
+  const signOff: FactoryAsk = {
+    ...open, ask_id: 'sign-1', agent_name: 'PR review', kind: 'sign_off', grant: null, opened_seq: 16, harness: 'claude_code',
+    summary: 'Two findings to post.', handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true },
+  };
+  const typed: SendTypeOutcome = { kind: 'typed', id: `rec_${'0'.repeat(32)}`, agentName: 'PR review', state: 'typed' };
+  const lostReceipt = () => Promise.reject(new TypeError('Failed to fetch'));
+  const askClosed = async () => json({ detail: 'ask_closed', reason: 'ask_closed' }, 409);
+  const receipt = (continueLine: boolean | undefined) => async () => json({
+    ask_id: signOff.ask_id, state: 'answered', ...(continueLine === undefined ? {} : { continue_line: continueLine }),
+  } satisfies AnswerReceipt);
+
+  /* Shows `ask`, with its POST answered by `post`, and returns the call
+     that answers it. */
+  async function showSignOff(ask: FactoryAsk, post: () => Promise<Response>) {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST' ? post() : json(snapshot([ask])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    return (decision: 'sign_off' | 'send_back') => view.result.current.answer(ask.ask_id, decision === 'sign_off'
+      ? { decision, opened_seq: 16 } : { decision, opened_seq: 16, note: 'Check the retry.' });
+  }
+
+  /* The sign-off line events the hook logged, in order. */
+  const lineEvents = () => diagnosticSpy.mock.calls.map(call => String(call[2])).filter(event => event.startsWith('factory_sign_off_line_'));
+
+  it.each(['claude_code', 'codex_tab'] as const)('types the line into its %s tab', async harness => {
+    signOffLine.mockResolvedValue(typed);
+    const answer = await showSignOff({ ...signOff, harness }, receipt(true));
+    await act(() => answer('sign_off'));
+    await waitFor(() => expect(signOffLine).toHaveBeenCalledExactlyOnceWith('s1', 'sign-1'));
+  });
+
+  /* The sidecar starts a Codex engine agent's turn itself, and an agent with
+     no hosted tab has nowhere to type. An older sidecar's receipt carries no
+     continue_line. */
+  it.each([
+    ['Send back', signOff, 'send_back', false],
+    ['a Codex engine agent', { ...signOff, harness: 'codex_engine' }, 'sign_off', true],
+    ['an Anton agent', { ...signOff, harness: 'anton' }, 'sign_off', true],
+    ['an agent with no harness', { ...signOff, harness: null }, 'sign_off', true],
+    ['an opening with no session', { ...signOff, session_id: null }, 'sign_off', true],
+    ['a receipt with no continue_line', signOff, 'sign_off', undefined],
+  ] as const)('sends nothing on %s', async (_name, ask, decision, continueLine) => {
+    const answer = await showSignOff(ask as FactoryAsk, receipt(continueLine));
+    await act(() => answer(decision));
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  /* The window may never read a committed answer's receipt, and a second
+     click then gets the sidecar's ask_closed. The sidecar's claim types
+     only an answered and due Sign off, so the window tries the line. */
+  it.each([
+    ['a lost receipt', lostReceipt],
+    ['a second click’s ask_closed', askClosed],
+  ] as const)('tries the line after %s on a hosted Sign off', async (_name, post) => {
+    signOffLine.mockResolvedValue(typed);
+    const answer = await showSignOff(signOff, post);
+    await act(async () => { await expect(answer('sign_off')).rejects.toThrow(); });
+    await waitFor(() => expect(signOffLine).toHaveBeenCalledExactlyOnceWith('s1', 'sign-1'));
+  });
+
+  it.each([
+    ['a refused Send back', signOff, 'send_back', askClosed],
+    ['a lost receipt on a Codex engine agent', { ...signOff, harness: 'codex_engine' }, 'sign_off', lostReceipt],
+    ['a lost receipt on an Anton agent', { ...signOff, harness: 'anton' }, 'sign_off', lostReceipt],
+  ] as const)('sends nothing after %s', async (_name, ask, decision, post) => {
+    const answer = await showSignOff(ask as FactoryAsk, post);
+    await act(async () => { await expect(answer(decision)).rejects.toThrow(); });
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  /* The answer stands whatever the line comes to, and the log names why it
+     didn't go: a claim the sidecar refused, no sidecar, or a bridge that threw. */
+  it.each([
+    ['refused as not due', () => signOffLine.mockResolvedValue({ kind: 'refused', refusal: 'not_due' }), 'factory_sign_off_line_not_due'],
+    ['failed with no sidecar', () => signOffLine.mockResolvedValue({ kind: 'failed', failure: 'unavailable' }), 'factory_sign_off_line_unavailable'],
+    ['thrown', () => signOffLine.mockRejectedValue(new Error('bridge gone')), 'factory_sign_off_line_failed'],
+  ] as const)('keeps the answer and logs a line %s', async (_name, line, event) => {
+    line();
+    const answer = await showSignOff(signOff, receipt(true));
+    await act(() => answer('sign_off'));
+    await waitFor(() => expect(lineEvents()).toEqual([event]));
+    expect(signOffLine).toHaveBeenCalledOnce();
+  });
+
+  it('logs nothing for a line that typed', async () => {
+    signOffLine.mockResolvedValue(typed);
+    const answer = await showSignOff(signOff, receipt(true));
+    await act(() => answer('sign_off'));
+    await waitFor(() => expect(signOffLine).toHaveBeenCalledOnce());
+    await act(() => Promise.resolve());
+    expect(lineEvents()).toEqual([]);
+  });
 });
