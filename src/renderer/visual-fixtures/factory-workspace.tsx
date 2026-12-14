@@ -28,7 +28,7 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
+import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
   samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
@@ -38,8 +38,10 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
 /* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
    box, and the Inbox. ?board names a canvas board, whose panes open as the
    steps that reach it; ?board=C-Details opens the sync job's page with its
-   Details open, ?board=WI-Linear-a4 the page in Linear's layout, and
-   ?board=WI-Linear-a-Activity the same page on its Activity view.
+   Details open, ?board=WI-Linear-a4 the page in Linear's layout,
+   ?board=WI-Linear-a-Activity the same page on its Activity view,
+   ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
+   Build's page on its History tab.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -170,6 +172,12 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
   if (path.endsWith('/factory/state')) return answer(state);
+  if (path.endsWith('/factory/answers')) {
+    const sessionId = url.searchParams.get('session_id');
+    const workItemId = url.searchParams.get('work_item_id');
+    return answer({ asks: linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId)) : [],
+      next_before: null });
+  }
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
 };
@@ -224,11 +232,14 @@ function OpenLifecycleBoard({ ready }: { ready: boolean }) {
   return null;
 }
 
-/* WI-Linear-a-Activity draws the page on its Activity view: the fixture picks
-   the pill once it renders. */
-if (board === 'WI-Linear-a-Activity') {
+/* WI-Linear-a-Activity and WI-Linear-a-History draw the page on that view,
+   and RT2-History Build's page on its History tab: the fixture picks the
+   pill or the tab once it renders, with its count. */
+const pickedView = board === 'WI-Linear-a-Activity' ? 'Activity' : board === 'WI-Linear-a-History' || board === 'RT2-History' ? 'History' : null;
+if (pickedView) {
   const pick = new MutationObserver(() => {
-    const pill = Array.from(document.querySelectorAll<HTMLButtonElement>('article [role="tab"]')).find(tab => tab.textContent === 'Activity');
+    const pill = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find(tab => tab.textContent === pickedView || (pickedView === 'History' && /^History \d/.test(tab.textContent ?? '')));
     if (!pill) return;
     pick.disconnect();
     pill.click();

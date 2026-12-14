@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { writeFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { START_HARNESSES, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness } from '../../../../shared/factory-contract';
-import { openFactoryAgentPage } from '../agent/agentPage';
 import matrixFile from './answeredCardMatrix.json';
 import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
@@ -56,7 +55,7 @@ beforeEach(() => {
   host.preflight.mockReset().mockResolvedValue([]);
 });
 
-it("shows the current work item’s proposals from the active store, including its answered opening during setup and a later agent's", async () => {
+it("shows the current work item’s open proposals from the active store, a later agent's included, and leaves an answered one to History", async () => {
   const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
     model: 'opus', effort: 'high', ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null, proposed_by_name: null } as const;
   function row(id: string, fields: Partial<FactoryAsk> = {}) {
@@ -73,7 +72,8 @@ it("shows the current work item’s proposals from the active store, including i
   ];
   const page = render(<WorkItemStartAsks asks={asks} answer={vi.fn()} storeKey="store-a" workItemId="00000001-0000-4000-8000-000000000001" />);
   expect(askRow(/Review current item$/)).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Answer being launched' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Answer being launched' })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Answer being launched/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: /^Start$/ })).toHaveLength(2);
   expect(within(askRow(/Later agent$/)).getByRole('button', { name: /^Start$/ })).toBeDisabled();
   for (const name of ['Start other item', 'Unrelated step', 'Different harness', 'Legacy next agent']) {
@@ -140,11 +140,11 @@ it("keeps a coordinator card's held go on the hand-off's recovery alone", async 
   await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   page.rerender(<WorkItemStartAsks asks={rows({ state: 'answered', decision: 'start' })} {...props} />);
   /* The hand-off's held go is a row, an error once its setup failed; the
-     coordinator's answered card stays a card with no recovery. */
+     coordinator's answered card leaves the page for History, with no
+     recovery of its own. */
   await waitFor(() => expect(screen.getAllByText('setup log')).toHaveLength(1));
-  const proposalCard = within(screen.getByRole('heading', { name: 'Coordinator proposal' }).closest('article')!);
-  expect(proposalCard.queryByText('setup log')).toBeNull();
-  expect(proposalCard.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Coordinator proposal' })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Coordinator proposal/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
   const handoffCard = await openDetails(/^Error/);
   expect(handoffCard.getByText('setup log')).toBeVisible();
@@ -1492,9 +1492,9 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
 
 /* What an answered hand-off card shows: its picks, Start or Retry, one
    answered line, or only its heading and summary. */
-type CardView = 'composer' | 'folded' | 'header';
+type CardView = 'composer' | 'folded' | 'header' | 'gone';
 const CARD_STATES = ['open', 'launching', 'held', 'saved', 'claimed', 'claimed_held', 'used'] as const;
-const CARD_VIEWS: readonly CardView[] = ['composer', 'folded', 'header'];
+const CARD_VIEWS: readonly CardView[] = ['composer', 'folded', 'header', 'gone'];
 
 interface MatrixCell {
   id: string;
@@ -1513,7 +1513,7 @@ const matrixCells: readonly MatrixCell[] = matrixFile.cells.map(matrixCell);
 
 function cardView(askId: string): CardView {
   const card = document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`);
-  if (!card) throw new Error('No card for ' + askId);
+  if (!card) return 'gone';
   if (card.classList.contains('factory-ask--answered-line')) return 'folded';
   return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
 }
@@ -1592,21 +1592,15 @@ it.each([
   { harness: 'codex_engine', label: 'Codex · MindsHub' },
   { harness: 'codex_tab', label: 'Codex · your sign-in' },
   { harness: 'claude_code', label: 'Claude · your sign-in' },
-] as const)('folds an answered Start Build? to one line naming $label, the harness its go started, with Open Build', async ({ harness, label }) => {
-  vi.mocked(openFactoryAgentPage).mockClear();
+] as const)('leaves an answered Start Build? off the page once its go started Build on $label, since History holds it', async ({ harness }) => {
   host.readPermission.mockResolvedValue(claudeReading());
   vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'used', session_id: 'build-12', pick: startedPick(harness) }));
   render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' })]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner"
     projectId="p1" answer={vi.fn()} />);
-  await waitFor(() => expect(cardView('build-gate')).toBe('folded'));
-  const article = document.querySelector<HTMLElement>('[data-factory-ask="build-gate"]')!;
-  const card = within(article);
-  expect(article.querySelector('p')?.textContent).toBe(`Answered · Start Build? Build started on ${label}.`);
-  expect(screen.queryByRole('button', { name: /^Agents / })).toBeNull();
-  expect(screen.queryByText('Before Build starts')).toBeNull();
-  expect(screen.queryByText(/Permissions:/)).toBeNull();
-  await userEvent.click(card.getByRole('button', { name: 'Open Build' }));
-  expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('build-12', 'p1');
+  await waitFor(() => expect(readLaunchOpening).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(cardView('build-gate')).toBe('gone');
+  expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
 });
 
 it.each([

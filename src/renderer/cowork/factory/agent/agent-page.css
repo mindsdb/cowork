@@ -320,3 +320,8 @@
   color: var(--danger-text, var(--danger));
   font-size: 12px;
 }
+
+/* The History tab's count, and its list, which fills the panel under the
+   ask rows as RT2-After-Fold-v4 draws it. */
+.factory-agent-tab__count { margin-left: 4px; color: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.factory-agent-tab__history { padding: 12px 20px 16px; }

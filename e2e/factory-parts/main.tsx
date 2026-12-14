@@ -3,7 +3,8 @@
    every part. `?view=bar` draws the real workspace in a pane `width` px wide
    (590 by default), open on an agent of a work item, with `query` as the
    last search, `split=1` for two panes and `switch=1` for the mode switch
-   a collapsed side bar puts in the bar. The dark theme is the default,
+   a collapsed side bar puts in the bar, and `route=inbox` to open on the
+   Inbox in place of the agent. The dark theme is the default,
    as the boards draw it; `?theme=light` draws the light one. The Normal
    look is the default too; `?skin=custom` applies a custom look with a
    green accent, as Settings does, and `accent` sets another. `?view=sidebar`
@@ -32,7 +33,7 @@ document.body.style.background = 'var(--surface)';
 const view = params.get('view');
 const page = view === 'bar'
   ? <Bar width={Number(params.get('width') ?? 590)} query={params.get('query') ?? ''} split={params.get('split') === '1'}
-    modeSwitch={params.get('switch') === '1'} />
+    modeSwitch={params.get('switch') === '1'} inbox={params.get('route') === 'inbox'} />
   : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} /> : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);
