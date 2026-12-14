@@ -2102,9 +2102,6 @@ export interface WorkItemReadRequest {
   readonly through_seq: number;
 }
 
-/* The most session IDs one report may carry (InViewReport's max_length). */
-export const INBOX_IN_VIEW_MAX = 64;
-
 export interface InboxInViewReport {
   /* The agent sessions whose page is the shown view of a visible pane while
      Factory is the picked mode. */

@@ -230,7 +230,7 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
-  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_IN_VIEW_MAX, INBOX_NEW_LINE_CODES,
+  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery,
 } from './factory-contract';
@@ -492,7 +492,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   }, 30_000);
 
   /* The Inbox's New line codes and params, and its three window writes: the
-     routes, the bodies the sidecar validates, and the in-view list's cap. */
+     routes and the bodies the sidecar validates. */
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = { agent: 'build', other_agent: 'review', target: 'npm test', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2 } satisfies InboxNewLineParams;
     const read = { through_seq: 41 } satisfies WorkItemReadRequest;
@@ -506,13 +506,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'bodies = json.loads(sys.argv[1])',
       'NewLineParams.model_validate(bodies["params"]); ReadRequest.model_validate(bodies["read"])',
       'InViewReport.model_validate(bodies["inView"]); SnoozeRequest.model_validate(bodies["snooze"]); SnoozeRequest.model_validate({"until": None})',
-      'cap = InViewReport.model_fields["session_ids"].metadata[0].max_length',
       'routes = sorted(f"{next(iter(r.methods))} /api/v1/factory{r.path}" for r in router.routes)',
-      'print(json.dumps({"codes": sorted(get_args(NewLineCode)), "cap": cap, "routes": routes}))',
+      'print(json.dumps({"codes": sorted(get_args(NewLineCode)), "routes": routes}))',
     ].join('\n'), JSON.stringify({ params, read, inView, snooze })], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual({
       codes: [...INBOX_NEW_LINE_CODES].sort(),
-      cap: INBOX_IN_VIEW_MAX,
       routes: [`POST ${FACTORY_WORK_ITEM_READ_PATH}`, `PUT ${FACTORY_INBOX_IN_VIEW_PATH}`, `PUT ${FACTORY_WORK_ITEM_SNOOZE_PATH}`].sort(),
     });
   }, 30_000);

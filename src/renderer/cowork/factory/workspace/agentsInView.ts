@@ -4,7 +4,6 @@
  * user watches it happen (cowork-server's cowork/factory/inbox_view.py).
  */
 import { useEffect, useRef, useState } from 'react';
-import { INBOX_IN_VIEW_MAX } from '../../../../shared/factory-contract';
 import { coordinatorOf } from '../coordinator/CoordinatorPage';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { reportAgentsInView } from '../workItems';
@@ -28,7 +27,7 @@ export function agentsInView(layout: WorkspaceLayout, onScreen: boolean, session
       if (coordinator) ids.add(coordinator.session_id);
     }
   }
-  return [...ids].sort().slice(0, INBOX_IN_VIEW_MAX);
+  return [...ids].sort();
 }
 
 function windowShown(): boolean {
