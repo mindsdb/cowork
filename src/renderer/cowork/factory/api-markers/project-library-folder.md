@@ -1,0 +1,1 @@
+A Project's own Library folder: GET and PATCH on /api/v1/factory/projects/{project_id}/library-folder, a POST to its /listing, and their library_folder_* refusal codes. The go and relaunch answers carry every saved Library folder in `library_folders`, and a listed page carries its file's `path` and `file_origin`.
