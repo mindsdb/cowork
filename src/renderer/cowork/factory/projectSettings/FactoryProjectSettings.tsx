@@ -37,6 +37,9 @@ export interface OpenFactorySkillOptions {
   /** The Project whose winning skill the view names, or null for the one a
    *  new Project gets. */
   projectId: string | null;
+  /** Where the view shows: Factory, which it brings forward, unless the
+   *  Project settings it opens from show in Cowork. */
+  workspace?: ProjectSettingsWorkspace;
 }
 
 /** Opens a Factory skill, by its bare name, in Factory's read-only view. */
@@ -73,6 +76,7 @@ const OpenProjectSettingsContext = createContext<FactoryProjectSettingsOpeners |
 interface OpenSkill {
   label: string;
   projectId: string | null;
+  workspace: ProjectSettingsWorkspace;
 }
 
 /* Holds which project Factory's views have open and draws its Project
@@ -115,12 +119,12 @@ export function FactoryProjectSettingsProvider({
       setSkill(null);
       setOpened({ projectId: id, workspace: options.workspace ?? 'factory', onClose: options.onClose });
     },
-    openSkill: (label, { projectId: id }) => {
-      showFactory.current?.();
-      /* Only that project's open settings stay behind it, now in Factory
-         with the skill; any other closes. */
-      setOpened((open) => (open?.projectId === id ? { ...open, workspace: 'factory' } : null));
-      setSkill({ label, projectId: id });
+    openSkill: (label, { projectId: id, workspace: where = 'factory' }) => {
+      if (where === 'factory') showFactory.current?.();
+      /* Only that project's settings, open in the same workspace, stay
+         behind it; any other closes. */
+      setOpened((open) => (open?.projectId === id && open.workspace === where ? open : null));
+      setSkill({ label, projectId: id, workspace: where });
     },
   }));
   const closeSettings = () => {
@@ -132,14 +136,14 @@ export function FactoryProjectSettingsProvider({
     closeSettings();
   };
   const settingsAway = workspace !== undefined && opened !== null && opened.workspace !== workspace;
-  const skillAway = workspace !== undefined && workspace !== 'factory';
+  const skillAway = workspace !== undefined && skill !== null && skill.workspace !== workspace;
   const skillProjectId = skill?.projectId ?? null;
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
       {projectId && (
         <FactoryProjectSettingsDialog key={projectId} projectId={projectId} suspended={suspended || settingsAway || skill !== null}
-          onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id })} {...sources} />
+          onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
       )}
       {skill && !suspended && !skillAway && (
         /* The view reads a team skill through Code mode's skill library,

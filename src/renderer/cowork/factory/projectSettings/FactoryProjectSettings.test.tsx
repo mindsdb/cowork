@@ -1,6 +1,6 @@
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { CodeProject, CodeProjectUpdate, RepositoryResource, SkillLibraryPage, SkillLibrarySource } from '../../code/api';
 
@@ -393,6 +393,48 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     await user.click(within(reader).getByRole('button', { name: 'Project settings' }));
     expect(await screen.findByRole('textbox', { name: 'Project name' })).toHaveValue('alpha renamed');
     expect(screen.queryByRole('dialog', { name: 'kickoff-ticket' })).toBeNull();
+  });
+
+  it("opens a Team sources skill in Cowork from a project page's settings, and its back link returns there at the same scroll", async () => {
+    const source: SkillLibrarySource = {
+      id: 'src_1', name: 'factory-skills', repository: '/Users/me/factory-skills', branch: 'main',
+      current_revision: 'a1b2c3d4e5f6', available_revision: 'a1b2c3d4e5f6', update_available: false, last_checked_at: '2026-12-12T09:00:00Z',
+      item_count: 1, enabled_project_count: 0, diff: '', error: null,
+    };
+    codingApi.skillLibrary.mockResolvedValue({ sources: [source], items: [{
+      id: 'src_1:kickoff-ticket/SKILL.md', kind: 'skill', name: 'kickoff-ticket', description: '', origin: 'team', source_id: 'src_1',
+      source_name: 'factory-skills', path: 'kickoff-ticket/SKILL.md', enabled: true, enabled_project_ids: [],
+    }] });
+    codingApi.refreshSkillSource.mockResolvedValue(source);
+    /* jsdom keeps no scroll position, so each element keeps its own here. */
+    const scrolled = new WeakMap<Element, number>();
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true, get() { return scrolled.get(this) ?? 0; }, set(value: number) { scrolled.set(this, value); },
+    });
+    onTestFinished(() => { if (scrollTop) Object.defineProperty(Element.prototype, 'scrollTop', scrollTop); });
+    const user = userEvent.setup({ delay: null });
+    const onShowFactory = vi.fn();
+    function StubProjectPage() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <button type="button" onClick={() => openProjectSettings('alpha-id', { workspace: 'cowork' })}>Project settings</button>;
+    }
+    render(<FactoryProjectSettingsProvider {...sources} workspace="cowork" onShowFactory={onShowFactory}><StubProjectPage /></FactoryProjectSettingsProvider>);
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    /* The body scrolled down to Team sources before the skill opens. */
+    const body = within(dialog).getByRole('group', { name: 'Skills' }).closest('[style*="overflow"]') as HTMLElement;
+    body.scrollTop = 480;
+    fireEvent.scroll(body);
+
+    await user.click(await within(dialog).findByRole('button', { name: 'kickoff-ticket' }));
+    const reader = await screen.findByRole('dialog', { name: 'kickoff-ticket' });
+    expect(onShowFactory).not.toHaveBeenCalled();
+    await user.click(within(reader).getByRole('button', { name: 'Project settings' }));
+    const back = await screen.findByRole('dialog');
+    const backBody = within(back).getByRole('group', { name: 'Skills' }).closest('[style*="overflow"]') as HTMLElement;
+    await waitFor(() => expect(backBody.scrollTop).toBe(480));
+    expect(onShowFactory).not.toHaveBeenCalled();
   });
 
   it('reads the project again on Refresh after a stale save, and then saves on the new revision', async () => {

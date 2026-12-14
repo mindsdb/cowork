@@ -79,7 +79,7 @@ export function AddTeamSourceDialog({ onClose, onAdded }: AddTeamSourceDialogPro
             <div className="flex gap-1.5">
               <Input ref={repositoryInput} id={repositoryId} variant="mono" value={repository} onChange={setRepository} spellCheck={false}
                 placeholder="https://github.com/acme/factory-skills" />
-              <Button variant="subtle" disabled={busy} onClick={() => void chooseFolder()}>
+              <Button variant="subtle" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={() => void chooseFolder()}>
                 {Ico.folder(14)} {t('projectSettings.teamSources.chooseFolder')}
               </Button>
             </div>

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -157,6 +157,42 @@ export function ProjectSettingsModal({
     return () => { current = false; };
   }, [open, projectIdForModes]);
   const resumeWithoutReset = useRef(false);
+  /* The body's scroll position, kept through a suspension, such as a skill
+     opened from Team sources, so the dialog comes back where the user was.
+     The dialog mounts its body after it opens, so a ref on the body's first
+     node follows the scroll and puts it back when the body mounts again. */
+  const bodyScroll = useRef(0);
+  const scrollBack = useRef<number | null>(null);
+  const detachBody = useRef<(() => void) | null>(null);
+  const bodyStart = useCallback((node: HTMLSpanElement | null) => {
+    detachBody.current?.();
+    detachBody.current = null;
+    const body = node?.parentElement;
+    if (!body) return;
+    const remember = () => { bodyScroll.current = body.scrollTop; };
+    body.addEventListener('scroll', remember, { passive: true });
+    const top = scrollBack.current;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (top === null) {
+      bodyScroll.current = 0;
+    } else {
+      /* After the dialog moves focus to its first field as it opens. The
+         saved place clears only once it is back, since a detach before then,
+         as StrictMode's second ref call makes, cancels the restore. */
+      const restore = () => {
+        body.scrollTop = top;
+        scrollBack.current = null;
+      };
+      frame = requestAnimationFrame(restore);
+      timer = setTimeout(restore, 60);
+    }
+    detachBody.current = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      body.removeEventListener('scroll', remember);
+    };
+  }, []);
   const availableConnections = useMemo(() => {
     const items = new Map(
       connections
@@ -181,10 +217,12 @@ export function ProjectSettingsModal({
     if (!open) {
       if (suspended) {
         resumeWithoutReset.current = true;
+        scrollBack.current = bodyScroll.current;
         return;
       }
       initializedProjectId.current = undefined;
       resumeWithoutReset.current = false;
+      scrollBack.current = null;
       return;
     }
     const nextProjectId = project?.id || null;
@@ -379,6 +417,7 @@ export function ProjectSettingsModal({
         onClose={onClose}
       />
       <ModalBody>
+        <span ref={bodyStart} aria-hidden="true" className="block h-0" />
         <div className="code-project-settings">
           <Field label={t('projectSettings.name')} heading>
             <Input value={name} onChange={setName} placeholder="atlas" spellCheck={false} autoFocus />
