@@ -104,7 +104,7 @@ describe('explicit resume from a note', () => {
     expect(await h.replaceCoordinator('old', 'old-revision', [], choice)).toMatchObject({ reason: 'stale' });
     expect(h.events.filter(event => event.endsWith('/confirm'))).toEqual([]);
     expect(await h.replaceCoordinator('old', 'v1', [], choice)).toEqual({ ok: true });
-    expect(h.deps.launchContinuation).toHaveBeenCalledExactlyOnceWith(expect.anything(), old, review, choice.start_line, choice.ask_id);
+    expect(h.deps.launchContinuation).toHaveBeenCalledExactlyOnceWith(expect.anything(), old, review, choice.start_line, choice);
     expect(typeStopPrompt).not.toHaveBeenCalled();
     expect(await h.replaceCoordinator('old', 'v1', [], choice)).toMatchObject({ reason: 'stale' });
   });
@@ -116,6 +116,24 @@ describe('explicit resume from a note', () => {
     expect(await h.continueStoppedAgent('old', 'v1', [], 'How is Build doing?')).toEqual({ ok: true });
     expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter old: How is Build doing?']);
     expect(h.deps.launchContinuation).not.toHaveBeenCalled();
+  });
+
+  it('clears a submitted coordinator prompt while its exact receipt retries in the background', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness(target('old', { flow_agent: 'coordinator', work_item_id: null }));
+      h.onReceipt.mockReturnValue(503);
+      await h.previewStoppedAgent('old');
+      expect(await h.continueStoppedAgent('old', 'v1', [], 'What is blocked?')).toEqual({ ok: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.signals.get('old')?.state).toBe('working');
+      expect(h.receipts.length).toBeGreaterThan(0);
+      const attempts = h.receipts.length;
+      h.onReceipt.mockReturnValue(204);
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(h.receipts).toHaveLength(attempts + 1);
+      expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter old: What is blocked?']);
+    } finally { vi.useRealTimers(); }
   });
 
   it('reads a preview silently and submits just the fixed input to the live conversation', async () => {

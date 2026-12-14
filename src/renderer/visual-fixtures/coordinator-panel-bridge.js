@@ -44,8 +44,11 @@ const QUESTION = {
   expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
+const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', work_item_id: null, harness: 'claude_code',
+  state: lifecycle?.stopped_at ? 'stopped' : SESSION.state, group: lifecycle?.stopped_at ? 'stopped' : 'working',
+  state_since: lifecycle?.stopped_at ?? SESSION.launched_at };
 const SNAPSHOT = {
-  epoch: 1, as_of_seq: 40, sessions: [], work_items: [], open_asks: fixtureCase === 'asks' ? [QUESTION] : [],
+  epoch: 1, as_of_seq: 40, sessions: [incumbent], work_items: [], open_asks: fixtureCase === 'asks' ? [QUESTION] : [],
 };
 
 const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -81,6 +84,10 @@ window.antontron = {
     heldSetup: async () => null,
     readMemory: async () => ({ level: 'normal', swap: '' }),
     preflight: async () => [],
+    projectChecks: async () => [],
+    previewStoppedAgent: async id => id === incumbent.session_id && lifecycle?.note ? {
+      revision: 'fixture-review', coordinator: null, agent: { ...incumbent, note: lifecycle.note },
+    } : null,
     launch: async () => ({ ok: true, agent: { sessionId: 'coord-1', workItemId: null } }),
     agents: async () => [],
     page: async () => null,

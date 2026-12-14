@@ -35,6 +35,11 @@ describe('Factory counts', () => {
     expect(factoryCountsOf(loaded, 'other').coordinatorWaiting).toBeUndefined();
   });
 
+  it('clears the project dot while its note is being written', () => {
+    const writing = ask('replace', { kind: 'coordinator_replace', project_id: 'auth', coordinator_writing: true });
+    expect(factoryCountsOf(inbox(0, snapshot({ open_asks: [writing] })), 'auth').coordinatorWaiting).toBeUndefined();
+  });
+
   it('has no agents count before the first snapshot', () => {
     expect(factoryCountsOf(inbox(0, null))).toEqual({ openAsks: 0, agents: null });
   });

@@ -464,13 +464,13 @@ export interface FactoryLaunchBridge {
   /* A go launched an agent: the window opens its page. */
   onOpened(callback: (agent: HostedAgentInfo) => void): () => void;
   /* The members below are absent on an older shell, so the window calls
-     them with `?.`. Resume relaunches an agent whose process exited without
-     Cowork asking, in the same Terminal. */
+     them with `?.`. */
   coordinatorLifecycle?(action: CoordinatorLifecycleAction): Promise<boolean>;
   promptStoppedCoordinator?(sessionId: string, revision: string, prompt: string): Promise<ContinueResult>;
   replaceCoordinator?(sessionId: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult>;
   previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
+  /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's

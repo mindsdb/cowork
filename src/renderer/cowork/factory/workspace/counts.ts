@@ -1,4 +1,4 @@
-import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
+import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
 import { countActiveAgents } from '../agents/agentsModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { FactoryCounts } from './types';
@@ -17,6 +17,6 @@ export function hasCount(n: number | null | undefined): n is number {
 export function factoryCountsOf(inbox: Pick<FactoryInbox, 'openAskCount' | 'load'>, coordinatorProject?: string | null): FactoryCounts {
   const snapshot = inbox.load.snapshot;
   const waiting = coordinatorProject && snapshot?.open_asks.some(ask => ask.project_id === coordinatorProject
-    && ask.state === 'open' && isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind));
+    && isActionableCoordinatorAsk(ask));
   return { ...(waiting && { coordinatorWaiting: true }), openAsks: inbox.openAskCount, agents: snapshot ? countActiveAgents(snapshot.sessions) : null };
 }

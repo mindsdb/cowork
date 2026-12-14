@@ -1095,16 +1095,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       case 'row': {
         let launchEnded = false;
         if (op.spawn) {
-          const put = await deps.client.putHostedTab(sessionId, op.spawn, op.seq);
+          const put = await deps.client.putHostedTab(sessionId, op.exit ? { ...op.spawn, knownExit: op.exit } : op.spawn, op.seq);
           if (!put.ok && !put.launchEnded) return staleLaunch(put);
           if (put.ok && put.replacedSession) {
             if (!stillCurrent()) return false;
             await finishEnded(put.replacedSession, scope);
           }
           launchEnded = !put.ok;
-          // The quit kept the worktrees for a restore, and the launch has
-          // ended, so they go.
-          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
+          // A quit, a resumable exit or a trust step may have kept the
+          // worktrees. A permanently ended launch cannot use them again.
+          if (launchEnded && op.exit && (op.exit.quitting || op.exit.exit_code !== 0 || op.spawn.trust_step)) {
+            await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
+          }
         }
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
@@ -1201,7 +1203,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
       if (tab.rowState === 'superseded') return true;
       if (tab.rowState === 'pending' && !tab.launchEnded) {
-        const put = await deps.client.putHostedTab(sessionId, tab.row, launchSeq);
+        const put = await deps.client.putHostedTab(sessionId, tab.exit ? { ...tab.row, knownExit: tab.exit } : tab.row, launchSeq);
         if (!put.ok && !put.launchEnded) return retireIfStale(put);
         if (put.ok) {
           if (put.replacedSession) {
@@ -1218,7 +1220,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           /* ended() releases nothing for a tab the quit stops, or stopped, or
              whose process exited alone, since its agent could come back. This
              one can't. */
-          const kept = tab.exit ? tab.exit.quitting || tab.info.resumable === true : deps.quitting();
+          const kept = tab.exit ? tab.exit.quitting || tab.info.resumable === true || tab.keptForStartAgain : deps.quitting();
           if (tab.info.resumable) tab.info = { ...tab.info, resumable: false };
           if (kept) await release(sessionId, scope, launchSeq);
         }

@@ -1,4 +1,5 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
+import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import type { FactorySearchStore } from '../search/useFactorySearchQuery';
 
@@ -63,16 +64,22 @@ export interface ViewRenderContext {
   /** Back in this pane, or the Inbox when the pane has nothing before. */
   back: () => void;
   removePage: (id: string) => void;
+  /** Opens Factory's search, as the pane bar's search field does. Absent when the workspace has no search. */
+  openSearch?: () => void;
 }
 
 /** What the breadcrumb, the "Back to" menu and the side bar's selection read about a view. */
 export interface ViewDescription {
   /** The view's own name: a work item's title, an agent's name or a page's title. */
   title?: string;
+  /** The line icon before the view's own name in the breadcrumb, such as a Library page's kind. */
+  icon?: ComponentType<LucideProps>;
   /** An agent's dot, in the tone the side bar and the work item page give it. */
   tone?: StatusTone;
   /** The work item the view belongs to. The breadcrumb names it first and links to its page. */
   workItem?: { id: string; title?: string };
+  /** The project a Library page with no work item belongs to. The breadcrumb names it first and links to its Library. */
+  project?: { id: string; name: string };
   /** The side bar row a view with no work item belongs to, which the breadcrumb names first. */
   row?: FactoryPage;
   /** The agent the side bar selects under its work item. */

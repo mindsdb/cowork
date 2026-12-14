@@ -1137,8 +1137,11 @@ export function registerFactoryResumeHandlers(
   });
   ipcMain.handle(IPC.FACTORY_COORDINATOR_REPLACE, (event, id: unknown, revision: unknown, edits: unknown, replacement: unknown): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
-    if (!validStopSessionId(id) || typeof revision !== 'string' || !isResumeEdits(edits) || !isCoordinatorReplacement(replacement)) return { ok: false, reason: 'stale' };
-    return resume.replaceCoordinator(id, revision, edits, replacement);
+    if (!validStopSessionId(id) || typeof revision !== 'string' || !isResumeEdits(edits) || !isCoordinatorReplacement(replacement)
+      || (replacement.launch !== undefined && !isLaunchOptions(replacement.launch))) return { ok: false, reason: 'stale' };
+    const launch = replacement.launch;
+    return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
+      : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
   });
   ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
@@ -1301,8 +1304,8 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
     }, current),
     deliverNonterminal: deliverNonterminalResume,
-    launchContinuation: (connection, target, preview, startLine, replacementAsk) =>
-      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacementAsk),
+    launchContinuation: (connection, target, preview, startLine, replacement) =>
+      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({

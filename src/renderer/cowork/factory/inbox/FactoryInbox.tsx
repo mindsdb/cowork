@@ -8,6 +8,8 @@
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
+import Button from '../../components/ui/Button';
 import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
@@ -21,11 +23,12 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { RestoreCard } from './RestoreCard';
+import { reviewCountLabel } from './inboxLabels';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
 import { matchesChips, showsProjectQuestions } from './workItemFilters';
 
@@ -34,7 +37,7 @@ export { useIgnoredEnvLines } from './EnvNotice';
 export { useFactoryInbox } from './useFactoryInbox';
 
 export { WorkItemOpenerProvider } from './workItemOpener';
-export { InboxSnapshotProvider } from './inboxSnapshot';
+export { InboxEntriesProvider, InboxSnapshotProvider } from './inboxSnapshot';
 
 export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;
@@ -69,6 +72,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
+    for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
       if (ask.work_item_id !== null
         || !(isPageQuestion(ask) || (ask.session_id && (isAgentQuestion(ask) || ask.kind === 'session_close')))) continue;
@@ -94,6 +99,11 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         const title = projectName?.(projectId) ?? projectId;
         return <section key={projectId} aria-label={title} className="mb-3">
           <h2 className="mb-2 text-base font-semibold">{title}</h2>
+          {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask =>
+            <Button key={ask.ask_id} size="sm" variant="subtle" onClick={() => inbox.showNotification({
+              kind: 'coordinator', projectId, section: 'chat', askId: ask.ask_id, storeEpoch: load.snapshot?.epoch,
+              openedSeq: ask.opened_seq ?? undefined,
+            })}>{t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })}</Button>)}
           <FactoryAskCards asks={coordinatorAsks} agentName={() => t('writers.coordinator', { ns: 'factoryLibrary' })} onAnswer={answer}
             agentRow={sessionId => load.snapshot?.sessions.find(agent => agent.session_id === sessionId)}
             onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />
@@ -105,6 +115,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  // A card names a repository by as much of its key as tells it from the work item's other repositories.
+  const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
+  const review = entry ? reviewCountLabel(t, entry) : null;
   const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
   const prompts = entry ? terminalPrompts(asks, {
     projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
@@ -129,8 +142,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
             agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
             onOpenPage={onOpenPage} />}
       notice={load.stale && <InboxLoadLine load={load} hasEntries />}>
-      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
-        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
+      {review && <button type="button" className="factory-rule-count"
+        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">
         {/* A rule card shows while it waits, and after a save while its Undo holds; History keeps the rest. */}
         {entry && asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
@@ -140,11 +153,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
           <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
             onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
             agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
-            agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
+            agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')}
+            repositoryKeys={repositoryKeys} />)}
         {entry?.hasOutsideEdit && asks.filter(isOpenSlotChange)
-          .filter(ask => ask.project_id === entry.item.project_id && ask.storeEpoch === load.snapshot?.epoch)
+          .filter(ask => outsideEditBelongsTo(ask, entry.item) && ask.storeEpoch === load.snapshot?.epoch)
           .map(ask => <MemoryChangeCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])}
-            ask={ask} onAnswer={answer} refresh={load.retry} />)}
+            ask={ask} onAnswer={answer} refresh={load.retry} repositoryKeys={repositoryKeys} />)}
       </div>
     </WorkItemPage>
   </>;

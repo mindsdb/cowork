@@ -1,3 +1,4 @@
+import type { LaunchOptions, LaunchRefusal } from './factory-launch';
 import { FLOW_AGENTS, isOneOf, SESSION_STATES, STOP_HARNESSES, type FlowAgent, type SessionState, type StopHarness } from './factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -56,6 +57,7 @@ export interface CoordinatorReplacement {
   readonly ask_id: string;
   readonly project_id: string;
   readonly start_line: string;
+  readonly launch?: Pick<LaunchOptions, 'harness' | 'acknowledgedWarnings' | 'codexCheckouts'>;
 }
 export function isCoordinatorReplacement(value: unknown): value is CoordinatorReplacement {
   return object(value) && typeof value.ask_id === 'string' && value.ask_id.length > 0
@@ -64,6 +66,7 @@ export function isCoordinatorReplacement(value: unknown): value is CoordinatorRe
 }
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
 export type ContinueResult = { readonly ok: true } |
+  { readonly ok: false; readonly reason: 'launch_refused'; readonly refusal: LaunchRefusal } |
   { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal' | 'open_agent'; readonly session_id?: string };
 
 function object(value: unknown): value is Record<string, unknown> {

@@ -115,6 +115,15 @@ it('drops the step an Anton ask opened before the first snapshot when that snaps
   expect(result.current.panes.route).toMatchObject({ kind: 'inbox', listTab: 'open' });
 });
 
+it('opens a coordinator lifecycle notification in Chat from the same project’s Terminal', async () => {
+  const { result } = mount();
+  await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
+  act(() => result.current.panes.open({ kind: 'coordinator', projectId: 'p1', section: 'terminal' }));
+  const target = { kind: 'coordinator', section: 'chat', projectId: 'p1', askId: 'replace', storeEpoch: 1 } as const;
+  act(() => result.current.inbox.showNotification(target));
+  expect(result.current.panes.route).toMatchObject({ kind: 'coordinator', projectId: 'p1', section: 'chat' });
+});
+
 it("lands every open of a coordinator's agent on its project's coordinator page, Terminal for a Terminal open", async () => {
   current = { ...current, sessions: [...current.sessions,
     agent('coord-1', null, { flow_agent: 'coordinator', name: 'coordinator', project_id: 'p2' })] };

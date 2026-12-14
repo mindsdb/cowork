@@ -1,20 +1,37 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoordinatorLifecycle } from '../../../../shared/factory-contract';
+import { __resetDraftsForTests } from '../../lib/draftStore';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 
 const host = vi.hoisted(() => ({ coordinatorLifecycle: vi.fn(), replaceCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
+  supportsHostedClaude: vi.fn(), readMemory: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(),
   previewStoppedAgent: vi.fn(), promptStoppedCoordinator: vi.fn() }));
-vi.mock('../../../platform/host', () => ({ factoryLaunch: host }));
+vi.mock('../../../platform/host', async original => ({
+  ...await original<typeof import('../../../platform/host')>(), factoryLaunch: host,
+}));
+vi.mock('../../code/api', () => ({ codingApi: { project: vi.fn(async () => ({ resources: [] })) }, projectResources: () => [] }));
+vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
 const note = { page_id: 'note-1', version: 2, markdown: 'Follow up with Build.', written_at: '2026-12-01T12:34:00Z',
   writer_name: 'coord-auth', writer_kind: 'session' as const, changed_since_stop: false };
 const replace: CoordinatorLifecycle = { ask_id: 'ask-1', session_id: 'old', kind: 'coordinator_replace', stage: 'offer',
   note: null, stopped_at: null };
-const old = { session_id: 'old', project_id: 'auth', flow_agent: 'coordinator', state: 'stopped', note };
-const show = (card: CoordinatorLifecycle, onOpenPage = vi.fn()) => render(<CoordinatorLifecycleCard card={card} projectId="auth"
-  agentName="coord-auth" disabled={false} onChanged={() => {}} onOpenPage={onOpenPage} />);
+const old = { harness: 'claude_code', session_id: 'old', project_id: 'auth', flow_agent: 'coordinator', state: 'stopped', note };
+const cardView = (card: CoordinatorLifecycle, onOpenPage = vi.fn()) => <CoordinatorLifecycleCard card={card} projectId="auth"
+  storeKey="store" agentName="coord-auth" harness="claude_code" disabled={false} onChanged={() => {}} onOpenPage={onOpenPage} />;
+const show = (card: CoordinatorLifecycle, onOpenPage = vi.fn()) => render(cardView(card, onOpenPage));
+async function clickStart() {
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+}
 beforeEach(() => {
   vi.resetAllMocks();
+  __resetDraftsForTests();
+  host.supportsHostedClaude.mockReturnValue(true);
+  host.preflight.mockResolvedValue([]);
+  host.projectChecks.mockResolvedValue([]);
   host.previewStoppedAgent.mockResolvedValue({ agent: old, coordinator: null, revision: 'reviewed' });
   host.coordinatorLifecycle.mockResolvedValue(true);
   host.continueStoppedAgent.mockResolvedValue({ ok: true });
@@ -42,16 +59,61 @@ describe('Coordinator lifecycle cards', () => {
     fireEvent.change(start, { target: { value: 'My start line.' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Saved note.' } });
     expect(host.replaceCoordinator).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await clickStart();
     await waitFor(() => expect(host.replaceCoordinator).toHaveBeenCalledExactlyOnceWith('old', 'reviewed',
-      [{ session_id: 'old', markdown: 'Saved note.' }], { ask_id: 'ask-1', project_id: 'auth', start_line: 'My start line.' }));
+      [{ session_id: 'old', markdown: 'Saved note.' }], { ask_id: 'ask-1', project_id: 'auth', start_line: 'My start line.', launch: { harness: 'claude_code' } }));
     expect(host.continueStoppedAgent).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reviewed start line across its own save and a changed warning, then acknowledges the current warning', async () => {
+    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } };
+    host.replaceCoordinator.mockResolvedValueOnce({ ok: false, reason: 'launch_refused', refusal: { code: 'checks', checks: [warning] } });
+    const review = { ...replace, stage: 'review' as const, note };
+    const panel = show(review);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Saved note.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Start line' }), { target: { value: 'Separate start.' } });
+    await clickStart();
+    await screen.findByRole('button', { name: 'Start anyway' });
+    const saved = { ...note, writer_kind: 'user' as const, version: 3, markdown: 'Saved note.' };
+    host.previewStoppedAgent.mockResolvedValue({ agent: { ...old, note: saved }, coordinator: null, revision: 'saved' });
+    panel.rerender(cardView({ ...review, note: saved }));
+    expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue('Separate start.');
+    expect(screen.queryByText(/Review the latest version/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(host.replaceCoordinator).toHaveBeenLastCalledWith('old', 'saved', [], {
+      ask_id: 'ask-1', project_id: 'auth', start_line: 'Separate start.', launch: { harness: 'claude_code', acknowledgedWarnings: [warning] },
+    }));
+    panel.rerender(cardView({ ...review, note: { ...saved, version: 4, writer_kind: 'external', markdown: 'Updated elsewhere.' } }));
+    expect(screen.getByText(/Review the latest version/)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('Updated elsewhere.');
+    expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue('Separate start.');
+  });
+
+  it('opens the successor terminal when the start requires a Codex trust step', async () => {
+    host.replaceCoordinator.mockResolvedValue({ ok: false, reason: 'open_terminal', session_id: 'new' });
+    const review = { ...replace, stage: 'review' as const, note };
+    const panel = show(review);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Start line' }), { target: { value: 'Continue my reviewed work.' } });
+    await clickStart();
+    await waitFor(() => expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('new'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    panel.unmount();
+    show(review);
+    expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue('Continue my reviewed work.');
+  });
+
+  it.each(['open_agent', 'open_terminal'])('navigates on %s when restarting the incumbent', async reason => {
+    host.continueStoppedAgent.mockResolvedValue({ ok: false, reason, session_id: 'old' });
+    show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note });
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(reason === 'open_agent' ? openFactoryAgentPage : openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('old'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a newer note invalidates the displayed edits', async () => {
     host.previewStoppedAgent.mockResolvedValue({ agent: { ...old, note: { ...note, version: 3 } }, coordinator: null, revision: 'new' });
     show({ ...replace, stage: 'review', note });
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await clickStart();
     await screen.findByRole('alert');
     expect(host.replaceCoordinator).not.toHaveBeenCalled();
   });
@@ -65,12 +127,12 @@ describe('Coordinator lifecycle cards', () => {
     await waitFor(() => expect(host.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('old', 'reviewed', []));
     expect(host.replaceCoordinator).not.toHaveBeenCalled();
     host.previewStoppedAgent.mockResolvedValue({ agent: { ...old, replacement: true }, coordinator: null });
-    expect(await restartCoordinator('old', 'auth', note)).toBe(false);
+    expect(await restartCoordinator('old', 'auth', note)).toBe('failed');
     expect(host.continueStoppedAgent).toHaveBeenCalledTimes(1);
   });
 
   it('uses the user’s own prompt as the only input on direct Send', async () => {
-    expect(await restartCoordinator('old', 'auth', note, 'Which agents are waiting?')).toBe(true);
+    expect(await restartCoordinator('old', 'auth', note, 'Which agents are waiting?')).toBe('sent');
     expect(host.promptStoppedCoordinator).toHaveBeenCalledExactlyOnceWith('old', 'reviewed', 'Which agents are waiting?');
     expect(host.continueStoppedAgent).not.toHaveBeenCalled();
   });

@@ -7,7 +7,7 @@ import type { RenderedText } from './anchorResolver';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
   CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
-  trayCount, trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
   type TrayWriterState,
 } from './trayModel';
 
@@ -31,26 +31,11 @@ interface AskShape {
   proposal?: Record<string, unknown> | null;
 }
 
-describe('the tray count', () => {
-  it.each([
-    { notes: 2, open: 1, count: { kind: 'notes', count: 2 } },
-    { notes: 0, open: 1, count: { kind: 'sent', count: 1 } },
-    { notes: 0, open: 0, count: { kind: 'none' } },
-  ])('reads $count.kind for $notes notes and $open open sends', ({ notes, open, count }) => {
-    expect(trayCount(notes, open)).toEqual(count);
-  });
-
+describe('an open send', () => {
   it('counts a send as open from Sending to Answered, Queued included, and never Returned or Resolved', () => {
     const open = (['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
       .filter(state => isOpenSend({ state }));
     expect(open).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
-  });
-
-  /* A queued send holds its notes out of the tray until it types or comes
-     back, so the Tray button counts it as sent, as the boards' Sent count
-     does. */
-  it('reads a page whose only send waits in the queue as one sent', () => {
-    expect(trayCount(0, [{ state: 'queued' as const }].filter(isOpenSend).length)).toEqual({ kind: 'sent', count: 1 });
   });
 });
 
@@ -84,7 +69,7 @@ describe('a row’s words around its quote', () => {
 });
 
 describe('who Send reaches', () => {
-  const page = { sessionId: 'build-1', label: 'Build', workItemTitle: null };
+  const page = { sessionId: 'build-1', label: 'Build' };
   const listed = (harness: TrayWriter['harness'], name = 'Start work'): TrayWriter =>
     ({ session_id: 'build-1', agent_name: name, harness });
   function inbox(state: string | null, watch: WatchLevel | null = 'full', name = 'Snapshot name', cause: WatchCause | null = null,
@@ -203,10 +188,10 @@ describe('who Send reaches', () => {
     expect(rowAnswer(null)).toBeNull();
   });
 
-  it('names the writer and its harness as the notes list does, with the state and item from the snapshot', () => {
+  it('names the writer and its harness as the notes list does, with the state from the snapshot', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('working')))
       .toEqual({
-        kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'working', row: 'working', item: 'Fix the flaky login test',
+        kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'working', row: 'working',
         watchCause: null, openAsk: false,
       });
   });
@@ -216,7 +201,7 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('idle', 'none', 'Snapshot name', cause)))
       .toEqual({
         kind: 'writer', sessionId: 'build-1', name: 'Start work', state: cause === 'sidecar_restarted' ? 'restarted' : 'unwatched',
-        row: 'idle', item: 'Fix the flaky login test', watchCause: cause, openAsk: false,
+        row: 'idle', watchCause: cause, openAsk: false,
       });
   });
 
@@ -238,19 +223,18 @@ describe('who Send reaches', () => {
   it('falls back on the page record until the notes list answers', () => {
     expect(trayRecipient(page, undefined, inbox('idle')))
       .toEqual({
-        kind: 'writer', sessionId: 'build-1', name: 'Snapshot name', state: 'idle', row: 'idle', item: 'Fix the flaky login test',
+        kind: 'writer', sessionId: 'build-1', name: 'Snapshot name', state: 'idle', row: 'idle',
         watchCause: null, openAsk: false,
       });
-    expect(trayRecipient({ ...page, workItemTitle: 'Rotate the key' }, undefined, null)).toEqual({
-      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, item: 'Rotate the key', watchCause: null,
-      openAsk: false,
+    expect(trayRecipient(page, undefined, null)).toEqual({
+      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, watchCause: null, openAsk: false,
     });
     expect(trayRecipient({ ...page, sessionId: null }, undefined, inbox('idle'))).toEqual({ kind: 'none' });
   });
 });
 
 describe('a writer factory-m0 paused', () => {
-  const page = { sessionId: 'build-1', label: 'Build', workItemTitle: null };
+  const page = { sessionId: 'build-1', label: 'Build' };
   const listed: TrayWriter = { session_id: 'build-1', agent_name: 'Start work', harness: 'claude_code' };
   function inbox(state: string, flowAgent = 'build', watch: WatchLevel = 'full'): InboxSnapshot {
     return {
@@ -312,7 +296,7 @@ describe('a writer factory-m0 paused', () => {
     const snapshot = inbox('working');
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(false))).toEqual({
       kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'paused', row: 'working' satisfies TrayRowAnswer,
-      item: 'Fix the flaky login test', watchCause: null, openAsk: false,
+      watchCause: null, openAsk: false,
     });
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(true))).toEqual(trayRecipient(page, listed, snapshot));
   });
@@ -342,7 +326,7 @@ describe('the name the tray gives an agent', () => {
     work_items: [],
   } as unknown as InboxSnapshot;
   const writer = (sessionId: string, name: string) => ({
-    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, item: null, watchCause: null, openAsk: false,
+    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, watchCause: null, openAsk: false,
   });
 
   it('names an agent the Inbox snapshot lists by its title, as its tab does, and any other by its handle', () => {

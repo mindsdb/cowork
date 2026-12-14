@@ -24,7 +24,7 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  LAUNCH_SEQ_HEADER, REPLACED_SESSION_HEADER,
+  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
@@ -184,7 +184,7 @@ export interface LaunchClient {
   setVisible(sessionId: string, visible: boolean, launchSeq?: number): Promise<CallResult>;
   revokeTokens(sessionId: string, launchSeq: number): Promise<CallResult>;
   launchFailed(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<CallResult>;
-  putHostedTab(sessionId: string, body: HostedTabSpawned, launchSeq?: number): Promise<HostedTabPutResult>;
+  putHostedTab(sessionId: string, body: HostedTabSpawned & { readonly knownExit?: HostedTabExit }, launchSeq?: number): Promise<HostedTabPutResult>;
   hostedTabExit(sessionId: string, body: HostedTabExit, launchSeq?: number): Promise<CallResult>;
   /* Records the user's End agent: the sidecar ends the agent and withdraws its
      asks. `askIds` are the asks the confirm named; null ends without
@@ -789,8 +789,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
       reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
     }),
-    async putHostedTab(sessionId, body, seq) {
-      const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, launchHeaders(seq));
+    async putHostedTab(sessionId, { knownExit, ...body }, seq) {
+      const headers = launchHeaders(seq);
+      if (knownExit) headers[KNOWN_EXIT_HEADER] = JSON.stringify(knownExit);
+      const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, headers);
       if (!response) return { ok: false, status: null, launchEnded: false };
       if (response.ok) {
         const replaced = response.headers.get(REPLACED_SESSION_HEADER);

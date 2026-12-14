@@ -23,7 +23,7 @@ export interface ResumeDependencies {
   readonly missingTranscript: (target: ResumeTarget) => Promise<boolean>;
   readonly stopPrevious: (target: ResumeTarget, harness: HostedHarness, current: () => boolean) => Promise<boolean>;
   readonly deliverNonterminal: (connection: StopConnection, target: ResumeTarget) => Promise<ResumeDispatch | null>;
-  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string, replacementAsk?: string) => Promise<Submission | null>;
+  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string, replacement?: CoordinatorReplacement) => Promise<ContinuationResult>;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -35,6 +35,8 @@ interface Submission {
   readonly nativeTurnId?: string;
   observedTurnSeq?: number;
 }
+
+export type ContinuationResult = Submission | Exclude<ContinueResult, { ok: true }> | null;
 
 interface PendingReceipt {
   coordinatorPrompt?: string;
@@ -218,6 +220,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       if (target.replacement && !await missing(connection, target)) return STALE;
       const fresh = await deps.launchContinuation(connection, target, preview, startLine);
       if (!fresh) return UNAVAILABLE;
+      if ('ok' in fresh) return fresh;
       point = fresh;
     } else if (target.harness === 'codex_engine' || target.harness === 'anton') {
       const accepted = await deps.deliverNonterminal(connection, target);
@@ -268,7 +271,10 @@ export function createAgentResume(deps: ResumeDependencies) {
     }
     const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain, coordinatorPrompt };
     submitted.set(key, pending);
-    return acknowledge(connection, key, pending);
+    const receipt = acknowledge(connection, key, pending);
+    // Direct Send owns the draft. Once Enter landed, it can clear the box
+    // while the original submission continues reconciling its receipt.
+    return coordinatorPrompt !== undefined ? OK : receipt;
   }
 
   async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
@@ -355,6 +361,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     const target = preview.agent;
     if (target.session_id !== id || target.project_id !== replacement.project_id || target.flow_agent !== 'coordinator'
       || target.state !== 'stopped' || !target.note || edits.some(edit => edit.session_id !== id)) return STALE;
+    if (replacement.launch && target.harness !== replacement.launch.harness) return STALE;
     const key = JSON.stringify([connection.storeKey, id]);
     if (active.has(key)) return STALE;
     active.add(key);
@@ -364,8 +371,9 @@ export function createAgentResume(deps: ResumeDependencies) {
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator
         || confirmed.agent.flow_agent !== 'coordinator' || confirmed.agent.project_id !== target.project_id) return STALE;
-      const fresh = await deps.launchContinuation(connection, confirmed.agent, confirmed, replacement.start_line, replacement.ask_id);
+      const fresh = await deps.launchContinuation(connection, confirmed.agent, confirmed, replacement.start_line, replacement);
       if (!fresh) return UNAVAILABLE;
+      if ('ok' in fresh) return fresh;
       if (offer === entry) offer = null;
       return OK;
     } catch { return UNAVAILABLE; }

@@ -547,6 +547,25 @@ describe('with a running coordinator', () => {
     expect(host.continueStoppedAgent).not.toHaveBeenCalled();
   });
 
+  it('opens the requested terminal and keeps the unsent coordinator message in the composer', async () => {
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, lifecycle: {
+      ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note: null, stopped_at: stopped.launched_at,
+    } });
+    host.previewStoppedAgent.mockResolvedValue({ revision: 'r', coordinator: null, agent: {
+      ...stopped, project_id: 'p1', flow_agent: 'coordinator', note: null,
+    } });
+    host.promptStoppedCoordinator.mockResolvedValue({ ok: false, reason: 'open_terminal', session_id: stopped.session_id });
+    const queue = fakeQueue();
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'Which tasks are open?');
+    await userEvent.click(send());
+    await waitFor(() => expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith(stopped.session_id));
+    expect(box()).toHaveValue('Which tasks are open?');
+    expect(queue.bridge.type).not.toHaveBeenCalled();
+    expect(footLine()).toBeEmptyDOMElement();
+  });
+
   it('lists a queued send with its line, and empties the box', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue();

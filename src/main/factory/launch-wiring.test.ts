@@ -249,6 +249,15 @@ describe('the stopped agent resume IPC', () => {
       expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
     }
     expect(await replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, ask_id: '' })).toEqual({ ok: false, reason: 'stale' });
+    const replace = (launch: unknown) => replacement({ senderFrame: top }, 's', 'rev', [], { ...choice, launch });
+    expect(await replace({ harness: 'codex_tab', acknowledgedWarnings: ['unseen'] })).toEqual({ ok: false, reason: 'stale' });
+    expect(await replace({ harness: 'claude_code', codexCheckouts: [] })).toEqual({ ok: false, reason: 'stale' });
+    expect(resume.replaceCoordinator).not.toHaveBeenCalled();
+    const checkout = { path: '~/repo', baseRef: null, includeCopy: false };
+    expect(await replace({ harness: 'codex_tab', codexCheckouts: [checkout] })).toEqual({ ok: true });
+    expect(resume.replaceCoordinator).toHaveBeenCalledWith('s', 'rev', [], { ...choice,
+      launch: { harness: 'codex_tab', codexCheckouts: [{ ...checkout, path: path.join(os.homedir(), 'repo') }] },
+    });
     expect(await prompt({ senderFrame: top }, 's', 'rev', {})).toEqual({ ok: false, reason: 'stale' });
     current = false;
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });

@@ -590,6 +590,18 @@ describe('the other launch calls', () => {
     expect(await client(vi.fn(), () => null).putHostedTab(SESSION, spawn)).toEqual({ ok: false, status: null, launchEnded: false });
   });
 
+  it('sends a known exit alongside the original registration body for older sidecars', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+    const spawn = { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' as const };
+    const knownExit = { pid: 17, quitting: false, exit_code: 1 };
+    await client(fetch).putHostedTab(SESSION, { ...spawn, knownExit }, 41);
+    const init = fetch.mock.calls[0][1]!;
+    expect(JSON.parse(String(init.body))).toEqual(spawn);
+    expect(new Headers(init.headers).get('X-Cowork-Known-Exit')).toBe(JSON.stringify(knownExit));
+    expect(new Headers(init.headers).get('X-Cowork-Launch-Seq')).toBe('41');
+  });
+
   it.each([41, undefined])('sends the original sequence on each hosted row write (sequence %s)', async (seq) => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     const c = client(fetch);
