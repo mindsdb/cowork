@@ -159,9 +159,10 @@ describe('a send in the Library reader', () => {
 
   it('keeps a target thread in the middle of the reader’s own scroller while the page lays out, until the user scrolls', () => {
     const observers = new Set<() => void>();
+    const watched = new Map<() => void, Element[]>();
     vi.stubGlobal('ResizeObserver', class {
-      constructor(private readonly fire: () => void) { observers.add(fire); }
-      observe() {}
+      constructor(private readonly fire: () => void) { observers.add(fire); watched.set(fire, []); }
+      observe(target: Element) { watched.get(this.fire)!.push(target); }
       disconnect() { observers.delete(this.fire); }
     });
     const frame = document.body.appendChild(document.createElement('div'));
@@ -178,17 +179,28 @@ describe('a send in the Library reader', () => {
     const store = tray([send]);
     const { container, rerender } = render(reader(store), { container: scroller });
     const card = container.querySelector<HTMLElement>('[data-send-thread="s1"]')!;
-    Object.defineProperty(card, 'offsetHeight', { value: 200 });
+    let cardHeight = 200;
+    Object.defineProperty(card, 'offsetHeight', { get: () => cardHeight });
     let cardY = 1500;
     vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ y: cardY - tops.scroller, height: 200 }));
     rerender(reader({ ...store, threadTarget: { sendId: 's1', seq: 1 } }));
     // The card's top sits 300 px from the scroller's top, the middle of its 800 px.
     expect(tops.scroller).toBe(1100);
+    /* The pin watches the card's own column too: the margins that place the
+       threads move the card without resizing the scroller's children. */
+    const pin = Array.from(watched.values()).at(-1)!;
+    expect(pin).toContain(card.closest('.library-thread-stack'));
     expect(card).toHaveFocus();
     // The page above the card grows as it lays out; the card stays in the middle.
     cardY = 2700;
     observers.forEach(fire => fire());
     expect(tops.scroller).toBe(2300);
+    // A card taller than the scroller shows from its top.
+    cardHeight = 1200;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2600);
+    cardHeight = 200;
+    observers.forEach(fire => fire());
     // Only the reader's scroller moves, never the window's clipped frame.
     expect(tops.frame).toBe(0);
     expect(scroll).not.toHaveBeenCalled();

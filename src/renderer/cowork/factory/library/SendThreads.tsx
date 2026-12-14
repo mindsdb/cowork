@@ -75,7 +75,8 @@ function scrollerOf(card: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/* Brings the card to the middle of the reader's own scroller and keeps it
+/* Brings the card to the middle of the reader's own scroller, or a card
+   taller than it to its top, and keeps it
    there while the page above it lays out: a page that opens from another
    view grows after the card first renders. Only that scroller moves, since
    scrollIntoView also scrolls the window's clipped frame. Without a
@@ -88,12 +89,16 @@ function pinInView(card: HTMLElement): () => void {
   }
   const center = () => {
     const offset = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    scroller.scrollTop += offset - (scroller.clientHeight - card.offsetHeight) / 2;
+    /* A card taller than the scroller shows from its top. */
+    scroller.scrollTop += offset - Math.max(0, (scroller.clientHeight - card.offsetHeight) / 2);
   };
   center();
   if (typeof ResizeObserver !== 'function') return () => undefined;
+  /* The page beside the card grows the scroller's children, and the
+     margins that place the threads grow the card's own column. */
   const observer = new ResizeObserver(center);
   Array.from(scroller.children).forEach(child => observer.observe(child));
+  for (let node = card.parentElement; node && node !== scroller; node = node.parentElement) observer.observe(node);
   const stop = () => {
     observer.disconnect();
     clearTimeout(timer);
