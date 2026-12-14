@@ -16,7 +16,7 @@ This guide, `scripts/factory-dev.sh` and `scripts/test-factory-dev.sh` live on t
 | Updates | on | off: a factory run installs no cowork-server |
 | Memory mode on a fresh home | Autopilot | Off |
 
-Settings, Updates shows a "Factory" row. It reads the factory API version that the sidecar answers at `GET /api/v1/factory/version`. A dash there means the sidecar is a cowork-server without Factory routes. "Unavailable" there means the read failed, and reopening Settings reads it again.
+Settings, Updates shows a "Factory" row. It shows the Factory API digest that the sidecar answers at `GET /api/v1/factory/version`, and Settings › Factory › Health names any contract marker that the sidecar or this app lacks. A change to the Factory API adds one `<marker>.md` file to `src/renderer/cowork/factory/api-markers/` here and the same name to cowork-server's `cowork/factory/api_markers/`, so two pull requests that change the API never edit the same line. The paired `factory-contract` job fails when the two folders differ. A dash there means the sidecar is a cowork-server without Factory routes. "Unavailable" there means the read failed, and reopening Settings reads it again.
 
 A factory run is still build kind `dev`, so it shares three things with every other dev run of Cowork on the Mac: the Electron data folder "MindsHub Cowork (Dev)", the Keychain service `cowork-oauth-dev` and port 26866. Run one dev run at a time: quit any other `npm run dev` of Cowork before `make dev`, and the other way round.
 

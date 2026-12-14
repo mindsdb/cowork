@@ -511,7 +511,11 @@
       "unreadable": "lettura non riuscita",
       "updateToRecord": "aggiorna per registrare questa scheda per intero",
       "current": "aggiornato",
-      "apiMismatch": "API {actual}, attesa {expected}",
+      "apiDiffers": "API diversa",
+      "sidecarLacks": "al servizio manca {markers}",
+      "desktopLacks": "a questa app manca {markers}",
+      "bothLack": "al servizio manca {sidecarMarkers}; a questa app manca {desktopMarkers}",
+      "predatesMarkers": "API {version}, precedente ai marcatori API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {

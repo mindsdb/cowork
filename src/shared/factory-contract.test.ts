@@ -252,6 +252,7 @@ import type { WorkItem } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
+import { compareFactoryApiMarkers } from '../renderer/cowork/factory/factoryVersion';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -2746,3 +2747,16 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
     { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
+
+/* Each change to the Factory API adds one marker file on each side, under the
+   same name: cowork-server's cowork/factory/api_markers and the desktop's
+   src/renderer/cowork/factory/api-markers. */
+const markerSidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired sidecar', () => {
+  const sidecarMarkers = fs.readdirSync(path.join(markerSidecar!, 'cowork/factory/api_markers'))
+    .filter(name => name.endsWith('.md'))
+    .map(name => name.slice(0, -'.md'.length));
+  const gap = compareFactoryApiMarkers(sidecarMarkers);
+  expect(gap, `the sidecar lacks [${gap.sidecarLacks.join(', ')}] and the desktop lacks [${gap.desktopLacks.join(', ')}]; `
+    + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
+});

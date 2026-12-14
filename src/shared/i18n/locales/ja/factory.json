@@ -576,7 +576,11 @@
       "unreadable": "読み取れません",
       "updateToRecord": "このタブを完全に記録するには更新してください",
       "current": "最新",
-      "apiMismatch": "API {actual}（想定: {expected}）",
+      "apiDiffers": "API が異なる",
+      "sidecarLacks": "サービスに {markers} がありません",
+      "desktopLacks": "このアプリに {markers} がありません",
+      "bothLack": "サービスに {sidecarMarkers} がありません。このアプリに {desktopMarkers} がありません",
+      "predatesMarkers": "API {version}（APIマーカー導入前）",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
