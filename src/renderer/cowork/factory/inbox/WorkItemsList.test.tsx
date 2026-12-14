@@ -33,12 +33,15 @@ function inboxData(): InboxSnapshot {
 }
 
 /* The list with its own chips, as useFactoryInbox keeps them. */
-function List({ tab = 'open', showItem = vi.fn(), initial = [] }: { tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[] }) {
+function List({ tab = 'open', showItem = vi.fn(), initial = [], edit }: {
+  tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[]; edit?: (data: InboxSnapshot) => void;
+}) {
   const data = inboxData();
+  edit?.(data);
   const entries = buildEntries(data);
   const [chips, setChips] = useState<FilterChip[]>(initial);
   const inbox: FactoryInbox = {
-    chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(),
     showItem, showList: vi.fn(), showTab: vi.fn(),
     load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
@@ -98,6 +101,32 @@ describe('the Work items list', () => {
     await userEvent.click(b.getByRole('button', { name: '1 rule to review' }));
     expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
+  });
+
+  it('marks a New row after its title with the dot, its line and the accent edge, and leaves the others plain', () => {
+    render(<List edit={data => {
+      data.unread.push({ entry_key: workItemUuid(2), last_read_seq: 3, marked_seq: 9, unread_reason: 'ci.failing',
+        unread_params: { checks: ['unit', 'lint'] } });
+    }} />);
+    const b = row('B runs');
+    expect(b).toHaveAttribute('data-new');
+    const mark = b.querySelector('.factory-row__context .factory-work-new')!;
+    expect(within(mark as HTMLElement).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(mark).toHaveTextContent('CI failing: unit, lint');
+    expect(row('A asks')).not.toHaveAttribute('data-new');
+    expect(row('A asks').querySelector('.factory-new-dot')).toBeNull();
+  });
+
+  it('keeps a reminded work item off Open and shows it on All as Reminded later', () => {
+    const remind = (data: InboxSnapshot) => {
+      data.work_items[2] = { ...data.work_items[2], snoozed_until: new Date(NOW + 86_400_000).toISOString() };
+    };
+    const { unmount } = render(<List edit={remind} />);
+    expect(screen.queryByRole('button', { name: 'C stopped' })).toBeNull();
+    expect(screen.getAllByRole('tab')[0]).toHaveTextContent('Open 3');
+    unmount();
+    render(<List tab="all" edit={remind} />);
+    expect(within(row('C stopped')).getByText('Reminded later')).toBeVisible();
   });
 
   it('folds a group under its bar', async () => {

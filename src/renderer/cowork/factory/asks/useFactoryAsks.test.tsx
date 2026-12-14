@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASK_MORE_TIME_PATH, type AnswerReceipt } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
-import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
+import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { draftPrAsk } from '../inbox/inboxFixtures';
@@ -401,6 +401,20 @@ it("sends a draft PR ask's Allow once once across two mounted views, as the deci
   expect(screen.getAllByText('Fix the flaky login test')).toHaveLength(2);
 });
 
+it('counts each open of the event stream, a replacement stream after an error too', async () => {
+  vi.useFakeTimers();
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('one'));
+  await act(async () => {});
+  expect(view.result.current.streamOpens).toBe(0);
+  await act(async () => { Stream.instances[0].onopen?.(); });
+  expect(view.result.current.streamOpens).toBe(1);
+  act(() => Stream.instances[0].onerror?.());
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  await act(async () => { Stream.instances[1].onopen?.(); });
+  expect(view.result.current.streamOpens).toBe(2);
+});
+
 it('keeps cached decisions disabled until the replacement stream is open and its snapshot arrives', async () => {
   vi.useFakeTimers();
   const answer = { decision: 'deny', rule: null } as const;
@@ -540,6 +554,24 @@ it('reads the Inbox again for a session change but not for a tray send change', 
   await act(async () => {
     stream.frame('session.changed', { session_id: 's1', state: 'working' }, 14);
     await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(fetch).toHaveBeenCalledTimes(reads + 1);
+});
+
+/* An answered send marks its work item New, so the Inbox shows the mark
+   within one frame window. */
+it('reads the Inbox again for an answered tray send', async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  const stream = Stream.instances[0];
+  vi.useFakeTimers();
+  const reads = fetch.mock.calls.length;
+  fetch.mockImplementation(async () => json(snapshot([open], 13)));
+  await act(async () => {
+    stream.frame('tray_send.changed', { send_id: 'snd_1', page_id: 'pg_1', state: 'answered', reason: null, note_count: 1 }, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
 });

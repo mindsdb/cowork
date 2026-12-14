@@ -10,6 +10,7 @@ import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { markWorkItemRead } from '../workItems';
 import { readNewWorkCoordinator } from '../work/newWorkCoordinator';
 import { readCoordinator, startCoordinator } from '../coordinator/coordinatorApi';
 import type { FactoryCoordinator, FactoryCoordinatorSession } from '../../../../shared/factory-contract';
@@ -26,6 +27,12 @@ const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async (): Promise<{ sessionId: string; running: boolean }[]> => []),
   readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []), resumeStopped: vi.fn(), checkBranch: vi.fn(),
 }));
+/* Records each diagnostic the box logs, so a test can read its event. */
+const diagnosticSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/diagnostics', async importActual => ({
+  ...await importActual<typeof import('../../../../shared/diagnostics')>(),
+  diagnostic: diagnosticSpy,
+}));
 const cliVersions = vi.hoisted(() => vi.fn());
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
@@ -38,6 +45,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
+vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn() }));
 /* Each listener for a save of "Use a coordinator for new work". */
 const settingSaved = vi.hoisted(() => new Set<() => void>());
 vi.mock('../work/newWorkCoordinator', () => ({
@@ -58,7 +66,7 @@ vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects
 
 const alpha = { id: '09aca8eb-f48a-46a9-8771-b97447cbd320', name: 'alpha' };
 const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
-const receipt: FactoryStartReceipt = { id: WORK_ITEM_ID, proposal_ask_id: 'ask12' };
+const receipt: FactoryStartReceipt = { id: WORK_ITEM_ID, proposal_ask_id: 'ask12', last_seq: 12 };
 let status: FactoryFirstStart;
 const options = (seq: number) => expect.objectContaining({ expectedOpenedSeq: seq });
 const projects = [alpha];
@@ -93,6 +101,7 @@ beforeEach(() => {
   status = { work_item_id: WORK_ITEM_ID, ask_id: 'ask12', opened_seq: 3, original_opening: true, state: 'approved', work_kind: 'small_fix',
     flow_agent: 'start_work', pick: { model: null, effort: null, ultracode: false }, session_id: null };
   host.heldSetup.mockResolvedValue(null);
+  vi.mocked(markWorkItemRead).mockResolvedValue();
   host.agents.mockResolvedValue([]);
   /* "Use a coordinator for new work" is off unless a test turns it on. */
   vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
@@ -188,6 +197,27 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
     expect(screen.getByText(noKindLead)).toBeVisible();
     expect(start()).toBeDisabled();
+  });
+
+  it("marks the new work item read through its create's last event, so its own opening shows no New", async () => {
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Fix the flaky login test');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
+    expect(markWorkItemRead).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, receipt.last_seq);
+    expect(vi.mocked(markWorkItemRead).mock.invocationCallOrder[0]).toBeLessThan(host.launch.mock.invocationCallOrder[0]);
+  });
+
+  it('logs a read of the new work item that fails, and still starts it', async () => {
+    const refused = new Error('read refused');
+    vi.mocked(markWorkItemRead).mockRejectedValueOnce(refused);
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Fix the flaky login test');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
+    await waitFor(() => expect(diagnosticSpy).toHaveBeenCalledWith('renderer.factory', 'WARNING', 'factory_start_mark_read_failed', refused));
   });
 
   it('rejects an older project read even before the user edits a model', async () => {

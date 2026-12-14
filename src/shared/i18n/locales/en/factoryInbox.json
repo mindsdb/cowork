@@ -80,6 +80,7 @@
     "cannotClose": "Close is unavailable for {titles}.",
     "cannotDrop": "Drop is unavailable for {titles}.",
     "cannotCloseOrDrop": "Close and Drop are unavailable for {titles}.",
+    "cannotRemind": "Remind me later is unavailable for {titles}.",
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
     "count": "{count} selected",
@@ -546,5 +547,74 @@
     "clear": "Clear filters",
     "noMatch": "No work items match these filters.",
     "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
+  },
+  "newLine": {
+    "label": "New",
+    "ask": {
+      "permission": {
+        "command": "{agent} asks to run {target}",
+        "file_write": "{agent} asks to edit {target}",
+        "network": "{agent} asks to reach {target}",
+        "tool": "{agent} asks to use {target}"
+      },
+      "question": "{agent} asks you a question",
+      "plan_review": "{agent}’s plan is ready",
+      "next_agent": "{agent} is done. {other_agent} is next.",
+      "next_agent_final": "{agent} is done",
+      "next_agent_ended": "{agent} ended without a hand-off",
+      "sign_off": "{agent} asks for your sign-off",
+      "reaches_people": "{agent} asks to {target}",
+      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}"
+    },
+    "trust_pending": "Answer the trust prompt in {agent}’s terminal",
+    "waiting": "{agent} is waiting for you",
+    "report": {
+      "findings": "New finding: {summary}",
+      "plan": "New plan: {summary}",
+      "answer": "New answer: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} opened",
+      "merged": "PR #{number} merged",
+      "closed": "PR #{number} closed"
+    },
+    "ci": {
+      "failing": "CI failing: {checks}",
+      "passing_again": "CI passing again"
+    },
+    "part": {
+      "done": "Part {part} done",
+      "failed": "Part {part} failed"
+    },
+    "failed": "{agent} failed",
+    "interrupted": "{agent} was interrupted",
+    "resume_needed": "{agent} can resume, open its tab",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
+      "loop_stopped": "{agent} and {other_agent} messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped",
+      "permission_class": "{agent}: {count, plural, one {# message held} other {# messages held}} · a rule blocked the wake"
+    },
+    "notes_answered": "{agent} answered your notes",
+    "reminder_due": "Your reminder came due",
+    "unnamed": {
+      "permission": "{agent} asks for permission",
+      "reachesPeople": "{agent} asks to reach other people",
+      "findings": "New finding",
+      "plan": "New plan",
+      "answer": "New answer",
+      "ciFailing": "CI failing",
+      "trustPending": "Answer the trust prompt in its terminal",
+      "loopStopped": "{agent} and another agent messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped"
+    }
+  },
+  "reminder": {
+    "today": "Today, {time}",
+    "tomorrow": "Tomorrow, {time}",
+    "chip": "Reminded later · {time}",
+    "clear": "Clear reminder",
+    "failed": "Couldn’t set the reminder. Try again.",
+    "clearFailed": "Couldn’t clear the reminder. Try again.",
+    "closed": "Couldn’t set the reminder: {titles} {count, plural, one {is closed} other {are closed}}.",
+    "outOfRange": "Couldn’t set the reminder: pick a time between now and a year from now."
   }
 }

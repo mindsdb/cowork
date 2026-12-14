@@ -32,6 +32,7 @@ import { PartTime } from '../parts/PartTime';
 import { StateDot, type DotState } from '../parts/StateDot';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
+import { NewDot, NewLineText, useNewLineText } from './NewMark';
 
 /* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
 const ROW_DOTS: Readonly<Record<EntryStanding, DotState | null>> = {
@@ -149,6 +150,8 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
   const route: WorkspaceRoute = { kind: 'workItem', id };
   const dot = ROW_DOTS[entry.standing];
+  /* A New row's line says what changed, in place of its bar and step. */
+  const newLine = useNewLineText(entry);
   return <li data-work-item-id={id} data-needs-you-item={entry.standing === 'needs_you' ? id : undefined}
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">
@@ -158,11 +161,12 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
       {/* Two lines, 49px a row with its padding: the title, then the bar, what the row waits for (or its step when nothing waits) and the time. Each line has a set height, so every row matches, and each text cuts with … before the time leaves the row. */}
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="flex h-5 min-w-0 items-center gap-2">
-          {dot ? <StateDot state={dot} label={dot === 'needs_you' ? t('row.waitsOnYou') : undefined} /> : <span className="w-[7px] shrink-0" />}
+          {entry.newLine ? <NewDot /> : dot ? <StateDot state={dot} label={dot === 'needs_you' ? t('row.waitsOnYou') : undefined} /> : <span className="w-[7px] shrink-0" />}
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
-          {retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
+          {newLine ? <NewLineText text={newLine} />
+            : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
           {time && <span className="ml-auto shrink-0 whitespace-nowrap">
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} /> : <span className="factory-time">{time.words}</span>}
           </span>}

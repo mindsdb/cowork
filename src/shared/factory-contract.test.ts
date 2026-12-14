@@ -253,6 +253,8 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
+  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
+  type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
   DRAFT_PR_AGENTS, publishedBody, readDraftPr, type DraftPr,
 } from './factory-contract';
@@ -530,6 +532,43 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([[...CODE_FIRST_FLOW_AGENTS].sort(), [...NO_CODE_FLOW_AGENTS].sort()]);
+  }, 30_000);
+
+  /* The Inbox's New line codes, params and snapshot entry, and its three
+     window writes: the routes and the bodies the sidecar validates. Each key
+     list fails typecheck when its interface gains or loses a field, and the
+     sidecar's model fields must match it, so a field only one side has fails. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
+    const params = {
+      agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
+    } satisfies InboxNewLineParams;
+    const paramKeys = Object.keys({
+      agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
+    } satisfies Record<keyof InboxNewLineParams, true>);
+    const unreadKeys = Object.keys({
+      entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
+    } satisfies Record<keyof UnreadEntry, true>);
+    const read = { through_seq: 41 } satisfies WorkItemReadRequest;
+    const inView = { session_ids: ['build-1'] } satisfies InboxInViewReport;
+    const snooze = { until: '2026-12-05T09:00:00-05:00' } satisfies WorkItemSnoozeRequest;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.inbox_new import NewLineCode, NewLineParams, UnreadEntry',
+      'from cowork.factory.inbox_routes import InViewReport, ReadRequest, SnoozeRequest, router',
+      'bodies = json.loads(sys.argv[1])',
+      'NewLineParams.model_validate(bodies["params"]); ReadRequest.model_validate(bodies["read"])',
+      'InViewReport.model_validate(bodies["inView"]); SnoozeRequest.model_validate(bodies["snooze"]); SnoozeRequest.model_validate({"until": None})',
+      'routes = sorted(f"{next(iter(r.methods))} /api/v1/factory{r.path}" for r in router.routes)',
+      'print(json.dumps({"codes": sorted(get_args(NewLineCode)), "routes": routes,',
+      '                  "params": sorted(NewLineParams.model_fields), "unread": sorted(UnreadEntry.model_fields)}))',
+    ].join('\n'), JSON.stringify({ params, read, inView, snooze })], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual({
+      codes: [...INBOX_NEW_LINE_CODES].sort(),
+      routes: [`POST ${FACTORY_WORK_ITEM_READ_PATH}`, `PUT ${FACTORY_INBOX_IN_VIEW_PATH}`, `PUT ${FACTORY_WORK_ITEM_SNOOZE_PATH}`].sort(),
+      params: paramKeys.sort(),
+      unread: unreadKeys.sort(),
+    });
   }, 30_000);
 
   /* Fix my PR: which agent's start takes a branch, a kind's first agent and
@@ -1546,7 +1585,7 @@ describe('the factory launch contract with the sidecar', () => {
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef',
     } satisfies FactoryStartRequest;
-    const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12' } satisfies FactoryStartReceipt;
+    const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
     const firstStart = {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',

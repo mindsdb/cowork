@@ -109,7 +109,7 @@ function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot
 function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, streamOpens: 0,
       retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
   });
 }
@@ -151,7 +151,7 @@ beforeEach(() => {
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}) };
   });
 });
@@ -525,7 +525,7 @@ describe('with a running coordinator', () => {
     })];
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
-      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}),
     }));
     render(<CoordinatorPanel {...props} />);

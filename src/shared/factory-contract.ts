@@ -2480,6 +2480,90 @@ export interface AgentViewAnswer {
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 
+/* The codes of an Inbox entry's New line. Mirrored as NewLineCode in
+   cowork-server's cowork/factory/inbox_new.py, which decides which events
+   mark an entry New. The `factoryInbox` catalogs hold each code's text under
+   `newLine.<code>`. */
+export const INBOX_NEW_LINE_CODES = [
+  'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
+  'ask.draft_pr',
+  'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
+  'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
+  'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
+  'notes_answered', 'reminder_due',
+] as const;
+export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
+
+/* A New line's values, mirrored as NewLineParams in cowork-server's
+   cowork/factory/inbox_new.py. The sidecar leaves out each value it has
+   none of. The window names an agent by its flow agent's label. */
+export interface InboxNewLineParams {
+  readonly agent?: FlowAgent;
+  readonly other_agent?: FlowAgent;
+  /* A permission's command, path, host or tool, a Reaches other people
+     ask's action, or the branch a draft PR ask pushes. */
+  readonly target?: string;
+  /* The repository, as owner/name, that a draft PR ask opens its PR on. */
+  readonly repo?: string;
+  readonly summary?: string;
+  readonly number?: number;
+  readonly checks?: readonly string[];
+  readonly part?: string;
+  readonly count?: number;
+}
+
+/* One New Inbox entry, as the snapshot's `unread` lists it. Mirrored as
+   UnreadEntry in cowork-server's cowork/factory/inbox_new.py. The snapshot
+   lists an entry only while its mark is above its read point
+   (marked_seq > last_read_seq). */
+export interface UnreadEntry {
+  /* The work item's ID. */
+  readonly entry_key: string;
+  readonly last_read_seq: number;
+  readonly unread_reason: InboxNewLineCode;
+  readonly unread_params: InboxNewLineParams;
+  readonly marked_seq: number;
+}
+
+/* The window's Inbox writes, served by cowork-server's
+   cowork/factory/inbox_routes.py, which mirrors each body. Opening a work
+   item posts WorkItemReadRequest to the read route, which answers 204. The
+   window reports the agents whose page is in view with InboxInViewReport,
+   answered with 204. Remind me later puts WorkItemSnoozeRequest, answered
+   with the updated work item. */
+export const FACTORY_WORK_ITEM_READ_PATH = '/api/v1/factory/work-items/{work_item_id}/read';
+export const FACTORY_INBOX_IN_VIEW_PATH = '/api/v1/factory/inbox/in-view';
+export const FACTORY_WORK_ITEM_SNOOZE_PATH = '/api/v1/factory/work-items/{work_item_id}/snooze';
+
+export interface WorkItemReadRequest {
+  /* The seq through which the user has seen the entry: the snapshot's, the
+     entry's mark when that is newer, or the Start receipt's `last_seq`. */
+  readonly through_seq: number;
+}
+
+export interface InboxInViewReport {
+  /* The agent sessions whose page is the shown view of a visible pane while
+     Factory is the picked mode. */
+  readonly session_ids: readonly string[];
+}
+
+export interface WorkItemSnoozeRequest {
+  /* When the work item comes back, in ISO 8601 with an offset; null clears
+     the reminder. */
+  readonly until: string | null;
+}
+
+/* The snooze route's refusals, each in `detail` with its status: a reminder
+   on a done, dropped or combined work item, and a time more than 60 seconds
+   past or more than 365 days ahead. A null `until` always clears. */
+export const WORK_ITEM_SNOOZE_REFUSAL_STATUS = { work_item_closed: 409, until_out_of_range: 422 } as const;
+export type WorkItemSnoozeRefusal = keyof typeof WORK_ITEM_SNOOZE_REFUSAL_STATUS;
+
+export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnoozeRefusal {
+  return typeof value === 'string' && Object.hasOwn(WORK_ITEM_SNOOZE_REFUSAL_STATUS, value);
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
    Project's extra folders, the folders outside the Project that its agents
    may read and write, and PUT (Save) replaces the whole list. The go check
@@ -2865,6 +2949,9 @@ export interface FactoryStartRequest {
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;
+  /* The seq of the create's last event, which the window posts as the new
+     work item's read point, so its own opening never marks it New. */
+  readonly last_seq: number;
 }
 
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
