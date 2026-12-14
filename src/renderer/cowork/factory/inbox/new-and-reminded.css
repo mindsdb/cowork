@@ -46,7 +46,18 @@
 }
 
 /* A reminded work item's page: the muted chip with the bell, and Clear
-   reminder as a text button in the Ultracode ink, as the board's links. */
+   reminder as a text button in the Ultracode ink, as the board's links, on a
+   line under the title. Without a reminder the line takes no room. */
+.factory-wi-reminder {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 22px;
+}
+.factory-wi-reminder:not(:empty) {
+  padding-bottom: 6px;
+}
 .factory-reminder {
   display: inline-flex;
   align-items: center;

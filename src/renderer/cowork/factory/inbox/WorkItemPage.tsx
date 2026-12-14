@@ -123,20 +123,21 @@ function FailedRead({ text, retry }: { text: string; retry: () => void }) {
 }
 
 /* A reminded work item's chip, "Reminded later · Tomorrow, 9 AM", and Clear
-   reminder. The wrapper always draws, so the menu Z opens on the page has a
-   spot to open beside (WorkItemRemindHost). */
+   reminder, on their own line under the title, so the title keeps its room.
+   The wrapper always draws, so the menu Z opens on the page has a spot to open
+   beside (WorkItemRemindHost). */
 function Reminder({ entry }: { entry: InboxEntry }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { clearReminder } = useWorkItemActions();
   const now = useNow();
   const until = entry.remindedUntil;
-  return <span className="inline-flex flex-none items-center gap-1" {...{ [REMIND_ANCHOR_ATTRIBUTE]: '' }}>
+  return <div className="factory-wi-reminder" {...{ [REMIND_ANCHOR_ATTRIBUTE]: '' }}>
     {until && <span className="factory-reminder" role="status">
       <Icon of={Bell} size={12} />{t('reminder.chip', { time: remindedWhen(t, until, now, i18n.language) })}
     </span>}
     {until && clearReminder && <button type="button" className="factory-reminder__clear"
       onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
-  </span>;
+  </div>;
 }
 
 function Lines({ items }: { items: ReactNode[] }) {
@@ -235,7 +236,6 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     <span className="factory-wi-title__state" data-standing={entry.standing}>
       <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(STANDING_WORDS[entry.standing])}
     </span>
-    <Reminder entry={entry} />
   </>;
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
@@ -255,6 +255,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   return <article className="factory-wi" aria-label={item.title}>
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
+      <Reminder entry={entry} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-wi-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
         <Icon of={PanelRight} size={16} />
