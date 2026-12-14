@@ -1,4 +1,40 @@
 {
+  "lifecycle": {
+    "reviewChecks": "Verifica i controlli di chiusura",
+    "reviewCleanup": "Verifica la pulizia",
+    "closeTitle": "Chiudere «{title}»?",
+    "dropTitle": "Scartare «{title}»?",
+    "closeMany": "{count, plural, one {Chiudere # elemento di lavoro?} other {Chiudere # elementi di lavoro?}}",
+    "dropMany": "{count, plural, one {Scartare # elemento di lavoro?} other {Scartare # elementi di lavoro?}}",
+    "changesTitle": "Scartare le modifiche locali?",
+    "changesHelp": "Factory ritira l’albero di lavoro gestito e ne conserva i file nella cartella di recupero retained-worktrees. La pulizia può eliminare il ramo locale anche se contiene commit non inviati. I rami remoti non vengono mai modificati.",
+    "stopAgent": "Arresta {name}",
+    "stopNowAgent": "Arresta subito {name}",
+    "keep": "Lascia in esecuzione",
+    "closeAnyway": "Chiudi comunque",
+    "dropAnyway": "Scarta comunque",
+    "discard": "Scarta e continua",
+    "cancel": "Annulla",
+    "reopen": "Riapri",
+    "undo": "Annulla azione",
+    "closed": "Chiuso: {titles}",
+    "stopUnavailable": "In questa fase non è possibile arrestare {name}, che resta in esecuzione.",
+    "dropped": "Scartato: {titles}",
+    "retry": "Riprova",
+    "changed": "I risultati dei controlli sono cambiati. Verificali di nuovo.",
+    "failure": "Impossibile aggiornare l’elemento di lavoro. Verifica lo stato attuale e riprova.",
+    "stopFailed": "Impossibile arrestare {name}. Apri l’agente e riprova.",
+    "closedRunning": "{count, plural, one {Chiuso, # agente ancora in esecuzione} other {Chiuso, # agenti ancora in esecuzione}}",
+    "droppedRunning": "{count, plural, one {Scartato, # agente ancora in esecuzione} other {Scartato, # agenti ancora in esecuzione}}",
+    "unpushed": "Ramo con commit non inviati: {branch}",
+    "checkFailed": "Cowork non ha potuto verificare tutte le modifiche locali. Riprova prima di continuare.",
+    "openCount": "{count, plural, one {Un elemento è ancora aperto} other {# elementi sono ancora aperti}}",
+    "running": "{name} è ancora in esecuzione.",
+    "stopHelp": "L’agente scrive una nota sullo stato del lavoro, poi si arresta.",
+    "keepHelp": "L’elemento di lavoro resta in «In corso» finché l’agente termina.",
+    "closeHelp": "La chiusura ritira le richieste aperte. L’elemento di lavoro passa a «Completati» e può essere riaperto.",
+    "dropHelp": "L’elemento di lavoro viene scartato. Puoi annullare l’operazione."
+  },
   "keys": {
     "title": "Scorciatoie da tastiera",
     "anywhere": "Ovunque in Factory",
@@ -42,6 +78,9 @@
     "click": "clic"
   },
   "selection": {
+    "cannotClose": "L’azione Chiudi non è disponibile per {titles}.",
+    "cannotDrop": "L’azione Scarta non è disponibile per {titles}.",
+    "cannotCloseOrDrop": "Le azioni Chiudi e Scarta non sono disponibili per {titles}.",
     "row": "Seleziona {title}",
     "all": "Selezione: {selected} su {total}",
     "count": "Selezione: {count}",
@@ -211,6 +250,7 @@
     "small_fix": "Piccola correzione",
     "debug": "Debug",
     "pr_review": "Revisione PR",
+    "pr_fix": "Correggi la mia PR",
     "refactor": "Refactoring",
     "tests": "Test",
     "docs": "Documentazione",
@@ -223,7 +263,7 @@
   "kind": {
     "pickedByStartWork": "{kind}, scelto da Avvia lavoro",
     "change": "Cambia",
-    "menu": "Tipo di lavoro",
+    "named": "Tipo: {kind}",
     "fixed": "Il tipo di lavoro non si può più cambiare."
   },
   "priority": {

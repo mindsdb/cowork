@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchIntent, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -127,6 +127,10 @@ export type LaunchRefusal =
      the sidecar reopens the ask with launch_failed's reason. Only the window
      hears the folder. */
   | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
+  /* The sidecar's go check refused with skill_unavailable, and its headers
+     named the skill and its layer, so the card says where to fix it. A
+     refusal whose headers name none stays go_refused. */
+  | { readonly code: 'skill_unavailable'; readonly skill: RefusedSkill }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -314,11 +318,14 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 /* Resume's outcome. `reason` says why nothing launched. A relaunch that one
    of the Project's extra folders stopped, by the sidecar's refusal or by
    desktop main's own check, names that folder, or null when the sidecar's
-   refusal named none it could read. */
+   refusal named none it could read. A relaunch the sidecar refused with
+   skill_unavailable names the skill as its headers did, or null when they
+   named none desktop main could read. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'mindshub_unavailable'> }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable'> }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
 export interface MindsHubNotice {
@@ -436,12 +443,12 @@ export interface FactoryLaunchBridge {
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Running agents and retained finished terminals in the current store. */
   agents(): Promise<readonly HostedAgentInfo[]>;
-  /** Interrupt one agent, or every agent in the current store. */
-  stopNow(sessionId: string, force?: boolean, interruptPending?: boolean): Promise<boolean>;
+  /** Interrupt an agent. A launch sequence binds the request to the launch the user confirmed. */
+  stopNow(sessionId: string, force?: boolean, interruptPending?: boolean, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
   /* Stop one agent, or every agent in the current store: the running turn
      ends, then the agent writes its resume card. */
-  stop(sessionId: string): Promise<boolean>;
+  stop(sessionId: string, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAll(): Promise<boolean>;
   /* The buffered output after `after`, or null for an unknown agent. */
   page(sessionId: string, after: number): Promise<TerminalPage | null>;

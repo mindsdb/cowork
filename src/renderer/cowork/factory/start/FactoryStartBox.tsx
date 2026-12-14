@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
+import { makesBranch } from '../../../../shared/factory-branch';
 import {
   isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
@@ -13,11 +15,13 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
+import { BranchLine } from './BranchLine';
+import { useBranchLine } from './useBranchLine';
 import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
+import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
@@ -217,6 +221,7 @@ function StartDraftForm({
   const interaction = useRef(0);
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
+  const offReasonId = useId();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -241,6 +246,18 @@ function StartDraftForm({
   const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
   const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
   const shownKind = opening ? opening.work_kind : draft.kind;
+  const flow = shownKind ? flowFor(shownKind) : [];
+  const firstAgent = flow[0] ?? 'start_work';
+  /* Fix my PR's first agent, Review, takes the PR's branch at its launch
+     (makesBranch). The work item exists only once the click's create
+     answers, so the box checks the branch only after the branch route
+     refused a launch: the branch line then says why, and keeps Start off
+     until a check finds the checkout changed. */
+  const [branchRefused, setBranchRefused] = useState(false);
+  /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
+     the line shows, and Start stays off, until the text, kind or Project changes. */
+  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind | null; projectId: string } | null>(null);
+  const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const claude = factoryLaunch.supportsHostedClaude();
@@ -279,6 +296,7 @@ function StartDraftForm({
     storeDraft(storageKey, next);
   }
   function resetDraft(projectId: string | null) {
+    setBranchRefused(false);
     save(freshDraft(projectId));
     setGeneration(value => value + 1);
   }
@@ -348,6 +366,8 @@ function StartDraftForm({
   async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]) {
     interaction.current++;
+    setBranchRefused(false);
+    branch.clearRefusal();
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
     if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
@@ -361,7 +381,7 @@ function StartDraftForm({
     if (!receipt) {
       if (!latest.request) save({ ...latest, projectId, pick, request });
       try {
-        receipt = await createStartWorkItem(request, signal);
+        receipt = await createStartWorkItem(request, signal, project ? project.display_name || project.name : '');
       } catch (error) {
         // Only a definitive refusal releases this submission for editing. A lost
         // success reply must replay precisely the same request, including its ID.
@@ -370,6 +390,10 @@ function StartDraftForm({
         if (!signal.aborted) {
           if (!latest.request && error instanceof StartCreateRefused) save(error.refusal ? { ...latest, updatePageId: undefined } : latest);
           else setAmbiguousRequest(request.request_id);
+          if (error instanceof PrFixRefused) {
+            setPrRefusal({ message: error.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
+            return null;
+          }
         }
         throw error;
       }
@@ -397,9 +421,13 @@ function StartDraftForm({
         throw new StartRequestError(t('startBox.proposalChanged'));
       }
       signal.throwIfAborted();
+      /* The box never names the branch: Fix my PR's is the PR's, which the
+         work item holds from its create. */
+      const takesBranch = makesBranch(actual.flow_agent, actual.work_kind);
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, ...shownChecks,
         ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
+        ...(takesBranch && { branch: { workItemId: receipt.id, flowAgent: actual.flow_agent, workKind: actual.work_kind, name: null } }),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
          checks its spawn refused. */
@@ -407,6 +435,10 @@ function StartDraftForm({
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
         else if (result.refusal.code === 'go_refused' && result.refusal.go === 'go_used') setFinishedReceipt(actual.ask_id);
+        else if (result.refusal.code === 'branch_refused') {
+          branch.refused(result.refusal.refusal);
+          setBranchRefused(true);
+        }
       }
       return result;
     } finally {
@@ -421,14 +453,20 @@ function StartDraftForm({
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
-  const flow = shownKind ? flowFor(shownKind) : [];
+  const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
+    && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
-     a kind: Start work picks one. */
+     a kind: Start work picks one. A disabled Start takes no focus, so the
+     text names the line as its description. */
   let offReason: string | null = null;
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
+  /* The board draws a refused Fix my PR under the box, above the flow line. */
   const summary = <>
-    {offReason && <p className="factory-launch-checks__check">{offReason}</p>}
+    {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
+    {prRefused && <div role="alert" className="factory-start__refusal">
+      <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
+    </div>}
     {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
       {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
       {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
@@ -447,7 +485,8 @@ function StartDraftForm({
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
-    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))} flowAgent={flow[0] ?? 'start_work'}
+    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
+      startOff={branch.startOff || Boolean(prRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
@@ -461,10 +500,12 @@ function StartDraftForm({
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
-        <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
-        <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND} placeholder={t('startBox.kind')}
+        <span className="factory-start__project">
+          <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+        </span>
+        <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
           ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
-          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
+          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuFitsWindow menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
             if (value === NO_KIND) return edit({ kind: null });
             const kind = WORK_KINDS.find(entry => entry === value);
@@ -484,9 +525,11 @@ function StartDraftForm({
           ]} />
       </>}>
       <textarea ref={description} className="factory-start__text"
-        aria-label={t('startBox.description')} placeholder={t('startBox.placeholder')} value={draft.text}
+        aria-label={t('startBox.description')} aria-describedby={offReason ? offReasonId : undefined} placeholder={t('startBox.placeholder')} value={draft.text}
         onChange={event => edit({ text: event.target.value })} />
     </HostedStartComposer>
+    {branchRefused && branch.active && project
+      && <BranchLine line={branch} agent={writer('writers.' + firstAgent)} projectId={project.id} launching={false} />}
     {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
     {/* The sample clones into the home folder, which only the desktop has. */}

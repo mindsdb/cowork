@@ -160,7 +160,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
         <ProposalStart projectId={projectId}
-          proposal={{ ...record.pick, repositories, flow_agent: record.flow_agent, start_line: record.start_line }} startable
+          proposal={{ ...record.pick, repositories, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
           recovery={recovery} ready onAnswer={answer} onOutcome={outcome} models={models} modelMeta={modelMeta}
           details={{ showChecks: true, lead: null, onState: setState }} />
       </article>

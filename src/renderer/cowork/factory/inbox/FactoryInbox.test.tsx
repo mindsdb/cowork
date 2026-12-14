@@ -1415,7 +1415,7 @@ describe('Work items and the work item page', () => {
   it('opens the page from a row, shows the same page on a second click, and lays out its chips, rows, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
-      work_kind: 'feature', work_kind_fixed: true });
+      work_kind: 'feature' });
     state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: workItemUuid(2), opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',

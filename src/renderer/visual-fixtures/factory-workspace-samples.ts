@@ -5,13 +5,12 @@ import { savedWorkspace } from '../../shared/factory-workspace';
 import { SYNC_JOB_BRANCH, SYNC_JOB_ID } from './factory-sample-ids';
 
 /* The sync job carries the ID the boards draw and the branch Factory names
-   for it with no ticket. Each work item here is past Start work, so its kind
-   is fixed. */
-const retry = workItem(12, { id: SYNC_JOB_ID, title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature', work_kind_fixed: true,
+   for it with no ticket. */
+const retry = workItem(12, { id: SYNC_JOB_ID, title: 'Add retry to the sync job', session_ids: ['build'], work_kind: 'feature',
   notes_page_id: 'note', branch: SYNC_JOB_BRANCH });
-const login = workItem(18, { title: 'Fix the flaky login test', session_ids: ['review'], work_kind: 'feature', work_kind_fixed: true });
+const login = workItem(18, { title: 'Fix the flaky login test', session_ids: ['review'], work_kind: 'feature' });
 const question = workItem(2, { title: 'How do we store user sessions today?', session_ids: ['answer'],
-  work_kind: 'general', work_kind_fixed: true, flow_step: 'answer', agent_step: 'answer' });
+  work_kind: 'general', flow_step: 'answer', agent_step: 'answer' });
 const build = agent('build', retry.id, { group: 'needs_you', state: 'needs_you' });
 const review = agent('review', login.id, { name: 'Review', flow_agent: 'review' });
 const anton = agent('answer', question.id, { harness: 'anton', name: 'Answer', flow_agent: 'answer', group: 'idle', state: 'idle' });
@@ -123,7 +122,12 @@ export function boardLayout(board: string) {
     open({ kind: 'agent', id: 'answer' });
     return layout;
   }
-  if (board === 'W-Conn') {
+  if (board === 'R10-Close') return layout;
+  if (board === 'C-Done') {
+    open({ kind: 'inbox', listTab: 'done' });
+    return layout;
+  }
+  if (board === 'W-Conn' || board === 'R10-Select' || board === 'R10-All') {
     open({ kind: 'inbox' });
     return layout;
   }

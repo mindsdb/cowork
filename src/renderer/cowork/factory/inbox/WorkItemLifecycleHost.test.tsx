@@ -1,0 +1,366 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { authFetch } from '../../api';
+import { factoryLaunch } from '../../../platform/host';
+import { ToastProvider } from '../../components/ui/Toast';
+import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
+import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
+import { buildEntries } from './inboxModel';
+import { minutesAgo, snapshot, workItem } from './inboxFixtures';
+import type { CloseCheck } from './workItemLifecycle';
+
+vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../../../platform/host', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../platform/host')>(),
+  factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
+}));
+
+const items = [workItem(12), workItem(14)];
+const ids = items.map(item => item.id);
+const retry = vi.fn();
+const applyUpdates = vi.fn();
+const latest = buildEntries(snapshot({ work_items: items }));
+
+function response(fields: Partial<CloseCheck> = {}) {
+  const check: CloseCheck = { kind: 'transition', closed: true, dropped: false, needs_confirm: false, results: items, open_asks: [], running_agents: [],
+    uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: null, undo_token: null, ...fields };
+  return Response.json(check);
+}
+function reply(fields: Partial<CloseCheck> = {}) {
+  vi.mocked(authFetch).mockResolvedValueOnce(response(fields));
+}
+const findings: Partial<CloseCheck> = {
+  needs_confirm: true, confirmation_token: 'checked-1',
+  open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' }],
+  running_agents: [
+    { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful' },
+    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'now' },
+  ],
+  uncommitted_files: ['part-a', 'part-b'].map(branch => ({ work_item_id: ids[0], repo: 'sync', branch, path: 'scratch.txt' })),
+  unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a' }],
+};
+
+function Single() {
+  const actions = useWorkItemActions();
+  return <><button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
+}
+function host(entries = latest, showPending = false, storeKey = 'account-a') {
+  return <ToastProvider><FactoryWorkItemActions>
+    <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
+    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false } }} showPending={showPending} />
+  </FactoryWorkItemActions></ToastProvider>;
+}
+function mount(entries = latest, showPending = false, storeKey = 'account-a') {
+  return render(host(entries, showPending, storeKey));
+}
+beforeEach(() => {
+  localStorage.clear();
+  vi.resetAllMocks();
+  vi.mocked(factoryLaunch.stop).mockResolvedValue(true);
+  vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
+});
+
+it('cancels the whole selection at the file warning before either Stop, and rereads the checks on a second Close', async () => {
+  reply(findings);
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
+  expect(screen.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  expect(await screen.findByText('sync · part-a · scratch.txt')).toBeVisible();
+  expect(screen.getByText('sync · part-b · scratch.txt')).toBeVisible();
+  expect(screen.getByText(/retry-a/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(applyUpdates).not.toHaveBeenCalled();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+  reply(findings);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
+});
+
+it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {
+  reply(findings);
+  reply({ ...findings, confirmation_token: 'changed-2', uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
+  expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String)));
+  expect(factoryLaunch.stopNow).toHaveBeenCalledExactlyOnceWith('answer-14', false, false, 34, ids[1], expect.any(String));
+  const operation_id = vi.mocked(factoryLaunch.stop).mock.calls[0][3];
+  expect(vi.mocked(authFetch).mock.calls.map(([url, request]) => [url, JSON.parse(String(request?.body))])).toEqual([
+    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id }],
+    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'checked-1' }],
+    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'changed-2' }],
+  ]);
+});
+
+it('drops a clean group without a dialog, groups its Undo, and reopens a single work item', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1' }); reply(); reply();
+  mount();
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen item' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(3));
+  expect(applyUpdates).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(authFetch).mock.calls[1][0]).toBe('/api/v1/factory/work-items/bulk/undo');
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'group-1' });
+  expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[0] + '/reopen');
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('waits for both restored work items when a grouped Undo overtakes the Drop snapshot', async () => {
+  const dropped = items.map(item => ({ ...item, state: 'dropped' as const, updated_at: minutesAgo(2) }));
+  const restored = items.map(item => ({ ...item, updated_at: minutesAgo(1) }));
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: dropped });
+  reply({ results: restored });
+  const app = mount();
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  // The initial snapshot has the restored state but predates both mutations.
+  expect(applyUpdates).not.toHaveBeenCalled();
+  app.rerender(host(buildEntries(snapshot({ work_items: dropped }))));
+  expect(applyUpdates).not.toHaveBeenCalled();
+  app.rerender(host(buildEntries(snapshot({ work_items: restored }))));
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+  app.rerender(host(buildEntries(snapshot({ work_items: [...restored, workItem(17)] }))));
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+});
+
+it('presents the merge checks restored from the store and leaves an unavailable worktree pending', async () => {
+  reply({ needs_confirm: true, unavailable: [{ work_item_id: ids[0], reason: 'The verified checkout was moved.' }] });
+  const entries = buildEntries(snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }] }));
+  mount(entries, true);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Cowork could not check');
+  expect(screen.getByRole('alert')).toHaveTextContent('The verified checkout was moved.');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[0] + '/done');
+});
+
+it('keeps the agent running when the response does not confirm the requested transition', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ closed: false, dropped: false, running_agents: findings.running_agents });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it('drops the previous account’s late confirmation before sending Stop in the next account', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  let release!: (response: Response) => void;
+  vi.mocked(authFetch).mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  const mounted = mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  const previous = vi.mocked(authFetch).mock.lastCall?.[1]?.signal;
+  mounted.unmount();
+  mount(latest, false, 'account-b');
+  expect(previous?.aborted).toBe(true);
+  await act(async () => release(response({
+    ...findings, closed: true, dropped: false, needs_confirm: false, results: items,
+  })));
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+  expect(retry).not.toHaveBeenCalled();
+});
+
+it('checks restored cleanup on the original dropped item and asks again about its new contents', async () => {
+  const id = ids[0];
+  reply({ needs_confirm: true, confirmation_token: 'new-local-contents',
+    uncommitted_files: [{ work_item_id: id, repo: 'sync', branch: 'retry-sync', path: 'after-close.txt' }] });
+  reply({ kind: 'cleanup', closed: false, dropped: true, undo_token: 'old-group', results: [items[0]] });
+  const entries = buildEntries(snapshot({ work_items: [{ ...items[0], state: 'dropped', pending_close: 'cleanup' }] }));
+  mount(entries, true);
+  expect(await screen.findByText('sync · retry-sync · after-close.txt')).toBeVisible();
+  expect(screen.getByRole('dialog')).toHaveTextContent(items[0].title);
+  expect(screen.getByRole('dialog')).toHaveTextContent('retained-worktrees recovery folder');
+  fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  const operation_id = JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]?.body)).operation_id;
+  const pending = { reason: 'cleanup', changed_seq: items[0].changed_seq };
+  expect(vi.mocked(authFetch).mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+    ['/api/v1/factory/work-items/' + id + '/drop', { operation_id, pending }],
+    ['/api/v1/factory/work-items/' + id + '/drop', { operation_id, pending, confirm: true, confirmation_token: 'new-local-contents' }],
+  ]);
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('reports the individual failed graceful Stop and keeps Anton running on its default', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  expect(await screen.findByText(/Could not stop Build/)).toBeVisible();
+  expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String));
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it.each([null, 33])('does not dispatch a Stop to an unverified launch %s', async launch_seq => {
+  const agent = findings.running_agents![0];
+  reply({ ...findings, running_agents: [{ ...agent, launch_seq }], uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: [{ ...agent, launch_seq: launch_seq === null ? null : launch_seq + 1 }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  if (launch_seq === null) await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  else expect(await screen.findByText(/Could not stop Build/)).toBeVisible();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it('surfaces a safe restore conflict returned by the sidecar', async () => {
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'Branch retry-sync now belongs to another checkout.' }, { status: 409 }));
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen item' }));
+  expect(await screen.findByText('Branch retry-sync now belongs to another checkout.')).toBeVisible();
+  expect(applyUpdates).not.toHaveBeenCalled();
+});
+
+it('preserves a Keep choice when only the checked files change', async () => {
+  reply(findings);
+  reply({ ...findings, confirmation_token: 'new-files', uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const build = await screen.findByRole('radiogroup', { name: /Build/ });
+  fireEvent.click(within(build).getByRole('radio', { name: /Keep it running/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
+  expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
+  expect(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ })).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  await waitFor(() => expect(retry).toHaveBeenCalled());
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('keeps a checked session with no available Stop running', async () => {
+  const agent = { ...findings.running_agents![0], stop_capability: null };
+  reply({ needs_confirm: true, confirmation_token: 'checked', running_agents: [agent] });
+  reply({ running_agents: [agent] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText('Build cannot stop at this stage and will keep running.')).toBeVisible();
+  expect(screen.queryByRole('radio')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  await waitFor(() => expect(retry).toHaveBeenCalled());
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('recovers the same clean Drop and Undo after a lost response (single=%s)', async single => {
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Connection lost'));
+  const app = mount();
+  fireEvent.click(single ? screen.getByText('Drop first') : screen.getByTitle('Drop (X)'));
+  await screen.findByText(/Could not update the work item/);
+  const [path, init] = vi.mocked(authFetch).mock.calls[0];
+  const original = JSON.parse(String(init?.body));
+  app.unmount();
+  reply({ closed: false, dropped: true, results: single ? [items[0]] : items, undo_token: 'original-group' });
+  reply();
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+  const [secondPath, replay] = vi.mocked(authFetch).mock.calls[1];
+  expect(secondPath).toBe(path);
+  expect(JSON.parse(String(replay?.body))).toEqual({ ...original, replay_only: true });
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toEqual({ undo_token: 'original-group' });
+});
+
+it('waits for the selected Stop before offering a usable manual Close Undo', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents, undo_token: 'manual-close' });
+  reply();
+  let acknowledge!: (ok: boolean) => void;
+  vi.mocked(factoryLaunch.stop).mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  await act(async () => acknowledge(true));
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toEqual({ undo_token: 'manual-close' });
+});
+
+it('recovers the original launch and selection only in their original account after a failed Stop', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
+  const first = mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  await screen.findByText(/Could not stop Build/);
+  const original = JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body));
+  first.unmount();
+  const other = mount(latest, false, 'account-b');
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  other.unmount();
+  reply({ running_agents: findings.running_agents });
+  mount();
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  expect(factoryLaunch.stop).toHaveBeenLastCalledWith('build-12', 32, ids[0], original.operation_id);
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toEqual({ ...original, replay_only: true });
+});
+
+it('retries a failed automatic preview and ignores a superseded pending generation', async () => {
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Temporary outage'));
+  reply({ kind: 'stale', closed: false, results: [] });
+  const entries = buildEntries(snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }] }));
+  mount(entries, true);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2), { timeout: 4500 });
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  for (const [, init] of vi.mocked(authFetch).mock.calls) {
+    expect(JSON.parse(String(init?.body))).toEqual({
+      operation_id: expect.any(String), pending: { reason: 'merge', changed_seq: items[0].changed_seq },
+    });
+  }
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+});
+
+it('waits for the first window to finish its clean Drop before attempting recovery in a second window', async () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  const held = new Set<string>();
+  const busyLock = vi.fn();
+  const request = async (name: string, options: LockOptions, run: (lock: object | null) => Promise<void>) => {
+    if (options.ifAvailable && held.has(name)) { busyLock(); return run(null); }
+    held.add(name);
+    try { await run({ name }); } finally { held.delete(name); }
+  };
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+  try {
+    let respond!: (response: Response) => void;
+    vi.mocked(authFetch).mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(1));
+    mount();
+    await waitFor(() => expect(busyLock).toHaveBeenCalled());
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    await act(async () => respond(response({ closed: false, dropped: true, results: [items[0]], undo_token: 'first-window' })));
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeVisible();
+    expect(authFetch).toHaveBeenCalledTimes(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, 'locks', original);
+    else Reflect.deleteProperty(navigator, 'locks');
+  }
+});

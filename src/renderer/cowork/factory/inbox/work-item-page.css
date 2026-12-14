@@ -322,14 +322,31 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-/* The Kind row's kind shortens before the project, and the project sits a
-   space after it, as the row's text does when the kind can't change. */
+/* The Kind row while the kind can change: the kind and the project on one
+   line, and a failed pick's alert on a line of its own under them. */
 .factory-wi-kind {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
   min-width: 0;
 }
+.factory-wi-kind__line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.factory-wi-kind__change {
+  min-width: 0;
+}
+/* The project sits a space after the kind, as the row's text reads when the
+   kind can't change, and shortens first: it takes the room the kind leaves,
+   up to its whole name, so a long name or a project's ID ends in an ellipsis
+   inside the card. The kind shortens only once the project is down to its
+   floor. */
 .factory-wi-kind__project {
-  flex: none;
-  margin-left: -7px;
+  flex: 1 1 0;
+  min-width: 3em;
+  max-width: max-content;
 }
 .factory-wi-props__form {
   display: flex;

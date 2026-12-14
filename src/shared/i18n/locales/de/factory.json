@@ -167,6 +167,7 @@
       "small_fix": "Drei Agenten für eine kleine Korrektur",
       "debug": "Drei Agenten für die Fehlersuche",
       "pr_review": "Ein Agent für ein PR-Review",
+      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
       "refactor": "Drei Agenten für ein Refactoring",
       "tests": "Drei Agenten für Tests",
       "docs": "Drei Agenten für Dokumentation",
@@ -183,6 +184,7 @@
       "small_fix": "Kleine Korrektur",
       "debug": "Fehlersuche",
       "pr_review": "PR-Review",
+      "pr_fix": "Meinen PR korrigieren",
       "refactor": "Refactoring",
       "tests": "Tests",
       "docs": "Dokumentation",
@@ -200,6 +202,14 @@
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
+      "pr_out_of_project": "Dieser PR liegt in keinem der Repositorys von {project}.",
+      "pr_unreadable": "Cowork konnte diesen PR nicht von GitHub lesen. Prüfen Sie die GitHub-Verbindung von {project} in den Projekteinstellungen.",
+      "pr_not_open": "Dieser PR ist geschlossen. „Meinen PR korrigieren“ arbeitet mit einem offenen PR.",
+      "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
+      "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt"
@@ -641,7 +651,12 @@
       "dontAsk": "Nicht-fragen-Modus",
       "bypassPermissions": "Berechtigungen umgehen"
     },
-    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste."
+    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste.",
+    "resumeSkillUnavailable": "Fortsetzen nicht möglich: Ein Skill, den dieser Agent aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableYours": "Fortsetzen nicht möglich: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableTeam": "Fortsetzen nicht möglich: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableManaged": "Fortsetzen nicht möglich: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und setzen Sie den Agenten dann fort.",
+    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort."
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -720,6 +735,11 @@
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
+      "skill_unavailable": "{agent} kann nicht starten: Ein Skill, den er aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und versuchen Sie es dann erneut.",
+      "skillUnavailableYours": "{agent} kann nicht starten: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und versuchen Sie es dann erneut.",
+      "skillUnavailableTeam": "{agent} kann nicht starten: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und versuchen Sie es dann erneut.",
+      "skillUnavailableManaged": "{agent} kann nicht starten: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und versuchen Sie es dann erneut.",
+      "team_sources_unreadable": "{agent} kann nicht starten: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und versuchen Sie es dann erneut.",
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist.",
       "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
       "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",
@@ -1147,6 +1167,8 @@
     "taken": "In {repo} belegt schon ein Branch den Namen {name}. Ändern Sie den Namen, um „Starten“ einzuschalten.",
     "unreachable": "Cowork konnte das Remote von {repo} nicht erreichen, um den Namen zu prüfen. „Starten“ prüft ihn erneut.",
     "missing": "{repo} gehört nicht mehr zu diesem Projekt oder hat auf diesem Computer keinen Checkout. Beheben Sie das in den Projekteinstellungen, um „Starten“ einzuschalten.",
+    "checkedOut": "Wechseln Sie {repo} zuerst von {branch} weg: „Meinen PR korrigieren“ arbeitet auf diesem Branch in einem eigenen Ordner.",
+    "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
     "gitFailed": "Cowork konnte den Branch in {repo} nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
     "gitFailedAnywhere": "Cowork konnte den Branch nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",

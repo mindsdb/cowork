@@ -1,6 +1,6 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
-import type { FlowAgent, WorkKind } from '../../../shared/factory-contract';
+import type { FlowAgent, SourceLink, WorkKind } from '../../../shared/factory-contract';
 
 export type { WorkKind };
 
@@ -32,14 +32,15 @@ export interface WorkItem {
   flow_step: FlowAgent | null;
   agent_step: string | null;
   project_id: string;
-  sources: { provider: 'linear' | 'github'; ref: string; url: string }[];
+  sources: SourceLink[];
   origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
   /* True once the kind can no longer change: a kind the user picked, from the
      moment Start work starts, or with Change on a started work item. An
-     agent's pick stays open until the agent after Start work starts. */
-  work_kind_fixed: boolean;
+     agent's pick stays open until the agent after Start work starts. A
+     sidecar that predates the field sends none. */
+  work_kind_fixed?: boolean;
   owner_user_id: string;
   session_ids: string[];
   parts_requested: number | null;
@@ -65,6 +66,9 @@ export interface WorkItem {
   snoozed_until: string | null;
   created_at: string;
   updated_at: string;
+  outcome?: 'open' | 'accepted' | 'abandoned' | 'merged' | 'combined';
+  finished_at?: string | null;
+  pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
 }
 

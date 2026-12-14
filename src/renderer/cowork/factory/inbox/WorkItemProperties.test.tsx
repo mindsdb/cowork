@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("the work item page's Properties card", () => {
   it('shows its rows in order, with the priority mark, the due day, the kind and project, and None yet for what is missing', () => {
-    const { container } = render(<WorkItemProperties item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature', work_kind_fixed: true,
+    const { container } = render(<WorkItemProperties item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature',
       branch: 'feat/add-retry-sync-job', sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }] })}
       projectName="general" />);
     expect(Array.from(container.querySelectorAll('dt'), term => term.textContent))
@@ -33,7 +33,7 @@ describe("the work item page's Properties card", () => {
   });
 
   it('keeps Priority and Due as editors with their empty words, and Kind as Change before the project with no kind of work', () => {
-    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
+    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, flow_step: 'start_work', work_kind: null, work_kind_fixed: false })} projectName="general" />);
     const priority = screen.getByRole('button', { name: 'Priority: No priority' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
     expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
@@ -42,7 +42,7 @@ describe("the work item page's Properties card", () => {
   });
 
   it("shows Start work's pick of kind as Kind's editor, with the project after it", () => {
-    render(<WorkItemProperties item={workItem(4, { work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
+    render(<WorkItemProperties item={workItem(4, { flow_step: 'start_work', work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
     expect(screen.getByRole('button', { name: 'Kind: Feature, picked by Start work' })).toBeVisible();
     expect(screen.getByText('· general')).toBeVisible();
   });

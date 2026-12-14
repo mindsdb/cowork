@@ -8,7 +8,7 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, MindsHubCostRecordsPending, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
@@ -20,7 +20,7 @@ import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []),
-  readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []),
+  readPermission: vi.fn(), mindshubNotices: vi.fn(async () => []), checkBranch: vi.fn(),
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -92,6 +92,8 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Start work picks"
    with none. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
+/* The line over a box with no kind. */
+const noKindLead = 'With no kind picked, Start work proposes one as it hands off, and you can change it on the work item\u2019s page.';
 async function choose(label: string) {
   const user = userEvent.setup();
   await user.click(kindPill());
@@ -163,9 +165,11 @@ describe('Factory Start', () => {
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
       pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
-    }, expect.any(AbortSignal));
+    }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
+    expect(screen.getByText(noKindLead)).toBeVisible();
     expect(start()).toBeDisabled();
   });
 
@@ -266,7 +270,7 @@ describe('Factory Start', () => {
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { ...pick, ask_first: true }, opening: harnessDefault }), expect.any(AbortSignal));
+    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { ...pick, ask_first: true }, opening: harnessDefault }), expect.any(AbortSignal), 'alpha');
     page.unmount();
     vi.mocked(createStartWorkItem).mockClear();
     host.launch.mockClear();
@@ -279,7 +283,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await screen.findByText(t('startBox.proposalChanged'));
     expect(readStartPrefill).not.toHaveBeenCalled();
-    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal));
+    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), 'alpha');
     await screen.findByText(t('startBox.approvedPickUnavailable'));
     expect(start()).toBeDisabled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -299,7 +303,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID })));
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       pick, opening: { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null } },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('submits a restored edit using the refreshed CLI version and keeps the original opening', async () => {
@@ -324,7 +328,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { ...pick, ultracode: false, ask_first: true },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('clears unsupported effort from the submitted pick while retaining the Haiku opening', async () => {
@@ -338,7 +342,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { model, effort: null, ultracode: false, ask_first: true },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('uses the catalog alias for a Claude CLI model and submits a choice made in its effort menu', async () => {
@@ -357,7 +361,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { model, effort: 'high', ultracode: false, ask_first: true },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('uses current engine levels for the submitted pick if the catalog changes after the opening', async () => {
@@ -374,7 +378,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: null, ultracode: false },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('keeps an agent chosen in the Welcome box before selecting a kind and waits for that harness’s opening', async () => {
@@ -413,7 +417,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'ultra', ultracode: false },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('retains Ultra from the user default with an inherited engine model', async () => {
@@ -433,7 +437,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
       opening, pick: { harness: 'codex_engine', model: null, effort: 'ultra', ultracode: false },
-    }), expect.any(AbortSignal));
+    }), expect.any(AbortSignal), 'alpha');
   });
 
   it('opens Tests on its engine row, limits effort to the model and sends the original row with an edited pick', async () => {
@@ -531,7 +535,7 @@ describe('Factory Start', () => {
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Start work picks', 'Feature', 'Small fix', 'Debug', 'PR review', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
+      'Start work picks', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
     await user.click(screen.getByRole('option', { name: 'Feature' }));
     expect(kind).toHaveTextContent(/^Feature$/);
@@ -1007,7 +1011,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   await user.click(start());
   await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, agent));
   expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID }));
-  expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false } }), expect.anything());
+  expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false } }), expect.anything(), 'alpha');
   if (!supported) expect(host.preflight).not.toHaveBeenCalled();
 });
 
@@ -1124,12 +1128,8 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   expect(host.launch).toHaveBeenCalledOnce();
 });
 
-/* Every Claude Code agent the Start box starts asks first, in Claude Code's
-   `default` permission mode for its own session. A Codex pick sends no
-   `ask_first`, and a request sent before replays as it was sent. */
 describe('A Start with no kind', () => {
   const userDefault: ResolvedStartPrefill = { ...harnessDefault, prefill_source: 'user_default' };
-  const lead = 'With no kind picked, Start work proposes one as it hands off, and you can change it on the work item\u2019s page.';
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
@@ -1138,7 +1138,7 @@ describe('A Start with no kind', () => {
     const pill = screen.getByRole('combobox', { name: 'Kind: Start work picks' });
     expect(pill).toHaveTextContent(/^Start work picks$/);
     expect(pill).toHaveAttribute('title', 'Kind: Start work picks');
-    expect(screen.getByText(lead)).toBeVisible();
+    expect(screen.getByText(noKindLead)).toBeVisible();
     expect(await screen.findByText('Your default picks')).toBeVisible();
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
     expect(screen.queryByText(/^Three agents/)).toBeNull();
@@ -1148,7 +1148,7 @@ describe('A Start with no kind', () => {
   it('shows the lead line at the top of an embedded box too', () => {
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.getByText(lead)).toBeVisible();
+    expect(screen.getByText(noKindLead)).toBeVisible();
   });
 
   it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {
@@ -1163,11 +1163,11 @@ describe('A Start with no kind', () => {
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
       pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: userDefault, memory_level: 'warning',
-    }, expect.any(AbortSignal));
+    }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(lead)).toBeVisible();
+    expect(screen.getByText(noKindLead)).toBeVisible();
   });
 
   it('says to pick a project while none is picked, and not to describe the work', async () => {
@@ -1184,6 +1184,46 @@ describe('A Start with no kind', () => {
     expect(screen.queryByText('Describe the work')).toBeNull();
   });
 
+  /* A disabled Start takes no focus, so the text carries the reason. */
+  it('gives the reason Start is off as a status that describes the text', async () => {
+    render(<FactoryStartBox {...props} initialProjectId={null} />);
+    expect(screen.getByText('Pick a project')).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription('Pick a project');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
+    expect(screen.getByText('Describe the work')).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription('Describe the work');
+    fireEvent.change(description(), { target: { value: 'Fix the export' } });
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(description()).not.toHaveAttribute('aria-describedby');
+  });
+
+  /* The user picked the model on purpose, so a kind picked after it keeps
+     it, and the source line keeps naming the picks the edit started from,
+     as it does for an edit made after a kind. */
+  it('keeps a model picked before the kind through the kind pick, on the picks it was edited from', async () => {
+    const user = userEvent.setup();
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, kind) => kind === 'docs' ? docsRow : userDefault);
+    render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Write the guide' } });
+    expect(await screen.findByText('Your default picks')).toBeVisible();
+    const model = () => screen.getByRole('combobox', { name: 'Model' });
+    await waitFor(() => expect(model()).toBeEnabled());
+    await user.click(model());
+    await user.click(await screen.findByRole('option', { name: /^opus$/i }));
+    await choose('Docs');
+    expect(kindPill()).toHaveTextContent(/^Docs$/);
+    expect(model()).toHaveTextContent(/opus/i);
+    expect(screen.getByText('Your default picks')).toBeVisible();
+    expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
+    expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).not.toContain('docs');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      work_kind: 'docs', pick: { model: 'opus', effort: null, ultracode: false, ask_first: true }, opening: userDefault,
+    }), expect.any(AbortSignal), 'alpha');
+  });
+
   it('brings Start work picks back from a picked kind, from the first row of the menu', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
@@ -1191,18 +1231,21 @@ describe('A Start with no kind', () => {
     const pill = screen.getByRole('combobox', { name: 'Kind of work' });
     expect(pill).toHaveTextContent(/^Docs$/);
     expect(pill).toHaveAttribute('title', 'Docs');
-    expect(screen.queryByText(lead)).toBeNull();
+    expect(screen.queryByText(noKindLead)).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(rows[0]).toHaveTextContent('Start work picks');
     await user.click(rows[0]);
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(lead)).toBeVisible();
+    expect(screen.getByText(noKindLead)).toBeVisible();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
 });
 
+/* Every Claude Code agent the Start box starts asks first, in Claude Code's
+   `default` permission mode for its own session. A Codex pick sends no
+   `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
   async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in') {
@@ -1314,7 +1357,7 @@ describe('Ask first', () => {
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await screen.findByText(t('startBox.proposalChanged'));
-    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal));
+    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), 'alpha');
     expect(sentPick()).not.toHaveProperty('ask_first');
     /* The sidecar's record holds the pick as sent, and Start launches on it as recorded. */
     await waitFor(() => expect(start()).toBeEnabled());
@@ -1430,7 +1473,7 @@ describe('Update it with an agent', () => {
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
       pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
       update_page_id: pageId,
-    }, expect.any(AbortSignal));
+    }, expect.any(AbortSignal), 'beta');
   });
 
   it('moves focus to the description, with the caret after the page’s address', async () => {
@@ -1697,5 +1740,102 @@ describe('Update it with an agent', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     if (kept) expect(sentBody()).toMatchObject({ update_page_id: updatePageId });
     else expect(sentBody()).not.toHaveProperty('update_page_id');
+  });
+});
+
+/* Fix my PR runs one agent, Review, on the head branch of a PR the user
+   opened. Its kind sits right after PR review, its Start checks the PR before
+   it makes anything, and Review's launch takes the PR's branch. */
+describe('Fix my PR in the Start box', () => {
+  const PR = 'https://github.com/example/alpha/pull/7';
+  beforeEach(() => {
+    vi.mocked(createStartWorkItem).mockImplementation(async request => {
+      status = { ...status, work_kind: request.work_kind, flow_agent: request.work_kind === 'pr_fix' ? 'review' : 'start_work',
+        pick: request.pick, opening: request.opening };
+      return receipt;
+    });
+  });
+
+  it('lists Fix my PR right after PR review, and names its one agent', async () => {
+    render(<FactoryStartBox {...props} />);
+    await userEvent.click(kindPill());
+    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent);
+    expect(names.indexOf('Fix my PR')).toBe(names.indexOf('PR review') + 1);
+    await userEvent.click(screen.getByRole('option', { name: 'Fix my PR' }));
+    expect(await screen.findByText('One agent to fix your PR')).toBeVisible();
+    expect(screen.getByText('Review', { selector: '.factory-start__chip' })).toBeVisible();
+  });
+
+  it("shows the Start's PR refusal under the box, above the flow line, with Start off until the draft changes", async () => {
+    const line = t('startBox.prFixRefusals.pr_not_yours', { project: alpha.name });
+    expect(line).toBe('This PR is someone else’s: use PR review.');
+    vi.mocked(createStartWorkItem).mockRejectedValue(new PrFixRefused(line, 'pr_not_yours'));
+    render(<FactoryStartBox {...props} />);
+    await fill(PR, 'Fix my PR');
+    fireEvent.click(start());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(alert).toHaveClass('factory-start__refusal');
+    expect(alert.nextElementSibling).toHaveClass('factory-start__flow');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][2]).toBe('alpha');
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(postFirstStartAnswer).not.toHaveBeenCalled();
+    expect(start()).toBeDisabled();
+    /* The refusal releases the draft for editing, and a new link turns Start on again. */
+    expect(description()).not.toHaveAttribute('readonly');
+    await userEvent.clear(description());
+    await userEvent.type(description(), 'https://github.com/example/alpha/pull/8');
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps any other refusal on the box\'s shared line, with Start on', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValue(new StartCreateRefused('Couldn’t start this work item. Try again.'));
+    render(<FactoryStartBox {...props} />);
+    await fill(PR, 'Fix my PR');
+    fireEvent.click(start());
+    const alert = await screen.findByRole('alert');
+    expect(alert).not.toHaveClass('factory-start__refusal');
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it("launches Review with the PR's branch, which the work item names", async () => {
+    render(<FactoryStartBox {...props} />);
+    await fill(PR, 'Fix my PR');
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ work_kind: 'pr_fix', text: PR });
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({
+      branch: { workItemId: WORK_ITEM_ID, flowAgent: 'review', workKind: 'pr_fix', name: null },
+    }));
+  });
+
+  it('sends no branch for a kind whose first agent makes none', async () => {
+    render(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(host.launch.mock.calls[0][2]).not.toHaveProperty('branch');
+  });
+
+  it("shows why the branch route refused the PR's branch, and keeps Start off until a check passes", async () => {
+    const checkedOut = { resource_id: 'res_1', repo: 'alpha-api', state: 'checked_out', git: "'jdoe/fix-login' is checked out at '/work/project'" };
+    host.launch.mockResolvedValue({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'branch_checked_out', repositories: [checkedOut] } } });
+    host.checkBranch.mockResolvedValue({ ok: true, check: { name: 'jdoe/fix-login', own: true, refusal: null, startable: false, repositories: [checkedOut] } });
+    render(<FactoryStartBox {...props} />);
+    await fill(PR, 'Fix my PR');
+    fireEvent.click(start());
+    expect(await screen.findByText('Switch alpha-api off jdoe/fix-login first: Fix my PR works on that branch in its own folder.')).toBeVisible();
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: WORK_ITEM_ID, flowAgent: 'review', workKind: 'pr_fix', name: null }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Branch name' })).toHaveValue('jdoe/fix-login'));
+    expect(start()).toBeDisabled();
+
+    host.checkBranch.mockResolvedValue({ ok: true, check: { name: 'jdoe/fix-login', own: true, refusal: null, startable: true,
+      repositories: [{ ...checkedOut, state: 'own', git: null }] } });
+    host.launch.mockResolvedValue(success);
+    fireEvent.focus(window);
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(/Switch alpha-api off/)).toBeNull();
   });
 });

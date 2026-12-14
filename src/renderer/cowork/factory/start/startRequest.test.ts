@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { createStartWorkItem, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -67,7 +67,7 @@ it.each([
 
 it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, and takes a receipt with no number', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json(receipt, { status: 201 }));
-  await expect(createStartWorkItem(request, signal)).resolves.toEqual(receipt);
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
   expect(authFetch).toHaveBeenCalledExactlyOnceWith(new URL('/api/v1/factory/work-items', window.location.href).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal,
   });
@@ -75,9 +75,9 @@ it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, 
 
 it('propagates the sidecar refusal and never converts an incomplete receipt to a launch', async () => {
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
-  await expect(createStartWorkItem(request, signal)).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
-  await expect(createStartWorkItem(request, signal)).rejects.toThrow('Couldn’t start this work item. Try again.');
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
 });
 
 it.each([
@@ -85,7 +85,7 @@ it.each([
   [404, 'project_not_found', 'Choose an available Project and try again.'],
 ])('offers an actionable message for a refused create (%s)', async (status, detail, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: Number(status) }));
-  const error = await createStartWorkItem(request, signal).catch(cause => cause);
+  const error = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.message).toBe(message);
 });
@@ -95,7 +95,7 @@ it.each([
   ['update_page_not_in_text', 'The page’s address is no longer in the text, so the agent would start without it. Start again.'],
 ] as const)('names the refusal of the page a Start would update (%s)', async (detail, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: 422 }));
-  const error = await createStartWorkItem({ ...request, update_page_id: 'pg_0123456789abcdef0123456789abcdef' }, signal)
+  const error = await createStartWorkItem({ ...request, update_page_id: 'pg_0123456789abcdef0123456789abcdef' }, signal, 'Alpha')
     .catch(cause => cause);
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.message).toBe(message);
@@ -104,8 +104,34 @@ it.each([
 
 it('keeps the generic 422 sentence, and no page refusal, for any other invalid Start', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'work_kind is invalid' }, { status: 422 }));
-  const error = await createStartWorkItem(request, signal).catch(cause => cause);
+  const error = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.message).toBe('Check the description and the Project’s repository settings, then try again.');
   expect(error.refusal).toBeNull();
+});
+
+/* Fix my PR's Start checks the PR before it makes anything, and each 409
+   reason gets its own line, naming the Project where the reason is about it. */
+it.each([
+  ['pr_not_yours', 'This PR is someone else’s: use PR review.'],
+  ['pr_not_open', 'This PR is closed. Fix my PR works on an open PR.'],
+  ['pr_head_in_fork', 'This PR’s branch is in a fork. Fix my PR pushes only to a branch in Alpha’s repository.'],
+  ['pr_out_of_project', 'This PR isn’t in one of Alpha’s repositories.'],
+  ['pr_link_missing', 'Paste a link to your PR to use Fix my PR.'],
+  ['pr_unreadable', 'Cowork couldn’t read this PR from GitHub. Check Alpha’s GitHub connection in Project settings.'],
+] as const)('names a Fix my PR refusal (%s) and makes nothing', async (reason, message) => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(PrFixRefused);
+  expect(error.reason).toBe(reason);
+  expect(error.message).toBe(message);
+  expect(error.refusal).toBeNull();
+  expect(authFetch).toHaveBeenCalledOnce();
+});
+
+it('reads a PR refusal only from a 409', async () => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'pr_not_yours' }, { status: 400 }));
+  const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
+  expect(error).not.toBeInstanceOf(PrFixRefused);
+  expect(error.message).toBe('Couldn’t start this work item. Try again.');
 });

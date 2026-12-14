@@ -1,3 +1,4 @@
+import { stateLabel } from './inboxLabels';
 /*
  * The Inbox's groups in the side bar: the .env notice, the updates line, and
  * the four groups of open work items, each with its count and a fold. The
@@ -132,7 +133,8 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: factory } = useTranslation('factory');
   const { t: agentWords } = useTranslation('factoryAgents');
-  const time = sideBarTimePart(t, entry, now, i18n.language);
+  const retained = entry.standing === 'in_progress' && (entry.item.state === 'done' || entry.item.state === 'dropped');
+  const time = retained ? null : sideBarTimePart(t, entry, now, i18n.language);
   const line = waitLine(entry, now, i18n.language, factory, agentWords, t);
   /* A wait at a dialog in its terminal that Cowork can't name has no line of its own, so the row says where it waits. */
   const waitContent = entry.standing !== 'needs_you' ? null : line ?? (entry.asks.length ? null : t('row.inTerminal'));
@@ -155,7 +157,7 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
-          <ProgressLine entry={entry} wait={wait} />
+          {retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
           {time && <span className="ml-auto shrink-0 whitespace-nowrap">
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} /> : <span className="factory-time">{time.words}</span>}
           </span>}

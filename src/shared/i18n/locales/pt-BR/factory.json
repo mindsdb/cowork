@@ -167,6 +167,7 @@
       "small_fix": "Três agentes para uma pequena correção",
       "debug": "Três agentes para depuração",
       "pr_review": "Um agente para revisar um PR",
+      "pr_fix": "Um agente para corrigir seu PR",
       "refactor": "Três agentes para uma refatoração",
       "tests": "Três agentes para testes",
       "docs": "Três agentes para documentação",
@@ -183,6 +184,7 @@
       "small_fix": "Pequena correção",
       "debug": "Depuração",
       "pr_review": "Revisão de PR",
+      "pr_fix": "Corrigir meu PR",
       "refactor": "Refatoração",
       "tests": "Testes",
       "docs": "Documentação",
@@ -200,6 +202,14 @@
       "existingItem": "Esta solicitação já pertence a um item de trabalho. Abra-o pela caixa de entrada.",
       "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
       "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
+      "pr_out_of_project": "Este PR não está em nenhum dos repositórios de {project}.",
+      "pr_unreadable": "O Cowork não conseguiu ler este PR no GitHub. Verifique a conexão do GitHub de {project} nas configurações do projeto.",
+      "pr_not_open": "Este PR está fechado. Corrigir meu PR funciona em um PR aberto.",
+      "pr_head_in_fork": "A branch deste PR está em um fork. Corrigir meu PR só faz push para uma branch no repositório de {project}.",
+      "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
     "editInSkills": "Editar em Habilidades",
     "forThisProject": "para este projeto"
@@ -641,7 +651,12 @@
       "dontAsk": "modo sem perguntas",
       "bypassPermissions": "ignorar permissões"
     },
-    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto."
+    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto.",
+    "resumeSkillUnavailable": "Não foi possível retomar: uma habilidade que este agente usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e retome o agente.",
+    "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
+    "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
+    "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -720,6 +735,11 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
+      "skillUnavailableYours": "{agent} não pode iniciar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e tente novamente.",
+      "skillUnavailableTeam": "{agent} não pode iniciar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e tente novamente.",
+      "skillUnavailableManaged": "{agent} não pode iniciar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e tente novamente.",
+      "team_sources_unreadable": "{agent} não pode iniciar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e tente novamente.",
       "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
       "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
       "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
@@ -1147,6 +1167,8 @@
     "taken": "{repo} já tem uma branch que ocupa o nome {name}. Edite o nome para ativar Iniciar.",
     "unreachable": "O Cowork não conseguiu acessar o remoto de {repo} para verificar o nome. Iniciar verifica de novo.",
     "missing": "{repo} não está mais neste projeto ou não tem uma cópia local neste computador. Corrija isso nas configurações do projeto para ativar Iniciar.",
+    "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
+    "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
     "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar de novo.",
     "gitFailedAnywhere": "O Cowork não conseguiu criar a branch. Corrija o que o Git informa e clique em Iniciar de novo.",

@@ -12,7 +12,17 @@ import { PriorityMark } from '../inbox/PriorityMark';
    Bulk lifecycle commands receive the whole selection so they can confirm and undo it once. */
 type PageAction = 'rename' | 'priority' | 'due';
 
+export interface LifecycleActions {
+  inspect: (id: string) => void;
+  close: (ids: readonly string[]) => void;
+  drop: (ids: readonly string[]) => void;
+  reopen: (id: string) => void;
+}
+
 export interface WorkItemActions {
+  registerLifecycle?: (actions: LifecycleActions | undefined) => void;
+  reopen?: LifecycleActions['reopen'];
+  inspect?: LifecycleActions['inspect'];
   registerPageAction?: (action: PageAction, id: string, open: () => void) => () => void;
   close?: (ids: readonly string[]) => void;
   drop?: (ids: readonly string[]) => void;
@@ -36,6 +46,7 @@ export function useWorkItemActions() {
 /* The workspace keeps hidden tabs mounted. Only the active work item's controls
    register, and every shortcut also checks the id selected by the key host. */
 export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
+  const [lifecycle, registerLifecycle] = useState<LifecycleActions>();
   const [actions] = useState<WorkItemActions>(() => {
     const controls = new Map<PageAction, { id: string; open: () => void }>();
     function run(action: PageAction, id: string) {
@@ -53,7 +64,7 @@ export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
       },
     };
   });
-  return <WorkItemActionsProvider value={actions}>{children}</WorkItemActionsProvider>;
+  return <WorkItemActionsProvider value={{ ...actions, ...lifecycle, registerLifecycle }}>{children}</WorkItemActionsProvider>;
 }
 
 export function usePageAction(action: PageAction, id: string, active: boolean | undefined, open: () => void) {
@@ -76,9 +87,10 @@ interface BulkBarProps {
   ids: readonly string[];
   onClear: () => void;
   titleOf?: (id: string) => string;
+  blockedTitles?: (ids: readonly string[], action: 'done' | 'drop') => string[];
 }
 
-export function WorkItemBulkBar({ ids, onClear, titleOf }: BulkBarProps) {
+export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBarProps) {
   const { t } = useTranslation('factoryInbox');
   const actions = useWorkItemActions();
   const [dateOpen, setDateOpen] = useState(false);
@@ -119,6 +131,13 @@ export function WorkItemBulkBar({ ids, onClear, titleOf }: BulkBarProps) {
      report a failure here after the user clears the list. */
   if (ids.length === 0 && dateOpen) setDateOpen(false);
   if (ids.length === 0 && !failures.length) return null;
+  const closeTitles = actions.close && formatList(blockedTitles?.(ids, 'done') ?? []);
+  const dropTitles = actions.drop && formatList(blockedTitles?.(ids, 'drop') ?? []);
+  const closeReason = closeTitles && t('selection.cannotClose', { titles: closeTitles });
+  const dropReason = dropTitles && t('selection.cannotDrop', { titles: dropTitles });
+  const blocked = closeTitles && closeTitles === dropTitles
+    ? t('selection.cannotCloseOrDrop', { titles: closeTitles })
+    : [closeReason, dropReason].filter(Boolean).join(' ');
   const count = t('selection.count', { count: ids.length });
   return <div data-work-item-selection="" className="sticky bottom-1 z-10 mx-auto mt-auto flex max-w-full flex-col items-center gap-1.5 pb-1">
     {ids.length > 0 && <div role="group" aria-label={count} aria-busy={busy || undefined}
@@ -138,10 +157,12 @@ export function WorkItemBulkBar({ ids, onClear, titleOf }: BulkBarProps) {
       {actions.remind && <Button size="sm" disabled={busy} title={t('selection.remind')} onClick={() => actions.remind?.(ids)}>{t('selection.remind')}</Button>}
       {(actions.combine || actions.close || actions.drop) && <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />}
       {actions.combine && <Button size="sm" disabled={busy || ids.length < 2} onClick={() => actions.combine?.(ids)}>{t('selection.combine')}</Button>}
-      {actions.close && <Button size="sm" disabled={busy} title={t('selection.close')} onClick={() => actions.close?.(ids)}>{t('selection.close')}</Button>}
-      {actions.drop && <Button size="sm" variant="danger" disabled={busy} title={t('selection.drop')} onClick={() => actions.drop?.(ids)}>{t('selection.drop')}</Button>}
+      {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t('selection.close')} aria-label={t('keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>{t('selection.close')}</Button>}
+      {actions.drop && <Button size="sm" variant="danger" disabled={busy || Boolean(dropReason)} title={dropReason || t('selection.drop')} aria-label={t('keys.drop')} aria-keyshortcuts="X" onClick={() => actions.drop?.(ids)}>{t('selection.drop')}</Button>}
     </div>}
-    {ids.length > 0 && <span className="text-center text-xs text-ink-3">{t('selection.hint')}</span>}
+    {ids.length > 0 && (blocked
+      ? <span role="status" className="max-h-16 max-w-full overflow-y-auto break-words px-2 text-center text-xs text-ink">{blocked}</span>
+      : <span className="text-center text-xs text-ink-3">{t('selection.hint')}</span>)}
     {ids.length > 0 && dateOpen && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
       event.preventDefault();
       if (date) void apply(ids, { due: date });

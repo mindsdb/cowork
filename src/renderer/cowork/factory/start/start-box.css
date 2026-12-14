@@ -106,9 +106,8 @@
   display: contents;
 }
 
-/* Only one pick shortens when the row is too wide: the kind pill in the Start
-   box, and the harness pill in a hand-off's card. Every other pick keeps its
-   name and Start keeps its size. */
+/* In a hand-off's card only the harness pill shortens when the row is too
+   wide. Every other pick keeps its name and Start keeps its size. */
 .factory-start__pick-group > * {
   flex: none;
 }
@@ -118,15 +117,36 @@
   min-width: 0;
 }
 
-/* In the Start box the kind pill shortens, as the board draws it, and its
-   full name stays in its title. */
-.factory-start__pick-group > .factory-start__kind {
+/* In the Start box the kind and harness pills keep their names, as the board
+   draws them. The project pill shortens first, then the model and effort
+   pills. The kind pill shortens only in a box narrower than its name. */
+.factory-start__picks:has(.factory-start__kind) .harness-menu-trigger {
+  flex-shrink: 0;
+}
+
+.factory-start__project {
+  display: contents;
+}
+
+.factory-start__project > * {
   flex: 0 1 auto;
   min-width: 0;
 }
 
-.factory-start__picks:has(.factory-start__kind) .harness-menu-trigger {
-  flex-shrink: 0;
+.factory-start__picks:has(.factory-start__kind) .factory-start__agent-picks > :not(.harness-menu-trigger) {
+  flex: 0 1 auto;
+}
+
+/* On one line, the project pill takes only the room the other picks leave,
+   up to its whole name: its basis is 0, and it grows ahead of the spacer.
+   Its floor keeps the folder and the chevron, and sits below the width of
+   a one-letter name, so a short name never stretches. */
+@container factory-start (width >= 654px) {
+  .factory-start__project > * {
+    flex: 1000 1 0;
+    min-width: 64px;
+    max-width: max-content;
+  }
 }
 
 .factory-start__spacer {
@@ -185,6 +205,31 @@
   margin-top: 6px;
   color: var(--ink-3);
   font-size: 12.5px;
+}
+
+/* A refused Fix my PR, as the board draws it: 8px under the box, and 20px
+   above the flow line, inside the composer's 12px column gap. */
+.factory-start__refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: -4px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.factory-start__refusal > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.factory-start__refusal + .factory-start__flow {
+  margin-top: 8px;
 }
 
 .factory-start__chips {

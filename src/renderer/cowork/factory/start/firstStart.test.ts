@@ -85,3 +85,17 @@ it("reads a Codex tab hand-off's go with the session its setup reserved", async 
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
   expect(await readLaunchOpening('00000012-0000-4000-8000-000000000012', new AbortController().signal, 'ask')).toEqual(record);
 });
+
+/* Each kind's first Start launches its first agent: Review on Fix my PR,
+   PR review on a PR review, and Start work on every other kind. */
+it.each([
+  ['pr_fix', 'review', 'start_work'], ['pr_review', 'pr_review', 'start_work'], ['feature', 'start_work', 'review'],
+] as const)("reads a %s first Start whose agent is %s, and refuses one whose agent is %s", async (work_kind, agent, other) => {
+  const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 3, original_opening: true, state: 'open',
+    pick: { model: null, effort: null, ultracode: false }, work_kind, flow_agent: agent, session_id: null };
+  const signal = new AbortController().signal;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
+  expect(await readFirstStart(record.work_item_id, signal)).toEqual(record);
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, flow_agent: other }));
+  await expect(readFirstStart(record.work_item_id, signal)).rejects.toThrow('Unexpected first agent');
+});

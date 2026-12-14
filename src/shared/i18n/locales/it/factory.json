@@ -167,6 +167,7 @@
       "small_fix": "Tre agenti per una piccola correzione",
       "debug": "Tre agenti per il debug",
       "pr_review": "Un agente per la revisione di una PR",
+      "pr_fix": "Un agente per correggere la tua PR",
       "refactor": "Tre agenti per un refactoring",
       "tests": "Tre agenti per i test",
       "docs": "Tre agenti per la documentazione",
@@ -183,6 +184,7 @@
       "small_fix": "Piccola correzione",
       "debug": "Debug",
       "pr_review": "Revisione PR",
+      "pr_fix": "Correggi la mia PR",
       "refactor": "Refactoring",
       "tests": "Test",
       "docs": "Documentazione",
@@ -200,6 +202,14 @@
       "existingItem": "Questa richiesta è già associata a un elemento di lavoro. Aprilo dalla posta in arrivo.",
       "updatePageNotFound": "Questa pagina non è più nella raccolta. Rimuovi il suo indirizzo per avviare senza di essa.",
       "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Avvia di nuovo."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Incolla un link alla tua PR per usare Correggi la mia PR.",
+      "pr_out_of_project": "Questa PR non è in nessuno dei repository di {project}.",
+      "pr_unreadable": "Cowork non è riuscito a leggere questa PR da GitHub. Controlla la connessione GitHub di {project} nelle impostazioni del progetto.",
+      "pr_not_open": "Questa PR è chiusa. Correggi la mia PR funziona su una PR aperta.",
+      "pr_head_in_fork": "Il branch di questa PR è in un fork. Correggi la mia PR fa push solo su un branch nel repository di {project}.",
+      "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
     "editInSkills": "Modifica in Competenze",
     "forThisProject": "per questo progetto"
@@ -641,7 +651,12 @@
       "dontAsk": "modalità senza domande",
       "bypassPermissions": "ignora autorizzazioni"
     },
-    "resumeExtraFolder": "Impossibile riprendere: {folder} manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
+    "resumeExtraFolder": "Impossibile riprendere: {folder} manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto.",
+    "resumeSkillUnavailable": "Impossibile riprendere: una competenza che questo agente usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprendi l’agente.",
+    "resumeSkillUnavailableYours": "Impossibile riprendere: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprendi l’agente.",
+    "resumeSkillUnavailableTeam": "Impossibile riprendere: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
+    "resumeSkillUnavailableManaged": "Impossibile riprendere: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprendi l’agente.",
+    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente."
   },
   "quitDialog": {
     "title": "Uscire da Cowork?",
@@ -720,6 +735,11 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
+      "skillUnavailableYours": "{agent} non può avviarsi: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprova.",
+      "skillUnavailableTeam": "{agent} non può avviarsi: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprova.",
+      "skillUnavailableManaged": "{agent} non può avviarsi: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprova.",
+      "team_sources_unreadable": "{agent} non può avviarsi: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprova.",
       "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo.",
       "extra_folder_unavailable": "Una delle cartelle aggiuntive di questo progetto manca, è stata spostata o non è leggibile, quindi {agent} non si è avviato.",
       "extraFolderTitle": "Una cartella aggiuntiva non è disponibile: {folder}",
@@ -1147,6 +1167,8 @@
     "taken": "{repo} ha già un branch che occupa il nome {name}. Modifica il nome per attivare Avvia.",
     "unreachable": "Cowork non è riuscito a raggiungere il remoto di {repo} per controllare il nome. Avvia lo controlla di nuovo.",
     "missing": "{repo} non fa più parte di questo progetto, o non ha una copia locale su questo computer. Correggilo nelle impostazioni del progetto per attivare Avvia.",
+    "checkedOut": "Prima sposta {repo} su un branch diverso da {branch}: Correggi la mia PR lavora su quel branch in una cartella propria.",
+    "diverged": "Il tuo {branch} ha commit che la PR non ha. Fai push o rimuovili prima.",
     "invalid": "Git non può usare questo come nome di branch. Modificalo per attivare Avvia.",
     "gitFailed": "Cowork non è riuscito a creare il branch in {repo}. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
     "gitFailedAnywhere": "Cowork non è riuscito a creare il branch. Correggi ciò che segnala Git, poi fai di nuovo clic su Avvia.",
