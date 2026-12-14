@@ -60,5 +60,5 @@ function heldAnswer(params: URLSearchParams): TraySendOutcome | null {
 export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayBridge {
   const held = heldAnswer(new URLSearchParams(location.search));
   if (held === null) return shellTray(bridge);
-  return { send: async () => held };
+  return { send: async () => held, retry: async () => held };
 }

@@ -1,18 +1,20 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FactoryCoordinator, FactoryCoordinatorStart } from '../../../../shared/factory-contract';
+import type { FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
+import { followFactoryEvents } from '../followFactoryEvents';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import { agent, ask, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { listSendRecords } from '../queue/sendRecords';
 import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
 import { StartRequestError } from '../start/startRequest';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
@@ -38,6 +40,8 @@ vi.mock('./coordinatorApi', async importActual => ({
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
 vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
+vi.mock('../followFactoryEvents', () => ({ followFactoryEvents: vi.fn() }));
+vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn() }));
 vi.mock('../agents/agentsRequests', async importActual => ({
   ...await importActual<typeof import('../agents/agentsRequests')>(), readCloseCheck: vi.fn(),
 }));
@@ -135,6 +139,12 @@ beforeEach(() => {
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
   host.launch.mockResolvedValue(success);
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
+  /* The coordinator's send records, none unless a test lists some. */
+  vi.mocked(followFactoryEvents).mockImplementation(follow => {
+    follow.read();
+    return () => {};
+  });
+  vi.mocked(listSendRecords).mockResolvedValue([]);
   asksState = { asks: [], error: false };
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
@@ -564,6 +574,27 @@ describe('with a running coordinator', () => {
     expect(box()).toHaveValue('Which tasks are open?');
     expect(queue.bridge.type).not.toHaveBeenCalled();
     expect(footLine()).toBeEmptyDOMElement();
+  });
+
+  it('shows what became of its typed messages, from its own box, with Retry and Resolve where they wait on the user', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const record = (letter: string, more: Partial<SendRecordRow>): SendRecordRow => ({
+      record_id: 'rec_' + letter.repeat(32), session_id: 'coord-1', agent_name: 'alpha coordinator', box: 'dock', state: 'read',
+      reason: null, text: 'What is blocked?', created_at: '2026-12-04T11:06:00Z', updated_at: '2026-12-04T11:06:00Z',
+      written_at: '2026-12-04T11:06:00Z', taken_at: null, read_at: '2026-12-04T11:06:01Z', answered_at: null, resolved_at: null,
+      ...more,
+    });
+    vi.mocked(listSendRecords).mockResolvedValue([
+      record('b', { state: 'needs_attention', reason: 'turn_error', text: 'Which items wait on review?' }),
+      record('c', { box: 'chat_view', state: 'finished_unanswered', text: 'From Chat' }),
+    ]);
+    renderWith(fakeQueue());
+    const list = await screen.findByRole('list', { name: 'Your messages to Coordinator' });
+    expect(list.closest('footer')).not.toBeNull();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('Needs attention: Coordinator’s turn ended with an error')).toBeVisible();
+    expect(within(list).getAllByRole('button').map(button => button.textContent)).toEqual(['Retry', 'Resolve']);
+    expect(listSendRecords).toHaveBeenCalledWith('coord-1', expect.any(AbortSignal));
   });
 
   it('lists a queued send with its line, and empties the box', async () => {

@@ -64,11 +64,14 @@ export interface FactoryNotificationEvent {
 interface AskOpening { storeEpoch?: number; openedSeq?: number; openedAt?: string }
 
 /* `anton` marks an Anton agent's ask, which a click opens in the agent's
-   Chat rather than on its work item's page or in the coordinator's view. */
+   Chat rather than on its work item's page or in the coordinator's view.
+   `library-thread` is a tray send a writer answered: a click opens its
+   Library page with the send's thread in view. */
 export type FactoryNotificationTarget =
   | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string; anton?: true })
   | (AskOpening & { kind: 'coordinator'; projectId: string; section?: 'chat'; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
+  | { kind: 'library-thread'; pageId: string; sendId: string; storeEpoch?: number }
   | { kind: 'inbox'; needsYou: boolean };
 
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
