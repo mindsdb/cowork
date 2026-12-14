@@ -305,16 +305,32 @@ export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
-   in a Debug work item. */
+   in a Debug work item. Fix my PR's Review takes its PR's branch at its first
+   start too, which makesBranch (src/shared/factory-branch.ts) adds. */
 export const CODE_FIRST_FLOW_AGENTS = ['build', 'debug'] as const satisfies readonly FlowAgent[];
 export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    The agents a work item's first Start launches: PR review for a pr_review
-   item, and Start work for every other kind. On this build, a proposal's
-   Start launches only these and the coordinator. */
-export const FIRST_AGENTS = ['start_work', 'pr_review'] as const satisfies readonly FlowAgent[];
+   item, Review for a pr_fix item, and Start work for every other kind. On
+   this build, a proposal's Start launches only these and the coordinator. */
+export const FIRST_AGENTS = ['start_work', 'pr_review', 'review'] as const satisfies readonly FlowAgent[];
 export type FirstAgent = (typeof FIRST_AGENTS)[number];
+
+/* Mirrored as first_agent in cowork-server's cowork/factory/first_start.py.
+   The agent a work item's first Start launches, by its kind of work. */
+export function firstAgentFor(kind: WorkKind): FirstAgent {
+  if (kind === 'pr_review') return 'pr_review';
+  return kind === 'pr_fix' ? 'review' : 'start_work';
+}
+
+/* Whether a proposal no hand-off opened proposes a first agent, which its
+   card's Start launches. Review is one only on Fix my PR, whose first agent
+   it is: on every other kind it comes after Build, through a hand-off. */
+export function proposesFirstAgent(flowAgent: FlowAgent, workKind: WorkKind | null | undefined): boolean {
+  if (flowAgent === 'review') return workKind === 'pr_fix';
+  return (FIRST_AGENTS as readonly FlowAgent[]).includes(flowAgent);
+}
 
 /* Mirrored as SessionState in cowork-server's cowork/factory/contract.py.
    Where an agent is in its run, as the sidecar's state reducer names it. */
@@ -2207,11 +2223,23 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [
-  'feature', 'small_fix', 'debug', 'pr_review', 'refactor', 'tests',
+  'feature', 'small_fix', 'debug', 'pr_review', 'pr_fix', 'refactor', 'tests',
   'docs', 'dependency_update', 'security', 'ops', 'architecture', 'general',
 ] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
+
+/* Mirrored as SourceLink in cowork-server's cowork/factory/work_item_contracts.py.
+   A link the Start box's text names. GitHub numbers issues and pull requests
+   from one sequence, so `kind` tells them apart. The sidecar leaves `kind`
+   out for an issue, so a missing kind reads as an issue. */
+export interface SourceLink {
+  readonly provider: 'linear' | 'github';
+  readonly ref: string;
+  readonly url: string;
+  readonly kind?: 'issue' | 'pull_request';
+}
 export const MEMORY_LEVELS = ['normal', 'warning', 'critical'] as const;
 export type MemoryLevel = (typeof MEMORY_LEVELS)[number];
 
@@ -2326,6 +2354,15 @@ export function keptUpdatePage(text: string, id: unknown): string | undefined {
    `update_page_id`. Neither refusal makes anything. */
 export const START_REFUSALS = ['update_page_not_found', 'update_page_not_in_text'] as const;
 export type StartRefusal = (typeof START_REFUSALS)[number];
+
+/* Mirrored as PrFixRefusal in cowork-server's cowork/factory/pr_fix_start.py.
+   The `reason` of a Fix my PR Start's 409: the PR the text links is missing,
+   outside the Project's repositories, unreadable from GitHub, closed, on a
+   fork's branch, or opened by someone else. None of them makes anything. */
+export const PR_FIX_REFUSALS = [
+  'pr_link_missing', 'pr_out_of_project', 'pr_unreadable', 'pr_not_open', 'pr_head_in_fork', 'pr_not_yours',
+] as const;
+export type PrFixRefusal = (typeof PR_FIX_REFUSALS)[number];
 
 export interface FactoryStartRequest {
   readonly request_id: string;

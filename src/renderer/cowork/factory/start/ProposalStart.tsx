@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactNode
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
-import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness } from '../../../../shared/factory-contract';
+import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel, StartHarness, WorkKind } from '../../../../shared/factory-contract';
 import { startLineForHarness, type StartLineHeads } from '../../../../shared/factory-start-line';
 import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
@@ -49,7 +49,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
   recovery, refusalNote, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
-  proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; part_label?: string; harness?: string; start_line?: string;
+  proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
   /** False for a coordinator's proposal of a later agent: its card shows the
    * proposal, and Start stays off until `route` names the open hand-off to
@@ -162,7 +162,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* A card that shows nothing checks nothing: no Git, and no GitHub call for
      the prefix. Nor does a coordinator's proposal of a later agent while its
      Start stays off, before the hand-off to that agent opens. */
-  const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, shown && startable);
+  /* The work item's kind decides with the agent whether its start takes a
+     branch: Fix my PR's Review takes the PR's. */
+  const workKind = approved?.work_kind ?? proposal.work_kind ?? null;
+  const takesBranch = makesBranch(proposal.flow_agent, workKind);
+  const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, workKind, shown && startable);
   /* This card's config_unreadable launch refusals, counted, so each new one
      reads the settings again. */
   const [settingsRefusals, setSettingsRefusals] = useState(0);
@@ -206,13 +210,13 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     branch.refused(refusal);
   });
   useEffect(() => {
-    if (!startable || !askId || !answered || handoffGo || !makesBranch(proposal.flow_agent)) return;
+    if (!startable || !askId || !answered || handoffGo || !takesBranch) return;
     let live = true;
     factoryLaunch.heldSetup(askId).then((answer) => {
       if (live && answer?.code === 'branch_refused') heldRefusal(answer.refusal);
     }, () => undefined);
     return () => { live = false; };
-  }, [startable, askId, answered, handoffGo, proposal.flow_agent]);
+  }, [startable, askId, answered, handoffGo, takesBranch]);
   async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) {
     const id = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
@@ -234,7 +238,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
            included, so a Codex engine go names its work item for desktop main
            to re-read. */
         const workItemId = approved?.work_item_id ?? ask?.work_item_id;
-        if (handoffGo || (recovery && (approved || !makesBranch(proposal.flow_agent)))) {
+        if (handoffGo || (recovery && (approved || !takesBranch))) {
           const actual = workItemId && (handoffGo ? await readLaunchOpening(workItemId, signal, id) : await readFirstStart(workItemId, signal));
           if (!actual || actual.ask_id !== id || actual.opened_seq !== seq || actual.state === 'open' || !samePick(actual.pick, finalPick)
             || (handoffGo && (!('start_line' in actual) || actual.start_line !== line))) {

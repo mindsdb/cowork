@@ -11,14 +11,24 @@ function GitWords({ git }: { git: string | null }) {
   return git ? <pre className="factory-launch-checks__error">{git}</pre> : null;
 }
 
+/* The states a repository note shows. */
+const NOTED_STATES: ReadonlySet<BranchRepository['state']> = new Set(['taken', 'unreachable', 'missing', 'checked_out', 'diverged']);
+
 /* A repository the name can't go in yet. A taken one's sentence is the name
-   field's error, so here it shows only Git's words. */
-function RepositoryNote({ repository }: { repository: BranchRepository }) {
+   field's error, so here it shows only Git's words. A Fix my PR branch that
+   a folder has checked out, or that has commits the PR lacks, keeps Start
+   off until the user changes the checkout: Cowork changes neither. */
+function RepositoryNote({ repository, name }: { repository: BranchRepository; name: string }) {
   const { t } = useTranslation('factory');
   if (repository.state === 'taken') return repository.git ? <div className="factory-launch-checks__check" data-level="refusal"><GitWords git={repository.git} /></div> : null;
-  const missing = repository.state === 'missing';
-  return <div className="factory-launch-checks__check" data-level={missing ? 'refusal' : 'warning'} role={missing ? 'alert' : 'status'}>
-    <p className="m-0">{missing ? t('branch.missing', { repo: repository.repo }) : t('branch.unreachable', { repo: repository.repo })}</p>
+  const refused = repository.state !== 'unreachable';
+  let words: string;
+  if (repository.state === 'missing') words = t('branch.missing', { repo: repository.repo });
+  else if (repository.state === 'checked_out') words = t('branch.checkedOut', { repo: repository.repo, branch: name });
+  else if (repository.state === 'diverged') words = t('branch.diverged', { branch: name });
+  else words = t('branch.unreachable', { repo: repository.repo });
+  return <div className="factory-launch-checks__check" data-level={refused ? 'refusal' : 'warning'} role={refused ? 'alert' : 'status'}>
+    <p className="m-0">{words}</p>
     <GitWords git={repository.git} />
   </div>;
 }
@@ -34,9 +44,9 @@ export function BranchLine({ line, agent, projectId, launching }: { line: Branch
   const { check, refusal } = line;
   const missing = check?.ok && check.check.refusal ? check.check.refusal : refusal && isNoRepositoryReason(refusal.error) ? refusal.error : null;
   if (missing) return <NoRepositoryNotice agent={agent} projectId={projectId} reason={missing} />;
-  const repositories = refusal?.error === 'branch_taken' || refusal?.error === 'repository_missing'
-    ? refusal.repositories : check?.ok ? check.check.repositories : [];
-  const notes = repositories.filter(repository => repository.state === 'taken' || repository.state === 'unreachable' || repository.state === 'missing');
+  /* Only a blocked refusal (BranchBlockedError) names its repositories. */
+  const repositories = refusal && 'repositories' in refusal ? refusal.repositories : check?.ok ? check.check.repositories : [];
+  const notes = repositories.filter(repository => NOTED_STATES.has(repository.state));
   const invalid = line.empty || refusal?.error === 'invalid_branch_name' || (check?.ok === false && check.error === 'invalid_branch_name');
   const name = line.name.trim();
   const taken = notes.filter(repository => repository.state === 'taken').map(repository => t('branch.taken', { repo: repository.repo, name }));
@@ -49,7 +59,7 @@ export function BranchLine({ line, agent, projectId, launching }: { line: Branch
     </Field>
     {check?.ok && check.check.own && <p className="factory-launch-checks__check" role="status">{t('branch.own', { agent })}</p>}
     {check?.ok === false && check.error === 'unavailable' && <p className="factory-launch-checks__check" role="status">{t('branch.uncheckable')}</p>}
-    {notes.map(repository => <RepositoryNote key={repository.resource_id} repository={repository} />)}
+    {notes.map(repository => <RepositoryNote key={repository.resource_id} repository={repository} name={name} />)}
     {refusal?.error === 'git_failed' && <div className="factory-launch-checks__check" data-level="refusal" role="alert">
       <p className="m-0">{refusal.repo ? t('branch.gitFailed', { repo: refusal.repo }) : t('branch.gitFailedAnywhere')}</p>
       <GitWords git={refusal.git} />

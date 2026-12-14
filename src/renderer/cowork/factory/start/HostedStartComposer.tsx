@@ -424,7 +424,7 @@ interface HostedStartProps extends StartCatalog {
   onReread?: () => void;
   settingsFixed?: boolean;
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
-    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult>;
+    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
   /* A hand-off's card in Details: the checks sit in the Before tab, and the
      picks, each refusal's fix, Not now and Start in the action row at the
      popup's foot. */
