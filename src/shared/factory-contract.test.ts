@@ -2346,7 +2346,7 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
+      'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at' | 'retry'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
@@ -2367,14 +2367,14 @@ describe('the send record contract with the sidecar', () => {
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
       state: 'queued', session_id: session, box: 'dock', text: 'Check the export too.', reason: null,
-      screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null,
+      screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null, retry: true,
     } satisfies SendRecordWrite;
     const writtenWrite = {
-      state: 'written', session_id: session, box: 'dock', text: null, reason: null, screen: null, send_now: true, entered_at: at,
+      state: 'written', session_id: session, box: 'dock', text: null, reason: null, screen: null, send_now: true, entered_at: at, retry: false,
     } satisfies SendRecordWrite;
     const removedWrite = {
       state: 'removed', session_id: session, box: 'chat_view', text: null, reason: 'switched_accounts', screen: null,
-      send_now: false, entered_at: null,
+      send_now: false, entered_at: null, retry: false,
     } satisfies SendRecordWrite;
     const row = {
       record_id: `rec_${'0123456789abcdef'.repeat(2)}`, session_id: session, agent_name: 'Coordinator', box: 'dock',

@@ -308,10 +308,10 @@ describe('the type IPC', () => {
     expect(RECORD_1).toMatch(SEND_RECORD_ID_PATTERN);
     expect(h.sidecar.calls).toEqual([
       { route: 'writeRecord', id: RECORD_1, body: {
-        state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run the tests again', reason: null, screen: TURN, send_now: false, entered_at: null,
+        state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run the tests again', reason: null, screen: TURN, send_now: false, entered_at: null, retry: false,
       } },
       { route: 'writeRecord', id: RECORD_1, body: {
-        state: 'written', session_id: SESSION, box: 'chat_view', text: null, reason: null, screen: null, send_now: false, entered_at: ENTERED,
+        state: 'written', session_id: SESSION, box: 'chat_view', text: null, reason: null, screen: null, send_now: false, entered_at: ENTERED, retry: false,
       } },
     ]);
     expect(h.typing.texts).toEqual([expect.objectContaining({
@@ -393,7 +393,7 @@ describe('the type IPC', () => {
     expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'hello' })).toEqual({ kind: 'failed', failure: 'not_delivered' });
     expect(h.sidecar.of('writeRecord')).toEqual([
       expect.objectContaining({ state: 'queued', text: 'hello' }),
-      { state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null },
+      { state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null, retry: false },
     ]);
     expect(h.sidecar.calls.at(-1)).toEqual({ route: 'takeRecord', id: RECORD_1, body: null });
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
@@ -589,7 +589,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
       expect(h.queue.snapshot().returned).toEqual([]);
     } else {
       expect(h.sidecar.of('writeRecord').at(-1)).toEqual({
-        state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null,
+        state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null, retry: false,
       });
       /* The words come back once, with the cause their line names. */
       expect(h.queue.snapshot().returned).toMatchObject([{
@@ -995,7 +995,7 @@ describe('Edit', () => {
       h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason, writerState: null }));
       expect(await h.queue.act({ action: 'edit_text', id, text: 'run only the unit tests' })).toEqual({ kind: 'edited' });
       expect(h.sidecar.calls[0]).toEqual({ route: 'writeRecord', id, body: {
-        state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run only the unit tests', reason: null, screen: null, send_now: false, entered_at: null,
+        state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run only the unit tests', reason: null, screen: null, send_now: false, entered_at: null, retry: false,
       } });
       expect(items(h)).toEqual([expect.objectContaining({ text: 'run only the unit tests', reason })]);
       await settle();
@@ -1069,7 +1069,7 @@ describe('Remove', () => {
     const id = await queueText(h, 'writer_paused');
     expect(await h.queue.act({ action: 'remove', id })).toEqual({ kind: 'removed', text: 'run the tests again' });
     expect(h.sidecar.of('writeRecord').at(-1)).toEqual({
-      state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'removed_by_user', screen: null, send_now: false, entered_at: null,
+      state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'removed_by_user', screen: null, send_now: false, entered_at: null, retry: false,
     });
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [{
       id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'removed_by_user', returnedAt: WALL,
@@ -1155,13 +1155,29 @@ describe("a typed record's Retry and Resolve", () => {
     const id = await typed(h);
     expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
     expect(h.sidecar.of('writeRecord')).toEqual([
-      expect.objectContaining({ state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run the tests again', screen: TURN }),
-      expect.objectContaining({ state: 'written', text: null }),
+      expect.objectContaining({ state: 'queued', session_id: SESSION, box: 'chat_view', text: 'run the tests again', screen: TURN, retry: true }),
+      expect.objectContaining({ state: 'written', text: null, retry: false }),
     ]);
     expect(h.sidecar.calls.every((call) => call.id === id)).toBe(true);
     expect(h.typing.texts.at(-1)).toMatchObject({ recordId: id, text: 'run the tests again' });
     /* A second Ask again still has the text. */
     expect(await h.queue.act({ action: 'retry_record', id, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
+  });
+
+  it('lets an item the sidecar flagged while it waited leave the queue, and a Retry types its words with retry', async () => {
+    const h = harness();
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'check the release notes' })).toMatchObject({ kind: 'queued', id: RECORD_1 });
+    h.sidecar.recordWith = () => answered(recordAnswer({ state: 'needs_attention', reason: 'queued_too_long', delivered: null, writerState: null }));
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.queue.snapshot().queues).toEqual([]);
+    expect(h.queue.snapshot().returned).toEqual([]);
+    expect(h.sidecar.of('writeRecord').every((body) => (body as SendRecordWrite).retry === false)).toBe(true);
+    h.sidecar.calls.length = 0;
+    h.sidecar.recordWith = (_id, body) => answered(body.state === 'queued' ? recordAnswer() : recordAnswer({ state: body.state, delivered: null, writerState: null }));
+    expect(await h.queue.act({ action: 'retry_record', id: RECORD_1, sessionId: SESSION })).toEqual({ kind: 'typed', state: 'typed' });
+    expect(h.sidecar.of('writeRecord')[0]).toEqual(expect.objectContaining({ state: 'queued', text: 'check the release notes', retry: true }));
+    expect(h.sidecar.of('recordWords')).toEqual([]);
   });
 
   it('answers a Retry the sidecar holds as queued, and the queue keeps it under the record id', async () => {
@@ -1454,7 +1470,7 @@ describe('the restart return', () => {
       { route: 'queuedSends', id: null, body: null },
       { route: 'deliver', id: 'ts_old', body: { result: 'removed', reason: 'restarted', at: null, entered_at: null, evidence: null } },
       { route: 'writeRecord', id: RECORD_2, body: {
-        state: 'removed', session_id: SESSION, box: 'dock', text: null, reason: 'restarted', screen: null, send_now: false, entered_at: null,
+        state: 'removed', session_id: SESSION, box: 'dock', text: null, reason: 'restarted', screen: null, send_now: false, entered_at: null, retry: false,
       } },
     ]);
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [{
@@ -1530,7 +1546,7 @@ describe("the queue's sidecar calls", () => {
       record: ROW, delivered: 'queued', harness: 'claude_code', writer_state: null, asked_since_prompt: false, recent_prompts: [],
     }));
     const body: SendRecordWrite = {
-      state: 'queued', session_id: SESSION, box: 'dock', text: 'hi', reason: null, screen: null, send_now: false, entered_at: null,
+      state: 'queued', session_id: SESSION, box: 'dock', text: 'hi', reason: null, screen: null, send_now: false, entered_at: null, retry: false,
     };
     expect(await f.sidecar.writeRecord(RECORD_1, body))
       .toEqual(answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })));
@@ -1568,7 +1584,7 @@ describe("the queue's sidecar calls", () => {
       ? Response.json({ tray: [], records: [], returned: [] })
       : Response.json({ record: ROW, delivered: 'queued', harness: 'claude_code', writer_state: null, asked_since_prompt: false, recent_prompts: [] })), proven);
     await f.sidecar.writeRecord(RECORD_1, {
-      state: 'queued', session_id: SESSION, box: 'dock', text: 'hi', reason: null, screen: null, send_now: false, entered_at: null,
+      state: 'queued', session_id: SESSION, box: 'dock', text: 'hi', reason: null, screen: null, send_now: false, entered_at: null, retry: false,
     });
     await f.sidecar.queuedSends();
     const written = Object.fromEntries(Object.entries(f.calls[0].headers).filter(([name]) => name !== 'content-type'));

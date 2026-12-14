@@ -1766,8 +1766,9 @@ export interface TraySendChangedData {
 
 /* Mirrored as SendRecordChangedData in cowork-server's
    cowork/factory/events.py: the data of a `send_record.changed` event, which
-   the sidecar writes when it moves a record after its typing or the user
-   resolves it. The envelope names the session the text went to. */
+   the sidecar writes at each move of a record that exists: desktop main's
+   writes, the sidecar's checks and joins, and the user's Resolve. The
+   envelope names the session the text went to. */
 export interface SendRecordChangedData {
   readonly record_id: string;
   readonly box: SendBox;
@@ -1931,8 +1932,8 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
-  /* A `queued` write on a record in SEND_RECORD_RETRY_STATES is the user's
-     Retry or Ask again, and carries the record's text. */
+  /* A `queued` write with `retry` on a record in SEND_RECORD_RETRY_STATES
+     is the user's Retry or Ask again, and carries the record's text. */
   readonly state: SendRecordWriteState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;
@@ -1952,6 +1953,11 @@ export interface SendRecordWrite {
   /* When desktop main pressed Cowork's Enter, an aware time; required with
      `written`, refused otherwise. */
   readonly entered_at: string | null;
+  /* The user's Retry or Ask again, only with `queued`. The release check
+     writes `queued` again each second for an item still in the queue, so
+     without it a `queued` write on a record in SEND_RECORD_RETRY_STATES
+     answers the record as it stands, with no `delivered`. */
+  readonly retry: boolean;
 }
 
 /* Mirrored as SendRecordRow and SendRecordList: one text send as the

@@ -8,6 +8,7 @@ import {
   SEND_RECORD_ID_PATTERN,
   SEND_RECORD_REASONS,
   SEND_RECORD_REFUSALS,
+  SEND_RECORD_RETRY_STATES,
   SEND_RECORD_STATES,
   SEND_RECORD_TEXT_MAX_CHARS,
   SEND_RECORD_TEXT_STATES,
@@ -885,9 +886,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* The body of a `queued` record write: the first write, a release check
      or an Edit. */
-  function queuedWrite(entry: TextRecord, screen: TrayScreenRead | null, sendNow: boolean): SendRecordWrite {
+  function queuedWrite(entry: TextRecord, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
       state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
+      retry,
     };
   }
 
@@ -895,14 +897,20 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   function closingWrite(
     entry: TextRecord, state: 'written' | 'tab_gone' | 'removed', reason: SendRecordReason | null, enteredAt: string | null, sendNow: boolean,
   ): SendRecordWrite {
-    return { state, session_id: entry.sessionId, box: entry.box, text: null, reason, screen: null, send_now: sendNow, entered_at: enteredAt };
+    return { state, session_id: entry.sessionId, box: entry.box, text: null, reason, screen: null, send_now: sendNow, entered_at: enteredAt, retry: false };
+  }
+
+  /* Keeps a record's words for the user's Retry, until the record is
+     `answered` or `resolved` (recordChanged). */
+  function keep(entry: TextRecord): void {
+    kept.set(entry.id, { id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text, scope: entry.scope });
   }
 
   /* Writes a typed record `written` in its store, under persist's rules: a
      record that stays `queued` would give its typed words back at the
      store's next start read. */
   async function recordWritten(entry: TextRecord, enteredAt: string, sendNow: boolean): Promise<void> {
-    kept.set(entry.id, { id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text, scope: entry.scope });
+    keep(entry);
     await persist('record_written', () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, 'written', null, enteredAt, sendNow)));
   }
 
@@ -1175,8 +1183,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     entry.agentName = answer.agentName;
     if (answer.delivered === null) {
       /* The writer's terminal is gone, and the record moved to `tab_gone`,
-         or the record closed elsewhere. */
+         or the record closed elsewhere. A record the sidecar flagged while
+         it waited (`queued_too_long`) leaves the queue, and its words stay
+         kept for the user's Retry from the record's row. */
       if (answer.state === 'tab_gone') return terminalGone(entry, true);
+      if (isOneOf(SEND_RECORD_RETRY_STATES, answer.state)) {
+        keep(entry);
+      }
       leave(entry);
       return LEFT;
     }
@@ -1271,7 +1284,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       unreadLogged: new Set(), heldInput: null, typing: false,
     };
     const postedAt = deps.clock.now();
-    const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false));
+    /* Only a Retry passes `closed`, so only a Retry writes `retry`. */
+    const answered = await deps.sidecar.writeRecord(id, queuedWrite(entry, screen.turn, false, closed !== undefined));
     if (answered.kind === 'unavailable') return TYPE_UNAVAILABLE;
     if (answered.kind === 'refused') {
       if (answered.status === 409 && answered.refusal === 'send_record_closed') closed?.();
