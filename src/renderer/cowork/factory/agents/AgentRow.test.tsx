@@ -45,6 +45,26 @@ const answer = agent('a1', '00000001-0000-4000-8000-000000000001', {
 const MENU_NAME = 'More for Build';
 
 describe('an Agents row', () => {
+  it.each(['agent', 'coordinator'] as const)('shows mail as the only second line on a quiet %s', kind => {
+    const quiet = agent('quiet', kind === 'coordinator' ? null : build.work_item_id, {
+      flow_agent: kind === 'coordinator' ? 'coordinator' : 'build',
+    });
+    const row = (fields: Partial<InboxAgent>) => kind === 'agent' ? rowOf({ ...quiet, ...fields })
+      : <ListGroup aria-label="The coordinator"><CoordinatorRow agent={{ ...quiet, ...fields }} now={NOW} models={undefined} /></ListGroup>;
+    const view = render(row({}));
+    const detail = () => view.container.querySelector('.factory-row__detail');
+    expect(detail()).toBeNull();
+    view.rerender(row({ mail_badge: 'no_wait', unread_mail: 2 }));
+    expect(detail()).toHaveTextContent('2 unread: it reads them when you start its turn');
+    view.rerender(row({ woken_by: 'review-1', unread_mail: 2 }));
+    expect(detail()).toHaveTextContent('2 unread messages');
+    expect(detail()).toHaveTextContent('Woken by a message from review-1');
+    view.rerender(row({ unread_mail: 1 }));
+    expect(detail()).toHaveTextContent('1 unread message');
+    view.rerender(row({ mail_badge: 'no_wait', unread_mail: 0 }));
+    expect(detail()).toBeNull();
+  });
+
   it("opens a Claude Code agent's page from its row and from Open in its menu", async () => {
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);

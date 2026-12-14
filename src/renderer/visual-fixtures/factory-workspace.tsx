@@ -27,7 +27,7 @@ import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
-import { agentsSnapshot, type AgentsCase } from './factory-agents-snapshot';
+import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
 import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
   samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
@@ -50,6 +50,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
+   add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
    PM with three agents open (add ?items for rows under it), ?quit the quit
    dialog for three running agents a moment after the page loads (add
@@ -67,7 +69,7 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
@@ -119,9 +121,23 @@ const state = askCase === 'tab' || askCase === 'still'
   })) }
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+let firstMailRead: number | null = null;
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  const history = /^\/api\/v1\/factory\/sessions\/([^/]+)\/messages$/.exec(path);
+  if (history && agentsCase === 'mail') {
+    firstMailRead ??= Date.now();
+    const mode = params.get('mail');
+    if (mode === 'error' || (mode === 'stale' && Date.now() - firstMailRead > 1_000)) {
+      return Promise.resolve(new Response(null, { status: 503 }));
+    }
+    const messages = mode === 'empty' ? [] : mailHistory(history[1]);
+    const loop = messages.find(message => message.to_session === history[1] && message.wake_blocked_reason === 'loop_stopped');
+    const unchanged = url.searchParams.get('revision') === 'fixture';
+    return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
+      loop_sender: loop ? { name: loop.from_name } : null });
+  }
   if (lifecycleBoard) {
     const response = closeResponse(path, init, state, params.has('dirty'));
     if (response) return Promise.resolve(response);

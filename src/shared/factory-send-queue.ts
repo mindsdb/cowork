@@ -101,10 +101,13 @@ export interface SendQueueSnapshot {
 
 /* The window's text send to the hosted tab of `sessionId`. */
 export interface SendTypeRequest {
+  readonly mailBatchId?: string;
   readonly sessionId: string;
   readonly box: SendBox;
   readonly text: string;
 }
+/* Desktop main supplies these words for the user's Deliver now or Continue click. */
+export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read.';
 /* Why desktop main typed nothing and queued nothing. The box keeps the text. */
 export type SendRefusal =
   /* The text starts with `/` or `!`, which Cowork never types. */
@@ -167,6 +170,7 @@ export type SendQueueActionOutcome =
 /* The preload's `factorySendQueue` member. `onChanged` hands each snapshot
    desktop main pushes to the listener, and returns its unsubscribe. */
 export interface FactorySendQueueBridge {
+  deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -201,7 +205,12 @@ function wellFormedText(value: unknown): value is string {
    its own refusal for it. */
 export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
   if (!isRecord(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
-    || !isOneOf(SEND_BOXES, value.box) || !wellFormedText(value.text)) return null;
+    || !isOneOf(SEND_BOXES, value.box)) return null;
+  if (value.box === 'mail_delivery') {
+    if (value.text !== undefined || typeof value.mailBatchId !== 'string' || !/^[0-9a-f]{64}$/.test(value.mailBatchId)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: FACTORY_MAIL_DELIVERY_TEXT, mailBatchId: value.mailBatchId };
+  }
+  if (!wellFormedText(value.text)) return null;
   return { sessionId: value.sessionId, box: value.box, text: value.text };
 }
 

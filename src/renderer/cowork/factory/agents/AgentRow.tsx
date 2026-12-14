@@ -48,6 +48,7 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
+import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import {
@@ -259,7 +260,7 @@ export function AgentRow({
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
   const second = Boolean(watch || mindsHubAccess || tools || line || page || artifacts.length > 0 || resumeFailed || records
-    || costNotesShow(cell) || stopAnswered || queued);
+    || costNotesShow(cell) || stopAnswered || hasMailStatus(agent) || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
@@ -275,6 +276,7 @@ export function AgentRow({
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
+    <AgentMailBadge agent={agent} />
     <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
   </> : undefined;
 
@@ -365,7 +367,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
   const group = t('groups.' + agent.group);
-  const second = Boolean(watch || mindsHubAccess || records || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(watch || mindsHubAccess || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
@@ -397,6 +399,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
       {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
       {records && <span className="factory-agents__line text-ink-2">{records}</span>}
+      <AgentMailBadge agent={agent} />
       <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
     </> : undefined} />;
 }
