@@ -373,7 +373,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     for (const [px, py] of points) {
       const hit = deepAt(px, py);
       if (!hit) return false;
-      for (let at: Node | null = hit; at; at = parentAcross(at)) {
+      // Through the slot a node is drawn in: a web component's icon sits in its button there.
+      for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
         if (isOwn(at)) return false;
       }
     }

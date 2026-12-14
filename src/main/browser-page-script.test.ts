@@ -568,6 +568,21 @@ describe('covered elements', () => {
     expect(entry(page, 'Under the sheet')).toMatchObject({ offscreen: true });
   });
 
+  it('keeps a web component\'s button visible when the icon slotted into it fills it', () => {
+    document.body.innerHTML = '<div id="close-host"><span id="icon">close</span></div>';
+    const root = byId('close-host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="inner" aria-label="Close"><slot></slot></button>';
+    place(byId('close-host'), 10, 10, 40, 40);
+    place(root.getElementById('inner')!, 10, 10, 40, 40);
+    place(byId('icon'), 10, 10, 40, 40);
+    // happy-dom assigns slots but has no assignedSlot; a browser has it.
+    Object.defineProperty(byId('icon'), 'assignedSlot', { configurable: true, value: root.querySelector('slot') });
+    stackOf(byId('close-host'), byId('icon'), root.getElementById('inner')!);
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Close').offscreen).toBeUndefined();
+    expect(boxed(page, 'Close')).toBe(true);
+  });
+
   it('keeps a check box visible that its label\'s styled box covers, wrapped or named by for', () => {
     document.body.innerHTML = `
       <label id="wrap"><input id="keep" type="checkbox"><span id="keep-box"></span> Keep me signed in</label>
