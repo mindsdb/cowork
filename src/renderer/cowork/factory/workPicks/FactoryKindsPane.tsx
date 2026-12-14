@@ -11,7 +11,7 @@ import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
 import { useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
-import { answerFor, layerBadge, skillState } from '../skills/skillLayerLabels';
+import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
@@ -43,7 +43,7 @@ function SkillCell({ kind, skill, onOpenSkill }: { kind: WorkKind; skill: KindSk
   return <td>
     <span className="work-picks-skill">
       <button type="button" className="work-picks-skill-link" onClick={() => onOpenSkill(skill.slug)}>{skill.slug}</button>
-      <Badge variant="muted" size="sm">{layerBadge(skill.state)}</Badge>
+      <Badge variant="muted" size="sm">{layerOnlyBadge(skill.state)}</Badge>
     </span>
   </td>;
 }

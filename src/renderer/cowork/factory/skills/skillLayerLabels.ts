@@ -55,6 +55,14 @@ export function layerBadge(state: SkillLayerState): string {
   }
 }
 
+/* The layer alone, where every skill listed is one Factory ships, so any
+   layer above the built-in replaces it, as in Kinds of work's Skill column:
+   "Built-in", "Managed", "Yours", "Team · factory-skills", or for a skill
+   that can't be read "Yours · can't be read". */
+export function layerOnlyBadge(state: SkillLayerState): string {
+  return layerBadge(state.state === 'resolved' ? { ...state, replaced: [] } : state);
+}
+
 /* The Skills library's label for the user's own copy of a Factory skill.
    When a new Project gets the copy, it wins everywhere: "Yours · replaces
    the built-in", or "Yours · can't be read" when the copy can't be read,

@@ -90,7 +90,7 @@ describe('The Kinds of work Skill column', () => {
     await renderPane();
 
     expect(skillCell('Feature').getByRole('button', { name: 'feature' })).toBeInTheDocument();
-    expect(skillCell('Feature').getByText('Yours · replaces the built-in')).toBeInTheDocument();
+    expect(skillCell('Feature').getByText('Yours')).toBeInTheDocument();
     expect(skillCell('Security').getByText('Managed')).toBeInTheDocument();
     expect(skillCell('Small fix').getByRole('button', { name: 'small-fix' })).toBeInTheDocument();
     expect(skillCell('Small fix').getByText('Built-in')).toBeInTheDocument();
@@ -105,9 +105,9 @@ describe('The Kinds of work Skill column', () => {
     await renderPane(AUTH_PROJECT_ID);
 
     expect(screen.getByText('A row for this project wins over your own row here.')).toBeVisible();
-    expect(skillCell('Debug').getByText('Team · factory-skills · replaces the built-in')).toBeInTheDocument();
+    expect(skillCell('Debug').getByText('Team · factory-skills')).toBeInTheDocument();
     expect(skillCell('Docs').getByText('Yours · can’t be read')).toBeInTheDocument();
-    expect(skillCell('Feature').getByText('Yours · replaces the built-in')).toBeInTheDocument();
+    expect(skillCell('Feature').getByText('Yours')).toBeInTheDocument();
     expect(skillCell('Security').getByText('Managed')).toBeInTheDocument();
     expect(skillCell('Ops').getByText('Built-in')).toBeInTheDocument();
     expect(layerRead.calls).toContainEqual({ projectId: AUTH_PROJECT_ID, enabled: true });

@@ -17,7 +17,9 @@
 .work-picks-table tbody tr:first-child { border-color: var(--line-2); }
 .work-picks-table [role="combobox"] { height: 26px; padding-block: 0; }
 .work-picks-table code { color: var(--accent); font: 12px var(--font-mono, monospace); }
-.work-picks-skill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* The layer sits under the skill's name, so the picks column keeps its
+   three pickers on one line at the pane's width. */
+.work-picks-skill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: nowrap; }
 .work-picks-skill-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: 12px var(--font-mono, monospace); cursor: pointer; }
 .work-picks-engine-hint { display: none; color: var(--ink-3); font-size: 12px; }
 .work-picks-table tr:focus-within .work-picks-engine-hint { display: block; }

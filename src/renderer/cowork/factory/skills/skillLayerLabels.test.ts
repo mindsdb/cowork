@@ -7,7 +7,8 @@ import {
   OPS_PROJECT_ID, TEAM, TEAM_UNAVAILABLE, YOURS, YOURS_UNAVAILABLE, layersFor,
 } from './skillLayerFixtures';
 import {
-  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, layerBadge, libraryLabel, readerSourceLine,
+  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, layerBadge,
+  layerOnlyBadge, libraryLabel, readerSourceLine,
   replacedByManagedLabel, replacedByYoursLabels, roleSkillNames, skillLines, skillState,
 } from './skillLayerLabels';
 
@@ -53,6 +54,18 @@ describe('layerBadge', () => {
   it('labels in the active locale', async () => {
     await changeLocale('de');
     expect(layerBadge(TEAM)).toBe('Team · factory-skills · ersetzt die integrierte Version');
+  });
+});
+
+describe('layerOnlyBadge', () => {
+  it.each<[string, SkillLayerState, string]>([
+    ['the built-in', BUILT_IN, 'Built-in'],
+    ['a managed skill', MANAGED, 'Managed'],
+    ['your own skill over the built-in', YOURS, 'Yours'],
+    ['a team skill over the built-in', TEAM, 'Team · factory-skills'],
+    ['your own skill that can\'t be read', YOURS_UNAVAILABLE, 'Yours · can’t be read'],
+  ])('names only the layer of %s', (_label, state, text) => {
+    expect(layerOnlyBadge(state)).toBe(text);
   });
 });
 
