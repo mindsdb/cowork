@@ -9,15 +9,6 @@
   --doc-gutter: 56px;
   --doc-body: 15px;
   --doc-line: 1.65;
-  --doc-hover: color-mix(in srgb, var(--ink) 5%, transparent);
-  --doc-select: color-mix(in srgb, var(--accent) 16%, transparent);
-  --doc-flash: color-mix(in srgb, var(--accent) 12%, transparent);
-  --doc-code-bg: var(--surface-2);
-  --doc-table-head: var(--surface-2);
-  --chart-grid: var(--line);
-  --chart-surface: var(--surface);
-  /* Accent as text (links, "Agent is writing", the agent button). */
-  --doc-accent-ink: var(--accent-2);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -31,11 +22,34 @@
 /* Holding the focus after an undo took its block away (DocPane): no ring. */
 .doc-root:focus { outline: none; }
 
-body[data-theme="dark"] .doc-root {
+/* Doc-only colour roles. The themed page (DocPane's .doc-themed) declares them
+   again, so they resolve from the doc theme's colours, not the app's. */
+.doc-root, .doc-themed {
+  --doc-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --doc-select: color-mix(in srgb, var(--accent) 16%, transparent);
+  --doc-flash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --doc-code-bg: var(--surface-2);
+  --doc-table-head: var(--surface-2);
+  --chart-grid: var(--line);
+  --chart-surface: var(--surface);
+  /* Accent as text (links, "Agent is writing", the agent button). */
+  --doc-accent-ink: var(--accent-2);
+}
+
+body[data-theme="dark"] .doc-root,
+body[data-theme="dark"] .doc-themed,
+.doc-themed[data-scheme="dark"] {
   --doc-hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --doc-select: color-mix(in srgb, var(--accent) 26%, transparent);
   --doc-flash: color-mix(in srgb, var(--accent) 18%, transparent);
   --doc-accent-ink: var(--accent);
+}
+/* A light doc theme in the dark app takes the light steps back. */
+body .doc-themed[data-scheme="light"] {
+  --doc-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --doc-select: color-mix(in srgb, var(--accent) 16%, transparent);
+  --doc-flash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --doc-accent-ink: var(--accent-2);
 }
 
 /* One reset for the doc's own controls and fields; each rule below adds its

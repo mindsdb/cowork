@@ -87,6 +87,15 @@
 .doc-workarea__main > .doc-comment-mode-switch { bottom: 12px; }
 .doc-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 
+/* The page and its tabs in the doc's own theme (docThemeStyle.js): its colours,
+   font and width reach neither the header nor the bars above. */
+.doc-themed {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+}
+
 .doc-banner {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 16px;

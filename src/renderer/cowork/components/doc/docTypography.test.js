@@ -143,11 +143,66 @@ describe('code colours', () => {
     }
   });
 
+  // From least to most specific: the base rule, the light app's, the doc scheme's.
+  const DOC = (scheme) => `body .doc-themed[data-scheme="${scheme}"] .doc-code .hljs-`;
+  it.each([['light', 'light'], ['light', 'dark'], ['dark', 'light'], ['dark', 'dark']])(
+    'give a %s app\'s doc in the %s scheme that scheme\'s code colours', (app, scheme) => {
+      for (const [cls, want] of Object.entries(CODE.colors[scheme])) {
+        const prop = cls.endsWith('-bg') ? 'background' : 'color';
+        const name = cls.replace(/-bg$/, '');
+        const layers = [SCOPE + name, ...(app === 'light' ? [LIGHT + SCOPE + name] : []), DOC(scheme) + name];
+        const got = layers.flatMap((sel) => (THEME.get(sel) || []).filter(([p]) => p === prop)).map(([, v]) => flat(v)).pop();
+        expect(got, `${app} app, ${scheme} doc, ${cls}`).toBe(flat(want));
+      }
+    },
+  );
+
   it('lay the highlight layer out as the code box, character for character', () => {
     const box = Object.fromEntries(EDITOR.get('.doc-code__text'));
     const layer = Object.fromEntries(EDITOR.get('.doc-code__hl'));
     for (const prop of ['padding', 'font-family', 'font-size', 'line-height', 'white-space', 'tab-size']) {
       expect(layer[prop], prop).toBe(box[prop]);
     }
+  });
+});
+
+describe('a themed doc\'s scheme palette (globals.css)', () => {
+  const TOKENS = parse(GLOBALS.slice(
+    GLOBALS.indexOf('/* ─── Light mode (default)'),
+    GLOBALS.indexOf('/* Emphasis in dark mode'),
+  ));
+  const names = (sel) => (TOKENS.get(sel) || []).map(([p]) => p);
+  const NOT_COLOUR = /^--(?:r(?:-\w+)?|sh-\w+|ring|glow|shadow-sm|surface-glass-blur)$/;
+
+  it.each([['light'], ['dark']])('gives a %s doc every token of the app\'s block of that scheme', (scheme) => {
+    expect(names(`.doc-themed[data-scheme="${scheme}"]`)).toEqual(names(`body[data-theme="${scheme}"]`));
+  });
+
+  it('keeps the app\'s radii and shadows on a themed doc', () => {
+    const kept = new Map(TOKENS.get('.doc-themed[data-scheme]'));
+    const appOnly = [...new Set([...names('body[data-theme="light"]'), ...names('body[data-theme="dark"]')])]
+      .filter((p) => NOT_COLOUR.test(p));
+    expect([...kept.keys()].sort()).toEqual(appOnly.sort());
+    for (const p of appOnly) expect([p, kept.get(p)]).toEqual([p, 'inherit']);
+  });
+});
+
+describe('a themed doc\'s own colour roles (doc.css)', () => {
+  const roles = (sel) => (EDITOR.get(sel) || []).filter(([p]) => p.startsWith('--')).map(([p]) => p);
+  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-line'];
+
+  it('are declared again on the themed page', () => {
+    expect(roles('.doc-themed')).toEqual(roles('.doc-root').filter((p) => !LAYOUT.includes(p)));
+  });
+
+  it.each([['.doc-themed[data-scheme="dark"]'], ['body[data-theme="dark"] .doc-themed'], ['body .doc-themed[data-scheme="light"]']])(
+    'are stepped again for %s', (sel) => {
+      expect(roles(sel)).toEqual(roles('body[data-theme="dark"] .doc-root'));
+    },
+  );
+
+  it('take the light steps in the light scheme', () => {
+    const base = new Map(EDITOR.get('.doc-root'));
+    for (const [p, v] of EDITOR.get('body .doc-themed[data-scheme="light"]')) expect([p, v]).toEqual([p, base.get(p)]);
   });
 });
