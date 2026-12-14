@@ -11,8 +11,11 @@
    version list, version and save routes answer here as the sidecar does,
    main.tsx answers the page-file route from images-pages.ts, and
    `?proof=missing` answers every save as the sidecar answers a window
-   without its proof. main.tsx puts the hooks below on `window`. */
-import { LIBRARY_MAX_BODY_BYTES } from '../../src/shared/factory-contract';
+   without its proof. The pasted-image route stores an image as the sidecar
+   does, by a name of its own under `images/`, refuses one over
+   LIBRARY_MAX_FILE_BYTES or whose bytes are no PNG, and the page-file route
+   serves the images it stored. main.tsx puts the hooks below on `window`. */
+import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../src/shared/factory-contract';
 import type {
   PageActor, PageSave, PageSummary, PageVersion, PageVersionDetail, PageWriteResult, WrittenVersion,
 } from '../../src/renderer/cowork/factory/library/pages';
@@ -42,12 +45,17 @@ declare global {
        answers them. */
     holdVersionReads(): void;
     releaseVersionReads(): void;
+    /* The size of each image the window posted to the pasted-image route, in order. */
+    imagePosts: number[];
+    /* The next pasted image waits for releaseImage() before the route answers it. */
+    holdNextImage(): void;
+    releaseImage(): void;
   }
 }
 
 export type EditorHooks = Pick<
   Window, 'agentSaves' | 'outsideEdit' | 'posts' | 'failNextSave' | 'holdNextSave' | 'releaseSave' | 'failNextVersionRead'
-  | 'holdVersionReads' | 'releaseVersionReads'
+  | 'holdVersionReads' | 'releaseVersionReads' | 'imagePosts' | 'holdNextImage' | 'releaseImage'
 >;
 
 /* What the list shows after a version lands: the page's summary, and the
@@ -286,6 +294,10 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
   let release: (() => void) | null = null;
   let versionReadsHeld: Promise<void> | null = null;
   let releaseVersionReads: (() => void) | null = null;
+  const imagePosts: number[] = [];
+  const storedImages = new Map<string, Blob>();
+  let imageHeld: Promise<void> | null = null;
+  let releaseImage: (() => void) | null = null;
 
   function head(): StoredVersion {
     return versions[versions.length - 1];
@@ -351,6 +363,30 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
     return Response.json(result, { status: 201 });
   }
 
+  /* The pasted-image route: a name of the route's own under `images/`, and
+     the link from the page's folder, as the sidecar answers. */
+  async function storeImage(init?: RequestInit): Promise<Response> {
+    if (proofMissing) return proofRefusal();
+    const file = (init?.body as FormData).get('file') as Blob;
+    imagePosts.push(file.size);
+    const wait = imageHeld;
+    imageHeld = null;
+    if (wait) await wait;
+    if (file.size > LIBRARY_MAX_FILE_BYTES) {
+      return Response.json({ detail: { error: 'too_large', max_bytes: LIBRARY_MAX_FILE_BYTES } }, { status: 413 });
+    }
+    const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (signature.join() !== [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].join()) {
+      return Response.json({ detail: { error: 'unsupported_image' } }, { status: 415 });
+    }
+    const name = crypto.randomUUID().replaceAll('-', '') + '.png';
+    storedImages.set('images/' + name, new Blob([file], { type: 'image/png' }));
+    const folders = page.summary.path.split('/').length - 1;
+    return Response.json({
+      path: 'images/' + name, link: '../'.repeat(folders) + 'images/' + name, size: file.size, media_type: 'image/png',
+    }, { status: 201 });
+  }
+
   const base = '/factory/library/pages/' + page.summary.page_id;
   async function route(path: string, init?: RequestInit): Promise<Response> {
     const method = init?.method ?? 'GET';
@@ -360,6 +396,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
       });
     }
     if (path === base + '/versions' && method === 'POST') return save(init);
+    if (path === base + '/images' && method === 'POST') return storeImage(init);
     if (path === base + '/versions' && method === 'GET') {
       const rows: PageVersion[] = await Promise.all([...versions].reverse().map(async ({ body_markdown, ...row }) => ({
         ...row, sha256: await sha256(body_markdown),
@@ -382,7 +419,10 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
     summary: summaryNow(),
     answer(url, init) {
       const path = url.pathname.slice(url.pathname.indexOf(base));
-      if (path.startsWith(base + '/files/')) return null;
+      if (path.startsWith(base + '/files/')) {
+        const stored = storedImages.get(path.slice((base + '/files/').length).split('/').map(decodeURIComponent).join('/'));
+        return stored ? Promise.resolve(new Response(stored, { headers: { 'Content-Type': stored.type } })) : null;
+      }
       return path === base || path.startsWith(base + '/') ? route(path, init) : null;
     },
     subscribe(listener) {
@@ -409,6 +449,14 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
         releaseVersionReads?.();
         releaseVersionReads = null;
         versionReadsHeld = null;
+      },
+      imagePosts,
+      holdNextImage: () => {
+        imageHeld = new Promise(resolve => { releaseImage = resolve; });
+      },
+      releaseImage: () => {
+        releaseImage?.();
+        releaseImage = null;
       },
     },
   };
