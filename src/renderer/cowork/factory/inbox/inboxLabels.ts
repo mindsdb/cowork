@@ -4,7 +4,8 @@
  * values. Each takes the `factoryInbox` translator, so every string passes
  * through the locale catalogs.
  */
-import { formatList } from '../../../lib/i18n';
+import { currentLocale, formatList } from '../../../lib/i18n';
+import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PartTimeKind } from '../parts/PartTime';
@@ -72,6 +73,12 @@ export function dueDayLabel(t: Translate, due: string, now: number, locale: stri
   const date = new Date(year, month - 1, day);
   if (daysAhead > 0 && daysAhead <= 6) return date.toLocaleDateString(locale, { weekday: 'short' });
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+}
+
+/* "2 rules to review", "1 lesson to review" or "2 rules and 1 fact to review"; null with nothing to review. */
+export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'reviewCounts'>): string | null {
+  const items = ruleItemsPhrase(t, entry.reviewCounts, currentLocale());
+  return items && t('rules.countItems', { items });
 }
 
 /* A step an agent reported that the catalog doesn't name yet, as words:

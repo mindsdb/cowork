@@ -7,6 +7,7 @@
  * reading the body too.
  */
 import { authFetch, BASE } from '../api';
+import { readRefusalObject } from '../lib/httpRefusal';
 
 export const FACTORY_READ_TIMEOUT_MS = 10_000;
 
@@ -17,16 +18,34 @@ export function factoryRouteUrl(path: string): URL {
   return new URL(path, new URL(BASE, window.location.href));
 }
 
-/* A status other than 200 or 404. */
-export class FactoryReadFailed extends Error {}
+/* A status other than 200 or 404. A refused read carries its status and
+   its body's string detail, such as `signed_in_account_required`, or null
+   when the body names none. */
+export class FactoryReadFailed extends Error {
+  constructor(message: string, readonly status: number | null = null, readonly detail: string | null = null) {
+    super(message);
+  }
+}
+
+/* A refused answer's string detail, or null for a body that names none or
+   can't be read. */
+async function refusalDetail(response: Response): Promise<string | null> {
+  try {
+    const detail = readRefusalObject(await response.text())?.detail;
+    return typeof detail === 'string' ? detail : null;
+  } catch {
+    return null;
+  }
+}
 
 /* `body` for a 200, with its parsed JSON; `missing` for a 404, where the
    sidecar has no such route. */
 export type FactoryRead = { kind: 'body'; body: unknown } | { kind: 'missing' };
 
 /**
- * GET `path` (relative to BASE). Any other status throws FactoryReadFailed;
- * a network failure, a body that isn't JSON or an abort rejects as fetch does.
+ * GET `path` (relative to BASE). Any other status throws FactoryReadFailed
+ * with the refusal's detail; a network failure, a 200 body that isn't JSON or
+ * an abort rejects as fetch does.
  */
 export async function readFactoryRoute(path: string, signal: AbortSignal): Promise<FactoryRead> {
   const request = new AbortController();
@@ -38,7 +57,9 @@ export async function readFactoryRoute(path: string, signal: AbortSignal): Promi
   try {
     const response = await authFetch(BASE + path, { signal: request.signal });
     if (response.status === 404) return { kind: 'missing' };
-    if (response.status !== 200) throw new FactoryReadFailed(String(response.status));
+    if (response.status !== 200) {
+      throw new FactoryReadFailed(String(response.status), response.status, await refusalDetail(response));
+    }
     return { kind: 'body', body: await response.json() };
   } finally {
     clearTimeout(timer);
