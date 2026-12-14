@@ -8,7 +8,7 @@ import {
   type TrayPrompt, type TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptContext,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -54,6 +54,7 @@ function harness(commands = [cmd]) {
   });
   const claudeRow = vi.fn<(sessionId: string, fresh?: boolean) => ClaudeAgentRead | null>(() => row);
   const typingTurns = createTypingTurns();
+  const releaseStoppedWriter = vi.fn(async (_holder: CleanupHolder, release: () => Promise<boolean>) => release());
   const stops = createAgentStops({
     connect: () => {
       if (!connected) return null;
@@ -61,10 +62,10 @@ function harness(commands = [cmd]) {
       return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
         current: () => current && bound === document };
     },
-    fetch, claudeRow, terminal: () => terminal, typingTurns,
+    fetch, claudeRow, terminal: () => terminal, typingTurns, releaseStoppedWriter,
   });
   return {
-    stops, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -81,6 +82,98 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe('desktop main dispatches each claimed stop in the current store', () => {
+  it('binds immediate and graceful requests to the confirmed launch and leaves stale attempts alone', async () => {
+    const h = harness([]);
+    await h.stops.stopNow(id, false, false, 42, 'item-1', 'close-1');
+    await h.stops.stop(id, 41, 'item-1', 'close-2');
+    await h.stops.stop(id);
+    expect(h.calls.map(call => call.body.close_operation_id)).toEqual(['close-1', 'close-2', undefined]);
+    expect(h.calls.map(call => call.body.close_work_item_id)).toEqual(['item-1', 'item-1', undefined]);
+    expect(h.calls.map(call => new Headers(call.init?.headers).get('X-Cowork-Launch-Seq'))).toEqual(['42', '41', null]);
+    h.fetch.mockResolvedValueOnce(new Response(null, { status: 412 }));
+    await expect(h.stops.stopNow(id, false, false, 42)).resolves.toBe(false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it('releases a stopped grant only through its writer host, using its scope, launch and stop timestamp', async () => {
+    const h = harness([]);
+    const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
+    const ready = () => h.fetch.mockResolvedValueOnce(Response.json({ commands: [], pending: false, cleanup_holders: [holder] }));
+    ready();
+    h.releaseStoppedWriter.mockResolvedValueOnce(true); // This desktop does not own the process.
+    await h.stops.ready();
+    expect(h.calls).toHaveLength(0);
+    ready();
+    await h.stops.ready();
+    expect(h.releaseStoppedWriter).toHaveBeenCalledWith(holder, expect.any(Function));
+    const sent = h.calls.at(-1)!;
+    expect(sent.path).toBe('/api/v1/factory/worktrees/release');
+    expect(sent.body).toEqual({ session_id: id, closed_work_item_id: 'wi1', stopped_since: holder.stopped_since });
+    expect(new Headers(sent.init?.headers).get('X-Cowork-Launch-Seq')).toBe('41');
+  });
+
+  it.each([409, 412, 500, 'timeout'])('rechecks the stopped grant only after a transient release failure (%s)', async failure => {
+    const h = harness([]);
+    const reply = { commands: [], pending: false, cleanup_holders: [
+      { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' },
+    ] };
+    h.fetch.mockResolvedValueOnce(Response.json(reply));
+    if (failure === 'timeout') h.fetch.mockRejectedValueOnce(new Error('timeout'));
+    else h.fetch.mockResolvedValueOnce(new Response(null, { status: Number(failure) }));
+    await h.stops.ready();
+    expect(h.releaseStoppedWriter).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.fetch).toHaveBeenCalledTimes(failure === 500 || failure === 'timeout' ? 3 : 2);
+    // No grant remains after the new stop-ready read. A new document's startup checks once.
+    h.stops.clear();
+    h.navigate('original');
+    await h.stops.ready();
+    const checked = h.fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.fetch).toHaveBeenCalledTimes(checked);
+  });
+
+  it('backs off an inconclusive writer observation and stops polling after it succeeds', async () => {
+    const h = harness([]);
+    const holder = { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' };
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false, cleanup_holders: [holder] }));
+    h.releaseStoppedWriter.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.releaseStoppedWriter).toHaveBeenCalledTimes(3);
+  });
+
+  it('dispatches a new Stop while another stopped writer waits for cleanup', async () => {
+    const h = harness([]);
+    h.fetch.mockResolvedValueOnce(Response.json({ commands: [cmd], pending: false, cleanup_holders: [
+      { session_id: 'earlier', work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'claude_code' },
+    ] }));
+    let finish!: () => void;
+    h.releaseStoppedWriter.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = () => resolve(true); }));
+    const checking = h.stops.ready();
+    await vi.waitFor(() => expect(h.writeKey).toHaveBeenCalledWith('escape'));
+    finish();
+    await checking;
+  });
+
+  it('leaves cleanup to the new document if the confirmed account changes before the release', async () => {
+    const h = harness([]);
+    h.fetch.mockResolvedValueOnce(Response.json({ commands: [], pending: false, cleanup_holders: [
+      { session_id: id, work_item_id: 'wi1', launch_seq: 41, stopped_since: new Date().toISOString(), harness: 'codex_tab' },
+    ] }));
+    h.releaseStoppedWriter.mockImplementationOnce(async (_holder, release) => { h.changeStore(); return release(); });
+    await h.stops.ready();
+    expect(h.calls).toEqual([]);
+  });
+
   it('writes one Esc across repeated clicks, counts two distinct busy reads, and timestamps the confirming idle read', async () => {
     const h = harness();
     await h.stops.stopNow(id, false);

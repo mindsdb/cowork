@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { approvablePlan } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
 import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
@@ -1321,4 +1322,15 @@ describe('Anton asks', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('conv-1', 'demo');
   });
+});
+
+it("closes the work item through the lifecycle action on Answer's final handoff", async () => {
+  const close = vi.fn();
+  render(<WorkItemActionsProvider value={{ close }}>{list([{
+    ...base, kind: 'next_agent', grant: null, opened_seq: 19, source: 'sidecar',
+    summary: 'Answer written.', handoff: { kind: 'final', flow_agent: 'answer', report_written: true },
+  }])}</WorkItemActionsProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+  expect(close).toHaveBeenCalledExactlyOnceWith([base.work_item_id]);
+  expect(onAnswer).not.toHaveBeenCalled();
 });
