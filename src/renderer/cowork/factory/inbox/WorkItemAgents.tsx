@@ -127,11 +127,15 @@ function AgentRow({ row, models, onOpenAgent, onOpenFinding }: {
     <DenseRow className="factory-wi-agent" state={row.dot} name={title} context={step} chips={chips}
       time={<PartTime kind={row.time} value={time} />}
       aria-label={rowLabel(t, factoryT, row, { title, step, picks, time })} {...opens(other => onOpenAgent(agent, other))} />
+    {/* A finding's icon, title and time sit in the dense row's line, which
+        lays them out in one row, as DenseRow draws an agent's. */}
     {row.findings.map(page => <div key={page.page_id} className="factory-row factory-wi-finding" aria-label={page.title}
       {...opens(other => onOpenFinding(page, other))}>
-      <Icon of={PageGlyph} size={14} className="factory-wi-finding__icon" />
-      <span className="factory-row__context factory-wi-finding__title">{page.title}</span>
-      <span className="factory-row__time"><span className="factory-time">{findingDay(t, page.updated_at, now, locale)}</span></span>
+      <div className="factory-row__line">
+        <Icon of={PageGlyph} size={14} className="factory-wi-finding__icon" />
+        <span className="factory-row__context factory-wi-finding__title">{page.title}</span>
+        <span className="factory-row__time"><span className="factory-time">{findingDay(t, page.updated_at, now, locale)}</span></span>
+      </div>
     </div>)}
   </>;
 }

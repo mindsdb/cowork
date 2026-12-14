@@ -51,7 +51,8 @@ import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
 import {
-  AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, WorkItemMoreMenu, useWorkItemControlCalls, type WorkItemControl,
+  AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, WorkItemMoreMenu, startSubject, useWorkItemControlCalls,
+  type WorkItemControl,
 } from './WorkItemControls';
 import { CostCard, StepsCard } from './WorkItemPanel';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
@@ -253,7 +254,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const [savedStarts] = useState(createSavedStartOpeners);
   const live = load?.live ?? false;
   const calls = useWorkItemControlCalls({ workItemId: item.id, live, snapshot, scope: root, frame: savedStarts });
-  const start = useMemo(() => startCard(entry, events), [entry, events]);
+  /* Before the history's first read, its events are empty, which would read
+     as an agent with no end, sign-off or Start, so the Start card waits. */
+  const start = useMemo(() => (timeline.loaded ? startCard(entry, events) : null), [timeline.loaded, entry, events]);
   const signOffBy = signOffAgent(entry, events);
   const draftFrame = showsDraftFrame(entry);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
@@ -335,7 +338,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         {signOffNotice}
         {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
-        {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', start.current.session_id)}
+        {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
           onStart={() => calls.startNext(start)} />}
         {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
           onStart={() => calls.startDraft(item.work_kind)} />}

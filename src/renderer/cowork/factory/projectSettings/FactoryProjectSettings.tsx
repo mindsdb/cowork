@@ -31,7 +31,7 @@ export interface FactoryProjectSettingsSources {
 
 /** Where Project settings opens. */
 export interface ProjectSettingsTarget {
-  /** A repository resource's id: its GitHub account picker scrolls into view. */
+  /** A repository resource's id: its GitHub account picker scrolls into view and takes the focus. */
   repositoryId?: string;
 }
 
@@ -115,7 +115,7 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
   return openers;
 }
 
-/** Opens Project settings for a Cowork project by id, with a repository's GitHub account picker in view when `target` names one. */
+/** Opens Project settings for a Cowork project by id, with a repository's GitHub account picker in view and focused when `target` names one. */
 export function useOpenFactoryProjectSettings(): (projectId: string, target?: ProjectSettingsTarget) => void {
   return useOpeners('useOpenFactoryProjectSettings').openProjectSettings;
 }
@@ -145,7 +145,7 @@ function FactoryProjectSettingsDialog({
   onOpenProjectKinds,
 }: FactoryProjectSettingsSources & {
   projectId: string;
-  /** The repository whose GitHub account picker opens in view. */
+  /** The repository whose GitHub account picker opens in view, with the focus. */
   repositoryId: string | null;
   /** Hidden while a skill opened from it shows, keeping its draft. */
   suspended?: boolean;

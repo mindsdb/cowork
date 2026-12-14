@@ -74,6 +74,33 @@ describe("a work item's history", () => {
     expect(listWorkItemSends).toHaveBeenCalledWith(ITEM, expect.any(AbortSignal));
   });
 
+  /* Until then, its empty events would read as no end, sign-off or Start,
+     so the page's Start card waits for `loaded`. */
+  it('reads as loaded once an events read succeeds, empty or not, and not before it, after a failed first read, or for a new work item', async () => {
+    const { result, rerender } = mount();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(result.current.loaded).toBe(false);
+    answer(0, null, 500);
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.loaded).toBe(false);
+    act(() => result.current.retry());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, page([], 9));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.events).toEqual([]);
+    /* A later read that fails keeps what the last one got. */
+    rerender({ id: ITEM, epoch: 1, live: true, change: { events: 1, sends: 0, chat: 0 } });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, null, 500);
+    await act(async () => {});
+    expect(result.current.loaded).toBe(true);
+    rerender({ id: OTHER, epoch: 1, live: true, change: UNCHANGED });
+    expect(result.current.loaded).toBe(false);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, page([event(4, OTHER)], 9));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+  });
+
   it('reads only the events after the last read when a frame names the work item, and adds them once each', async () => {
     const { result, rerender } = mount();
     await waitFor(() => expect(pending).toHaveLength(1));

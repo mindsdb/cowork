@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} is signed off. Start {next} when you’re ready.",
       "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
       "line": "Start {next} when you’re ready.",
+      "lineAgain": "Start {agent} again when you’re ready.",
+      "lineAgainStartWork": "Start again when you’re ready.",
       "button": "Start {agent}",
       "failed": "Couldn’t start {agent}.",
       "notNext": "{agent} isn’t this work item’s next agent.",

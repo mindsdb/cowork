@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent}は承認済みです。準備ができたら{next}を開始してください。",
       "linePr": "{agent}がPR #{number}を作成しました。準備ができたら{next}を開始してください。",
       "line": "準備ができたら{next}を開始してください。",
+      "lineAgain": "準備ができたら{agent}をもう一度開始してください。",
+      "lineAgainStartWork": "準備ができたらもう一度開始してください。",
       "button": "{agent}を開始",
       "failed": "{agent}を開始できませんでした。",
       "notNext": "{agent}はこの作業項目の次のエージェントではありません。",

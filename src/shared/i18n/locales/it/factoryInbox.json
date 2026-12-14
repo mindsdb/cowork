@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} è approvato. Avvia {next} quando sei pronto.",
       "linePr": "{agent} ha aperto la PR #{number}. Avvia {next} quando sei pronto.",
       "line": "Avvia {next} quando sei pronto.",
+      "lineAgain": "Avvia di nuovo {agent} quando sei pronto.",
+      "lineAgainStartWork": "Avvia di nuovo quando sei pronto.",
       "button": "Avvia {agent}",
       "failed": "Impossibile avviare {agent}.",
       "notNext": "{agent} non è l’agente successivo di questo elemento di lavoro.",

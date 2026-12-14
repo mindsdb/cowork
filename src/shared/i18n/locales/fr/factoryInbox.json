@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} est validé. Démarrez {next} quand vous êtes prêt.",
       "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
       "line": "Démarrez {next} quand vous êtes prêt.",
+      "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
+      "lineAgainStartWork": "Redémarrez quand vous êtes prêt.",
       "button": "Démarrer {agent}",
       "failed": "Impossible de démarrer {agent}.",
       "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",

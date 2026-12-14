@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -87,6 +89,24 @@ describe("the work item page's agents", () => {
       'Review · Codex · GPT-5.5 · High · Full access · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Idle 31 min',
     ]);
     expect(screen.getByRole('button', { name: 'Where the sync job retries' })).toHaveClass('factory-wi-finding');
+  });
+
+  /* The dense row's line (.factory-row__line in parts.css) holds the flex
+     layout, so a finding's parts sit in it, past the tree line, or its title
+     and time fall to separate lines. */
+  it("lays a finding's icon, title and time out in one dense row line, indented past the tree line", () => {
+    renderAgents();
+    const finding = screen.getByRole('button', { name: 'Where the sync job retries' });
+    const line = finding.querySelector(':scope > .factory-row__line');
+    expect(line).not.toBeNull();
+    expect(finding.children).toHaveLength(1);
+    expect(Array.from(line?.children ?? [], child => child.getAttribute('class'))).toEqual([
+      expect.stringContaining('factory-wi-finding__icon'), 'factory-row__context factory-wi-finding__title', 'factory-row__time',
+    ]);
+    const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
+    const start = css.indexOf('\n.factory-wi-finding > .factory-row__line {');
+    expect(start).toBeGreaterThan(-1);
+    expect(css.slice(start, css.indexOf('\n}', start))).toContain('padding-left: 48px;');
   });
 
   it('opens an agent or a finding in this pane, and in the other pane with ⌘ or from the keyboard with Ctrl', async () => {

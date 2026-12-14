@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
-import { agentStep } from '../../../../shared/factory-worktree';
+import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktree';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
@@ -68,6 +68,14 @@ describe('the agents grouped by state', () => {
     const withPart = { ...entry.item, parts: [{ label: 'A', behavior: 'b', state: 'running', session_id: 'old-build',
       ticket_ref: null, agent_step: 'code' } as InboxEntry['item']['parts'][number]] };
     expect(agentStep(withPart, entry.agents, older)).toBe('code');
+  });
+
+  it('names the newest agent of a flow step as its current agent, and none with no step or no agent of it', () => {
+    const older = agent('old-build', ID, { group: 'ended', state: 'done' });
+    expect(newestAgentOfStep([startWork, older, build], 'build')).toBe(build);
+    expect(newestAgentOfStep([startWork, build, older], 'build')).toBe(older);
+    expect(newestAgentOfStep([startWork, build], 'review')).toBeUndefined();
+    expect(newestAgentOfStep([startWork, build], null)).toBeUndefined();
   });
 
   it("nests each finding under its writer, newest first, and leaves out the description and a page with no writer here", () => {
@@ -245,11 +253,29 @@ describe('the Activity timeline', () => {
     ]);
   });
 
-  it("marks a Stop as the user's when its stopped event came from the window, and not when the sidecar carried it out", () => {
-    const events = [launching(1, 'build', 30, 'Build'), stopped(2, 'build', 25, 'window'), launching(3, 'build', 20, 'Build'),
-      stopped(4, 'build', 15, 'sidecar')];
-    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
-    expect(entries.flatMap(row => (row.type === 'stop' ? [[row.key, row.byYou]] : []))).toEqual([['stop:4', false], ['stop:2', true]]);
+  /* The window's Stop writes `stop.requested` from the window, and the
+     `stopped` event's source says only when the Stop took. */
+  const stops = (events: WorkItemEvent[]) => activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] })
+    .flatMap(row => (row.type === 'stop' ? [[row.key, row.byYou]] : []));
+
+  it("marks a Stop the window asked for as the user's, whether it took at once or the sidecar held it until the turn ended", () => {
+    expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 25, 'window', 'a1')]))
+      .toEqual([['stop:3', true]]);
+    /* A Stop held while the agent waited on an ask, or a Stop's wrap-up, ends with a `stopped` from the sidecar. */
+    expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 20, 'sidecar', 'a1')]))
+      .toEqual([['stop:3', true]]);
+  });
+
+  it('marks no Stop as the user\'s without a window request for its own attempt and session', () => {
+    expect(stops([launching(1, 'build', 30, 'Build'), stopped(2, 'build', 25, 'window', 'a1'), stopped(3, 'build', 20, 'sidecar', 'a2')]))
+      .toEqual([['stop:3', false], ['stop:2', false]]);
+    expect(stops([stopRequested(1, 'build', 26, 'a1', 'sidecar'), stopped(2, 'build', 25, 'sidecar', 'a1')])).toEqual([['stop:2', false]]);
+    /* Another agent's go took an idle Build's branch folders: the sidecar
+       asked for the Stop (_stop_and_transfer in cowork-server's
+       branch_worktrees.py), and the Stop took at once, from the window. */
+    expect(stops([stopRequested(1, 'build', 26, 'a1', 'sidecar'), stopped(2, 'build', 26, 'window', 'a1')])).toEqual([['stop:2', false]]);
+    expect(stops([stopRequested(1, 'build', 26, 'a1'), stopped(2, 'build', 25, 'sidecar', 'a2')])).toEqual([['stop:2', false]]);
+    expect(stops([stopRequested(1, 'review', 26, 'a1'), stopped(2, 'build', 25, 'sidecar', 'a1')])).toEqual([['stop:2', false]]);
   });
 
   it('names the page each comment was made on: a page the work item lists by its title, the description, or neither', () => {
@@ -323,11 +349,17 @@ function launching(seq: number, sessionId: string, minutes: number, name: string
   harness = 'claude_code'): WorkItemEvent {
   return event(seq, 'session.launching', sessionId, minutes, { name, flow_agent: name.toLowerCase(), mode: 'manual', ...pick }, harness);
 }
+/* A Stop's `stop.requested` event, as claim_stop in cowork-server's
+   stop_commands.py writes it for the window's Stop: from the window, with the
+   attempt's id. */
+function stopRequested(seq: number, sessionId: string, minutes: number, attempt: string, source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
+  return { ...event(seq, 'stop.requested', sessionId, minutes, { attempt_id: attempt, how: 'now', interrupt_pending: false }), source };
+}
 /* A `stopped` event as cowork-server's stop_commands and session_stops write
-   it: from the window when the Stop took at the window's request, from the
-   sidecar when the sidecar carried out a Stop it had held. */
-function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
-  return { ...event(seq, 'stopped', sessionId, minutes, { attempt_id: 'a' + seq, how: 'now', wrote_note: false }), source };
+   it: from the window when the Stop took at once, from the sidecar when the
+   sidecar held the Stop until the turn ended, with its attempt's id. */
+function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar' = 'window', attempt = 'a' + seq): WorkItemEvent {
+  return { ...event(seq, 'stopped', sessionId, minutes, { attempt_id: attempt, how: 'now', wrote_note: false }), source };
 }
 function ended(seq: number, sessionId: string, minutes: number, reason = 'prompt_input_exit'): WorkItemEvent {
   return event(seq, 'session.ended', sessionId, minutes, { reason });

@@ -205,10 +205,11 @@ export type ActivityEntry =
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
   | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
   | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
-  /* `byYou`: the `stopped` event's source is `window`, so the Stop took
-     when the window asked for it. A Stop the sidecar carried out later
-     (a Stop's wrap-up, or a Stop held while the agent waited on an ask or
-     a usage limit) has source `sidecar`. */
+  /* `byYou`: the window asked for the Stop, as its `stop.requested` event's
+     source says. The `stopped` event's own source says only when the Stop
+     took: `sidecar` for a Stop the sidecar held until the turn ended (a
+     Stop's wrap-up, or a Stop held while the agent waited on an ask or a
+     usage limit), whoever asked for it. */
   | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean }
   | { type: 'end'; key: string; at: string; agent: EntryAgent | undefined }
   | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined; page: CommentPage }
@@ -261,12 +262,48 @@ function endedSession(event: WorkItemEvent): string | null {
   return event.session_id;
 }
 
-/* The session an ended hand-off ask names: the agent that ended without one. */
-function endedHandoffSession(event: WorkItemEvent): string | null {
+/* The hand-off an `ask.opened` event's ask carries (Handoff in cowork-server's
+   cowork/factory/ask_records.py). */
+export interface OpenedHandoff {
+  /* The agent whose hand-off it is: the ask's session. */
+  session: string | null;
+  /* `next`, `sign_off`, `plan`, `final`, or `ended` for the card of an
+     agent that ended without a hand-off. */
+  kind: string;
+  /* On a run again's next-agent ask, the session it runs again. */
+  redoOf: string | null;
+}
+
+/** The hand-off an event opens, or null for an event that opens no hand-off ask. */
+export function openedHandoff(event: WorkItemEvent): OpenedHandoff | null {
   if (event.kind !== 'ask.opened') return null;
   const handoff = event.data.handoff;
-  if (!handoff || typeof handoff !== 'object' || (handoff as Record<string, unknown>).kind !== 'ended') return null;
-  return event.session_id ?? stringField(event.data, 'session_id');
+  if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) return null;
+  const fields = handoff as Readonly<Record<string, unknown>>;
+  return {
+    session: event.session_id ?? stringField(event.data, 'session_id'), kind: stringField(fields, 'kind') ?? '',
+    redoOf: stringField(fields, 'redo_of'),
+  };
+}
+
+/* The session an ended hand-off ask names: the agent that ended without one. */
+function endedHandoffSession(event: WorkItemEvent): string | null {
+  const handoff = openedHandoff(event);
+  return handoff?.kind === 'ended' ? handoff.session : null;
+}
+
+/* A Stop's attempt, by its session and the attempt id its `stop.requested`
+   and `stopped` events both carry (claim_stop in cowork-server's
+   cowork/factory/stop_commands.py). Null for an event that names none. */
+function stopAttempt(event: WorkItemEvent): string | null {
+  const attempt = stringField(event.data, 'attempt_id');
+  return event.session_id && attempt ? event.session_id + '\n' + attempt : null;
+}
+
+/* The Stops the window asked for: the attempts of the `stop.requested`
+   events whose source is `window`. */
+function windowStops(events: readonly WorkItemEvent[]): Set<string> {
+  return new Set(events.flatMap(event => (event.kind === 'stop.requested' && event.source === 'window' ? stopAttempt(event) ?? [] : [])));
 }
 
 /* The page a comment names: the work item's description, else the page the
@@ -279,8 +316,9 @@ function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly Page
 }
 
 /* The entries the work item's events add: each launch, each Stop that took,
-   and each end, one per launch, which reads as a finish unless the agent
-   ended without a hand-off (the ended hand-off ask that followed it). Then
+   the user's when the window asked for it, and each end, one per launch,
+   which reads as a finish unless the agent ended without a hand-off (the
+   ended hand-off ask that followed it). Then
    one comment per tray send made from the work item's pages, with the page
    `pageOf` names. An entry names the agent's row when the snapshot lists
    the session, else the name and flow agent its launch recorded. */
@@ -296,6 +334,7 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
   }
   const agentOf = (sessionId: string | null): EntryAgent | undefined =>
     sessionId === null ? undefined : agents.get(sessionId) ?? launches.get(sessionId);
+  const askedStops = windowStops(history.events);
   const entries: ActivityEntry[] = [];
   /* Where each session's end since its latest launch sits in `entries`, so a
      second report of the same end (a hook's and the launcher's) adds
@@ -315,7 +354,9 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
         pick: { model: stringField(event.data, 'model'), effort: stringField(event.data, 'effort') },
       } });
     } else if (event.kind === 'stopped') {
-      entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session), byYou: event.source === 'window' });
+      const attempt = stopAttempt(event);
+      entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session),
+        byYou: attempt !== null && askedStops.has(attempt) });
     } else if (ended) {
       if (!ends.has(ended)) ends.set(ended, entries.push({ type: 'finish', key: 'end:' + event.seq, at: event.at, agent: agentOf(ended) }) - 1);
     } else if (unhanded) {

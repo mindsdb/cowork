@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} ist freigegeben. Starten Sie {next}, wenn Sie bereit sind.",
       "linePr": "{agent} hat PR #{number} geöffnet. Starten Sie {next}, wenn Sie bereit sind.",
       "line": "Starten Sie {next}, wenn Sie bereit sind.",
+      "lineAgain": "Starten Sie {agent} erneut, wenn Sie bereit sind.",
+      "lineAgainStartWork": "Starten Sie erneut, wenn Sie bereit sind.",
       "button": "{agent} starten",
       "failed": "{agent} konnte nicht gestartet werden.",
       "notNext": "{agent} ist nicht der nächste Agent dieses Arbeitselements.",

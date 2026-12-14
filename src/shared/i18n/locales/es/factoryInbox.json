@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} está aprobado. Inicia {next} cuando quieras.",
       "linePr": "{agent} abrió la PR #{number}. Inicia {next} cuando quieras.",
       "line": "Inicia {next} cuando quieras.",
+      "lineAgain": "Vuelve a iniciar {agent} cuando quieras.",
+      "lineAgainStartWork": "Vuelve a iniciar cuando quieras.",
       "button": "Iniciar {agent}",
       "failed": "No se pudo iniciar {agent}.",
       "notNext": "{agent} no es el siguiente agente de este elemento de trabajo.",

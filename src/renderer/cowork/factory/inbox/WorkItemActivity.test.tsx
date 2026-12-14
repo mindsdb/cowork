@@ -49,9 +49,18 @@ function send(id: string, fields: Partial<TraySendRow> = {}): TraySendRow {
   };
 }
 
-function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar'): WorkItemEvent {
+/* A `stopped` event, from the window for a Stop that took at once and from
+   the sidecar for one it held until the turn ended, and the `stop.requested`
+   event that names who asked for the Stop (claim_stop in cowork-server's
+   stop_commands.py), both with the attempt's id. */
+function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar', attempt = 'a' + seq): WorkItemEvent {
   return { seq, kind: 'stopped', at: minutesAgo(minutes), session_id: sessionId, work_item_id: ID, harness: 'claude_code', source,
-    data: { attempt_id: 'a' + seq, how: 'now', wrote_note: false } };
+    data: { attempt_id: attempt, how: 'now', wrote_note: false } };
+}
+function stopRequested(seq: number, sessionId: string, minutes: number, attempt: string,
+  source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
+  return { seq, kind: 'stop.requested', at: minutesAgo(minutes), session_id: sessionId, work_item_id: ID, harness: 'claude_code',
+    source, data: { attempt_id: attempt, how: 'now', interrupt_pending: false } };
 }
 
 function entries(history: Partial<ActivityHistory>, description: DescriptionChange[] = [], agents?: InboxAgent[]) {
@@ -74,16 +83,30 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('a Stop in Activity', () => {
-  it('reads "You stopped Build" when its stopped event came from the window, and "Build stopped" when the sidecar carried it out', () => {
-    const root = view(entries({ events: [stopped(1, 'build', 20, 'window'), stopped(2, 'build', 10, 'sidecar')] }));
+  it('reads "You stopped Build" for a Stop the window asked for, taken at once or held until the turn ended, and "Build stopped" for one it didn\'t', () => {
+    const root = view(entries({ events: [
+      stopRequested(1, 'build', 21, 'now'), stopped(2, 'build', 20, 'window', 'now'),
+      stopRequested(3, 'build', 12, 'held'), stopped(4, 'build', 10, 'sidecar', 'held'),
+      stopped(5, 'build', 5, 'sidecar'),
+    ] }));
     const stops = Array.from(root.querySelectorAll('[data-type="stop"]'));
-    expect(stops.map(row => row.querySelector('.factory-wi-event__text')?.textContent)).toEqual(['Build stopped', 'You stopped Build']);
+    expect(stops.map(row => row.querySelector('.factory-wi-event__text')?.textContent))
+      .toEqual(['Build stopped', 'You stopped Build', 'You stopped Build']);
     /* Only the agent is in the strong ink. */
-    expect(stops.map(row => Array.from(row.querySelectorAll('b'), bold => bold.textContent))).toEqual([['Build'], ['Build']]);
+    expect(stops.map(row => Array.from(row.querySelectorAll('b'), bold => bold.textContent))).toEqual([['Build'], ['Build'], ['Build']]);
+  });
+
+  /* Another agent's go took an idle Build's branch folders, so the sidecar
+     asked for the Stop (_stop_and_transfer in cowork-server's
+     branch_worktrees.py), which took at once. */
+  it('reads "Build stopped" for a Stop the sidecar asked for, though it took at once', () => {
+    const root = view(entries({ events: [stopRequested(1, 'build', 21, 'transfer', 'sidecar'), stopped(2, 'build', 21, 'window', 'transfer')] }));
+    expect(Array.from(root.querySelectorAll('[data-type="stop"] .factory-wi-event__text'), row => row.textContent)).toEqual(['Build stopped']);
   });
 
   it('reads "You stopped an agent" as a whole sentence for an agent the work item no longer lists', () => {
-    const root = view(entries({ events: [stopped(1, 'gone', 20, 'window'), stopped(2, 'gone', 10, 'sidecar')] }));
+    const root = view(entries({ events: [stopRequested(1, 'gone', 21, 'a1'), stopped(2, 'gone', 20, 'sidecar', 'a1'),
+      stopped(3, 'gone', 10, 'sidecar')] }));
     expect(Array.from(root.querySelectorAll('[data-type="stop"] .factory-wi-event__text'), text => text.textContent))
       .toEqual(['An agent stopped', 'You stopped an agent']);
   });

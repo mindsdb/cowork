@@ -68,6 +68,9 @@ const NEXT_AGENT_WORDS: Readonly<Record<NextAgentRefusal, string>> = {
   work_item_not_found: 'workItemPage.controls.gone',
   other: 'workItemPage.start.refused',
 };
+/* A run again names the current agent, so these refusals of it say it isn't
+   the current agent any more. */
+const NOT_CURRENT: ReadonlySet<NextAgentRefusal> = new Set(['invalid_agent', 'wrong_agent']);
 type SignOffRefusal = Extract<SignOffOutcome, { kind: 'refused' }>['code'];
 const SIGN_OFF_WORDS: Readonly<Record<SignOffRefusal, string>> = {
   signed_off: 'workItemPage.signOff.signedOff',
@@ -132,10 +135,17 @@ function refusal(text: string): Line {
   return { text, retry: false };
 }
 
+/** What the Start card's line is about: the current agent's session and the
+    agent its Start starts, so a line leaves once the card offers another. */
+export function startSubject(view: StartCardView): string {
+  return view.current.session_id + '\n' + view.start;
+}
+
 export interface WorkItemControlCalls {
   busy: WorkItemControl | null;
   notice: ControlNotice | null;
-  /* Start `view.next` through the next-agent route. */
+  /* Start `view.start` through the next-agent route: the next agent, or the
+     current one again. */
   startNext: (view: StartCardView) => void;
   /* Open the current agent's sign-off by hand. */
   signOff: (agent: InboxAgent) => void;
@@ -204,12 +214,13 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
     busy,
     notice,
     startNext(view) {
-      const agent = flowAgentTitle(t, view.next);
-      void run('start', view.current.session_id, signal => startNextAgent(workItemId, view.next, live, signal), outcome => {
+      const agent = flowAgentTitle(t, view.start);
+      void run('start', startSubject(view), signal => startNextAgent(workItemId, view.start, live, signal), outcome => {
         if (outcome.kind === 'ask' || outcome.kind === 'ask_open') focus(outcome.ask_id);
+        if (outcome.kind !== 'refused') return null;
+        const words = view.kind === 'again' && NOT_CURRENT.has(outcome.code) ? 'workItemPage.signOff.notCurrent' : NEXT_AGENT_WORDS[outcome.code];
         /* `sign_off_required` names Start work, whose draft waits on a sign-off. */
-        return outcome.kind === 'refused'
-          ? refusal(t(NEXT_AGENT_WORDS[outcome.code], { agent, first: flowAgentTitle(t, 'start_work') })) : null;
+        return refusal(t(words, { agent, first: flowAgentTitle(t, 'start_work') }));
       }, t('workItemPage.start.failed', { agent }));
     },
     signOff(current) {
@@ -241,8 +252,36 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
   };
 }
 
-/** The Start card: "Build is done. Review is next.", the line under it, and
-    Start Review, laid out as one ask row in the ask rows' box. */
+/* The Start card's two lines. The next agent's: "Build is done. Review is
+   next." over the PR and the sign-off when the card has them. A run
+   again's: the ended card's own "Review ended without a hand-off." over
+   "Start Review again when you're ready.", or "Start again when you're
+   ready." for Start work, whose title begins with the verb. */
+function startLines(t: Translate, view: StartCardView): { head: string; line: string } {
+  const agent = agentTitle(t, view.current);
+  if (view.kind === 'again') {
+    const line = view.start === 'start_work' ? t('workItemPage.start.lineAgainStartWork')
+      : t('workItemPage.start.lineAgain', { agent: flowAgentTitle(t, view.start) });
+    return { head: t('handoff.ended', { ns: 'factory', agent }), line };
+  }
+  const next = flowAgentTitle(t, view.start);
+  const line = view.signedOff && view.pr !== null ? t('workItemPage.start.lineSignedOffPr', { agent, number: view.pr, next })
+    : view.signedOff ? t('workItemPage.start.lineSignedOff', { agent, next })
+      : view.pr !== null ? t('workItemPage.start.linePr', { agent, number: view.pr, next })
+        : t('workItemPage.start.line', { next });
+  return { head: t('notifications.banner.next', { ns: 'factory', agent, next }), line };
+}
+
+/* The Start card's button: "Start Review", or Start alone for Start work,
+   whose title begins with the verb, as a Draft's frame labels it. */
+function startLabel(t: Translate, flowAgent: FlowAgent): string {
+  return flowAgent === 'start_work' ? t('startBox.start', { ns: 'factory' })
+    : t('workItemPage.start.button', { agent: flowAgentTitle(t, flowAgent) });
+}
+
+/** The Start card: "Build is done. Review is next." or "Review ended
+    without a hand-off.", the line under it, and its Start, laid out as one
+    ask row in the ask rows' box. */
 export function StartCard({ view, live, busy, notice, onStart }: {
   view: StartCardView;
   live: boolean;
@@ -251,13 +290,7 @@ export function StartCard({ view, live, busy, notice, onStart }: {
   onStart: () => void;
 }) {
   const { t } = useTranslation('factoryInbox');
-  const agent = agentTitle(t, view.current);
-  const next = flowAgentTitle(t, view.next);
-  const head = t('notifications.banner.next', { ns: 'factory', agent, next });
-  const line = view.signedOff && view.pr !== null ? t('workItemPage.start.lineSignedOffPr', { agent, number: view.pr, next })
-    : view.signedOff ? t('workItemPage.start.lineSignedOff', { agent, next })
-      : view.pr !== null ? t('workItemPage.start.linePr', { agent, number: view.pr, next })
-        : t('workItemPage.start.line', { next });
+  const { head, line } = startLines(t, view);
   return <>
     <div role="group" aria-label={t('workItemPage.start.label')} className="factory-ask-rows__list factory-wi-start">
       <div className="factory-ask-row">
@@ -266,7 +299,7 @@ export function StartCard({ view, live, busy, notice, onStart }: {
           <span className="factory-wi-start__line" title={line}>{line}</span>
         </p>
         <Button size="sm" variant="primary" disabled={!live || busy} aria-busy={busy || undefined}
-          onClick={onStart}>{t('workItemPage.start.button', { agent: next })}</Button>
+          onClick={onStart}>{startLabel(t, view.start)}</Button>
       </div>
     </div>
     {notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />}

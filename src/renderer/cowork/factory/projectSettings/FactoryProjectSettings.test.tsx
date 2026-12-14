@@ -567,6 +567,34 @@ describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
     expect(scrolled.some((node) => node.contains(web))).toBe(true);
     expect(scrolled.some((node) => node.contains(api))).toBe(false);
   });
+
+  it("moves the keyboard focus to that repository's picker, past the dialog's own first focus, so a key opens it", async () => {
+    stored = twoAccountProject();
+    connectionsRoute({ read: () => Response.json(savedAccounts) });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'api-1a2b3c4d', { connections: githubAccounts });
+
+    const api = await within(dialog).findByRole('combobox', { name: 'acme/api' });
+    await waitFor(() => expect(api).toHaveFocus());
+    /* The dialog's own first focus waits a frame (Base UI's enqueueFocus), and leaves the picker focused. */
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(api).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('listbox')).toBeVisible();
+  });
+
+  it('leaves the focus on the name field when Project settings opens for no repository', async () => {
+    stored = twoAccountProject();
+    connectionsRoute({ read: () => Response.json(savedAccounts) });
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { connections: githubAccounts });
+
+    await within(dialog).findByRole('combobox', { name: 'acme/api' });
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(within(dialog).getByRole('combobox', { name: 'acme/api' })).not.toHaveFocus();
+    expect(within(dialog).getByRole('combobox', { name: 'acme/web' })).not.toHaveFocus();
+    expect(within(dialog).getByRole('textbox', { name: 'Project name' })).toHaveFocus();
+  });
 });
 
 describe('ProjectSettingsModal without requireBaseBranch', () => {

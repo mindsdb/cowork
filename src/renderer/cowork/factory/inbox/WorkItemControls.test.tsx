@@ -93,16 +93,18 @@ interface Scene {
   events?: WorkItemEvent[];
   live?: boolean;
   actions?: WorkItemActions;
+  /* The history's first events read hasn't answered yet. */
+  unread?: boolean;
 }
 
-function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], events = [], live = true, actions = {} }: Scene,
+function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], events = [], live = true, actions = {}, unread = false }: Scene,
   asks = <Cards asks={openAsks} />) {
   const state: InboxSnapshot = snapshot({
     work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'build',
       session_ids: sessions.map(row => row.session_id), ...item })],
     sessions, open_asks: openAsks,
   });
-  vi.mocked(useWorkItemHistory).mockReturnValue({ events, sends: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: unread ? [] : events, loaded: !unread, sends: [], failed: false, retry: vi.fn() });
   const load = { snapshot: state, loading: false, failed: false, stale: !live, live, retry: vi.fn(), fileRead: 1 };
   return <WorkItemActionsProvider value={actions}>
     <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined} asks={asks} />
@@ -260,6 +262,161 @@ describe('the Start card', () => {
     again({ ...signedOff, item: { prs: [PR], state }, sessions: [startWork, runningBuild] });
     await user.click(screen.getByRole('button', { name: 'More for this work item' }));
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['RenameF2']);
+  });
+});
+
+describe("the Start card's run again", () => {
+  const doneBuild = agent('build', ID, { name: 'build-3f9a', group: 'ended', state: 'done' });
+  const doneReview = agent('review', ID, { name: 'review-5c1d', flow_agent: 'review', group: 'ended', state: 'done' });
+  /* An agent's launch, its end, and the card the sidecar opened for an end
+     with no hand-off (agent_ended in cowork-server's handoffs.py), as its
+     ask.opened event carries the hand-off. */
+  const endedEvents = (sessionId: string, flowAgent: string) => [
+    event('session.launching', sessionId, { name: flowAgent, flow_agent: flowAgent, mode: 'manual' }),
+    event('session.ended', sessionId, { reason: 'prompt_input_exit' }),
+    event('ask.opened', sessionId, { ask_id: 'ended-1', kind: 'next_agent', session_id: sessionId,
+      handoff: { kind: 'ended', flow_agent: flowAgent, report_written: false, redo_of: null } }),
+  ];
+  /* The card's Run again opened a next-agent ask that redoes the session,
+     and the user answered it Not now, so nothing hands off. */
+  const rerunNotNow = (sessionId: string, flowAgent: string) => [
+    ...endedEvents(sessionId, flowAgent),
+    event('ask.answered', sessionId, { ask_id: 'ended-1', decision: 'rerun', pick: null }),
+    event('ask.opened', sessionId, { ask_id: 'next-1', kind: 'next_agent', session_id: sessionId,
+      handoff: { kind: 'next', flow_agent: flowAgent, report_written: false, redo_of: sessionId } }),
+    event('ask.answered', sessionId, { ask_id: 'next-1', decision: 'not_now', pick: null }),
+  ];
+  /* Review, the last agent of a Feature's flow, ended without a hand-off,
+     as WI-Linear-a5-Rerun draws it. */
+  const ended: Scene = { item: { flow_step: 'review' }, sessions: [startWork, doneBuild, doneReview], events: rerunNotNow('review', 'review') };
+  /* An open hand-off ask of Review, as the stream brings it. */
+  const reviewAsk = (askId: string, handoff: NonNullable<FactoryAsk['handoff']>['kind'], summary: string) =>
+    handoffAsk(askId, 'next_agent', handoff, { summary, session_id: 'review',
+      handoff: { kind: handoff, flow_agent: 'review', report_written: false, note: null } });
+
+  it('reads "Review ended without a hand-off." over its run again line, with Start Review', () => {
+    page(ended);
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(overview().firstElementChild).toBe(card);
+    expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Review ended without a hand-off.');
+    expect(card.querySelector('.factory-wi-start__head')).toHaveAttribute('title', 'Review ended without a hand-off.');
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Start Review again when you’re ready.');
+    expect(within(card).getByRole('button', { name: 'Start Review' })).toHaveClass('btn', 'primary', 'sm');
+  });
+
+  it('posts Review to the next-agent route and focuses the run again it opened once the stream brings its card', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 201, { ask_id: 'next-2' });
+    const { again } = page(ended);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'review' }]));
+    again({ ...ended, openAsks: [reviewAsk('next-2', 'next', 'Start Review again?')] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review again?' })).toHaveFocus());
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+  });
+
+  it("focuses the agent's other hand-off ask on a 409 ask_open", async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 409, { error: 'ask_open', ask_id: 'ended-2' });
+    const { again } = page(ended);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toHaveLength(1));
+    again({ ...ended, openAsks: [reviewAsk('ended-2', 'ended', 'Review ended without a hand-off.')] });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Review ended without a hand-off.' })).toHaveFocus());
+  });
+
+  it.each([
+    [409, { error: 'agent_running' }, 'Review is still running.'],
+    [409, { error: 'redo_session_unavailable' }, 'Review can’t run again: its last session’s records were deleted.'],
+    [409, { error: 'wrong_agent' }, 'Review isn’t this work item’s current agent.'],
+    [422, { error: 'invalid_agent' }, 'Review isn’t this work item’s current agent.'],
+    [409, { error: 'go_pending' }, 'Review is already starting.'],
+    [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
+  ])('shows a %i %j refusal under the card, with no Retry', async (status, body, line) => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', status, body);
+    page(ended);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
+    expect(posts('/next-agent')).toHaveLength(1);
+  });
+
+  it("drops a line Build's Start Review left once the card offers Review again", async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 409, { error: 'go_pending' });
+    const { again } = page({ sessions: [startWork, doneBuild] });
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review is already starting.');
+    again(ended);
+    expect(screen.getByRole('group', { name: 'Next agent' })).toHaveTextContent('Review ended without a hand-off.');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('waits while the stream is down: Start Review is off and posts nothing', async () => {
+    const user = userEvent.setup();
+    const { again } = page({ ...ended, live: false });
+    const start = screen.getByRole('button', { name: 'Start Review' });
+    expect(start).toBeDisabled();
+    await user.click(start);
+    expect(posts('/next-agent')).toEqual([]);
+    again(ended);
+    expect(screen.getByRole('button', { name: 'Start Review' })).toBeEnabled();
+  });
+
+  /* The ended card offers Run again, and Start for the agent after it, so
+     the page keeps the card's Start as its one Start while it is open. */
+  it('shows no Start card while the ended card is open, which offers its own Run again', () => {
+    const card = reviewAsk('ended-1', 'ended', 'Review ended without a hand-off.');
+    page({ ...ended, events: endedEvents('review', 'review'), openAsks: [card] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    expect(overview().firstElementChild).toBe(screen.getByRole('group', { name: 'Review ended without a hand-off.' }));
+  });
+
+  /* Build's ended card offered Rerun and Start Review. Once it closed with
+     nothing handed off, the page still offers Review, so reaching Review
+     never needs Build to run again. */
+  it('offers Start Review once Build is done, after it ended without a hand-off and its card closed, and posts Review', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 201, { ask_id: 'next-3' });
+    page({ sessions: [startWork, doneBuild], events: rerunNotNow('build', 'build') });
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(card).toHaveTextContent('Build is done. Review is next.');
+    expect(within(card).queryByRole('button', { name: 'Start Build' })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'review' }]));
+  });
+
+  /* Before the history's first read answers, its events are empty, so a
+     done Build would read as having no end, Start or go, and the card would
+     offer Review though the history may hold a Start that waits. */
+  it("shows no Start card until the history's first read answers", () => {
+    const { again } = page({ sessions: [startWork, doneBuild], events: rerunNotNow('build', 'build'), unread: true });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    again({ sessions: [startWork, doneBuild], events: rerunNotNow('build', 'build') });
+    expect(screen.getByRole('button', { name: 'Start Review' })).toBeVisible();
+  });
+
+  /* "Start work" begins with the verb, so the card says "Start again" and
+     its button reads Start, as a Draft's frame labels it. */
+  it('starts Start work again on a work item with no kind, with no doubled verb', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 201, { ask_id: 'next-4' });
+    page({ item: { work_kind: null, flow_step: 'start_work' }, sessions: [startWork], events: rerunNotNow('start', 'start_work') });
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Start work ended without a hand-off.');
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Start again when you’re ready.');
+    expect(card).not.toHaveTextContent('Start Start work');
+    await user.click(within(card).getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'start_work' }]));
+  });
+
+  it.each(['done', 'dropped', 'combined'] as const)('shows no run again on a %s work item', state => {
+    page({ ...ended, item: { flow_step: 'review', state } });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
   });
 });
 

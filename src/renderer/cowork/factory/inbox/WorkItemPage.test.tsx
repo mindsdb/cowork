@@ -27,7 +27,7 @@ vi.mock('../library/LibraryPage', async importOriginal => ({
 beforeEach(() => {
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
-  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], failed: false, retry: vi.fn() });
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -228,7 +228,7 @@ describe("the work item page in Linear's layout", () => {
     page({ notice: <p role="status">Showing the last snapshot</p> });
     vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: true, retry: retryPages });
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: true, retry: retryDescription });
-    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [], failed: true, retry: retryHistory });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], failed: true, retry: retryHistory });
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
@@ -290,10 +290,12 @@ describe("the work item page in Linear's layout", () => {
     };
     vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
       at(1, 30, 'session.launching', 'review', { name: 'Review', flow_agent: 'review', model: 'gpt-5.5', effort: 'high', mode: 'manual' }),
-      { ...at(2, 25, 'stopped', 'review', { how: 'now' }), source: 'window' },
-      at(3, 24, 'session.ended', 'review', { reason: 'other' }),
-      at(4, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
-    ], sends: [sent], failed: false, retry: vi.fn() });
+      /* The window's Stop, which the sidecar held until the turn ended. */
+      { ...at(2, 26, 'stop.requested', 'review', { attempt_id: 'stop-1', how: 'now', interrupt_pending: false }), source: 'window' },
+      { ...at(3, 25, 'stopped', 'review', { attempt_id: 'stop-1', how: 'now' }), source: 'sidecar' },
+      at(4, 24, 'session.ended', 'review', { reason: 'other' }),
+      at(5, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
+    ], loaded: true, sends: [sent], failed: false, retry: vi.fn() });
     page();
     /* The panel's Activity card marks the comment with the same initials. */
     expect(screen.getByRole('complementary').querySelector('[data-type="comment"] .factory-wi-event__avatar')?.textContent).toBe('AM');
@@ -336,7 +338,7 @@ describe("the work item page in Linear's layout", () => {
         + 'Passage 2 at f1.md:9.\nMy note: Log **each** wait.',
     };
     const empty: TraySendRow = { ...sent, send_id: 'snd-3', created_at: minutesAgo(6), note_count: 1, sent_notes: [], sent_message: null, reply: null };
-    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], sends: [sent, empty], failed: false, retry: vi.fn() });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [sent, empty], failed: false, retry: vi.fn() });
     page();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const view = screen.getByRole('tabpanel');

@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} 승인이 완료되었습니다. 준비되면 {next}을(를) 시작하세요.",
       "linePr": "{agent}이(가) PR #{number}을(를) 열었습니다. 준비되면 {next}을(를) 시작하세요.",
       "line": "준비되면 {next}을(를) 시작하세요.",
+      "lineAgain": "준비되면 {agent}을(를) 다시 시작하세요.",
+      "lineAgainStartWork": "준비되면 다시 시작하세요.",
       "button": "{agent} 시작",
       "failed": "{agent}을(를) 시작할 수 없습니다.",
       "notNext": "{agent}은(는) 이 작업 항목의 다음 에이전트가 아닙니다.",

@@ -525,8 +525,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   }, 30_000);
 
   /* Fix my PR: which agent's start takes a branch, a kind's first agent and
-     its flow, the branch states and blocked errors of its PR branch, the
-     Start's refusals, and a PR source's kind, as the sidecar decides them. */
+     its flow, the flow of a work item with no kind yet, the branch states and
+     blocked errors of its PR branch, the Start's refusals, and a PR source's
+     kind, as the sidecar decides them. */
   it.skipIf(!sidecar)('matches the paired sidecar on Fix my PR', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -542,12 +543,13 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '           for kind in ("issue", "pull_request")]',
       'print(json.dumps([branches, {kind: first_agent(kind) for kind in kinds}, {kind: list(flow_agents(kind)) for kind in kinds},',
       '                  list(get_args(CheckState)), list(get_args(CreateState)), list(get_args(BlockedError)), list(get_args(PrFixRefusal)),',
-      '                  sources]))',
+      '                  sources, list(flow_agents(None))]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [branches, firstAgents, flows, checkStates, createStates, blocked, refusals, sources] = JSON.parse(output);
+    const [branches, firstAgents, flows, checkStates, createStates, blocked, refusals, sources, kindless] = JSON.parse(output);
     expect(branches).toEqual(WORK_KINDS.flatMap(kind => FLOW_AGENTS.filter(agent => makesBranch(agent, kind)).map(agent => [agent, kind])).sort());
     expect(firstAgents).toEqual(Object.fromEntries(WORK_KINDS.map(kind => [kind, firstAgentFor(kind)])));
     expect(flows).toEqual(Object.fromEntries(WORK_KINDS.map(kind => [kind, [...flowFor(kind)]])));
+    expect(kindless).toEqual([...flowFor(null)]);
     expect(checkStates).toEqual([...BRANCH_CHECK_STATES]);
     expect(createStates).toEqual([...BRANCH_CREATE_STATES]);
     expect(blocked).toEqual([...BRANCH_BLOCKED_ERRORS]);

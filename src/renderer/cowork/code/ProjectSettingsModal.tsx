@@ -107,7 +107,7 @@ export function ProjectSettingsModal({
   cloneRepositories?: boolean;
   baseBranchPlaceholder?: string;
   /** Draw the Projects view's GitHub account picker on a line under each repository's row, as Factory needs.
-   *  `inView` names the repository whose line scrolls into view. */
+   *  `inView` names the repository whose line scrolls into view and whose picker takes the focus. */
   repositoryAccounts?: { inView: string | null };
 }) {
   const { t } = useTranslation('code');

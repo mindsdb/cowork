@@ -543,6 +543,8 @@
       "lineSignedOff": "{agent} 已签核。准备好后启动 {next}。",
       "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
       "line": "准备好后启动 {next}。",
+      "lineAgain": "准备好后再次启动 {agent}。",
+      "lineAgainStartWork": "准备好后再次启动。",
       "button": "启动{agent}",
       "failed": "无法启动 {agent}。",
       "notNext": "{agent} 不是此工作项的下一个智能体。",

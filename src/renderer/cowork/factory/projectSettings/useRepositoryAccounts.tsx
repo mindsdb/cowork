@@ -36,12 +36,16 @@ export interface RepositoryAccounts {
   save: () => Promise<boolean>;
 }
 
-/* The line under a repository's row that holds its picker. It scrolls into
-   view when Project settings opened for its repository. */
+/* The line under a repository's row that holds its picker. When Project
+   settings opened for its repository, the line scrolls into view and its
+   picker takes the keyboard focus, so a key press reaches the picker the
+   link named. A picker that is off takes no focus. */
 function RepositoryAccountLine({ inView, children }: { inView: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (inView) ref.current?.scrollIntoView?.({ block: 'nearest' });
+    if (!inView) return;
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+    ref.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
   }, [inView]);
   return <div ref={ref}>{children}</div>;
 }
@@ -65,7 +69,7 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
   /** The Connections card's checked accounts, as `provider:name` keys. */
   selectedConnections: string[];
   disabled: boolean;
-  /** The repository whose line scrolls into view once it draws. */
+  /** The repository whose line scrolls into view, and whose picker takes the focus, once it draws. */
   inView: string | null;
   onError: (message: string) => void;
 }): RepositoryAccounts {

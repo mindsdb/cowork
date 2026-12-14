@@ -72,8 +72,12 @@ async function readWorkItemEvents(workItemId: string, epoch: number, after: numb
 }
 
 export interface WorkItemHistory {
-  /* The work item's events, oldest first. */
+  /* The work item's events, oldest first: empty until `loaded`. */
   events: readonly WorkItemEvent[];
+  /* An events read for this work item and epoch has succeeded, so `events`
+     is the history rather than nothing read yet. It stays true while a later
+     read fails, since `events` keeps what the last read got. */
+  loaded: boolean;
   /* The sends made from its pages, as the sidecar lists them. */
   sends: readonly TraySendRow[];
   /* A read failed and the page has nothing from it to show. */
@@ -244,6 +248,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
   const { events, sends, eventsFailed, sendsFailed } = key !== '' && state.key === key ? state : EMPTY;
   return {
     events: events ?? NONE,
+    loaded: events !== null,
     sends: sends ?? NONE,
     failed: (eventsFailed && events === null) || (sendsFailed && sends === null),
     retry,
