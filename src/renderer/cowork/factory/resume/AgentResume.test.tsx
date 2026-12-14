@@ -138,6 +138,19 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('closes an open review when the account changes and keeps it closed when switching back', async () => {
+    const { send } = offer(single);
+    const workspace = (scope: string) => <AgentResumeProvider scope={scope}><Trigger /></AgentResumeProvider>;
+    const view = render(workspace('first'));
+    await open();
+    expect(await screen.findByText('Two tasks are done.')).toBeVisible();
+    view.rerender(workspace('second'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    view.rerender(workspace('first'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('uses one shared review across panes and discards a preview that arrived after the origin unmounted', async () => {
     let finish!: (preview: ResumePreview) => void;
     const { read, send } = offer(single);

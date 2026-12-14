@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentTerminal } from '../agent/agentPage';
@@ -102,13 +102,10 @@ function useResumeController(scope?: string | null): Controller {
       void read(request);
     });
   };
-  useEffect(() => () => {
-    active.current?.detach();
-    active.current?.finish(false);
-    active.current = null;
-    sending.current = false;
+  useLayoutEffect(() => () => {
+    const request = active.current;
+    if (request) close(request, false);
   }, [scope]);
-  useEffect(() => { setView(null); }, [scope]);
   const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
     anchor={view.request.anchor ?? null} preview={view.preview} notice={view.notice} busy={view.busy}
     onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits); }} />;
@@ -130,7 +127,7 @@ export function useAgentResume() {
   const local = useResumeController();
   const controller = shared ?? local;
   const begin = useRef(controller.begin);
-  begin.current = controller.begin;
+  useLayoutEffect(() => { begin.current = controller.begin; }, [controller.begin]);
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => () => { lifetime.current?.abort(); }, []);
   const requestResume = useCallback((sessionId: string, options: Options) => {
