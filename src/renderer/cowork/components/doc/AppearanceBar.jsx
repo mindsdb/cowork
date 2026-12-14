@@ -125,7 +125,9 @@ export default function AppearanceBar({ theme, disabled = false, onApply, onPrev
 
   const canSave = !disabled && !busy && !selected && saved.status === 'ready' && !problem;
   const canDelete = !disabled && !busy && !!selected?.id;
-  const hint = problem === 'reserved' ? t('appearance.nameReserved') : problem === 'taken' ? t('appearance.nameTaken') : null;
+  // Not while saving: the reread list holds the new name before the doc is on its tile.
+  const hint = busy ? null
+    : problem === 'reserved' ? t('appearance.nameReserved') : problem === 'taken' ? t('appearance.nameTaken') : null;
   const width = Object.keys(WIDTH_PRESETS).find((key) => WIDTH_PRESETS[key] === current.pageWidth) ?? '';
 
   return (
