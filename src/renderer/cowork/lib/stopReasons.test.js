@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { shownStopReason, stoppedUnfinished } from './stopReasons';
+
+const INTERNAL = ['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted'];
+const SHOWN = ['spend_ceiling', 'round_cap', 'time_limit', 'question_unanswered', 'content_filter', 'user_stopped'];
+
+describe('shownStopReason', () => {
+  it.each(SHOWN)('shows %s', (reason) => {
+    expect(shownStopReason(reason)).toBe(reason);
+  });
+
+  it.each([...INTERNAL, 'something_new'])('keeps %s internal', (reason) => {
+    expect(shownStopReason(reason)).toBeNull();
+  });
+
+  it('shows nothing for an answer that finished', () => {
+    expect(shownStopReason(null)).toBeNull();
+    expect(shownStopReason(undefined)).toBeNull();
+  });
+});
+
+describe('stoppedUnfinished', () => {
+  it.each([...SHOWN, 'handback_stuck', 'handback_budget', 'retry_exhausted'])('%s says the work is not done', (reason) => {
+    expect(stoppedUnfinished(reason)).toBe(true);
+  });
+
+  it.each(['handback_verifier_failure', 'something_new', null])('%s reads as finished', (reason) => {
+    expect(stoppedUnfinished(reason)).toBe(false);
+  });
+});

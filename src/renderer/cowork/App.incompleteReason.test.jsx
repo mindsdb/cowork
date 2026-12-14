@@ -87,7 +87,7 @@ describe('a live answer that stopped early', () => {
     await finishTurnWith(userEvent.setup(), {
       status: 'incomplete', incomplete_details: { reason: 'spend_ceiling' },
     });
-    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent('reached its token budget');
+    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent("Stopped at this task's token limit.");
   });
 
   // ENG-4345: a turn stopped from elsewhere (another tab, a teammate) says so.

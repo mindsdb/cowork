@@ -34,7 +34,7 @@ describe('incomplete reason under the answer', () => {
       { role: 'user', content: 'find the figure' },
       { role: 'assistant', content: 'Here is how far I got.', incompleteReason: 'round_cap' },
     ])} />);
-    expect(screen.getByRole('note')).toHaveTextContent('reached its step limit');
+    expect(screen.getByRole('note')).toHaveTextContent("Stopped at this task's step limit.");
     expect(screen.getByText('Here is how far I got.')).toBeInTheDocument();
   });
 
@@ -43,24 +43,39 @@ describe('incomplete reason under the answer', () => {
       { status: 'incomplete', incomplete_details: { reason: 'spend_ceiling' } },
     ));
     render(<ChatView task={taskWith(messages)} />);
-    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent('reached its token budget');
+    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent("Stopped at this task's token limit.");
   });
 
   it.each([
-    ['spend_ceiling', 'Stopped early: this task reached its token budget.'],
-    ['round_cap', 'Stopped early: this task reached its step limit.'],
-    ['handback_budget', 'Stopped early: automatic continuations ran out before the task was done.'],
-    ['handback_verifier_failure', "Stopped early: the agent couldn't confirm the task was done."],
-    ['handback_stuck', 'Stopped early: the agent judged the task stuck.'],
-    ['retry_exhausted', 'Stopped early: the task kept failing.'],
+    ['spend_ceiling', "Stopped at this task's token limit. Reply “keep going” to pick up where it left off."],
+    ['round_cap', "Stopped at this task's step limit. Reply “keep going” to pick up where it left off."],
+    ['time_limit', "Stopped at this task's time limit. Reply “keep going” to pick up where it left off."],
     ['question_unanswered', 'Stopped early: a question went unanswered.'],
-    ['content_filter', "Stopped early: the model's content filter blocked a reply."],
+    ['content_filter', "The model's safety filter blocked part of this reply. Try rephrasing the request."],
   ])('names %s with its own line', (reason, line) => {
     render(<ChatView task={taskWith(hydrateMessagesFromServerEvents(persistedTurn(
       { status: 'incomplete', incomplete_details: { reason } },
     )))} />);
     expect(screen.getByTestId('incomplete-reason')).toHaveTextContent(line);
   });
+
+  it.each(['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted'])(
+    'keeps %s internal: the answer stands alone, live and after a reload',
+    (reason) => {
+      const { unmount } = render(<ChatView task={taskWith([
+        { role: 'user', content: 'find the figure' },
+        { role: 'assistant', content: 'Here is how far I got.', incompleteReason: reason },
+      ])} />);
+      expect(screen.queryByTestId('incomplete-reason')).toBeNull();
+      expect(screen.getByText('Here is how far I got.')).toBeInTheDocument();
+      unmount();
+      render(<ChatView task={taskWith(hydrateMessagesFromServerEvents(persistedTurn(
+        { status: 'incomplete', incomplete_details: { reason } },
+      )))} />);
+      expect(screen.queryByTestId('incomplete-reason')).toBeNull();
+      expect(screen.getByText('Here is how far I got.')).toBeInTheDocument();
+    },
+  );
 
   it('says a question went unanswered on a live answer, not the generic line', () => {
     render(<ChatView task={taskWith([
@@ -71,12 +86,13 @@ describe('incomplete reason under the answer', () => {
     expect(screen.queryByText('Stopped before it finished.')).toBeNull();
   });
 
-  it('falls back to a generic line for a reason it does not know', () => {
+  it('shows nothing for a reason it does not know', () => {
     const messages = hydrateMessagesFromServerEvents(persistedTurn(
       { status: 'incomplete', incomplete_details: { reason: 'something_new' } },
     ));
     render(<ChatView task={taskWith(messages)} />);
-    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent('Stopped before it finished.');
+    expect(screen.queryByTestId('incomplete-reason')).toBeNull();
+    expect(screen.getByText('Here is how far I got.')).toBeInTheDocument();
   });
 
   it.each([

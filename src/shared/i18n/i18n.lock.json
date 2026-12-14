@@ -42875,172 +42875,36 @@
   },
   "chat:chatView.incomplete.contentFilter": {
     "de": {
-      "from": "c2cdee6ea016",
-      "text": "24c13ae2479b"
+      "from": "3feedcd9e1af",
+      "text": "e51ed5c963c9"
     },
     "es": {
-      "from": "c2cdee6ea016",
-      "text": "4c872c366b97"
+      "from": "3feedcd9e1af",
+      "text": "f6766d417dfd"
     },
     "fr": {
-      "from": "c2cdee6ea016",
-      "text": "fb1cc6a5ff0d"
+      "from": "3feedcd9e1af",
+      "text": "5ae398d62807"
     },
     "it": {
-      "from": "c2cdee6ea016",
-      "text": "2cdca3c37af8"
+      "from": "3feedcd9e1af",
+      "text": "2df348480745"
     },
     "ja": {
-      "from": "c2cdee6ea016",
-      "text": "9fd7c61b0edb"
+      "from": "3feedcd9e1af",
+      "text": "4fb199a95f65"
     },
     "ko": {
-      "from": "c2cdee6ea016",
-      "text": "22cf57332e4e"
+      "from": "3feedcd9e1af",
+      "text": "963f7a82e624"
     },
     "pt-BR": {
-      "from": "c2cdee6ea016",
-      "text": "032760d577a6"
+      "from": "3feedcd9e1af",
+      "text": "d0ada6a53a2b"
     },
     "zh-CN": {
-      "from": "c2cdee6ea016",
-      "text": "114a519a500a"
-    }
-  },
-  "chat:chatView.incomplete.fallback": {
-    "de": {
-      "from": "2251e6675c57",
-      "text": "642b49634ea8"
-    },
-    "es": {
-      "from": "2251e6675c57",
-      "text": "ba7521e78130"
-    },
-    "fr": {
-      "from": "2251e6675c57",
-      "text": "9ba32630ad6d"
-    },
-    "it": {
-      "from": "2251e6675c57",
-      "text": "c2a790b27829"
-    },
-    "ja": {
-      "from": "2251e6675c57",
-      "text": "540c7e265182"
-    },
-    "ko": {
-      "from": "2251e6675c57",
-      "text": "bebf0f4842a6"
-    },
-    "pt-BR": {
-      "from": "2251e6675c57",
-      "text": "a37cd07643ba"
-    },
-    "zh-CN": {
-      "from": "2251e6675c57",
-      "text": "fb5c498e1e94"
-    }
-  },
-  "chat:chatView.incomplete.handbackBudget": {
-    "de": {
-      "from": "4e950cc69622",
-      "text": "e7bea0b7e588"
-    },
-    "es": {
-      "from": "4e950cc69622",
-      "text": "8347cad03da5"
-    },
-    "fr": {
-      "from": "4e950cc69622",
-      "text": "10713e3bd685"
-    },
-    "it": {
-      "from": "4e950cc69622",
-      "text": "ebeee34437d8"
-    },
-    "ja": {
-      "from": "4e950cc69622",
-      "text": "f0353f0b1784"
-    },
-    "ko": {
-      "from": "4e950cc69622",
-      "text": "9a8ea541409c"
-    },
-    "pt-BR": {
-      "from": "4e950cc69622",
-      "text": "0c633232fd58"
-    },
-    "zh-CN": {
-      "from": "4e950cc69622",
-      "text": "c9044f8a2597"
-    }
-  },
-  "chat:chatView.incomplete.handbackStuck": {
-    "de": {
-      "from": "3f3826bbbec8",
-      "text": "71e6fabca6d2"
-    },
-    "es": {
-      "from": "3f3826bbbec8",
-      "text": "db81b9e3219f"
-    },
-    "fr": {
-      "from": "3f3826bbbec8",
-      "text": "348591c8b1fa"
-    },
-    "it": {
-      "from": "3f3826bbbec8",
-      "text": "1e908a4641fb"
-    },
-    "ja": {
-      "from": "3f3826bbbec8",
-      "text": "8c881e7efe76"
-    },
-    "ko": {
-      "from": "3f3826bbbec8",
-      "text": "d705d560815d"
-    },
-    "pt-BR": {
-      "from": "3f3826bbbec8",
-      "text": "17e7fcc57037"
-    },
-    "zh-CN": {
-      "from": "3f3826bbbec8",
-      "text": "9b70782c87e5"
-    }
-  },
-  "chat:chatView.incomplete.handbackVerifierFailure": {
-    "de": {
-      "from": "930e00f770e7",
-      "text": "dd5d0b3b7ba6"
-    },
-    "es": {
-      "from": "930e00f770e7",
-      "text": "ca7818ad8f20"
-    },
-    "fr": {
-      "from": "930e00f770e7",
-      "text": "48afb7653b71"
-    },
-    "it": {
-      "from": "930e00f770e7",
-      "text": "19fab208026c"
-    },
-    "ja": {
-      "from": "930e00f770e7",
-      "text": "9dc089aff7a6"
-    },
-    "ko": {
-      "from": "930e00f770e7",
-      "text": "bb999f51b3d7"
-    },
-    "pt-BR": {
-      "from": "930e00f770e7",
-      "text": "a21aa71a3647"
-    },
-    "zh-CN": {
-      "from": "930e00f770e7",
-      "text": "4ec52decc31f"
+      "from": "3feedcd9e1af",
+      "text": "945bfe8092e6"
     }
   },
   "chat:chatView.incomplete.questionUnanswered": {
@@ -43077,106 +42941,106 @@
       "text": "b14985982683"
     }
   },
-  "chat:chatView.incomplete.retryExhausted": {
-    "de": {
-      "from": "206529843426",
-      "text": "ca5d2cb476d4"
-    },
-    "es": {
-      "from": "206529843426",
-      "text": "21748a6e9c5b"
-    },
-    "fr": {
-      "from": "206529843426",
-      "text": "f0209779adfe"
-    },
-    "it": {
-      "from": "206529843426",
-      "text": "298b876f0cd0"
-    },
-    "ja": {
-      "from": "206529843426",
-      "text": "f968695e53d1"
-    },
-    "ko": {
-      "from": "206529843426",
-      "text": "2c32c89bc801"
-    },
-    "pt-BR": {
-      "from": "206529843426",
-      "text": "a12f04e7bb03"
-    },
-    "zh-CN": {
-      "from": "206529843426",
-      "text": "cfbd74dcd729"
-    }
-  },
   "chat:chatView.incomplete.roundCap": {
     "de": {
-      "from": "b37a7adb0c7a",
-      "text": "9072c9429317"
+      "from": "ca289ebb4571",
+      "text": "72a3baf0511f"
     },
     "es": {
-      "from": "b37a7adb0c7a",
-      "text": "5ad44aa704e1"
+      "from": "ca289ebb4571",
+      "text": "2ab8261d048c"
     },
     "fr": {
-      "from": "b37a7adb0c7a",
-      "text": "7712c8f36cb4"
+      "from": "ca289ebb4571",
+      "text": "d56aa062799b"
     },
     "it": {
-      "from": "b37a7adb0c7a",
-      "text": "b4c15c2bafd5"
+      "from": "ca289ebb4571",
+      "text": "f7c8dcae533a"
     },
     "ja": {
-      "from": "b37a7adb0c7a",
-      "text": "4b74a6ca52d9"
+      "from": "ca289ebb4571",
+      "text": "537ad6349ff8"
     },
     "ko": {
-      "from": "b37a7adb0c7a",
-      "text": "653f98429366"
+      "from": "ca289ebb4571",
+      "text": "32cb8786ae62"
     },
     "pt-BR": {
-      "from": "b37a7adb0c7a",
-      "text": "a0c489697f48"
+      "from": "ca289ebb4571",
+      "text": "e745348e77e7"
     },
     "zh-CN": {
-      "from": "b37a7adb0c7a",
-      "text": "5f25345e3f47"
+      "from": "ca289ebb4571",
+      "text": "350e7de8e682"
     }
   },
   "chat:chatView.incomplete.spendCeiling": {
     "de": {
-      "from": "a22ed378e402",
-      "text": "5dfaf8573b05"
+      "from": "9bc726555d8d",
+      "text": "d450dae36e70"
     },
     "es": {
-      "from": "a22ed378e402",
-      "text": "e3fac9aeddbb"
+      "from": "9bc726555d8d",
+      "text": "4eb0445f9af6"
     },
     "fr": {
-      "from": "a22ed378e402",
-      "text": "e54876ddcb41"
+      "from": "9bc726555d8d",
+      "text": "3e55eee5d9d3"
     },
     "it": {
-      "from": "a22ed378e402",
-      "text": "248e439ebe17"
+      "from": "9bc726555d8d",
+      "text": "a2d76b75beaa"
     },
     "ja": {
-      "from": "a22ed378e402",
-      "text": "4c3f72670096"
+      "from": "9bc726555d8d",
+      "text": "4e2217bf4954"
     },
     "ko": {
-      "from": "a22ed378e402",
-      "text": "6169eec82e65"
+      "from": "9bc726555d8d",
+      "text": "8f6e41f39a4f"
     },
     "pt-BR": {
-      "from": "a22ed378e402",
-      "text": "40cd73350623"
+      "from": "9bc726555d8d",
+      "text": "210ee5f88d41"
     },
     "zh-CN": {
-      "from": "a22ed378e402",
-      "text": "7b957301d439"
+      "from": "9bc726555d8d",
+      "text": "2eb96537b914"
+    }
+  },
+  "chat:chatView.incomplete.timeLimit": {
+    "de": {
+      "from": "571fa79e9041",
+      "text": "6083647fd9bf"
+    },
+    "es": {
+      "from": "571fa79e9041",
+      "text": "9687c101764d"
+    },
+    "fr": {
+      "from": "571fa79e9041",
+      "text": "9963a0cd2314"
+    },
+    "it": {
+      "from": "571fa79e9041",
+      "text": "b26c97d4fe9c"
+    },
+    "ja": {
+      "from": "571fa79e9041",
+      "text": "772bcec95717"
+    },
+    "ko": {
+      "from": "571fa79e9041",
+      "text": "f4a0db8496fc"
+    },
+    "pt-BR": {
+      "from": "571fa79e9041",
+      "text": "5e3a6bcc3ebe"
+    },
+    "zh-CN": {
+      "from": "571fa79e9041",
+      "text": "e0251e75af14"
     }
   },
   "chat:chatView.incomplete.userStopped": {

@@ -123,9 +123,27 @@ describe('finishedSummary', () => {
     expect(summary.state).toBe(FINISHED_STATE.STOPPED);
   });
 
+  it.each(['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted', 'something_new'])(
+    'shows the answer, not "did not finish", when %s ended it',
+    (reason) => {
+      const summary = finishedSummary(loaded([user('Rebuild the page'), answer('The rebuild was applied.', { incompleteReason: reason })]));
+      expect(summary).toMatchObject({ state: FINISHED_STATE.ANSWER, excerpt: 'The rebuild was applied.' });
+    },
+  );
+
+  it('names what an internally stopped task made', () => {
+    const summary = finishedSummary(loaded([
+      user('Rebuild the page'),
+      answer('Built it.', { incompleteReason: 'handback_stuck', artifact: { id: 'a1', title: 'Landing page' } }),
+    ]));
+    expect(summary.state).toBe(FINISHED_STATE.ARTIFACT);
+  });
+
   it('says the task did not finish', () => {
     expect(finishedSummary(loaded([user('Build'), answer('Working'), { role: 'error', content: 'dropped' }])).state).toBe(FINISHED_STATE.FAILED);
-    expect(finishedSummary(loaded([user('Build'), answer('Partial', { incompleteReason: 'round_cap' })])).state).toBe(FINISHED_STATE.FAILED);
+    for (const reason of ['spend_ceiling', 'round_cap', 'time_limit', 'content_filter']) {
+      expect(finishedSummary(loaded([user('Build'), answer('Partial', { incompleteReason: reason })])).state).toBe(FINISHED_STATE.FAILED);
+    }
     expect(finishedSummary(loaded([user('Build')])).state).toBe(FINISHED_STATE.FAILED);
     // A later message with no answer is a turn that did not finish, not the earlier result.
     expect(finishedSummary(loaded([user('a'), answer('done'), user('now more')])).state).toBe(FINISHED_STATE.FAILED);

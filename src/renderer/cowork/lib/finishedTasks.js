@@ -10,6 +10,7 @@
 
 import { turnHasArtifact } from './nextSteps';
 import { openQuestionOf } from './turnSegments';
+import { shownStopReason } from './stopReasons';
 
 /** Where Home keeps when the person last had each task open. */
 export const FINISHED_SEEN_KEY = 'cowork:home-task-seen:v1';
@@ -101,10 +102,12 @@ export function finishedSummary(task) {
   if (question && !failedAfter && !unanswered) {
     return { ...base, state: FINISHED_STATE.QUESTION, excerpt: question.data?.prompt || '' };
   }
-  if (!answer || failedAfter || unanswered || (answer.incompleteReason && answer.incompleteReason !== 'user_stopped')) {
+  // A stop reason that stays internal reads as a finished answer here too.
+  const stop = shownStopReason(answer?.incompleteReason);
+  if (!answer || failedAfter || unanswered || (stop && stop !== 'user_stopped')) {
     return { ...base, state: FINISHED_STATE.FAILED };
   }
-  if (answer.incompleteReason === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
+  if (stop === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
   if (turnHasArtifact(answer)) return { ...base, state: FINISHED_STATE.ARTIFACT, artifactTitle: artifactTitleOf(answer) };
   return { ...base, state: FINISHED_STATE.ANSWER, excerpt: answerExcerpt(answer.content) };
 }
