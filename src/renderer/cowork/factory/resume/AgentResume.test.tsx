@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResumePreview, ResumeTarget } from '../../../../shared/factory-resume';
 import { factoryLaunch } from '../../../platform/host';
 import { AgentResumeProvider, useAgentResume } from './AgentResume';
+import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 
 const stoppedAt = '2026-12-13T16:32:00Z';
@@ -18,9 +19,11 @@ const coordinator: ResumeTarget = { ...writer, name: 'coord-main', session_id: '
 const single = { revision: 'one', agent: writer, coordinator: null };
 const pair = { ...single, coordinator };
 
-function Trigger({ origin = 'agents', done = () => {} }: { origin?: 'agents'|'restore'|'send'; done?: (ok: boolean) => void }) {
+function Trigger({ origin = 'agents', done = () => {}, expectedCoordinator }: {
+  origin?: 'agents'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
+}) {
   const { requestResume, popover } = useAgentResume();
-  return <><button type="button" onClick={e => { void requestResume('worker', { origin, anchor: e.currentTarget }).then(done); }}>
+  return <><button type="button" onClick={e => { void requestResume('worker', { origin, expectedCoordinator, anchor: e.currentTarget }).then(done); }}>
     Open resume
   </button>{popover}</>;
 }
@@ -33,6 +36,56 @@ const open = () => userEvent.click(screen.getByRole('button', { name: 'Open resu
 afterEach(() => vi.restoreAllMocks());
 
 describe('reviewing and confirming a stopped agent', () => {
+  it.each([null, 'older-coordinator'])('requires a new click when Send preview adds or replaces the coordinator (%s)', async expected => {
+    const { send } = offer(pair);
+    render(<Trigger origin="send" expectedCoordinator={expected} />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume with the coordinator' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+  });
+
+  it('uses the Send click when the reviewed coordinator matches the menu', async () => {
+    const { send } = offer(pair);
+    render(<Trigger origin="send" expectedCoordinator={coordinator.session_id} />);
+    await open();
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+  });
+
+  it.each(['ended coordinator', 'replacement'] as const)('requires an explicit start line for a %s with no note', async kind => {
+    const who = kind === 'replacement' ? writer : coordinator;
+    const { send } = offer(kind === 'replacement'
+      ? { ...single, agent: { ...writer, replacement: true, note: null } }
+      : { ...single, coordinator: { ...coordinator, state: 'done', note: null } });
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog'));
+    const confirm = dialog.getByRole('button', { name: kind === 'replacement' ? 'Start' : 'Resume with the coordinator' });
+    const input = dialog.getByRole('textbox', { name: 'Start line' });
+    await userEvent.type(input, '   ');
+    expect(confirm).toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Review the remaining work.');
+    await userEvent.click(confirm);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: who.session_id, markdown: 'Review the remaining work.' }]);
+  });
+
+  it('opens the native agent page when a dispatch is uncertain and keeps the Library notes', async () => {
+    const { send } = offer(single);
+    send.mockResolvedValueOnce({ ok: false, reason: 'open_agent', session_id: 'worker' });
+    const opened = vi.fn();
+    const done = vi.fn();
+    const off = onFactoryAgentPageSelection(opened);
+    try {
+      render(<Trigger origin="send" expectedCoordinator={null} done={done} />);
+      await open();
+      expect(opened).toHaveBeenCalledExactlyOnceWith('worker');
+      expect(done).toHaveBeenCalledExactlyOnceWith(false);
+      expect(send).toHaveBeenCalledOnce();
+    } finally { off(); }
+  });
+
   it('shows the newest version, its own time and writer before sending a single confirmed input', async () => {
     const { send } = offer(single);
     const done = vi.fn();
@@ -185,4 +238,10 @@ it('shows the native stop-card sections and keeps their Markdown intact when edi
   ]);
   expect(editedMarkdown(markdown, fields, fields.map(field => field.key === 'next' ? 'Run tests.' : field.value)))
     .toBe(markdown.replace('Review.', 'Run tests.'));
+});
+
+it.each(['\n', '\r\n'])('preserves heading boundaries when filling empty Markdown sections (%j)', newline => {
+  const source = ['## Where it is', '## Next', 'Run tests.', '## Open'].join(newline);
+  expect(editedMarkdown(source, noteFields(source), ['Done.', 'Run tests.', 'QA.']))
+    .toBe(['## Where it is', 'Done.', '## Next', 'Run tests.', '## Open', 'QA.'].join(newline));
 });

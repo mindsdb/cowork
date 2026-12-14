@@ -29,7 +29,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type RestorableTab,
+  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
@@ -73,7 +73,7 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, reportMissingTranscript, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { createLaunchClient, reportMissingTranscript, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -91,7 +91,7 @@ import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
-import { lastPermissionMode, missingResumeTranscript } from './transcript-mode';
+import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
@@ -451,7 +451,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 function preflight(
-  repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
+  repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
   context?: LaunchCheckContext,
 ): Promise<LaunchPreflight> {
   const accountHome = activeAccountDataRoot();
@@ -588,10 +588,10 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
   return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
 }
 
-/* A spawn row's Codex home as the sidecar's HostedTabSpawned takes it:
-   absent, or one sidecarTakesCodexHome() passes. */
-function isCodexHome(value: unknown): boolean {
-  return value === undefined || (typeof value === 'string' && sidecarTakesCodexHome(value));
+/* An optional private config directory as the sidecar's HostedTabSpawned takes it:
+   absent, or one sidecarTakesConfigDir() passes. */
+function isConfigDir(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && sidecarTakesConfigDir(value));
 }
 
 function recoveryRecord(value: unknown): value is LaunchRecovery {
@@ -623,7 +623,8 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
-          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isCodexHome(spawn.codex_home) &&
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isConfigDir(spawn.codex_home) && isConfigDir(spawn.claude_config_dir ?? undefined) &&
+          (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
     }
     default: return false;
@@ -749,7 +750,7 @@ export function createAppFactoryLauncher(
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (harness, context) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, sideloadFor(scope), harness, context);
+      return preflight(async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context);
     },
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
@@ -1233,24 +1234,6 @@ function connectFactorySidecar(mainWindow: () => BrowserWindow | null): StopConn
   };
 }
 
-async function missingClaudeTranscript(target: Pick<RestorableTab, 'harness_session_id' | 'launch_mode' | 'project_id'>): Promise<boolean> {
-  if (!target.harness_session_id || !target.project_id) return false;
-  try {
-    let configDir: string | null = null;
-    if (target.launch_mode === 'mindshub') {
-      const home = runningAccountHome();
-      configDir = home && hostedClaudeConfigDir(home, target.project_id);
-    } else if (target.launch_mode === 'own_login') {
-      const env = buildTabEnv(await readLoginShellEnv());
-      if (env.source === 'login_shell') configDir = claudeConfigLocations(env.env, homedir()).configDir;
-    }
-    return configDir !== null && await missingResumeTranscript({ configDir, harnessSessionId: target.harness_session_id });
-  } catch {
-    // An unreadable or linked account directory cannot prove a file was deleted.
-    return false;
-  }
-}
-
 function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient, mainWindow: () => BrowserWindow | null): FactoryRestore {
   return createFactoryRestore({
     generation: () => launchSidecarTarget()?.generation ?? null,
@@ -1303,7 +1286,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
     }, current),
     deliverNonterminal: deliverNonterminalResume,
-    launchContinuation: (connection, target, preview) => launchNoteContinuation(connection, target, currentLauncher, preview),
+    launchContinuation: (connection, target, preview, startLine) => launchNoteContinuation(connection, target, currentLauncher, preview, startLine),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({

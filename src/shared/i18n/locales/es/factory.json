@@ -160,6 +160,7 @@
       "small_fix": "Tres agentes para una corrección menor",
       "debug": "Tres agentes para depurar",
       "pr_review": "Un agente para revisar un PR",
+      "pr_fix": "Un agente para corregir tu PR",
       "refactor": "Tres agentes para una refactorización",
       "tests": "Tres agentes para pruebas",
       "docs": "Tres agentes para documentación",
@@ -176,6 +177,7 @@
       "small_fix": "Corrección menor",
       "debug": "Depuración",
       "pr_review": "Revisión de PR",
+      "pr_fix": "Corregir mi PR",
       "refactor": "Refactorización",
       "tests": "Pruebas",
       "docs": "Documentación",
@@ -193,6 +195,14 @@
       "existingItem": "Esta solicitud ya pertenece a un elemento de trabajo. Ábrelo desde la bandeja de entrada.",
       "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para iniciar sin ella.",
       "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
+      "pr_out_of_project": "Este PR no está en ninguno de los repositorios de {project}.",
+      "pr_unreadable": "Cowork no pudo leer este PR de GitHub. Revisa la conexión de GitHub de {project} en la configuración del proyecto.",
+      "pr_not_open": "Este PR está cerrado. Corregir mi PR funciona con un PR abierto.",
+      "pr_head_in_fork": "La rama de este PR está en un fork. Corregir mi PR solo hace push a una rama del repositorio de {project}.",
+      "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
     },
     "editInSkills": "Editar en Habilidades",
     "forThisProject": "para este proyecto"
@@ -1154,6 +1164,8 @@
     "taken": "{repo} ya tiene una rama que ocupa el nombre {name}. Cambia el nombre para activar Iniciar.",
     "unreachable": "Cowork no pudo conectar con el remoto de {repo} para comprobar el nombre. Iniciar lo comprueba de nuevo.",
     "missing": "{repo} ya no está en este proyecto o no tiene una copia local en este equipo. Corrígelo en la configuración del proyecto para activar Iniciar.",
+    "checkedOut": "Primero saca {repo} de {branch}: Corregir mi PR trabaja en esa rama en su propia carpeta.",
+    "diverged": "Tu {branch} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero.",
     "invalid": "Git no puede usar esto como nombre de rama. Cámbialo para activar Iniciar.",
     "gitFailed": "Cowork no pudo crear la rama en {repo}. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
     "gitFailedAnywhere": "Cowork no pudo crear la rama. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",

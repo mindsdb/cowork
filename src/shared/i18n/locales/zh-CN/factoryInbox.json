@@ -252,6 +252,7 @@
     "small_fix": "小修复",
     "debug": "调试",
     "pr_review": "PR 审查",
+    "pr_fix": "修复我的 PR",
     "refactor": "重构",
     "tests": "测试",
     "docs": "文档",

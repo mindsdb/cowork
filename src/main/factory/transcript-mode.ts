@@ -78,6 +78,13 @@ async function transcriptPath(configDir: string, harnessSessionId: string, check
 
 /* Missing is positive evidence for offering a new conversation. An unreadable
    path or an existing conversation without a permission-mode entry is not. */
+export async function missingClaudeTranscript(target: { claude_config_dir?: string | null; harness_session_id?: string | null }): Promise<boolean> {
+  // Before desktop recorded the profile, a miss in today's profile could retire a valid conversation.
+  return !!target.claude_config_dir && !!target.harness_session_id && missingResumeTranscript({
+    configDir: target.claude_config_dir, harnessSessionId: target.harness_session_id,
+  });
+}
+
 export async function missingResumeTranscript(query: TranscriptModeQuery): Promise<boolean> {
   if (!SESSION_ID_PATTERN.test(query.harnessSessionId) || !isAbsolute(query.configDir)) return false;
   try {

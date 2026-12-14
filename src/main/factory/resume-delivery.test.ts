@@ -22,7 +22,7 @@ const fresh: HostedAgentInfo = { sessionId: 'build-2', launchSeq: 40, harness: '
   flowAgent: 'build', workItemId: 'work-item', cliVersion: null, model: null, effort: null, ultracode: false,
   permissionMode: null, cwd: '/workspace', commit: null, running: true, exitCode: null };
 const opening = { ask_id: 'ask-new', opened_seq: 30, flow_agent: 'build', harness: 'claude_code',
-  work_item_id: writer.work_item_id, expected_holder: writer.session_id, part_label: 'client' };
+  work_item_id: writer.work_item_id, work_kind: 'feature', expected_holder: writer.session_id, part_label: 'client' };
 
 function host(result: LaunchResult = { ok: true, agent: fresh }) {
   const launch = vi.fn<FactoryLauncher['launch']>().mockResolvedValue(result);
@@ -34,7 +34,7 @@ describe('fresh hosted continuation from the reviewed note', () => {
   it('launches the writer with the exact trusted opening, current folder holder and part', async () => {
     const { launcher, launch } = host();
     const request = answer(opening);
-    expect(await launchNoteContinuation(connection, writer, launcher, preview, request)).toEqual({
+    expect(await launchNoteContinuation(connection, writer, launcher, preview, undefined, request)).toEqual({
       sessionId: fresh.sessionId, launchSeq: fresh.launchSeq, turnSeq: 0,
     });
     expect(request).toHaveBeenCalledWith(connection.origin + '/api/v1/factory/sessions/build-1/resume/continuation',
@@ -43,18 +43,29 @@ describe('fresh hosted continuation from the reviewed note', () => {
         body: JSON.stringify({ revision: preview.revision, target_session_id: writer.session_id, missing_transcript: true }) }));
     expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, {
       harness: writer.harness, expectedOpenedSeq: opening.opened_seq,
-      branchApproval: 'approved', branch: { workItemId: writer.work_item_id, flowAgent: 'build', name: null },
+      branchApproval: 'approved', branch: { workItemId: writer.work_item_id, workKind: 'feature', flowAgent: 'build', name: null },
       worktree: { workItemId: writer.work_item_id, flowAgent: 'build', expectedHolder: writer.session_id, partLabel: 'client' },
     }, connection.current);
+  });
+
+  it.each(['pr_fix', 'pr_review'])('requests the existing branch only for a branch-owning Review on %s', async workKind => {
+    const review = { ...writer, flow_agent: 'review' as const };
+    const { launcher, launch } = host();
+    const request = answer({ ...opening, flow_agent: 'review', work_kind: workKind });
+    await launchNoteContinuation(connection, review, launcher, { ...preview, agent: review }, undefined, request);
+    expect(launch).toHaveBeenCalledTimes(1);
+    const options = launch.mock.calls[0][2];
+    expect(options?.branch).toEqual(workKind === 'pr_fix'
+      ? { workItemId: writer.work_item_id, flowAgent: 'review', workKind, name: null } : undefined);
   });
 
   it('opens a completed coordinator through the reviewed writer without acquiring a writer folder', async () => {
     const { launcher, launch } = host({ ok: true, agent: { ...fresh, sessionId: 'coordinator-2', harness: 'codex_tab',
       flowAgent: 'coordinator', workItemId: null } });
     const request = answer({ ...opening, flow_agent: coordinator.flow_agent, harness: coordinator.harness,
-      work_item_id: null, expected_holder: null, part_label: null });
+      work_item_id: null, work_kind: null, expected_holder: null, part_label: null });
     const reviewed = { ...preview, agent: { ...writer, replacement: undefined } };
-    expect(await launchNoteContinuation(connection, coordinator, launcher, reviewed, request)).toEqual({
+    expect(await launchNoteContinuation(connection, coordinator, launcher, reviewed, undefined, request)).toEqual({
       sessionId: 'coordinator-2', launchSeq: 40, turnSeq: 0,
     });
     expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
@@ -63,30 +74,39 @@ describe('fresh hosted continuation from the reviewed note', () => {
     expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, { expectedOpenedSeq: 30, harness: 'codex_tab' }, connection.current);
   });
 
+  it('sends the explicit start line for a reviewed replacement without a note', async () => {
+    const { launcher } = host();
+    const noNote = { ...writer, note: null };
+    const request = answer(opening);
+    expect(await launchNoteContinuation(connection, noNote, launcher, { ...preview, agent: noNote }, '  User line  ', request))
+      .toMatchObject({ sessionId: fresh.sessionId });
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body)).start_line).toBe('  User line  ');
+  });
+
   it.each([
     { note: null }, { replacement: false }, { project_id: 'elsewhere' }, { session_id: 'outside-preview' },
     { harness: 'codex_engine' }, { harness: 'anton' }, { harness: 'codex_tab', replacement: true },
   ] satisfies Partial<ResumeTarget>[])('skips a target outside the reviewed note continuation: %j', async overrides => {
     const { launcher, launch } = host();
     const request = answer(opening);
-    expect(await launchNoteContinuation(connection, { ...writer, ...overrides }, launcher, preview, request)).toBeNull();
+    expect(await launchNoteContinuation(connection, { ...writer, ...overrides }, launcher, preview, undefined, request)).toBeNull();
     expect(request).not.toHaveBeenCalled();
     expect(launch).not.toHaveBeenCalled();
   });
 
   it.each([
     { ask_id: '' }, { opened_seq: 0 }, { opened_seq: 2.5 }, { opened_seq: '30' },
-    { work_item_id: 'other-item' }, { harness: 'codex_tab' }, { flow_agent: 'debug' },
+    { work_item_id: 'other-item' }, { work_kind: 'unknown-kind' }, { harness: 'codex_tab' }, { flow_agent: 'debug' },
     { expected_holder: 'another-writer' }, { part_label: 4 },
   ])('refuses a malformed or mismatched opening: %j', async fields => {
     const { launcher, launch } = host();
-    expect(await launchNoteContinuation(connection, writer, launcher, preview, answer({ ...opening, ...fields }))).toBeNull();
+    expect(await launchNoteContinuation(connection, writer, launcher, preview, undefined, answer({ ...opening, ...fields }))).toBeNull();
     expect(launch).not.toHaveBeenCalled();
   });
 
   it.each([{ value: null }, { value: [] }, { value: 'unexpected' }])('handles an incomplete answer without a launch: %j', async ({ value }) => {
     const { launcher, launch } = host();
-    expect(await launchNoteContinuation(connection, writer, launcher, preview, answer(value))).toBeNull();
+    expect(await launchNoteContinuation(connection, writer, launcher, preview, undefined, answer(value))).toBeNull();
     expect(launch).not.toHaveBeenCalled();
   });
 
@@ -99,10 +119,10 @@ describe('fresh hosted continuation from the reviewed note', () => {
         current = false;
         return Response.json(opening);
       });
-    expect(await launchNoteContinuation(scoped, writer, launcher, preview, request)).toBeNull();
+    expect(await launchNoteContinuation(scoped, writer, launcher, preview, undefined, request)).toBeNull();
     expect(request).not.toHaveBeenCalled();
     current = true;
-    for (let i = 0; i < 3; i++) expect(await launchNoteContinuation(scoped, writer, launcher, preview, request)).toBeNull();
+    for (let i = 0; i < 3; i++) expect(await launchNoteContinuation(scoped, writer, launcher, preview, undefined, request)).toBeNull();
     expect(request).toHaveBeenCalledTimes(3);
     expect(launch).not.toHaveBeenCalled();
   });
@@ -114,13 +134,13 @@ describe('fresh hosted continuation from the reviewed note', () => {
     { ok: true, agent: { ...fresh, sessionId: writer.session_id } },
     { ok: true, agent: { sessionId: 'engine', harness: 'codex_engine', flowAgent: 'build', workItemId: 'work-item' } },
   ] satisfies LaunchResult[])('keeps the receipt pending when launch has not supplied a fresh hosted turn: %j', async result => {
-    expect(await launchNoteContinuation(connection, writer, host(result).launcher, preview, answer(opening))).toBeNull();
+    expect(await launchNoteContinuation(connection, writer, host(result).launcher, preview, undefined, answer(opening))).toBeNull();
   });
 
   it('drops an otherwise successful launch when the store changed during startup', async () => {
     let current = true;
     const { launcher, launch } = host();
     launch.mockImplementationOnce(async () => { current = false; return { ok: true, agent: fresh }; });
-    expect(await launchNoteContinuation({ ...connection, current: () => current }, writer, launcher, preview, answer(opening))).toBeNull();
+    expect(await launchNoteContinuation({ ...connection, current: () => current }, writer, launcher, preview, undefined, answer(opening))).toBeNull();
   });
 });

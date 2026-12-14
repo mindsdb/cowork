@@ -141,6 +141,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
    snapshot, which desktop main also pushes at each change. */
 export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): FactorySendQueueBridge {
   return {
+    deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

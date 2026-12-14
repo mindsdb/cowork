@@ -669,6 +669,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
             && host.current.writerId === listedRecipient.sessionId;
           if (!current()) return null;
           const resumed = await requestResume(listedRecipient.sessionId, { origin: 'send',
+            expectedCoordinator: paused ? undefined : listedRecipient.coordinatorId ?? null,
             anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null });
           if (!resumed || !current()) return null;
         }

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 import { factoryLaunch } from '../../../platform/host';
-import { openFactoryAgentTerminal } from '../agent/agentPage';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
 
-interface Options { origin: 'agents' | 'restore' | 'send'; anchor?: HTMLElement | null }
+interface Options { origin: 'agents' | 'restore' | 'send'; anchor?: HTMLElement | null; expectedCoordinator?: string | null }
 interface Request extends Options {
   sessionId: string;
   finish: (ok: boolean) => void;
@@ -56,6 +56,9 @@ function useResumeController(scope?: string | null): Controller {
       } else if (answer?.reason === 'open_terminal') {
         close(request, false);
         openFactoryAgentTerminal(answer.session_id ?? request.sessionId);
+      } else if (answer?.reason === 'open_agent') {
+        close(request, false);
+        openFactoryAgentPage(answer.session_id ?? request.sessionId);
       } else if (answer?.reason === 'stale') {
         const fresh = await factoryLaunch.previewStoppedAgent?.(request.sessionId);
         if (active.current !== request) return;
@@ -80,10 +83,11 @@ function useResumeController(scope?: string | null): Controller {
       // A fresh process starts with the reviewed note as its start line.
       // Ordinary Send/Continue already covers the resume in its original conversation.
       const freshStart = preview.agent.replacement || preview.coordinator?.state === 'done' || preview.coordinator?.replacement;
-      const requiresReview = freshStart || (request.origin === 'agents'
+      const recipientsChanged = request.origin === 'send' && request.expectedCoordinator !== (preview.coordinator?.session_id ?? null);
+      const requiresReview = freshStart || recipientsChanged || (request.origin === 'agents'
         ? preview.agent.state !== 'interrupted' || !!preview.agent.note || !!preview.coordinator
         : request.origin === 'restore' && !!preview.coordinator);
-      if (requiresReview) setView({ request, preview, busy: false });
+      if (requiresReview) setView({ request, preview, busy: false, ...(recipientsChanged && { notice: 'stale' as const }) });
       else await confirm(request, preview, []);
     } catch {
       failure(request, 'unavailable');

@@ -114,6 +114,17 @@ describe('the restore pass', () => {
     expect(vi.mocked(h.deps.relaunch).mock.calls.map(([id]) => id)).toEqual([COORDINATOR]);
   });
 
+  it('saves the interrupted worker’s crash offer when another tab’s missing report fails', async () => {
+    const missing = { ...COORDINATOR_ROW, inspect_only: true, conversation_empty: false, harness_session_id: BUILD_CONVERSATION };
+    const h = harness({ listed: () => ({ ok: true, tabs: [missing, row()] }), overrides: {
+      missingTranscript: vi.fn(async target => target.session_id === COORDINATOR),
+      reportMissingTranscript: vi.fn(async () => false),
+      unexpectedClose: () => ({ closedAt: '2026-12-13T11:00:00Z', scope: null, scopeKnown: false }),
+    } });
+    await createFactoryRestore(h.deps).run();
+    expect(h.cards[0][1].agents).toEqual([expect.objectContaining({ sessionId: BUILD, interrupted: true, back: 'back' })]);
+  });
+
   it('inspects a deliberately stopped tab after quit without restoring it or including it in the crash card', async () => {
     const stopped = row({ state: 'stopped', inspect_only: true, conversation_empty: false, pid: 4242 });
     for (const alive of [false, true]) {

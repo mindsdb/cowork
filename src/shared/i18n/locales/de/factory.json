@@ -160,6 +160,7 @@
       "small_fix": "Drei Agenten für eine kleine Korrektur",
       "debug": "Drei Agenten für die Fehlersuche",
       "pr_review": "Ein Agent für ein PR-Review",
+      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
       "refactor": "Drei Agenten für ein Refactoring",
       "tests": "Drei Agenten für Tests",
       "docs": "Drei Agenten für Dokumentation",
@@ -176,6 +177,7 @@
       "small_fix": "Kleine Korrektur",
       "debug": "Fehlersuche",
       "pr_review": "PR-Review",
+      "pr_fix": "Meinen PR korrigieren",
       "refactor": "Refactoring",
       "tests": "Tests",
       "docs": "Dokumentation",
@@ -193,6 +195,14 @@
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
+      "pr_out_of_project": "Dieser PR liegt in keinem der Repositorys von {project}.",
+      "pr_unreadable": "Cowork konnte diesen PR nicht von GitHub lesen. Prüfen Sie die GitHub-Verbindung von {project} in den Projekteinstellungen.",
+      "pr_not_open": "Dieser PR ist geschlossen. „Meinen PR korrigieren“ arbeitet mit einem offenen PR.",
+      "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
+      "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt"
@@ -1154,6 +1164,8 @@
     "taken": "In {repo} belegt schon ein Branch den Namen {name}. Ändern Sie den Namen, um „Starten“ einzuschalten.",
     "unreachable": "Cowork konnte das Remote von {repo} nicht erreichen, um den Namen zu prüfen. „Starten“ prüft ihn erneut.",
     "missing": "{repo} gehört nicht mehr zu diesem Projekt oder hat auf diesem Computer keinen Checkout. Beheben Sie das in den Projekteinstellungen, um „Starten“ einzuschalten.",
+    "checkedOut": "Wechseln Sie {repo} zuerst von {branch} weg: „Meinen PR korrigieren“ arbeitet auf diesem Branch in einem eigenen Ordner.",
+    "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
     "gitFailed": "Cowork konnte den Branch in {repo} nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
     "gitFailedAnywhere": "Cowork konnte den Branch nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",

@@ -9,7 +9,7 @@ import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
-  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript, sidecarTakesCodexHome, type SidecarTarget,
+  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript, sidecarTakesConfigDir, type SidecarTarget,
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -1026,19 +1026,19 @@ describe('the Codex home a spawn record names', () => {
     ['\\\\server', false], ['\\\\server\\', false], ['\\\\?\\UNC\\server', false], ['\\\\.\\pipe', false],
     ['\\\\?\\C:\\codex', false], ['C:\\Users\\\0codex', false],
   ])('on Windows, names %j: %s', (home, sent) => {
-    expect(sidecarTakesCodexHome(home, 'win32')).toBe(sent);
+    expect(sidecarTakesConfigDir(home, 'win32')).toBe(sent);
   });
 
   it.each(['darwin', 'linux'] as const)('on %s, names an absolute home with no NUL', (platform) => {
-    for (const home of ['/Users/me/.codex', '//codex', '/']) expect(sidecarTakesCodexHome(home, platform)).toBe(true);
+    for (const home of ['/Users/me/.codex', '//codex', '/']) expect(sidecarTakesConfigDir(home, platform)).toBe(true);
     for (const home of ['.codex', '~/.codex', '', 'C:\\Users\\me\\.codex', 'C:/codex', '\\\\server\\share', '/Users/me/\0codex']) {
-      expect(sidecarTakesCodexHome(home, platform)).toBe(false);
+      expect(sidecarTakesConfigDir(home, platform)).toBe(false);
     }
   });
 
   it.each(['win32', 'darwin'] as const)('on %s, names a home up to CODEX_HOME_MAX_CHARS', (platform) => {
     const root = platform === 'win32' ? 'C:\\' : '/';
-    expect(sidecarTakesCodexHome(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length), platform)).toBe(true);
-    expect(sidecarTakesCodexHome(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length + 1), platform)).toBe(false);
+    expect(sidecarTakesConfigDir(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length), platform)).toBe(true);
+    expect(sidecarTakesConfigDir(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length + 1), platform)).toBe(false);
   });
 });

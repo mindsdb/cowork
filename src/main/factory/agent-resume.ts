@@ -2,6 +2,7 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
 import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, isResumePreview, isResumeSignal, type ResumeEdit, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
 import { type StopConnection, type StopPromptContext, typeStopPrompt, validStopSessionId } from './agent-stop';
+import type { ResumeDispatch } from './resume-nonterminal';
 import { type FactoryLauncher, TYPING_CLOCK } from './launcher';
 import { isRecord, readRecentPrompts, recentPromptsOf, type TypingTurns } from './tray-send';
 
@@ -19,8 +20,8 @@ export interface ResumeDependencies {
   readonly turns: TypingTurns;
   readonly missingTranscript: (target: ResumeTarget) => Promise<boolean>;
   readonly stopPrevious: (target: ResumeTarget, harness: HostedHarness, current: () => boolean) => Promise<boolean>;
-  readonly deliverNonterminal: (connection: StopConnection, target: ResumeTarget) => Promise<{ readonly nativeTurnId?: string } | null>;
-  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview) => Promise<Submission | null>;
+  readonly deliverNonterminal: (connection: StopConnection, target: ResumeTarget) => Promise<ResumeDispatch | null>;
+  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string) => Promise<Submission | null>;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -33,18 +34,29 @@ interface Submission {
   observedTurnSeq?: number;
 }
 
+interface PendingReceipt {
+  sourceLaunch: number;
+  sourceTurn: number;
+  point: Submission;
+  uncertain: boolean;
+  result?: ContinueResult;
+  inFlight?: Promise<ContinueResult>;
+  retry?: ReturnType<typeof setTimeout>;
+}
+
 export function createAgentResume(deps: ResumeDependencies) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? TYPING_CLOCK.sleep;
-  const previews = new Map<string, { connection: StopConnection; preview: ResumePreview }>();
+  let offer: { connection: StopConnection; preview: ResumePreview } | null = null;
+  let previewRequest = 0;
   const active = new Set<string>();
   /* An Enter may have landed even when the receipt was lost. A repeat click
      can reconcile it but never sends the same prompt twice. */
-  const submitted = new Map<string, { source: ResumeTarget; submission: Submission }>();
+  const submitted = new Map<string, PendingReceipt>();
 
   // The worker may be previewed again after its coordinator has started a turn
   // but before that turn was receipted. That preview still owes the receipt.
-  const pendingCoordinators = new Map<string, Submission>();
+  const pendingCoordinators = new Map<string, { key: string; pending: PendingReceipt }>();
 
   async function request(connection: StopConnection, id: string, path: string, body?: unknown): Promise<Response | null> {
     if (!connection.current() || !validStopSessionId(id)) return null;
@@ -68,6 +80,8 @@ export function createAgentResume(deps: ResumeDependencies) {
   async function previewStoppedAgent(id: string): Promise<ResumePreview | null> {
     const connection = deps.connect();
     if (!connection || !validStopSessionId(id)) return null;
+    const requestNumber = ++previewRequest;
+    offer = null;
     try {
       let preview = await readPreview(connection, id, '', true);
       if (!preview) return null;
@@ -78,9 +92,9 @@ export function createAgentResume(deps: ResumeDependencies) {
         preview = { ...preview, agent: { ...preview.agent, replacement: true } };
       }
       if (!connection.current() || preview.agent.state === 'done' && !replacement) return null;
-      // Remove offers of an earlier window or account whenever another one opens.
-      for (const [key, entry] of previews) if (!entry.connection.current()) previews.delete(key);
-      previews.set(id, { connection, preview });
+      // A dismissed note (or its delayed response) cannot replace the window’s current offer.
+      if (requestNumber !== previewRequest) return null;
+      offer = { connection, preview };
       return preview;
     } catch { return null; }
   }
@@ -102,32 +116,79 @@ export function createAgentResume(deps: ResumeDependencies) {
     return prompts && { ...result, prompt: { askedSincePrompt: result.asked_since_prompt, recentPrompts: recentPromptsOf(prompts) } };
   }
 
-  async function waitFor(connection: StopConnection, point: Submission, until: 'ready' | 'turn'): Promise<ResumeSignal | null> {
+  async function waitForReady(connection: StopConnection, point: Submission): Promise<ResumeSignal | null> {
     const deadline = now() + SIGNAL_WAIT_MS;
     do {
       const seen = await signal(connection, point.sessionId);
-      if (!seen || seen.launch_seq !== point.launchSeq) return null;
-      if (until === 'turn' && seen.turn_seq > point.turnSeq) return seen;
-      if (until === 'ready' && seen.turn_seq !== point.turnSeq) return null;
-      if (until === 'ready' && seen.hook_ready) return seen;
+      if (!seen || seen.launch_seq !== point.launchSeq || seen.turn_seq !== point.turnSeq) return null;
+      if (seen.hook_ready) return seen;
       await sleep(SIGNAL_POLL_MS);
     } while (connection.current() && now() < deadline);
     return null;
   }
 
   const manual = (id: string): ContinueResult => ({ ok: false, reason: 'open_terminal', session_id: id });
+  const openAgent = (id: string): ContinueResult => ({ ok: false, reason: 'open_agent', session_id: id });
 
-  async function acknowledge(connection: StopConnection, point: Submission): Promise<ContinueResult> {
-    if (point.observedTurnSeq === undefined) {
-      const seen = await waitFor(connection, point, 'turn');
-      if (!seen) return UNAVAILABLE;
-      // Retry exactly this receipt if its HTTP reply is lost.
-      point.observedTurnSeq = seen.turn_seq;
-    }
-    const receipt = await request(connection, point.sessionId, SESSION_RESUME_RECEIPT_PATH, {
-      launch_seq: point.launchSeq, turn_seq: point.observedTurnSeq, ...(point.nativeTurnId && { native_turn_id: point.nativeTurnId }),
+  function rejectedReceipt(response: Response | null): boolean {
+    return response !== null && [404, 409, 422].includes(response.status);
+  }
+
+  async function recordReceipt(connection: StopConnection, pending: PendingReceipt): Promise<ContinueResult> {
+    const { point } = pending;
+    const deadline = now() + SIGNAL_WAIT_MS;
+    let delay = SIGNAL_POLL_MS;
+    do {
+      if (!connection.current()) return UNAVAILABLE;
+      if (point.observedTurnSeq === undefined) {
+        const response = await request(connection, point.sessionId, SESSION_RESUME_SIGNAL_PATH);
+        if (!connection.current()) return UNAVAILABLE;
+        if (response?.ok) {
+          const seen: unknown = await response.json();
+          if (!isResumeSignal(seen)) return UNAVAILABLE;
+          if (seen.launch_seq !== point.launchSeq) return STALE;
+          if (seen.turn_seq > point.turnSeq) point.observedTurnSeq = seen.turn_seq;
+        } else if (rejectedReceipt(response)) return STALE;
+        // After an ambiguous dispatch, let the user inspect the chat. Once
+        // opened, a manual prompt with the same words is no proof of our send.
+        if (point.observedTurnSeq === undefined && pending.uncertain) return openAgent(point.sessionId);
+      }
+      if (point.observedTurnSeq !== undefined) {
+        const receipt = await request(connection, point.sessionId, SESSION_RESUME_RECEIPT_PATH, {
+          launch_seq: point.launchSeq, turn_seq: point.observedTurnSeq, ...(point.nativeTurnId && { native_turn_id: point.nativeTurnId }),
+        });
+        if (receipt?.ok) return OK;
+        if (rejectedReceipt(receipt)) return STALE;
+      }
+      await sleep(delay);
+      delay = Math.min(delay * 2, 2_000);
+    } while (now() < deadline);
+    return UNAVAILABLE;
+  }
+
+  // Reconcile a submission independently of the Resume button: a successful
+  // prompt immediately changes the row to Working and removes that button.
+  // Foreground and delayed retries join the same attempt and only post receipts.
+  function acknowledge(connection: StopConnection, key: string, pending: PendingReceipt): Promise<ContinueResult> {
+    if (pending.result) return Promise.resolve(pending.result);
+    if (pending.inFlight) return pending.inFlight;
+    clearTimeout(pending.retry);
+    pending.inFlight = recordReceipt(connection, pending).catch(() => UNAVAILABLE).then(result => {
+      pending.inFlight = undefined;
+      if (result.ok || result.reason !== 'unavailable') {
+        pending.result = result;
+        // An ambiguous send stays marked until a new turn or launch. Another
+        // click can open the chat again, but cannot send a duplicate prompt.
+        if ((result.ok || result.reason !== 'open_agent') && submitted.get(key) === pending) submitted.delete(key);
+      } else if (connection.current() && submitted.get(key) === pending) {
+        pending.retry = setTimeout(() => {
+          if (submitted.get(key) === pending && connection.current()) void acknowledge(connection, key, pending);
+        }, SIGNAL_WAIT_MS);
+        pending.retry.unref?.();
+      }
+      return result;
     });
-    return receipt?.ok ? OK : UNAVAILABLE;
+    return pending.inFlight;
   }
 
   function matchesReviewed(current: ResumeTarget, reviewed: ResumeTarget, point: Submission) {
@@ -137,34 +198,29 @@ export function createAgentResume(deps: ResumeDependencies) {
       && current.note?.version === reviewed.note?.version && current.note?.page_id === reviewed.note?.page_id;
   }
 
-  async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview): Promise<ContinueResult> {
+  async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[]): Promise<ContinueResult> {
     const id = target.session_id;
     const key = JSON.stringify([connection.storeKey, id]);
-    const earlier = submitted.get(key);
-    if (earlier && ((earlier.source.launch_seq === target.launch_seq && earlier.source.turn_seq === target.turn_seq)
-      || (earlier.submission.launchSeq === target.launch_seq && earlier.submission.turnSeq === target.turn_seq))) {
-      const result = await acknowledge(connection, earlier.submission);
-      if (result.ok) submitted.delete(key);
-      return result;
-    }
-    submitted.delete(key);
+    let uncertain = false;
     let point: Submission = { sessionId: id, launchSeq: target.launch_seq, turnSeq: target.turn_seq };
     const before = await signal(connection, id);
     if (!before || before.launch_seq !== target.launch_seq || before.turn_seq !== target.turn_seq) return STALE;
     if (target.state === 'done' || target.replacement) {
-      if (target.flow_agent !== 'coordinator' && !target.replacement || !target.note) return STALE;
+      const startLine = target.note ? undefined : edits.find(edit => edit.session_id === id)?.markdown;
+      if (target.flow_agent !== 'coordinator' && !target.replacement || (!target.note && !startLine?.trim())) return STALE;
       if (target.harness === 'claude_code' || target.harness === 'codex_tab') {
         if (deps.launcher.resumeProcess(id)?.info.running
           || !await deps.stopPrevious(target, target.harness, connection.current) || !connection.current()) return UNAVAILABLE;
       }
       if (target.replacement && !await missing(connection, target)) return STALE;
-      const fresh = await deps.launchContinuation(connection, target, preview);
+      const fresh = await deps.launchContinuation(connection, target, preview, startLine);
       if (!fresh) return UNAVAILABLE;
       point = fresh;
     } else if (target.harness === 'codex_engine' || target.harness === 'anton') {
       const accepted = await deps.deliverNonterminal(connection, target);
       if (!accepted) return UNAVAILABLE;
-      point = { ...point, ...accepted };
+      uncertain = accepted.uncertain === true;
+      point = { ...point, nativeTurnId: accepted.nativeTurnId };
     } else {
       const harness = target.harness;
       let process = deps.launcher.resumeProcess(id);
@@ -184,7 +240,7 @@ export function createAgentResume(deps: ResumeDependencies) {
       const terminal = deps.launcher.typingTerminal(id, connection.current);
       if (!terminal) return manual(id);
       const mark = terminal.inputMark();
-      const ready = await waitFor(connection, point, 'ready');
+      const ready = await waitForReady(connection, point);
       if (!ready || (!target.conversation_empty && ready.harness_session_id !== target.harness_session_id) || terminal.typedSince(mark)) return manual(id);
       const slot = { afterEnter: false, entered: false };
       const result = await deps.turns.take(id, slot, async () => {
@@ -207,15 +263,14 @@ export function createAgentResume(deps: ResumeDependencies) {
       });
       if (result?.kind !== 'entered') return manual(id);
     }
-    submitted.set(key, { source: target, submission: point });
-    const result = await acknowledge(connection, point);
-    if (result.ok) submitted.delete(key);
-    return result;
+    const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain };
+    submitted.set(key, pending);
+    return acknowledge(connection, key, pending);
   }
 
   async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[]): Promise<ContinueResult> {
-    const entry = previews.get(id);
-    if (!entry?.connection.current() || entry.preview.revision !== revision) return STALE;
+    const entry = offer;
+    if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
     const { connection, preview } = entry;
     const ids = [id, ...(preview.coordinator ? [preview.coordinator.session_id] : [])];
     const keys = ids.map(sessionId => JSON.stringify([connection.storeKey, sessionId]));
@@ -224,24 +279,53 @@ export function createAgentResume(deps: ResumeDependencies) {
     try {
       const replace = await missing(connection, preview.agent);
       if (replace !== Boolean(preview.agent.replacement)) return STALE;
+      const workerKey = keys[0];
+      const owed = pendingCoordinators.get(workerKey);
+      if (owed) {
+        const receipt = await acknowledge(connection, owed.key, owed.pending);
+        if (!receipt.ok && receipt.reason === 'unavailable') return receipt;
+        if (!receipt.ok && receipt.reason === 'open_agent' && preview.coordinator?.session_id === owed.pending.point.sessionId
+          && preview.coordinator.launch_seq === owed.pending.sourceLaunch && preview.coordinator.turn_seq === owed.pending.sourceTurn) return receipt;
+        pendingCoordinators.delete(workerKey);
+        // A permanently rejected proof cannot authorize today's worker click.
+        // Survive it by asking the user to confirm the new plan once.
+        if (!receipt.ok) {
+          if (offer === entry) offer = null;
+          return STALE;
+        }
+      }
+      for (const target of [preview.agent, preview.coordinator]) {
+        if (!target) continue;
+        const key = JSON.stringify([connection.storeKey, target.session_id]);
+        const prior = submitted.get(key);
+        if (!prior) continue;
+        // Settle earlier evidence before /confirm replaces the sidecar's
+        // expected input for either participant, even after a new stop.
+        const sameTurn = (target.launch_seq === prior.sourceLaunch && target.turn_seq === prior.sourceTurn)
+          || (target.launch_seq === prior.point.launchSeq && target.turn_seq === prior.point.turnSeq);
+        const receipt = await acknowledge(connection, key, prior);
+        if (!receipt.ok && (receipt.reason === 'unavailable' || (receipt.reason === 'open_agent' && sameTurn))) return receipt;
+        submitted.delete(key);
+        if ((!receipt.ok && receipt.reason !== 'open_agent') || (sameTurn && target !== preview.agent)) {
+          if (offer === entry) offer = null;
+          return STALE;
+        }
+        if (sameTurn) {
+          if (offer === entry) offer = null;
+          return receipt;
+        }
+      }
       const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, ...(replace && { missing_transcript: true }) });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator?.session_id !== preview.coordinator?.session_id) return STALE;
       let actual = replace ? { ...confirmed, agent: { ...confirmed.agent, replacement: true } } : confirmed;
-      const workerKey = keys[0];
-      const owed = pendingCoordinators.get(workerKey);
-      if (owed) {
-        const receipt = await acknowledge(connection, owed);
-        if (!receipt.ok) return receipt;
-        pendingCoordinators.delete(workerKey);
-        // A new coordinator in the revised plan must have its own turn.
-      }
       if (actual.coordinator) {
-        const coordinator = await deliver(connection, actual.coordinator, actual);
+        const coordinator = await deliver(connection, actual.coordinator, actual, edits);
         if (!coordinator.ok) {
-          const sent = submitted.get(JSON.stringify([connection.storeKey, actual.coordinator.session_id]));
-          if (sent) pendingCoordinators.set(workerKey, sent.submission);
+          const key = JSON.stringify([connection.storeKey, actual.coordinator.session_id]);
+          const pending = submitted.get(key);
+          if (pending) pendingCoordinators.set(workerKey, { key, pending });
           return coordinator;
         }
         // The worker's note and launch must still be the ones the user approved.
@@ -251,8 +335,8 @@ export function createAgentResume(deps: ResumeDependencies) {
         })) return STALE;
         actual = replace ? { ...current, agent: { ...current.agent, replacement: true } } : current;
       }
-      const result = await deliver(connection, actual.agent, actual);
-      if (result.ok && previews.get(id) === entry) previews.delete(id);
+      const result = await deliver(connection, actual.agent, actual, edits);
+      if (result.ok && offer === entry) offer = null;
       return result;
     } catch { return UNAVAILABLE; }
     finally { for (const key of keys) active.delete(key); }

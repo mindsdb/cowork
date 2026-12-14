@@ -217,9 +217,9 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
       back.set(row.session_id, result.ok);
     }
     if (cut()) return 'cut';
-    if (retryMissing) return 'list_failed';
+    const result = retryMissing ? 'list_failed' : 'done';
     const closed = deps.unexpectedClose();
-    if (cardPassDone || closed === null || (closed.scopeKnown && closed.scope !== scope)) return 'done';
+    if (cardPassDone || closed === null || (closed.scopeKnown && closed.scope !== scope)) return result;
     cardPassDone = true;
     const restored = listed.tabs.filter(row => !row.inspect_only);
     if (restored.length > 0) {
@@ -233,7 +233,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
         })),
       });
     }
-    return 'done';
+    return result;
   }
 
   function currentKey(): { readonly key: string; readonly scope: string } | null {

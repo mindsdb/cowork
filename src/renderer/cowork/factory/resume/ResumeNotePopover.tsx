@@ -20,9 +20,9 @@ interface Props {
   onConfirm: (edits: ResumeEdit[]) => void;
 }
 
-function TargetNote({ target, first, markdown, staged, editing, canEdit, onEdit, onFinish }: {
+function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, onEdit, onFinish }: {
   target: ResumeTarget; first: boolean; markdown: string; staged: boolean;
-  editing: boolean; canEdit: boolean; onEdit: () => void; onFinish: (value?: string) => void;
+  editing: boolean; canEdit: boolean; busy: boolean; onEdit: () => void; onFinish: (value?: string) => void;
 }) {
   const { t, i18n } = useTranslation('factoryAgents');
   const name = agentTitle(t, target);
@@ -82,7 +82,12 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, onEdit,
           onClick={() => closeEdit(editedMarkdown(markdown, fields, values))}>{t('resumeNote.save')}</Button>
       </div>}
       {staged && !editing && <p className="resume-note__byline">{t('resumeNote.staged')}</p>}
-    </> : <p className="resume-note__byline">{t('resumeNote.noNote')}</p>}
+    </> : <>
+      <p className="resume-note__byline">{t('resumeNote.noNote')}</p>
+      {start && <label className="resume-note__byline">{t('resumeNote.startLine')}
+        <textarea rows={3} value={markdown} disabled={busy} onChange={event => onFinish(event.target.value)} />
+      </label>}
+    </>}
   </section>;
 }
 
@@ -96,6 +101,7 @@ export function ResumeNotePopover({ anchor, preview, notice, busy, onClose, onCo
   const heading = preview ? t('agent.resumeAgent', { ns: 'factory', agent: agentTitle(t, preview.agent) })
     : t('agent.resume', { ns: 'factory' });
   const targets = preview?.coordinator ? [preview.coordinator, preview.agent] : preview ? [preview.agent] : [];
+  const missingStartLine = targets.some(target => !target.note && (target.replacement || target.state === 'done') && !edits[target.session_id]?.trim());
   return <Popover.Root open onOpenChange={(open, details) => {
     if (!open && !busy && (preview || notice || details.reason === 'escape-key')) onClose();
   }}>
@@ -113,7 +119,7 @@ export function ResumeNotePopover({ anchor, preview, notice, busy, onClose, onCo
             {!preview && !notice && <p className="resume-note__status" role="status">{t('resumeNote.loading')}</p>}
             {targets.map(target => <TargetNote key={target.session_id} target={target} first={target === preview?.coordinator}
               markdown={edits[target.session_id] ?? target.note?.markdown ?? ''} staged={target.session_id in edits}
-              editing={editing === target.session_id} canEdit={!editing && !busy} onEdit={() => setEditing(target.session_id)}
+              editing={editing === target.session_id} busy={busy || !!editing} canEdit={!editing && !busy} onEdit={() => setEditing(target.session_id)}
               onFinish={value => {
                 if (value !== undefined) setEdits(previous => {
                   const next = { ...previous };
@@ -125,7 +131,7 @@ export function ResumeNotePopover({ anchor, preview, notice, busy, onClose, onCo
               }} />)}
           </div>
           {preview && <footer className="resume-note__foot">
-            <Button variant="primary" size="sm" disabled={busy || !!editing}
+            <Button variant="primary" size="sm" disabled={busy || !!editing || missingStartLine}
               onClick={() => onConfirm(Object.entries(edits).map(([session_id, markdown]) => ({ session_id, markdown })))}>
               {preview.coordinator ? t('resumeNote.resumePair') : preview.agent.replacement ? t('resumeNote.start') : t('agent.resume', { ns: 'factory' })}
             </Button>

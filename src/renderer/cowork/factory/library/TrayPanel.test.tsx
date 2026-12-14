@@ -1038,10 +1038,14 @@ describe('the Send menu', () => {
     const inbox = snapshot('stopped');
     const worker = inbox.sessions[0];
     const coordinator = { ...worker, session_id: 'coord', name: 'coordinator', flow_agent: 'coordinator', work_item_id: null };
-    const { option } = await menuLine({ ...inbox, sessions: [coordinator, worker] });
+    const { panel, option } = await menuLine({ ...inbox, sessions: [coordinator, worker] });
     expect(option).toHaveTextContent(`${WHO} is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.`);
     expect(requestResume).not.toHaveBeenCalled();
     expect(traySend).not.toHaveBeenCalled();
+    requestResume.mockResolvedValueOnce(false);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ expectedCoordinator: 'coord' }));
   });
 
   it.each(['reader shortcut', 'Send button'])('holds a %s send until the stopped writer’s reviewed turn is acknowledged', async action => {
@@ -1057,7 +1061,7 @@ describe('the Send menu', () => {
       const panel = await openTray();
       fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     }
-    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ origin: 'send' }));
+    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ origin: 'send', expectedCoordinator: null }));
     expect(traySend).not.toHaveBeenCalled();
     act(() => { resume.settle(true); });
     await waitFor(() => expect(traySend).toHaveBeenCalledOnce());

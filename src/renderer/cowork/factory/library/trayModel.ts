@@ -173,6 +173,7 @@ export type TrayRecipient =
     sessionId: string;
     name: string;
     state: TrayWriterState;
+    coordinatorId?: string;
     row: TrayRowAnswer | null;
     item: string | null;
     watchCause: WatchCause | null;
@@ -336,12 +337,14 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
     ? snapshot?.work_items.find(item => item.id === session.work_item_id)?.title ?? null : null;
   const openAsk = writerOpenAsk(snapshot, sessionId);
   let state = writerState(session, openAsk);
+  let coordinatorId: string | undefined;
   if (session?.state === 'stopped' && state === 'stopped') {
     const coordinator = snapshot && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
-    state = coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done') ? 'resumeWithCoordinator' : 'resume';
+    if (coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done')) coordinatorId = coordinator.session_id;
+    state = coordinatorId ? 'resumeWithCoordinator' : 'resume';
   }
   return {
-    kind: 'writer', sessionId, name, state, row: rowAnswer(session),
+    kind: 'writer', sessionId, name, state, row: rowAnswer(session), ...(coordinatorId && { coordinatorId }),
     item: page.workItemTitle || itemTitle || null, watchCause: writerWatchCause(session), openAsk,
   };
 }

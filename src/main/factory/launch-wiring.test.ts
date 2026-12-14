@@ -393,6 +393,17 @@ describe('the send queue IPC', () => {
     expect(queue.snapshot).not.toHaveBeenCalled();
   });
 
+  it('accepts a mail delivery click only from the main document and supplies its fixed words', async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    const click = { sessionId: SESSION_ID, box: 'mail_delivery', mailBatchId: 'a'.repeat(64) };
+    await expect(call(IPC.FACTORY_SEND_TYPE, { senderFrame: {} }, click)).resolves.toMatchObject({ failure: 'not_main_frame' });
+    await expect(call(IPC.FACTORY_SEND_TYPE, fromTop, { ...click, text: 'some mail body' })).resolves.toMatchObject({ failure: 'unavailable' });
+    expect(queue.type).not.toHaveBeenCalled();
+    await call(IPC.FACTORY_SEND_TYPE, fromTop, click);
+    expect(queue.type).toHaveBeenCalledExactlyOnceWith({ ...click, text: 'Read your new messages with mail_read.' });
+  });
+
   it('answers unavailable for a malformed request or action, and passes nothing on', async () => {
     const queue = fakeQueue();
     registerFactorySendQueueHandlers(queue, () => window, () => true);
@@ -1375,6 +1386,10 @@ describe('quit recovery storage', () => {
       const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
       const spawned = spawnedWith(spawn.harness_session_id);
+      const withProfile = (profile: unknown) => ({ ...spawned, operation: { ...spawned.operation,
+        spawn: { ...spawned.operation.spawn, claude_config_dir: profile } } });
+      fs.writeFileSync(journal, JSON.stringify([withProfile('/Users/me/hosted-profile'), withProfile(null), withProfile('../other')]));
+      expect(restored.load()).toEqual([withProfile('/Users/me/hosted-profile'), withProfile(null)]);
       const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
         spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
       restored.save(rows);

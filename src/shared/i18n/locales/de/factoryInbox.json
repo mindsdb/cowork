@@ -252,6 +252,7 @@
     "small_fix": "Kleine Korrektur",
     "debug": "Fehlersuche",
     "pr_review": "PR-Prüfung",
+    "pr_fix": "Meinen PR korrigieren",
     "refactor": "Refactoring",
     "tests": "Tests",
     "docs": "Dokumentation",

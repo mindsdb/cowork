@@ -73,7 +73,7 @@ describe('resuming the agent in its existing conversation', () => {
   ])('does not assign another conversation, response id or terminal frame as the native run: %j', async event => {
     const response = new Response('data: ' + JSON.stringify(event) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValueOnce(chat()).mockResolvedValueOnce(response));
-    expect(await deliverNonterminalResume(connection, { ...target, harness: 'anton' })).toEqual({});
+    expect(await deliverNonterminalResume(connection, { ...target, harness: 'anton' })).toEqual({ uncertain: true });
   });
 
   it('treats lost POST responses as indeterminate without resubmitting or polling another active turn', async () => {
@@ -81,7 +81,7 @@ describe('resuming the agent in its existing conversation', () => {
       .mockResolvedValueOnce(coding()).mockRejectedValueOnce(new Error('lost acknowledgement'));
     vi.stubGlobal('fetch', send);
     expect(await deliverNonterminalResume(connection, target)).toBeNull();
-    expect(await deliverNonterminalResume(connection, target)).toEqual({});
+    expect(await deliverNonterminalResume(connection, target)).toEqual({ uncertain: true });
     expect(send).toHaveBeenCalledTimes(3);
   });
 

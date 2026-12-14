@@ -6,6 +6,8 @@ export interface NoteField {
   start: number;
   end: number;
   value: string;
+  prefix?: string;
+  suffix?: string;
 }
 
 export function noteFields(markdown: string): NoteField[] {
@@ -32,7 +34,11 @@ export function noteFields(markdown: string): NoteField[] {
     const body = markdown.slice(start, end);
     // Keep the separator before the next heading, including blank lines.
     const separator = /(?:\r?\n)+$/.exec(body)?.[0].length ?? 0;
-    all.push({ key, start, end: end - separator, value: body.slice(0, body.length - separator) });
+    const newline = markdown.match(/\r?\n/)?.[0] ?? '\n';
+    all.push({ key, start, end: end - separator, value: body.slice(0, body.length - separator),
+      ...(match[1] && !match[0].endsWith('\n') && { prefix: newline }),
+      ...(start === end && index + 1 < matches.length && { suffix: match[0].endsWith('\r\n') ? '\r\n' : '\n' }),
+    });
   }
   return all;
 }
@@ -40,7 +46,8 @@ export function noteFields(markdown: string): NoteField[] {
 export function editedMarkdown(markdown: string, fields: NoteField[], values: string[]): string {
   let text = markdown;
   for (let i = fields.length - 1; i >= 0; i--) {
-    if (values[i] !== fields[i].value) text = text.slice(0, fields[i].start) + values[i] + text.slice(fields[i].end);
+    const field = fields[i];
+    if (values[i] !== field.value) text = text.slice(0, field.start) + (field.prefix ?? '') + values[i] + (field.suffix ?? '') + text.slice(field.end);
   }
   return text;
 }

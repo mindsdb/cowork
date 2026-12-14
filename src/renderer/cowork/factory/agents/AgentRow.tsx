@@ -40,6 +40,7 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { useAgentResume } from '../resume/AgentResume';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
+import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
@@ -200,7 +201,7 @@ export function AgentRow({
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
   const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
-    || queued);
+    || hasMailStatus(agent) || queued);
   const detail = second ? <>
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
@@ -214,6 +215,7 @@ export function AgentRow({
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
+    <AgentMailBadge agent={agent} />
     <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
   </> : undefined;
 
@@ -312,7 +314,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
   const group = t('groups.' + agent.group);
-  const second = Boolean(watch || mindsHubAccess || records || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(watch || mindsHubAccess || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
@@ -339,7 +341,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
     time={null}
     trailing={(onOpen || resumable) && <span className="factory-agents__menu">
       {resumable && <Button size="xs" disabled={resume.pending}
-        aria-label={factoryT('agent.resumeAgent', { agent: inbox('agents.coordinator') })}
+        aria-label={agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resumeAgent', { agent: inbox('agents.coordinator') })}
         onClick={event => { event.stopPropagation(); void resume.requestResume(agent.session_id, { origin: 'agents', anchor: event.currentTarget }); }}>
         {agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume')}
       </Button>}
@@ -349,6 +351,7 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
       {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
       {records && <span className="factory-agents__line text-ink-2">{records}</span>}
+      <AgentMailBadge agent={agent} />
       <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
     </> : undefined} />{resume.popover}</>;
 }

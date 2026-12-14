@@ -54,7 +54,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
       receipts.push(receipt);
       expect(receipt).toMatchObject({ launch_seq: signals.get(id)!.launch_seq, turn_seq: signals.get(id)!.turn_seq });
       const status = onReceipt(id);
-      if ((id === coordinator?.session_id || id === 'new-coord') && status === 204) preview = { ...preview, revision: 'after-coord', coordinator: null };
+      if (preview.coordinator && (id === coordinator?.session_id || id === 'new-coord') && status === 204) preview = { ...preview, revision: 'after-coord', coordinator: null };
       return new Response(null, { status });
     }
     if (suffix === 'confirm' && JSON.parse(String(init?.body)).revision !== preview.revision) return new Response(null, { status: 409 });
@@ -291,17 +291,18 @@ describe('explicit resume from a note', () => {
   it('requires the coordinator’s outstanding receipt before a refreshed worker-only preview can type', async () => {
     const agent = target('worker');
     const h = harness(agent, target('coord', { flow_agent: 'coordinator' }));
-    h.onReceipt.mockReturnValueOnce(503);
+    h.onReceipt.mockReturnValue(503);
     await h.previewStoppedAgent('worker');
     expect(await h.click()).toMatchObject({ reason: 'unavailable' });
     expect(h.events).not.toContain('Enter worker: Continue from your resume card.');
+    h.onReceipt.mockReturnValue(204);
     h.setPreview({ revision: 'v2', agent, coordinator: null });
     await h.previewStoppedAgent('worker');
     expect(await h.continueStoppedAgent('worker', 'v2', [])).toEqual({ ok: true });
-    expect(h.events.filter(e => e.startsWith('Enter') || e.endsWith('receipt'))).toEqual([
-      'Enter coord: Continue from your resume card.', 'POST coord/receipt', 'POST coord/receipt',
-      'Enter worker: Continue from your resume card.', 'POST worker/receipt',
+    expect(h.events.filter(e => e.startsWith('Enter'))).toEqual([
+      'Enter coord: Continue from your resume card.', 'Enter worker: Continue from your resume card.',
     ]);
+    expect(h.events.indexOf('Enter worker: Continue from your resume card.')).toBeGreaterThan(h.events.lastIndexOf('POST coord/receipt'));
   });
 
   it.each(['codex_engine', 'anton'] as const)('receipts the observed %s turn after its native dispatch', async harnessName => {
@@ -315,6 +316,82 @@ describe('explicit resume from a note', () => {
     expect(await h.click()).toEqual({ ok: true });
     expect(h.receipts).toEqual([{ launch_seq: 12, turn_seq: 20, ...(harnessName === 'anton' && { native_turn_id: 'native-run' }) }]);
     expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('finishes an exact worker receipt after the original click times out and the row is Working', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      h.onReceipt.mockReturnValue(503);
+      await h.previewStoppedAgent('worker');
+      expect(await h.click()).toMatchObject({ reason: 'unavailable' });
+      const before = h.receipts.length;
+      expect(h.signals.get('worker')?.state).toBe('working');
+      h.onReceipt.mockReturnValue(204);
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(h.receipts).toHaveLength(before + 1);
+      expect(h.receipts.every(receipt => JSON.stringify(receipt) === JSON.stringify(h.receipts[0]))).toBe(true);
+      expect(h.events.filter(event => event.startsWith('Enter'))).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries a transient worker receipt on the original click so Library Send may proceed', async () => {
+    const h = harness();
+    h.onReceipt.mockReturnValueOnce(503);
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.receipts).toHaveLength(2);
+    expect(h.receipts[0]).toEqual(h.receipts[1]);
+    expect(h.events.filter(event => event.startsWith('Enter'))).toHaveLength(1);
+  });
+
+  it('requires fresh confirmation after an old coordinator receipt is permanently rejected', async () => {
+    const agent = target('worker');
+    const h = harness(agent, target('coord', { flow_agent: 'coordinator' }));
+    h.onReceipt.mockReturnValue(503);
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toMatchObject({ reason: 'unavailable' });
+    h.onReceipt.mockReturnValueOnce(409).mockReturnValue(204);
+    h.setPreview({ revision: 'v2', agent, coordinator: null });
+    await h.previewStoppedAgent('worker');
+    expect(await h.continueStoppedAgent('worker', 'v2', [])).toMatchObject({ reason: 'stale' });
+    expect(h.events.filter(event => event.startsWith('Enter worker'))).toHaveLength(0);
+    await h.previewStoppedAgent('worker');
+    expect(await h.continueStoppedAgent('worker', 'v2', [])).toEqual({ ok: true });
+    expect(h.events.filter(event => event.startsWith('Enter'))).toHaveLength(2);
+  });
+
+  it.each(['codex_engine', 'anton'] as const)('opens the %s chat after an indeterminate POST without submitting twice', async harnessName => {
+    const h = harness(target('worker', { harness: harnessName }));
+    vi.mocked(h.deps.deliverNonterminal).mockResolvedValue({ uncertain: true });
+    await h.previewStoppedAgent('worker');
+    for (let i = 0; i < 2; i++) expect(await h.click()).toEqual({ ok: false, reason: 'open_agent', session_id: 'worker' });
+    expect(h.deps.deliverNonterminal).toHaveBeenCalledTimes(1);
+    expect(h.receipts).toHaveLength(0);
+  });
+
+  it('carries the user-entered missing-note start lines through a coordinator-first recheck', async () => {
+    const worker = target('worker', { note: null });
+    const coord = target('coord', { flow_agent: 'coordinator', state: 'done', note: null });
+    const h = harness(worker, coord);
+    h.processes.clear();
+    vi.mocked(h.deps.missingTranscript).mockResolvedValue(true);
+    const launched: Array<[string, string, string | undefined]> = [];
+    vi.mocked(h.deps.launchContinuation).mockImplementation(async (_connection, who, preview, line) => {
+      launched.push([who.session_id, preview.revision, line]);
+      const fresh = 'new-' + who.session_id;
+      h.signals.set(fresh, { ...who, launch_seq: 50, turn_seq: 52, state: 'working' });
+      return { sessionId: fresh, launchSeq: 50, turnSeq: 0 };
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toMatchObject({ reason: 'stale' });
+    expect(launched).toHaveLength(0);
+    expect(await h.continueStoppedAgent('worker', 'v1', [
+      { session_id: 'coord', markdown: 'Review tasks' }, { session_id: 'worker', markdown: 'Finish the tests' },
+    ])).toEqual({ ok: true });
+    expect(launched).toEqual([['coord', 'v1', 'Review tasks'], ['worker', 'after-coord', 'Finish the tests']]);
   });
 
 });

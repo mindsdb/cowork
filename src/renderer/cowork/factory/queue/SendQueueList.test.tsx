@@ -91,6 +91,14 @@ afterEach(() => {
 });
 
 describe('a hosted tab’s queue', () => {
+  it('shows the fixed mail command and offers Remove while a question holds it', async () => {
+    const item = text(OLDER, 'Read your new messages with mail_read.', 'needs_you', { box: 'mail_delivery' });
+    await showList(fakeQueue(snapshotOf(item)).store);
+    expect(screen.getByText(item.text)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
   it('shows nothing while the queue is empty', async () => {
     const { store } = fakeQueue(snapshotOf());
     const view = await showList(store);

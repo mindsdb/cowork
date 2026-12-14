@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
+  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -36,8 +36,8 @@ import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
 import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, sidecarTakesCodexHome, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
-import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
+import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
+import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
   buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
 } from './codex-args';
@@ -47,7 +47,7 @@ import {
 } from './codex-config';
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
-import { autoModeDisabled, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
+import { autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
 import {
   buildMcpConfig,
   buildPluginManifest,
@@ -1644,7 +1644,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const codexHome = dirname(config.reading.configFile);
     const row: TabSpawn['row'] = {
       ...spawn.row,
-      ...(sidecarTakesCodexHome(codexHome) && { codex_home: codexHome }),
+      ...(sidecarTakesConfigDir(codexHome) && { codex_home: codexHome }),
       ...(codex.trustStep && { trust_step: true }),
     };
     return spawnTab({
@@ -1701,12 +1701,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
     }
     const spawnedAt = Date.now();
+    // Use the environment passed to this PTY, including MindsHub's profile override on both launch and resume.
+    const claudeConfigDir = spawn.info.harness === 'codex_tab' ? null : claudeConfigLocations(spawn.env, homedir()).configDir;
     const processEnv = { ...spawn.env };
     if (registration.hosted) delete processEnv.ANTHROPIC_AUTH_TOKEN;
     const tab: HostedTab = {
       scope, askId: spawn.askId, openedSeq: spawn.openedSeq, info: { ...spawn.info, running: true, exitCode: null }, host, buffer,
       cliExited, launchSeq: spawn.launchSeq, rowState: 'pending', launchEnded: false, visible: spawn.visible,
-      savedVisible: spawn.visible, exit: null, exitSaved: false, row: { ...spawn.row, pid },
+      savedVisible: spawn.visible, exit: null, exitSaved: false,
+      row: { ...spawn.row, pid, ...(claudeConfigDir && sidecarTakesConfigDir(claudeConfigDir) && { claude_config_dir: claudeConfigDir }) },
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
     };
@@ -1937,8 +1940,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (flowAgent === 'coordinator' && answer.work_item_id !== null) throw new LaunchStepFailed('agent_writes_code');
         /* The go's own work item and agent decide whether this start needed
            the branch, never the window's target alone: a Build or Debug go
-           whose branch step didn't run for that work item starts nothing. */
-        if (makesBranch(flowAgent) && (branched?.workItemId !== answer.work_item_id || branched.flowAgent !== flowAgent)) {
+           whose branch step didn't run for that work item starts nothing. The
+           go names no kind of work, so a Review's comes from the target; a
+           Fix my PR Review go with no branch step is refused by the go check
+           itself (_checkouts_ready in cowork-server's
+           cowork/factory/launches.py). */
+        if (makesBranch(flowAgent, branched?.workKind) && (branched?.workItemId !== answer.work_item_id || branched.flowAgent !== flowAgent)) {
           throw new LaunchStepFailed('branch_missing');
         }
         /* The go answers for the harness its pick names, which the go check
@@ -2077,6 +2084,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const written = await deps.writeFolder(paths, files.contents);
         if (!written.ok) throw new LaunchStepFailed('files_failed');
         writtenFolder = folder;
+        const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
@@ -2086,10 +2094,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
             cliVersion: preflight.harnessVersion, model: answer.model,
             effort: effectiveEffort, ultracode: answer.ultracode,
-            permissionMode: answer.permission_mode ?? startingMode(keys, preflight.harnessVersion), cwd: working.path, commit: working.commit,
+            permissionMode, cwd: working.path, commit: working.commit,
             ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
           },
-          row: { harness_session_id: harnessSessionId, cwd: working.path, worktree: working.worktreeId,
+          row: { harness_session_id: harnessSessionId, bypass_available: claudeBypassAvailable(args.args, permissionMode), cwd: working.path, worktree: working.worktreeId,
             extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode, cowork_tools: coworkTools },
         });
         pendingHost = undefined;
@@ -2138,7 +2146,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!opening) return changed;
         const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
         if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
-        if (makesBranch(opening.flowAgent) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
+        if (makesBranch(opening.flowAgent, branched?.workKind) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
           return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
         }
         // A failed release can remain queued across desktop restarts. Finish
@@ -2211,10 +2219,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (existing.scope === deps.currentScope() && endedSessions.has(existing.info.sessionId)) return LAUNCH_ENDED;
       return launchResult(existing);
     }
-    const branch = options.branch && makesBranch(options.branch.flowAgent) ? options.branch : undefined;
+    const branch = options.branch && makesBranch(options.branch.flowAgent, options.branch.workKind) ? options.branch : undefined;
     /* Refused before the checks, the branch and the go, so a start desktop
-       can't launch spends nothing and leaves nothing behind. */
-    if (branch && !options.branchApproval && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
+       can't launch spends nothing and leaves nothing behind. A first agent
+       that takes a branch, Fix my PR's Review, needs no approval here: the
+       sidecar's branch route binds its branch to the click its first start
+       recorded (_start_answers in cowork-server's
+       cowork/factory/work_item_branch.py). */
+    if (branch && !options.branchApproval && !proposesFirstAgent(branch.flowAgent, branch.workKind)
+      && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
     async function prepareBranch(branch: BranchTarget): Promise<LaunchResult | null> {
       const approval = options.branchApproval === 'approved' ? options.expectedOpenedSeq : options.branchApproval;
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
@@ -2654,9 +2667,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.exit) return no('exited');
         return { ok: true };
       }
+      const personalEnv = answer.launch_mode === 'own_login' && answer.claude_config_dir
+        ? { ...withPorts.env, CLAUDE_CONFIG_DIR: answer.claude_config_dir } : withPorts.env;
       const tabEnv = answer.launch_mode === 'mindshub'
-        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch) : withPorts.env;
-      const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
+        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch) : personalEnv;
+      const settingsEnv = tabEnv.CLAUDE_CONFIG_DIR ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
       // Only the first personal process after an explicit switch receives the source project.
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
@@ -2693,6 +2708,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          exported effort wins over it on the page. */
       const resumeEffort = answer.resume_effort;
       const effort = shellEffortOverride ?? resumeEffort;
+      const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
         cliPath: launch.cliPath,
@@ -2703,9 +2719,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode: built.permissionMode ?? startingMode(keys, preflight.harnessVersion), cwd: answer.cwd, commit,
+          permissionMode, cwd: answer.cwd, commit,
         },
-        row: { harness_session_id: built.harnessSessionId, cwd: answer.cwd, worktree: answer.worktree,
+        row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
       });
       pendingHost = undefined;

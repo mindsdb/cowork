@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const diagnostic = vi.hoisted(() => vi.fn());
 vi.mock('../../shared/diagnostics', () => ({ diagnostic }));
 
-import { TRANSCRIPT_TAIL_BYTES, lastPermissionMode, missingResumeTranscript } from './transcript-mode';
+import { TRANSCRIPT_TAIL_BYTES, lastPermissionMode, missingClaudeTranscript, missingResumeTranscript } from './transcript-mode';
 
 const ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const OTHER = '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4';
@@ -63,6 +63,15 @@ describe('lastPermissionMode', () => {
     await transcript('-w', [turn('hi')]);
     expect(await read()).toEqual(NONE);
     expect(diagnostic).not.toHaveBeenCalled();
+  });
+
+  it('checks the profile recorded by the launch and preserves conversations with an unknown profile', async () => {
+    await transcript('-original', [turn('saved')]);
+    const other = join(configDir, 'other-login');
+    await mkdir(join(other, 'projects'), { recursive: true });
+    expect(await missingClaudeTranscript({ claude_config_dir: configDir, harness_session_id: ID })).toBe(false);
+    expect(await missingClaudeTranscript({ claude_config_dir: null, harness_session_id: ID })).toBe(false);
+    expect(await missingClaudeTranscript({ claude_config_dir: other, harness_session_id: ID })).toBe(true);
   });
 
   it('offers replacement only for an absent transcript in a readable projects directory', async () => {

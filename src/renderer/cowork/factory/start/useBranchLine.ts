@@ -6,6 +6,7 @@ import {
   type BranchRefusal,
   type BranchTarget,
 } from '../../../../shared/factory-branch';
+import type { FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { factoryLaunch } from '../../../platform/host';
 
 /* How long an edit of the name rests before the ask checks it. */
@@ -36,13 +37,16 @@ export interface BranchLine {
      check. */
   readonly target: BranchTarget | undefined;
   edit(name: string): void;
+  /* The branch route refused the last Start, for the line the window shows
+     now. */
   refused(refusal: BranchRefusal): void;
   /* A new Start begins: the last Start's refusal no longer describes it. */
   clearRefusal(): void;
 }
 
 /*
- * The branch line's state on a next-agent ask for Build or Debug. The ask
+ * The branch line's state on a next-agent ask for Build or Debug, or for Fix
+ * my PR's Review, which takes the PR's branch (makesBranch). The ask
  * checks the name when it opens, when a Project changes, when the window
  * comes back into focus (unless a check still runs), after each edit has
  * rested for BRANCH_CHECK_DEBOUNCE_MS, and after each Start the branch route
@@ -52,14 +56,17 @@ export interface BranchLine {
  * an older edit never turns Start on or off. A Start's refusal holds until a
  * check that began after it answers, so adding a repository after a
  * no_repository refusal turns Start back on. Start stays off for a taken
- * name, a name Git refuses, an empty name, a missing repository and a Project
- * with no repository. A remote the check couldn't reach leaves Start on,
+ * name, a name Git refuses, an empty name, a missing repository, a PR branch
+ * checked out in a folder or with commits the PR lacks, and a Project with no
+ * repository. A remote the check couldn't reach leaves Start on,
  * since Start checks again; so does a check that got no answer. With
  * `checking` false, as on a card that shows nothing, the line checks nothing:
  * no Git, and no GitHub call for the prefix.
  */
-export function useBranchLine(workItemId: string | null | undefined, flowAgent: string, checking = true): BranchLine {
-  const active = Boolean(workItemId) && makesBranch(flowAgent);
+export function useBranchLine(workItemId: string | null | undefined, flowAgent: FlowAgent, workKind: WorkKind | null | undefined,
+  checking = true): BranchLine {
+  const kind = workKind ?? null;
+  const active = Boolean(workItemId) && makesBranch(flowAgent, kind);
   const [typed, setTyped] = useState<string | null>(null);
   /* `order` stamps each check as it begins and each refusal as it lands. */
   const [checked, setChecked] = useState<{ key: string; order: number; answer: BranchCheckAnswer } | null>(null);
@@ -72,7 +79,12 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
   /* An edit rested while a check ran: check again once it answers. */
   const queued = useRef(false);
   const requested = typed === null ? null : typed.trim();
-  const key = JSON.stringify([workItemId ?? null, flowAgent, requested]);
+  const key = JSON.stringify([workItemId ?? null, flowAgent, kind, requested]);
+  /* The key the last render committed, which a refusal that lands after an
+     await reads: the Start box's work item exists only once its click's
+     create answered, so the line the click began with named none. */
+  const committedKey = useRef(key);
+  useEffect(() => { committedKey.current = key; }, [key]);
   const empty = requested === '';
 
   useEffect(() => {
@@ -87,9 +99,9 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
   }, []);
 
   useEffect(() => {
-    if (!checking || !active || !workItemId || empty || !makesBranch(flowAgent)) return;
+    if (!checking || !active || !workItemId || empty) return;
     let live = true;
-    const target: BranchTarget = { workItemId, flowAgent, name: requested };
+    const target: BranchTarget = { workItemId, flowAgent, ...(kind && { workKind: kind }), name: requested };
     const timer = setTimeout(() => {
       if (running.current) {
         queued.current = true;
@@ -109,7 +121,7 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
       factoryLaunch.checkBranch(target).then(settle, () => settle(UNAVAILABLE));
     }, typed === null ? 0 : BRANCH_CHECK_DEBOUNCE_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [checking, active, workItemId, flowAgent, requested, key, empty, typed, refresh]);
+  }, [checking, active, workItemId, flowAgent, kind, requested, key, empty, typed, refresh]);
 
   const check = checked?.key === key ? checked.answer : null;
   const current = launchRefusal?.key === key ? launchRefusal : null;
@@ -133,10 +145,10 @@ export function useBranchLine(workItemId: string | null | undefined, flowAgent: 
     check,
     refusal,
     startOff,
-    target: active && workItemId && makesBranch(flowAgent) ? { workItemId, flowAgent, name: sent } : undefined,
+    target: active && workItemId ? { workItemId, flowAgent, ...(kind && { workKind: kind }), name: sent } : undefined,
     edit: setTyped,
     refused: (next) => {
-      setLaunchRefusal({ key, order: ++order.current, refusal: next });
+      setLaunchRefusal({ key: committedKey.current, order: ++order.current, refusal: next });
       setRefresh(value => value + 1);
     },
     clearRefusal: () => setLaunchRefusal(null),

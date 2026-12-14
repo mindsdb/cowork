@@ -39,6 +39,7 @@ export interface ResumeTarget extends ResumeSignal {
   readonly pid: number | null;
   readonly launch_mode: 'own_login' | 'mindshub' | null;
   readonly conversation_empty: boolean;
+  readonly claude_config_dir?: string | null;
   readonly note: ResumeNote | null;
   readonly input: 'Continue from your resume card.' | 'continue';
   /* Desktop main sets this only after checking the conversation's file on disk. */
@@ -53,7 +54,7 @@ export interface ResumePreview {
 
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
 export type ContinueResult = { readonly ok: true } |
-  { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal'; readonly session_id?: string };
+  { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal' | 'open_agent'; readonly session_id?: string };
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -79,6 +80,7 @@ function isTarget(v: unknown): v is ResumeTarget {
     && isOneOf(STOP_HARNESSES, v.harness) && isOneOf(['stopped', 'interrupted', 'done'], v.state)
     && timestamp(v.stopped_at) && (v.pid === null || natural(v.pid) && v.pid > 0)
     && (v.launch_mode === null || isOneOf(['own_login', 'mindshub'], v.launch_mode))
+    && (v.claude_config_dir === undefined || nullableString(v.claude_config_dir))
     && typeof v.conversation_empty === 'boolean' && (v.note === null || isNote(v.note))
     && v.replacement === undefined && (v.input === 'Continue from your resume card.' || v.input === 'continue');
 }
