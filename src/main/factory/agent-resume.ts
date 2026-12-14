@@ -1,9 +1,9 @@
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
 import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, isResumePreview, isResumeSignal, type ResumeEdit, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
-import { type StopConnection, typeStopPrompt, validStopSessionId } from './agent-stop';
+import { type StopConnection, type StopPromptContext, typeStopPrompt, validStopSessionId } from './agent-stop';
 import { type FactoryLauncher, TYPING_CLOCK } from './launcher';
-import { type TypingTurns } from './tray-send';
+import { isRecord, readRecentPrompts, recentPromptsOf, type TypingTurns } from './tray-send';
 
 const STALE: ContinueResult = { ok: false, reason: 'stale' };
 const UNAVAILABLE: ContinueResult = { ok: false, reason: 'unavailable' };
@@ -91,11 +91,15 @@ export function createAgentResume(deps: ResumeDependencies) {
       && await deps.missingTranscript(target) && connection.current();
   }
 
-  async function signal(connection: StopConnection, id: string): Promise<ResumeSignal | null> {
-    const response = await request(connection, id, SESSION_RESUME_SIGNAL_PATH);
+  async function signal(connection: StopConnection, id: string, typing = false): Promise<(ResumeSignal & { prompt?: StopPromptContext }) | null> {
+    const response = await request(connection, id, SESSION_RESUME_SIGNAL_PATH + (typing ? '?typing=true' : ''));
     if (!response?.ok) return null;
     const result: unknown = await response.json();
-    return connection.current() && isResumeSignal(result) ? result : null;
+    if (!connection.current() || !isResumeSignal(result)) return null;
+    if (!typing) return result;
+    if (!isRecord(result) || typeof result.asked_since_prompt !== 'boolean') return null;
+    const prompts = readRecentPrompts(result.recent_prompts);
+    return prompts && { ...result, prompt: { askedSincePrompt: result.asked_since_prompt, recentPrompts: recentPromptsOf(prompts) } };
   }
 
   async function waitFor(connection: StopConnection, point: Submission, until: 'ready' | 'turn'): Promise<ResumeSignal | null> {
@@ -187,15 +191,17 @@ export function createAgentResume(deps: ResumeDependencies) {
         const current = await readPreview(connection, preview.agent.session_id, preview.agent.replacement ? '?missing_transcript=true' : '');
         const selected = id === current?.agent.session_id ? current.agent : current?.coordinator;
         if (!selected || !matchesReviewed(selected, target, point) || current?.coordinator?.session_id !== preview.coordinator?.session_id) return null;
-        const seen = await signal(connection, id);
-        if (slot.afterEnter || !seen?.hook_ready || seen.launch_seq !== point.launchSeq || seen.turn_seq !== point.turnSeq
+        // The key log can distinguish a previously submitted line from an unsent draft
+        // only with this launch's hook observations, sampled under the same turn lock.
+        const seen = await signal(connection, id, true);
+        if (slot.afterEnter || !seen?.prompt || !seen.hook_ready || seen.launch_seq !== point.launchSeq || seen.turn_seq !== point.turnSeq
           || seen.harness_session_id !== ready.harness_session_id || !connection.current() || terminal.typedSince(mark)) return null;
         const guarded = {
           ...terminal, running: () => connection.current() && terminal.running(),
           typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
           write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
         };
-        const result = await typeStopPrompt(guarded, harness, target.input, TYPING_CLOCK, { askedSincePrompt: false, recentPrompts: [] });
+        const result = await typeStopPrompt(guarded, harness, target.input, TYPING_CLOCK, seen.prompt);
         slot.entered = result.kind === 'entered';
         return result;
       });

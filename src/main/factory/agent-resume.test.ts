@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { promptDigest } from '../../shared/claude-submit-text';
+import { readScreenVerdict, type ScreenSnapshot } from './claude-screen';
+import { createRedirectCounter } from './redirects';
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 import type { ResumePreview, ResumeSignal, ResumeTarget } from '../../shared/factory-resume';
 import { typeStopPrompt } from './agent-stop';
@@ -30,6 +33,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   const receipts: unknown[] = [];
   const onReceipt = vi.fn<(id: string) => number>(() => 204);
   const signals = new Map<string, ResumeSignal>();
+  const typingContext = vi.fn<(id: string) => Record<string, unknown>>(() => ({ asked_since_prompt: false, recent_prompts: [] }));
   const processes = new Map<string, { info: HostedAgentInfo; relaunched: boolean }>();
   for (const who of [agent, coordinator]) {
     if (!who) continue;
@@ -43,7 +47,8 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
     const url = new URL(input.toString());
     const [, id, suffix = ''] = /\/sessions\/([^/]+)\/resume\/?(.*)/.exec(url.pathname)!;
     events.push((init?.method ?? 'GET') + ' ' + id + '/' + suffix);
-    if (suffix === 'signal') return Response.json(signals.get(id));
+    if (suffix === 'signal') return Response.json(url.searchParams.get('typing') === 'true'
+      ? { ...signals.get(id), ...typingContext(id) } : signals.get(id));
     if (suffix === 'receipt') {
       const receipt = JSON.parse(String(init?.body));
       receipts.push(receipt);
@@ -79,7 +84,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   });
   const resume = createAgentResume(deps);
   return {
-    ...resume, deps, receipts, onReceipt, events, processes, signals, relaunch,
+    ...resume, deps, receipts, onReceipt, events, processes, signals, typingContext, relaunch,
     setPreview: (newValue: ResumePreview) => { preview = newValue; },
     disconnect: () => { current = false; },
     click: () => resume.continueStoppedAgent(agent.session_id, 'v1', []),
@@ -98,6 +103,80 @@ describe('explicit resume from a note', () => {
     expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter worker: Continue from your resume card.']);
     expect(h.events.at(-1)).toBe('POST worker/receipt');
     expect(await h.click()).toMatchObject({ reason: 'stale' });
+  });
+
+  it.each([
+    ['confirmed prior Enter and dim suggestion', true, '', '', true],
+    ['unconfirmed prior Enter and dim suggestion', false, '', '', false],
+    ['confirmed prior Enter and later keystroke', true, 'x', '', false],
+    ['confirmed prior Enter and visible draft', true, '', 'my draft', false],
+    ['confirmed prior Enter and visible permission dialog', true, '', 'permission', false],
+  ] as const)('checks the actual Claude input before Resume on %s', async (_, matched, key, contents, allowed) => {
+    const h = harness();
+    const session = 'worker';
+    const previous = 'Write the handoff note';
+    const submittedAt = new Date('2026-12-13T10:58:00Z');
+    const counter = createRedirectCounter({
+      now: () => submittedAt, origin: () => 'http://127.0.0.1:26866', headers: () => ({}),
+      fetch: async () => Response.json({ recorded: true }), timeoutMs: 1_000,
+    });
+    // A prior slash command leaves the native input history uncertain until a prompt hook confirms Enter.
+    await counter.input(session, '/review\r', { typedByCowork: false });
+    await counter.input(session, previous, { typedByCowork: false });
+    await counter.input(session, '\r', { typedByCowork: false });
+    if (key) await counter.input(session, key, { typedByCowork: false });
+    h.typingContext.mockReturnValue({ asked_since_prompt: false, recent_prompts: [{
+      at: submittedAt.toISOString(), digest: promptDigest(matched ? previous : 'A different line'), queued: false, drained_at: null,
+    }] });
+    let box = contents === 'permission' ? '' : String(contents);
+    // The live 102-column Claude box drew dim words around a normal space,
+    // with the cursor on the S. Only the dim attribute and the screen geometry are used.
+    const screen = (): ScreenSnapshot => ({
+      cols: 102, rows: [
+        [], [], [], [], [], [], [{ text: '─'.repeat(85) + ' build-00000000 ─', dim: false }],
+        box ? [{ text: '❯ ' + box, dim: false }] : [{ text: '❯ ', dim: false }, { text: 'Sign', dim: true },
+          { text: ' ', dim: false }, { text: 'off', dim: true }],
+        [{ text: '─'.repeat(102), dim: false }],
+        [{ text: contents === 'permission' ? '  Esc to cancel' : '  ⏸ manual mode on · ? for shortcuts', dim: false }], [],
+      ],
+    });
+    const verdict = readScreenVerdict(screen(), 'normal');
+    expect(verdict.kind).toBe(contents === 'permission' ? 'blocked' : contents ? 'text' : 'clear');
+    const write = vi.fn(async (data: string) => {
+      if (data === '\r') {
+        h.signals.set(session, { ...h.signals.get(session)!, turn_seq: 20, state: 'working' });
+        box = '';
+      } else box += data;
+      return { writtenAt: new Date().toISOString() };
+    });
+    const terminal = {
+      inputMark: () => counter.inputMark(), typedSince: (mark: number) => counter.keysSince(session, mark), running: () => true,
+      inputHold: async () => null, submitHeld: () => counter.submitHeld(session), editorMode: async () => 'normal' as const,
+      toolPending: () => false, screen: async () => ({ kind: 'read' as const, screen: screen() }), write,
+      promptInput: (context: Parameters<TypingTerminal['promptInput']>[0]) => counter.promptInput(session, { ...context, permissionMode: null }),
+    };
+    const typing = h.deps.launcher.typingTerminal(session)!;
+    vi.spyOn(h.deps.launcher, 'typingTerminal').mockReturnValue({ ...typing, ...terminal });
+    const actual = await vi.importActual<typeof import('./agent-stop')>('./agent-stop');
+    vi.mocked(typeStopPrompt).mockImplementationOnce(actual.typeStopPrompt);
+    await h.previewStoppedAgent(session);
+    expect((await h.click()).ok).toBe(allowed);
+    expect(write.mock.calls.map(([data]) => data)).toEqual(allowed ? ['Continue from your resume card.', '\r'] : []);
+    expect(h.receipts).toHaveLength(allowed ? 1 : 0);
+  });
+
+  it.each([
+    {},
+    { asked_since_prompt: true, recent_prompts: [{ at: 'not a date' }] },
+    { asked_since_prompt: false, recent_prompts: [], launch_seq: 55 },
+    { asked_since_prompt: false, recent_prompts: [], turn_seq: 22 },
+  ])('requires valid typing history for the confirmed launch and turn', async evidence => {
+    const h = harness();
+    h.typingContext.mockReturnValue(evidence);
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toMatchObject({ reason: 'open_terminal' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    expect(h.receipts).toEqual([]);
   });
 
   it.each(['stopped', 'interrupted'] as const)('continues a %s row without a note using the sidecar’s fixed input', async state => {
