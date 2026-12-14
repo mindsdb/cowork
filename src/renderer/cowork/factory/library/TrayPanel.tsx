@@ -37,8 +37,6 @@ interface TrayCardBodyProps {
   tray: LibraryTray;
   /* The page's path, whose file name each row's file:line names. */
   path: string;
-  /* Closes the page's right panel, which holds the card. */
-  onClose: () => void;
   onOpenThread?: (sendId: string) => void;
 }
 
@@ -83,14 +81,14 @@ function useTrayFocus(box: RefObject<HTMLElement | null>) {
 
 export type TrayFocus = ReturnType<typeof useTrayFocus>;
 
-/* The Sent fold's toggle, and the heading of the notes in the tray. */
+/* The Sent fold's toggle, and the title of the notes in the tray. */
 const sentFoldOf = (focus: TrayFocus) => focus.find('[data-tray-sent] button[aria-expanded]');
 const notesHeadOf = (focus: TrayFocus) => focus.find('[data-tray-notes]');
 
 /* The card's tray. The tray's tab names what it shows open: "sent" unfolds
    Sent, and "notes" folds it, since the notes always show. Sent shows only
    once it holds a send, or while its tab is open (sentShown). */
-export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBodyProps) {
+export function TrayCardBody({ tray, path, onOpenThread }: TrayCardBodyProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const snapshot = useInboxSnapshot();
@@ -104,23 +102,21 @@ export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBody
       focus.when({ ready: () => sentFoldOf(focus) !== null, target: () => sentFoldOf(focus) });
     }
   }
-  /* ] takes Option, since German, Italian, Spanish and French Mac layouts
-     type it with Option, and Chromium reports it as ']' with altKey set.
-     Cmd+Enter sends from anywhere in the card but Sent, whose queued sends
-     take their own keys. */
+  /* Cmd+Enter sends from anywhere in the card but Sent, whose queued sends
+     take their own keys. ] belongs to the whole panel (PagePanel). */
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (!acceptsFactoryShortcut(event.nativeEvent)) return;
     const command = event.metaKey || event.ctrlKey;
-    if (event.key === ']' && !command) {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
+    if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
       if (event.target instanceof Element && event.target.closest('[data-tray-sent]')) return;
       event.preventDefault();
       void send();
     }
   }
-  /* Send goes to the page's writer, which the head's Send names. */
+  /* Send goes to the page's writer, which the head's Send names. The head
+     sits before the notes, as R8-Reader-Linear-v3 draws it, and its title
+     is a label like the card titles, not a heading. Focus goes to it once
+     notes come back to the tray. */
   const writer = tray.recipient;
   const sendLabel = tray.sending ? t('tray.sending') : writer.kind === 'none' ? t('tray.send')
     : library('pageView.sendTo', { agent: trayAgentName(t, snapshot, writer.sessionId, writer.name) });
@@ -129,7 +125,7 @@ export function TrayCardBody({ tray, path, onClose, onOpenThread }: TrayCardBody
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
       {tray.failure && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">{t('tray.failures.' + tray.failure)}</p>}
       <div className="library-tray-head">
-        <h3 tabIndex={-1} data-tray-notes="">{library('pageView.notesInTray')}</h3>
+        <p className="library-tray-head__title" tabIndex={-1} data-tray-notes="">{library('pageView.notesInTray')}</p>
         {tray.connected && <Button size="xs" disabled={tray.sending || !tray.canSend || tray.sendable.length === 0}
           title={shortcut('↵')} onClick={() => void send()}>{sendLabel}</Button>}
       </div>
@@ -467,13 +463,13 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
         ?? sentFoldOf(focus),
     });
   }
-  /* Back to tray folds Sent, and focus goes to the heading of the notes in
+  /* Back to tray folds Sent, and focus goes to the title of the notes in
      the tray, where the notes came back. */
   async function takeBack(sendId: string) {
     if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
   }
-  /* Remove on a queued send folds Sent, and focus goes to the heading of
-     the notes in the tray, where its notes came back, as after Back to tray. */
+  /* Remove on a queued send folds Sent, and focus goes to the title of the
+     notes in the tray, where its notes came back, as after Back to tray. */
   const queueAct: QueueAct = async action => {
     const outcome = await tray.queueAct(action);
     if (outcome.kind === 'removed') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });

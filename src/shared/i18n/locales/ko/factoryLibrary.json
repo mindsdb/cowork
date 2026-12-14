@@ -11,8 +11,6 @@
   "retry": "다시 시도",
   "loading": "불러오는 중…",
   "description": "설명",
-  "bylineItem": "{item}의 작성자: {writer}",
-  "byline": "작성자: {writer}",
   "workItem": "작업 항목",
   "unreadFirst": "읽지 않은 페이지 먼저",
   "unreadOnly": "읽지 않은 페이지만 표시",
@@ -39,7 +37,7 @@
     "version": "버전",
     "updated": "업데이트",
     "seeAll": "모두 보기",
-    "savedVersion": "버전 {version} 저장함",
+    "savedVersion": "{who} 버전 {version} 저장함",
     "openVersion": "버전 {version} 열기",
     "notesInTray": "트레이의 메모",
     "sendTo": "{agent}에게 보내기"

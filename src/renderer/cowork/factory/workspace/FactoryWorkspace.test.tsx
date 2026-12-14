@@ -22,25 +22,29 @@ import { WorkspaceBarMenu } from './WorkspaceBarMenu';
 
 const plan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Plan' };
 
-/* A page with a work item and a kind, and one in the Library with neither. */
+/* A page with a work item and a kind, one in the Library with neither, and
+   one whose project it names, with no work item. */
 const finding: WorkspaceRoute = { kind: 'page', id: 'f', title: 'Login flake' };
 const looseNote: WorkspaceRoute = { kind: 'page', id: 'n', title: 'Loose note' };
+const projectPlan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Retry plan' };
 
 /* A workspace whose pages draw a "⋯" button through WorkspaceBarMenu, and
-   whose breadcrumb names a finding under Fix login and a loose page under
-   the Library. */
+   whose breadcrumb names a finding under Fix login, a loose page under the
+   Library, and a plan under its project, Auth. */
 function PagesWorkspace() {
   const panes = useWorkspacePanes('account');
   const describePage = (route: WorkspaceRoute): ViewDescription | undefined => route.id === 'f'
     ? { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } }
-    : route.id === 'n' ? { title: 'Loose note', row: 'library' } : describeRoute(route);
+    : route.id === 'n' ? { title: 'Loose note', row: 'library' }
+      : route.id === 'p' ? { title: 'Retry plan', project: { id: 'auth', name: 'Auth' } } : describeRoute(route);
   return <>
     <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
     <button onClick={() => panes.open(finding)}>Open finding</button>
     <button onClick={() => panes.open(looseNote)}>Open note</button>
+    <button onClick={() => panes.open(projectPlan)}>Open plan page</button>
     <FactoryWorkspace panes={panes} describeRoute={describePage} renderRoute={route => route.kind === 'page'
       ? <WorkspaceBarMenu><button type="button">{`More on ${route.title}`}</button></WorkspaceBarMenu>
-      : <p>{route.kind}</p>} />
+      : <p>{route.projectId ? `${route.kind} of ${route.projectId}` : route.kind}</p>} />
   </>;
 }
 
@@ -157,6 +161,22 @@ describe('FactoryWorkspace', () => {
     const [book, ...rest] = library.querySelectorAll('svg.factory-workspace__crumb-icon');
     expect(book).toHaveClass('lucide-book');
     expect(rest).toHaveLength(0);
+  });
+
+  it('names a page with no work item after its project, with a folder icon, and the project\'s link opens its Library', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open plan page'));
+    const crumb = breadcrumbs()[0];
+    expect(crumb).toHaveTextContent(/^Auth›Retry plan$/);
+    expect(crumb).not.toHaveTextContent('Library');
+    const [folder, ...rest] = crumb.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(folder).toHaveClass('lucide-folder');
+    expect(folder.nextElementSibling).toBe(within(crumb).getByRole('button', { name: 'Auth' }));
+    expect(rest).toHaveLength(0);
+    fireEvent.click(within(crumb).getByRole('button', { name: 'Auth' }));
+    expect(screen.getByText('library of auth')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(breadcrumbs()[0]).toHaveTextContent(/^Auth›Retry plan$/);
   });
 
   it('draws the shown view\'s menu right after the breadcrumb, and moves it with the view the pane shows', () => {

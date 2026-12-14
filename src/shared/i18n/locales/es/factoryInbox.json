@@ -49,7 +49,7 @@
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
     "note": "Anotar el texto seleccionado",
-    "toggleTray": "Abrir o cerrar la bandeja",
+    "togglePanel": "Abrir o cerrar el panel derecho",
     "sendTray": "Enviar las notas de la bandeja",
     "oldestAsk": "Abrir la solicitud más antigua",
     "hideSidebar": "Ocultar la barra lateral",

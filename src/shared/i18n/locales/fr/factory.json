@@ -874,8 +874,6 @@
     }
   },
   "tray": {
-    "title": "Panier",
-    "notesTab": "Notes",
     "sentTab": "Envoyés",
     "countLine": "{count, plural, one {# note sur cette page} other {# notes sur cette page}}",
     "emptyTitle": "Aucune note pour l’instant.",
@@ -903,12 +901,8 @@
     "sendAnyway": "Envoyer quand même",
     "writerFallback": "l’auteur",
     "writer": {
-      "none": "aucun auteur : vous avez écrit cette page",
-      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure",
-      "resume": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
-      "resumeNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance l’agent, puis lui transmet vos notes.",
-      "resumeWithCoordinator": "L’agent de {item} qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes.",
-      "resumeWithCoordinatorNoItem": "L’agent qui a écrit cette page est arrêté. Envoyer relance d’abord le coordinateur, puis l’auteur de la page, qui reçoit vos notes."
+      "none": "Aucun auteur : vous avez écrit cette page.",
+      "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
     },
     "reasons": {
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",
@@ -927,7 +921,7 @@
       "writer_paused": "Non envoyé : {agent} ne reçoit rien tant que Cowork ne confirme pas qu’il détient le dossier de sa branche. Dans son onglet, cliquez sur « Reprendre l’agent » s’il s’affiche ou attendez la reconnexion, puis renvoyez vos notes.",
       "taken_back_by_user": "Vous avez repris ces notes à {agent}. Si {agent} a déjà lu le message de Cowork, il risque de les recevoir deux fois.",
       "stopped_by_hook": "Un de vos hooks a arrêté {agent} avant sa réponse. Il a toujours le message de Cowork et peut agir sur ces notes, revenues dans le panier. Si vous les renvoyez, il risque de les recevoir deux fois.",
-      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Dans l’onglet Envoyés des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
+      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Sous Envoyés, dans Commentaires et notes des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
       "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
       "restarted": "Cowork a redémarré avant l’envoi.",
       "switched_accounts": "Cowork a changé de compte avant l’envoi."

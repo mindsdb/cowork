@@ -45,6 +45,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     readStatus: 0,
     /* The code a version restore's 409 names, or null for a restore that saves. */
     restoreRefusal: null as string | null,
+    /* What a version says it did, by its number, which the version list carries. */
+    summaries: {} as Record<number, string>,
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const tray = emptyTrayAnswer(url);
@@ -70,7 +72,7 @@ function sidecar(page: PageSummary, disk: Disk) {
     if (route === '/versions') {
       return json({ versions: Array.from({ length: state.head }, (_, index) => ({
         page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: { kind: 'session', id: 'build-12a' },
-        summary: null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
+        summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
       })) });
     }
     const version = route?.match(/^\/versions\/(\d+)$/)?.[1];
@@ -445,8 +447,25 @@ it('shows the right panel by default with Properties, Comments and notes, and Ac
   fireEvent.click(caret);
   expect(caret).toHaveAttribute('aria-expanded', 'false');
   expect(within(properties).getByText('Written by')).not.toBeVisible();
-  expect(screen.getByRole('button', { name: 'Right panel' })).toHaveAttribute('aria-pressed', 'true');
   expect(within(panel).getByRole('group', { name: 'Comments and notes' })).toHaveTextContent('Notes in the tray');
+});
+
+/* The toggle shows and hides the panel, so it says whether the panel is
+   expanded and names the panel it controls while the panel is there, rather
+   than reading as pressed. */
+it('says on its toggle whether the right panel is expanded, and names the panel it controls', () => {
+  sidecar(summary, 'ok');
+  const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+  render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+  const toggle = screen.getByRole('button', { name: 'Right panel' });
+  const panel = screen.getByRole('complementary', { name: 'Right panel' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(toggle).not.toHaveAttribute('aria-pressed');
+  expect(panel.id).not.toBe('');
+  expect(toggle).toHaveAttribute('aria-controls', panel.id);
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(toggle).not.toHaveAttribute('aria-controls');
 });
 
 it('closes the right panel from its toggle and widens the text column, and opens it again', () => {
@@ -458,7 +477,7 @@ it('closes the right panel from its toggle and widens the text column, and opens
   expect(main).toHaveAttribute('data-panel', 'open');
   fireEvent.click(toggle);
   expect(screen.queryByRole('complementary')).toBeNull();
-  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(main).toHaveAttribute('data-panel', 'closed');
   fireEvent.click(toggle);
   expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
@@ -502,11 +521,11 @@ it('starts with the right panel closed in a pane under 720 px, and its toggle op
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
     const toggle = screen.getByRole('button', { name: 'Right panel' });
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('tabpanel', { name: 'Page' })).toHaveAttribute('data-panel', 'closed');
     fireEvent.click(toggle);
     expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   } finally {
     pane.restore();
   }
@@ -519,20 +538,58 @@ it('opens the right panel in a pane of 720 px, follows the pane until the user t
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
     const toggle = screen.getByRole('button', { name: 'Right panel' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     pane.resize(500);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     pane.resize(480);
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(toggle);
     pane.resize(1000);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('complementary')).toBeNull();
   } finally {
     pane.restore();
   }
+});
+
+/* The workspace hides a pane it doesn't show, which lays the page's box out
+   0 px wide. That width says nothing about the pane, so the panel keeps the
+   state its last width gave it. */
+it('keeps the right panel closed while a narrow pane hides, and follows the pane again once it shows wide', () => {
+  const pane = paneOf(600);
+  try {
+    sidecar(summary, 'ok');
+    const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+    render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    pane.resize(0);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary')).toBeNull();
+    pane.resize(900);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  } finally {
+    pane.restore();
+  }
+});
+
+/* ] closes the panel from any card, not only from the tray's. */
+it.each([
+  ['Properties\' caret', () => within(screen.getByRole('group', { name: 'Properties' })).getByRole('button', { name: 'Properties' })],
+  ['Activity\'s See all', () => within(screen.getByRole('group', { name: 'Activity' })).getByRole('button', { name: 'See all' })],
+])('closes the right panel with ] from %s, and gives focus back to the toggle', (_, control) => {
+  sidecar(summary, 'ok');
+  const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
+  render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+  const target = control();
+  target.focus();
+  fireEvent.keyDown(target, { key: ']', metaKey: true });
+  expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+  fireEvent.keyDown(target, { key: ']' });
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Right panel' })).toHaveFocus();
 });
 
 it('lists the page\'s work item, kind, writer, version and update time in Properties, with links to the work item and the writer', async () => {
@@ -589,6 +646,52 @@ it('lists the latest 3 versions in the Activity card, and See all opens the Acti
   expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
   const activity = screen.getByRole('tabpanel', { name: 'Activity' });
   expect(await within(activity).findAllByRole('listitem')).toHaveLength(5);
+});
+
+/* See all takes the keyboard to the list it shows, from the Page view and
+   from the Activity view that already shows it. */
+it('moves focus into the Activity view after See all', async () => {
+  const state = sidecar(summary, 'ok');
+  state.head = 5;
+  const page = { ...summary, head_version: 5 };
+  render(<LibraryPage {...pageProps} summary={page} />);
+  const seeAll = within(screen.getByRole('group', { name: 'Activity' })).getByRole('button', { name: 'See all' });
+  seeAll.focus();
+  fireEvent.click(seeAll);
+  const activity = screen.getByRole('tabpanel', { name: 'Activity' });
+  expect(activity).toHaveFocus();
+  seeAll.focus();
+  fireEvent.click(seeAll);
+  expect(activity).toHaveFocus();
+});
+
+it('reads a version that names what it did as the saver, bold, then what it did, in the Activity card', async () => {
+  const state = sidecar(summary, 'ok');
+  state.head = 2;
+  state.summaries[2] = 'Add the cause';
+  const page = { ...summary, head_version: 2 };
+  render(<LibraryPage {...pageProps} summary={page} />);
+  const card = screen.getByRole('group', { name: 'Activity' });
+  await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(2));
+  const lines = within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!);
+  expect(lines.map(line => line.textContent)).toEqual(['Build · Add the cause', 'Build saved version 1']);
+  for (const line of lines) expect(line.querySelector('b')).toHaveTextContent(/^Build$/);
+});
+
+/* Activity's list opens an old version in its own dialog, as the Versions
+   panel did. */
+it('opens an old version from the Activity view with Open version', async () => {
+  const state = sidecar(summary, 'ok');
+  state.head = 2;
+  const page = { ...summary, head_version: 2 };
+  render(<LibraryPage {...pageProps} summary={page} />);
+  await screen.findByText('Version 2 of the page.');
+  fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
+  const activity = screen.getByRole('tabpanel', { name: 'Activity' });
+  fireEvent.click(await within(activity).findByRole('button', { name: /^Version 1/ }));
+  fireEvent.click(within(activity).getByRole('button', { name: 'Open version 1' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
 });
 
 it('draws no kind chip for a page whose kind is in no Library group', () => {

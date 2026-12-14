@@ -164,7 +164,7 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const panel = screen.getByRole('complementary', { name: 'Work item panel' });
-    expect(Array.from(panel.querySelectorAll('.factory-wi-card__toggle'), node => node.textContent))
+    expect(Array.from(panel.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
       .toEqual(['Properties', 'Steps', 'Time and cost', 'Activity']);
     expect(within(panel).getByText('$3.72 so far')).toBeVisible();
     expect(within(panel).getByText('83%')).toBeVisible();

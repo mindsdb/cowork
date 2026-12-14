@@ -192,7 +192,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--factory-ultracode-ink);
+  color: var(--factory-link-ink);
   font: inherit;
   text-overflow: ellipsis;
   cursor: pointer;

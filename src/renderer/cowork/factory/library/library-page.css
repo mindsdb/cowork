@@ -76,6 +76,20 @@
   margin-left: auto;
 }
 
+/* The page's own failures, such as Mark unread's and Archive's, under the
+   title row in Read and in Edit, as wide as the editor's column. The line
+   takes no room while it holds none. */
+.library-page-lines {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  max-width: 700px;
+  padding: 4px 22px 0;
+}
+.library-page-lines:empty {
+  display: none;
+}
+
 /* A view under the pills, from the row's line to the pane's bottom. */
 .library-page__main {
   display: flex;
@@ -99,7 +113,7 @@
 
 /* The pills row's right panel toggle draws its icon at 15px, as the pills
    row's filter button does. */
-.library-page .factory-wi-toggle svg {
+.library-page .factory-panel-toggle svg {
   width: 15px;
   height: 15px;
 }
@@ -120,15 +134,15 @@
   border-left: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 55%, var(--bg));
 }
-.library-panel .factory-wi-card {
+.library-panel .factory-panel-card {
   gap: 0;
   padding: 0 12px 12px;
   border-radius: 12px;
 }
-.library-panel .factory-wi-card__head {
+.library-panel .factory-panel-card__head {
   height: 36px;
 }
-.library-panel .factory-wi-card__toggle {
+.library-panel .factory-panel-card__toggle {
   font-size: 13px;
 }
 
@@ -174,8 +188,8 @@
   height: 13px;
   color: var(--ink-3);
 }
-/* The board's links, in the ink the parts give a link (#67E8F9 in Normal
-   Dark), with an underline only on hover and keyboard focus. */
+/* The board's links, in the parts' link ink (#67E8F9 in Normal Dark), with
+   an underline only on hover and keyboard focus. */
 .library-props__link {
   min-width: 0;
   overflow: hidden;
@@ -183,7 +197,7 @@
   border: 0;
   border-radius: 3px;
   background: none;
-  color: var(--factory-ultracode-ink);
+  color: var(--factory-link-ink);
   font: inherit;
   white-space: nowrap;
   text-overflow: ellipsis;

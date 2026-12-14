@@ -115,8 +115,8 @@ const PAUSED = 'Not sent: Build takes no input until Cowork confirms it holds it
 /* The tab_gone reason, for a writer whose terminal is gone. */
 const TAB_GONE = 'Not sent: Build’s terminal is gone';
 /* The open_sends_limit reason, from desktop main. */
-const OPEN_SENDS_LIMIT = 'Not sent: Build has too many open sends. In the Sent tab of the pages you sent them from, press '
-  + 'Resolve or Back to tray on some, then send your notes again.';
+const OPEN_SENDS_LIMIT = 'Not sent: Build has too many open sends. Under Sent in Comments and notes on the pages you sent them '
+  + 'from, press Resolve or Back to tray on some, then send your notes again.';
 /* The stopped_by_hook reason, the same in the Notes tab and on the Sent
    tab's row for that send. */
 const STOPPED_BY_HOOK = 'A hook of yours stopped Build before it answered. It still has Cowork’s message and may act on these '
@@ -376,10 +376,16 @@ async function openTray() {
 }
 
 /* The tray's counts: its notes beside the card's title, and its open sends
-   beside Sent, which shows no fold and so no count with nothing sent. */
+   beside Sent, which shows no fold and so no count with nothing sent. A
+   count missing where it belongs fails the test rather than reading as 0. */
 function trayCounts() {
-  const count = (selector: string) => Number(trayRoot().closest('.factory-wi-card')!.querySelector(selector)?.textContent ?? 0);
-  return { notes: count('.factory-wi-card__count'), sent: count('[data-tray-sent] .library-tray-count') };
+  const card = trayRoot().closest('.factory-panel-card')!;
+  const notes = card.querySelector('.factory-panel-card__count');
+  if (!notes) throw new Error('The Comments and notes card shows no count of its notes');
+  const fold = card.querySelector('[data-tray-sent]');
+  const sent = fold?.querySelector('.library-tray-count');
+  if (fold && !sent) throw new Error('Sent shows no count of its open sends');
+  return { notes: Number(notes.textContent), sent: sent ? Number(sent.textContent) : 0 };
 }
 
 /* The Sent fold and its toggle, in any locale. */
@@ -387,6 +393,8 @@ const sentFold = () => trayRoot().querySelector<HTMLElement>('[data-tray-sent]')
 const sentToggle = () => sentFold().querySelector<HTMLElement>('button[aria-expanded]')!;
 /* The tray in any locale, which the card's title names only in English. */
 const trayRoot = () => document.querySelector<HTMLElement>('[data-tray]')!;
+/* The title of the notes in the tray, which takes focus once notes come back. */
+const notesHead = () => trayRoot().querySelector<HTMLElement>('[data-tray-notes]')!;
 
 /* Folds Sent away, so the notes show alone, as the Notes tab showed them. */
 function foldSent() {
@@ -442,7 +450,10 @@ describe('the Comments and notes card', () => {
     await show();
     const panel = await openTray();
     expect(trayCounts()).toEqual({ notes: 2, sent: 1 });
-    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toBeInTheDocument();
+    /* The title of the notes is a label like the card's own title, not a
+       heading under the card. */
+    expect(notesHead()).toHaveTextContent('Notes in the tray');
+    expect(panel.queryByRole('heading', { name: 'Notes in the tray' })).toBeNull();
     expectNotes(2);
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
   });
@@ -462,13 +473,13 @@ describe('the Comments and notes card', () => {
   it('closes and opens with the right panel, and ] inside the tray closes it and returns focus to the toggle', async () => {
     sidecar({ notes: [RUNS] });
     await show();
-    expect(panelToggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(panelToggle()).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(panelToggle());
     expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
-    expect(panelToggle()).toHaveAttribute('aria-pressed', 'false');
+    expect(panelToggle()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(panelToggle());
-    const panel = await openTray();
-    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    await openTray();
+    const head = notesHead();
     head.focus();
     fireEvent.keyDown(head, { key: ']' });
     expect(screen.queryByRole('complementary', { name: 'Right panel' })).toBeNull();
@@ -480,8 +491,8 @@ describe('the Comments and notes card', () => {
   it('closes with ] typed with Option inside the tray, but not with Cmd or Ctrl', async () => {
     sidecar({ notes: [RUNS] });
     await show();
-    const panel = await openTray();
-    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    await openTray();
+    const head = notesHead();
     head.focus();
     fireEvent.keyDown(head, { key: ']', metaKey: true });
     fireEvent.keyDown(head, { key: ']', ctrlKey: true, altKey: true });
@@ -496,9 +507,9 @@ describe('the Comments and notes card', () => {
   it('gives focus back to the toggle without scrolling when ] closes the tray', async () => {
     sidecar({ notes: [RUNS] });
     await show();
-    const panel = await openTray();
+    await openTray();
     const focus = vi.spyOn(panelToggle(), 'focus');
-    const head = panel.getByRole('heading', { name: 'Notes in the tray' });
+    const head = notesHead();
     head.focus();
     fireEvent.keyDown(head, { key: ']' });
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
@@ -514,7 +525,7 @@ describe('the Comments and notes card', () => {
     });
     await show();
     const panel = await openTray();
-    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toBeInTheDocument();
+    expect(notesHead()).toHaveTextContent('Notes in the tray');
     expect(panel.getByRole('listitem')).toHaveTextContent('Is this only on staging?');
     fireEvent.click(panel.getByRole('button', { name: 'Send to Build' }));
     await settle();
@@ -616,7 +627,7 @@ describe('the Notes tab', () => {
     expect(panel.queryByRole('button', { name: /^Send/ })).toBeNull();
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
-    fireEvent.keyDown(panel.getByRole('heading', { name: 'Notes in the tray' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(notesHead(), { key: 'Enter', metaKey: true });
     await settle();
     expect(traySend).not.toHaveBeenCalled();
     view.again({ connected: true });
@@ -1005,7 +1016,7 @@ describe('the Notes tab', () => {
 
   /* Each pane's notes count, beside its Comments and notes title. */
   const trayLabels = () => screen.getAllByRole('group', { name: 'Comments and notes' })
-    .map(card => card.querySelector('.factory-wi-card__count')!.textContent);
+    .map(card => card.querySelector('.factory-panel-card__count')!.textContent);
 
   it('reads its notes again when another pane on the same page adds one', async () => {
     const user = userEvent.setup();
@@ -1219,7 +1230,7 @@ describe('the page’s writer', () => {
     sidecar({ notes: [RUNS], writer: null });
     const view = await show({ summary: { ...SUMMARY, writer_session_id: null, writer_flow_agent: null } });
     const panel = await openTray();
-    expect(panel.getByText('no writer: you wrote this page')).toBeInTheDocument();
+    expect(panel.getByText('No writer: you wrote this page.')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
     await sendFromReader(view.container);
     expect(traySend).not.toHaveBeenCalled();
@@ -1229,7 +1240,7 @@ describe('the page’s writer', () => {
     sidecar({ notes: [RUNS], writer: null });
     await show();
     const panel = await openTray();
-    expect(panel.getByText('no writer: you wrote this page')).toBeInTheDocument();
+    expect(panel.getByText('No writer: you wrote this page.')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
   });
 
@@ -1307,9 +1318,14 @@ describe('Send', () => {
     traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'needs_you', staleNoteIds: [] });
     const view = await show();
     if (onSent) fireEvent.click((await openTray()).getByRole('button', { name: /^Sent/ }));
+    else {
+      fireEvent.click(panelToggle());
+      expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
+    }
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
     await settle();
+    expect(panelToggle()).toHaveAttribute('aria-expanded', 'true');
     expectNotes(1);
     expect(tray().getByText(NEEDS_YOU)).toBeInTheDocument();
   });
@@ -1490,7 +1506,7 @@ describe('Send', () => {
     await settle();
     expect(traySend).toHaveBeenCalledTimes(1);
     /* The send's outcome opens the tray where it says why. */
-    expect(panelToggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(panelToggle()).toHaveAttribute('aria-expanded', 'true');
     expect(tray().getByRole('status').textContent).toBe(PAUSED);
   });
 
@@ -2115,7 +2131,7 @@ interface FactoryCatalog {
   tray: {
     reasons: Record<string, string>; screen: Record<ScreenWords, string>; sendAnyway: string;
     sent: { notDelivered: string; takeBack: string; resolve: string };
-    watch: Record<WatchWords, string>; stopped: Record<StoppedWords, string>; title: string; notesTab: string; sentTab: string;
+    watch: Record<WatchWords, string>; stopped: Record<StoppedWords, string>; sentTab: string;
     writer: Record<string, string>; failures: Record<string, string>;
   };
   worktree: Record<string, string> & { resume: string };
@@ -2129,6 +2145,10 @@ const asRead = (text: string) => text.replace(/\s+/g, ' ');
 
 const factoryCatalog = async (locale: string) =>
   (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as FactoryCatalog;
+/* The Library page's name for the right panel's card that holds the tray. */
+const pageViewCatalog = async (locale: string) =>
+  ((await import(`../../../../shared/i18n/locales/${locale}/factoryLibrary.json`)).default as
+    { pageView: { comments: string } }).pageView;
 /* The writer's name in `locale`: the title its tab shows, the Inbox's
    label for a Build agent (agentTitle). */
 const writerTitle = async (locale: string) =>
@@ -2298,7 +2318,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['You took these notes back from {agent}', 'If {agent} already read Cowork’s message', 'it may get them twice'],
     stoppedByHook: ['A hook of yours stopped {agent} before it answered', 'It still has Cowork’s message', 'may act on these notes',
       'now back in the tray', 'it may get them twice'],
-    openSendsLimit: ['has too many open sends', 'In the Sent tab of the pages you sent them from', 'send your notes again'],
+    openSendsLimit: ['has too many open sends', 'on the pages you sent them from', 'send your notes again'],
     stopped: {
       cleared: ['was stopped while Cowork typed', 'none of Cowork’s words stayed', 'Send {agent} a message in its tab',
         'in vim after G, A and one Ctrl+U', 'send your notes again'],
@@ -2356,7 +2376,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
       'vielleicht doppelt'],
     stoppedByHook: ['Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt', 'Er hat Coworks Nachricht noch',
       'reagiert vielleicht auf diese Notizen', 'wieder in der Ablage', 'vielleicht doppelt'],
-    openSendsLimit: ['hat zu viele offene Sendungen', 'im Tab „Gesendet“ ihrer Seiten', 'senden Sie die Notizen dann neu'],
+    openSendsLimit: ['hat zu viele offene Sendungen', 'auf den Seiten der Sendungen', 'senden Sie dann neu'],
     stopped: {
       cleared: ['wurde gestoppt, als Cowork tippte', 'kein Wort von Cowork blieb', 'Schicken Sie {agent} in seinem Tab eine Nachricht',
         'in vim nach G, A und einmal Ctrl+U', 'Senden Sie dann neu'],
@@ -2411,7 +2431,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['Recuperaste estas notas de {agent}', 'Si {agent} ya leyó el mensaje de Cowork', 'recibirlas dos veces'],
     stoppedByHook: ['Un hook tuyo detuvo a {agent} antes de que respondiera', 'Aún tiene el mensaje de Cowork',
       'puede actuar sobre estas notas', 'volvieron a la bandeja', 'puede recibirlas dos veces'],
-    openSendsLimit: ['tiene demasiados envíos abiertos', 'En la pestaña Enviados de las páginas desde las que los enviaste', 'reenvía tus notas'],
+    openSendsLimit: ['tiene demasiados envíos abiertos', 'de las páginas desde las que los enviaste', 'reenvía tus notas'],
     stopped: {
       cleared: ['se detuvo mientras Cowork escribía', 'no quedó ninguna palabra de Cowork', 'Envía un mensaje a {agent} en su pestaña',
         'en vim tras G, A y un Ctrl+U', 'reenvía tus notas'],
@@ -2466,7 +2486,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['Vous avez repris ces notes à {agent}', 'Si {agent} a déjà lu le message de Cowork', 'de les recevoir deux fois'],
     stoppedByHook: ['Un de vos hooks a arrêté {agent} avant sa réponse', 'Il a toujours le message de Cowork', 'peut agir sur ces notes',
       'revenues dans le panier', 'les recevoir deux fois'],
-    openSendsLimit: ['a trop d’envois ouverts', 'Dans l’onglet Envoyés des pages d’où vous les avez envoyés', 'renvoyez vos notes'],
+    openSendsLimit: ['a trop d’envois ouverts', 'des pages d’où vous les avez envoyés', 'renvoyez vos notes'],
     stopped: {
       cleared: ['a été arrêté pendant que Cowork tapait', 'aucun mot de Cowork n’est resté', 'Envoyez un message à {agent} dans son onglet',
         'dans vim après G, A et un Ctrl+U', 'renvoyez vos notes'],
@@ -2520,7 +2540,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['Hai ripreso queste note da {agent}', 'Se {agent} ha già letto il messaggio di Cowork', 'riceverle due volte'],
     stoppedByHook: ['Un tuo hook ha fermato {agent} prima che rispondesse', 'Ha ancora il messaggio di Cowork', 'potrebbe agire su queste note',
       'tornate nel vassoio', 'riceverle due volte'],
-    openSendsLimit: ['ha troppi invii aperti', 'Nella scheda Inviati delle pagine da cui li hai inviati', 'reinvia le note'],
+    openSendsLimit: ['ha troppi invii aperti', 'delle pagine da cui li hai inviati', 'reinvia le note'],
     stopped: {
       cleared: ['è stato fermato mentre Cowork scriveva', 'non è rimasta nessuna parola di Cowork',
         'Invia un messaggio a {agent} nella sua scheda', 'in vim dopo G, A e un Ctrl+U', 'reinvia le note'],
@@ -2571,7 +2591,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['これらのメモを {agent} から取り戻しました', '{agent} がすでに Cowork のメッセージを読んでいた場合', '二重に受け取る'],
     stoppedByHook: ['あなたのフックが応答前に {agent} を止めました', 'Cowork のメッセージを持ったままで', 'メモに対応するかもしれません',
       'メモはトレイに戻りました', '二重に届く可能性があります'],
-    openSendsLimit: ['未解決の送信が多すぎます', '送信元のページの「送信済み」タブで', 'メモを送り直してください。'],
+    openSendsLimit: ['未解決の送信が多すぎます', '送信元のページの', 'メモを送り直してください。'],
     stopped: {
       cleared: ['Cowork の入力中に {agent} が停止され', 'Cowork の文字は入力に残っていません', '{agent} のタブでメッセージを送って',
         'vim では G、A、Ctrl+U 1 回の後', 'メモを送り直してください。'],
@@ -2622,7 +2642,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['{agent}에서 이 메모를 되가져왔습니다', '{agent}이(가) 이미 Cowork의 메시지를 읽었다면', '두 번 받을 수 있습니다'],
     stoppedByHook: ['설정한 훅 중 하나가 응답 전에 {agent}을(를) 멈췄습니다', 'Cowork의 메시지를 아직 갖고 있어', '이 메모대로 작업할 수 있습니다',
       '메모는 트레이로 돌아왔지만', '두 번 받을 수 있습니다'],
-    openSendsLimit: ['열린 보낸 항목이 너무 많습니다', '보낸 페이지의 보냄 탭에서', '메모를 다시 보내세요.'],
+    openSendsLimit: ['열린 보낸 항목이 너무 많습니다', '보낸 페이지의', '메모를 다시 보내세요.'],
     stopped: {
       cleared: ['Cowork가 입력하는 중에 {agent}이(가) 중지되었고', 'Cowork의 글자는 입력에 남지 않았습니다', '{agent} 탭에서 메시지를 보낸 뒤',
         'vim에서는 G, A, Ctrl+U 한 번 후', '메모를 다시 보내세요.'],
@@ -2677,7 +2697,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tookBack: ['Você pegou estas notas de volta de {agent}', 'Se {agent} já leu a mensagem do Cowork', 'recebê-las duas vezes'],
     stoppedByHook: ['Um hook seu parou {agent} antes da resposta', 'Ele ainda tem a mensagem do Cowork', 'pode agir com base nestas notas',
       'voltaram para a bandeja', 'recebê-las duas vezes'],
-    openSendsLimit: ['tem envios abertos demais', 'Na aba Enviados das páginas de onde você os enviou', 'reenvie as notas'],
+    openSendsLimit: ['tem envios abertos demais', 'das páginas de onde você os enviou', 'reenvie as notas'],
     stopped: {
       cleared: ['foi parado enquanto o Cowork digitava', 'nenhuma palavra do Cowork ficou', 'Envie uma mensagem a {agent} na aba dele',
         'no vim após G, A e um Ctrl+U', 'reenvie as notas'],
@@ -2723,7 +2743,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     tabGone: '{agent} 的终端已不存在',
     tookBack: ['你已从 {agent} 取回这些笔记', '如果 {agent} 已经读过 Cowork 的消息', '可能会收到两次'],
     stoppedByHook: ['你的某个钩子在 {agent} 回答前让它停了下来', '仍持有 Cowork 的消息', '可能会按这些笔记行事', '笔记已回到托盘', '收到两次'],
-    openSendsLimit: ['的未结发送过多', '请在发出它们的页面的“已发送”标签中', '重新发送你的笔记'],
+    openSendsLimit: ['的未结发送过多', '请在发出它们的页面上', '重新发送你的笔记'],
     stopped: {
       cleared: ['Cowork 输入时 {agent} 被停止了', '输入中没有留下 Cowork 的文字', '请在 {agent} 的标签页中发一条消息',
         'vim 中先按 G、A 和一次 Ctrl+U', '重新发送你的笔记'],
@@ -2981,12 +3001,14 @@ describe('the tray’s newer reasons', () => {
     if (locale === 'en') expect(words).not.toMatch(/didn’t get|change that hook/i);
   });
 
-  it.each(SUPPORTED_LOCALES)('points open_sends_limit to Resolve or Back to tray in the Sent tab in %s', async locale => {
+  it.each(SUPPORTED_LOCALES)('points open_sends_limit to Resolve or Back to tray under Sent in the Comments and notes card in %s', async locale => {
     const catalog = await factoryCatalog(locale);
+    const pageView = await pageViewCatalog(locale);
     const words = catalog.tray.reasons.open_sends_limit;
     const phrases = PHRASES[locale];
     expect(words.startsWith(phrases.notSent)).toBe(true);
-    for (const phrase of ['{agent}', catalog.tray.sentTab, catalog.tray.sent.resolve, catalog.tray.sent.takeBack,
+    expect(words).not.toMatch(/Sent tab/);
+    for (const phrase of ['{agent}', catalog.tray.sentTab, pageView.comments, catalog.tray.sent.resolve, catalog.tray.sent.takeBack,
       ...phrases.openSendsLimit]) {
       expect(words).toContain(phrase);
     }
@@ -3542,7 +3564,7 @@ describe('Back to tray', () => {
     await settle();
     expect(state.takenBack).toEqual(['s1']);
     expectNotes(2);
-    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toHaveFocus();
+    expect(notesHead()).toHaveFocus();
     const notice = panel.getByRole('status');
     expect(notice.textContent).toBe(TOOK_BACK);
     expect(notice.parentElement).toHaveClass('library-tray-footer');
@@ -3824,6 +3846,20 @@ describe('the Sent tab', () => {
     expect(historical).not.toHaveTextContent('A retained reply without a passage.');
     expect(within(historical).queryByRole('button', { name: 'Open the thread' })).toBeNull();
     expect(within(working).queryByRole('button', { name: 'Open the thread' })).toBeNull();
+  });
+
+  /* The panel stays open, so the user can open the next send's thread
+     from the same list. */
+  it('keeps the right panel open when Open the thread shows the send in the text', async () => {
+    const passages = [{ note_id: RUNS.note_id, anchor: RUNS.anchor, resolved_version: 3, line: 3 }];
+    const { panel } = await sentTab({
+      sends: [sendRow('with-reply', 'answered', 1, { passages, reply: 'The fixture resets the clock.', answered_version: 5 })],
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Open the thread' }));
+    await settle();
+    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    expect(panelToggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('reads a read send as working, with no minutes, once the writer stops working', async () => {
@@ -4362,7 +4398,7 @@ describe('a queued send in the Sent tab', () => {
     await settle();
     expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1' });
     expectNotes(2);
-    expect(panel.getByRole('heading', { name: 'Notes in the tray' })).toHaveFocus();
+    expect(notesHead()).toHaveFocus();
     expect(panel.getByRole('status')).toHaveTextContent('Removed from the queue. Your notes are back in the tray.');
     expect(trayCounts().notes).toBe(2);
   });

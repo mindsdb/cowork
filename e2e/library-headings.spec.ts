@@ -122,6 +122,28 @@ test('the document stays readable below a long original request and the contents
   await expect(active).toBeInViewport({ ratio: (entry - 0.5) / entry });
 });
 
+/* Activity hides the Page view, which lays the reader out at no height.
+   The space after the last heading that lets it reach the top must survive
+   that, or the reader's scroll would clamp short of where it was. */
+test('the reader keeps its place at the last heading after a trip to Activity and back', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto('/?long-request');
+  const article = page.getByRole('article');
+  const link = article.getByRole('button', { name: 'Read the final check' });
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  const last = article.getByRole('heading', { name: 'Check 100', exact: true });
+  await expect.poll(() => offsetFromTop(last)).toBeCloseTo(0, 0);
+  const reader = article.locator('.library-reader');
+  const top = await reader.evaluate(element => element.scrollTop);
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Activity' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Page' }).click();
+  await expect(last).toBeVisible();
+  expect(await reader.evaluate(element => element.scrollTop)).toBe(top);
+  expect(await offsetFromTop(last)).toBeCloseTo(0, 0);
+});
+
 test('the active contents label has readable contrast in both stock themes', async ({ page }) => {
   await page.goto('/');
   const active = currentEntry(page.getByRole('region', { name: 'Plan pane' }));

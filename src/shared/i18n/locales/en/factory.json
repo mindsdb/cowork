@@ -874,8 +874,6 @@
     }
   },
   "tray": {
-    "title": "Tray",
-    "notesTab": "Notes",
     "sentTab": "Sent",
     "countLine": "{count, plural, one {# note on this page} other {# notes on this page}}",
     "emptyTitle": "No notes yet.",
@@ -903,12 +901,8 @@
     "sendAnyway": "Send anyway",
     "writerFallback": "the writer",
     "writer": {
-      "none": "no writer: you wrote this page",
-      "laterHarness": "Tray sends to this harness arrive in a later build",
-      "resume": "The agent on {item} that wrote this page is stopped. Send resumes it, then delivers your notes.",
-      "resumeNoItem": "The agent that wrote this page is stopped. Send resumes it, then delivers your notes.",
-      "resumeWithCoordinator": "The agent on {item} that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes.",
-      "resumeWithCoordinatorNoItem": "The agent that wrote this page is stopped. Send resumes the coordinator first, then the writer, and delivers your notes."
+      "none": "No writer: you wrote this page.",
+      "laterHarness": "Tray sends to this harness arrive in a later build"
     },
     "reasons": {
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
@@ -927,7 +921,7 @@
       "writer_paused": "Not sent: {agent} takes no input until Cowork confirms it holds its branch’s folder. In its tab, press Resume agent if it shows, or wait while it reconnects. Then send your notes again.",
       "taken_back_by_user": "You took these notes back from {agent}. If {agent} already read Cowork’s message, it may get them twice.",
       "stopped_by_hook": "A hook of yours stopped {agent} before it answered. It still has Cowork’s message and may act on these notes, now back in the tray. If you send them again, it may get them twice.",
-      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
+      "open_sends_limit": "Not sent: {agent} has too many open sends. Under Sent in Comments and notes on the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
       "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
       "restarted": "Cowork restarted before this was sent.",
       "switched_accounts": "Cowork switched accounts before this was sent."

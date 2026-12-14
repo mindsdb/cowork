@@ -874,8 +874,6 @@
     }
   },
   "tray": {
-    "title": "Bandeja",
-    "notesTab": "Notas",
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota nesta página} other {# notas nesta página}}",
     "emptyTitle": "Nenhuma nota ainda.",
@@ -903,12 +901,8 @@
     "sendAnyway": "Enviar mesmo assim",
     "writerFallback": "o autor",
     "writer": {
-      "none": "sem autor: você escreveu esta página",
-      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura",
-      "resume": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
-      "resumeNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
-      "resumeWithCoordinator": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas.",
-      "resumeWithCoordinatorNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas."
+      "none": "Sem autor: você escreveu esta página.",
+      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura"
     },
     "reasons": {
       "needs_you": "Não enviado: {agent} precisa de você. Responda à solicitação dele e depois reenvie as notas.",
@@ -927,7 +921,7 @@
       "writer_paused": "Não enviado: {agent} não recebe entradas até o Cowork confirmar que está com a pasta da sua branch. Na aba dele, clique em Retomar agente se aparecer ou aguarde a reconexão. Depois reenvie as notas.",
       "taken_back_by_user": "Você pegou estas notas de volta de {agent}. Se {agent} já leu a mensagem do Cowork, ele pode recebê-las duas vezes.",
       "stopped_by_hook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
-      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
+      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Em Enviados, dentro de Comentários e notas das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
       "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
       "restarted": "O Cowork reiniciou antes de isto ser enviado.",
       "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."

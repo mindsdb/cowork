@@ -6,7 +6,8 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { WorkspaceLayout } from './workspaceModel';
-import { FACTORY_ROW_GLYPHS, WORK_ITEM_GLYPH } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
+import { WorkItemGlyph } from '../parts/glyphs';
 import { useWorkspaceItems } from './useWorkspaceItems';
 import { useWorkspacePanes } from './useWorkspacePanes';
 
@@ -21,6 +22,8 @@ const next: HostedAgentInfo = {
   cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
   cwd: '/project', commit: null, running: true, exitCode: null,
 };
+/* A page's project, as the page reports it. */
+const auth = { id: 'auth', name: 'Auth' };
 const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
   layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 function mount(enabled = true) {
@@ -120,12 +123,24 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   act(() => result.current.panes.open(finding));
   act(() => result.current.panes.open(note));
   expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
-  act(() => result.current.items.report(finding, 'ready', 'Login flake', { id: '12', title: 'Fix login' }, 'findings'));
-  act(() => result.current.items.report(note, 'ready', 'Loose note', undefined, 'note'));
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' },
+    kind: 'findings', project: auth }));
+  act(() => result.current.items.report(note, { outcome: 'ready', title: 'Loose note', kind: 'note' }));
   expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } });
   /* A kind in no Library group has no icon of its own. */
   expect(result.current.items.describe(note)).toEqual({ title: 'Loose note', row: 'library' });
-  expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WORK_ITEM_GLYPH });
+  expect(result.current.items.describe({ kind: 'workItem', id: '12' })).toMatchObject({ icon: WorkItemGlyph });
+});
+
+/* The project, not the Library, comes first for a page with no work item,
+   once the page names it. Until then the Library does. */
+it('names a page\'s project once it reports one with no work item', () => {
+  const { result } = mount();
+  const finding = { kind: 'page' as const, id: 'f' };
+  act(() => result.current.panes.open(finding));
+  expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
+  act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', kind: 'findings', project: auth }));
+  expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, project: auth });
 });
 
 /* A page the pane keeps mounted reports once, when it loads. A later open of
@@ -136,7 +151,7 @@ it('keeps a page\'s title, kind and work item in its breadcrumb when an open put
   act(() => result.current.panes.open({ kind: 'library' }));
   act(() => result.current.panes.open({ kind: 'page', id: 'f' }));
   const first = result.current.panes.route;
-  act(() => result.current.items.report(first, 'ready', 'Login flake', { id: '12', title: 'Fix login' }, 'findings'));
+  act(() => result.current.items.report(first, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' }, kind: 'findings' }));
   const described = { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } };
   expect(result.current.items.describe(first)).toEqual(described);
 

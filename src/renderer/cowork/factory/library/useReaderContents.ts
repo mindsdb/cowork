@@ -76,9 +76,11 @@ export function useReaderContents(
       const last = headings.at(-1);
       // Leave just enough space below the final section for a link to align it at the top. The
       // section runs to the tail, past the body's end: the column's bottom padding and any thread
-      // beside the text sit between them.
+      // beside the text sit between them. A pane laid out at no height, as while the Activity view
+      // or a diff hides the reader, has nothing to measure: a tail measured there would collapse
+      // and clamp the reader's scroll, so the tail keeps its height until the pane shows again.
       const tail = tailRef.current;
-      if (tail) {
+      if (tail && pane.clientHeight > 0) {
         const remaining = last ? tail.getBoundingClientRect().top - last.getBoundingClientRect().top : 0;
         tail.style.height = (last ? Math.max(0, pane.clientHeight - remaining) : 0) + 'px';
       }

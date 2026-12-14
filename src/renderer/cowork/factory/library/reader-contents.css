@@ -13,17 +13,19 @@
   min-height: 0;
 }
 .library-reader { flex: 1; min-height: 0; overflow: auto; }
-/* One column holds the page's lines and its text, on the main column's
-   22 px edge, as the title and the pills sit: 640 px wide, or 560 px while
-   the page's right panel shows. It keeps 40 px to its right in a narrow
-   pane, room for the line labels, which sit in the gutter to the right of
-   the text. */
+/* One column holds the page's lines and its text: 640 px wide, or 560 px
+   while the page's right panel shows. It keeps 40 px to its right in a
+   narrow pane, room for the line labels, which sit in the gutter to the
+   right of the text. A Library page puts it on the main column's 22 px
+   edge, as the title and the pills sit; elsewhere, such as an old version's
+   dialog, it centers. */
 .library-reader-column {
   box-sizing: border-box;
   width: min(var(--library-column, 640px), calc(100% - 62px));
-  margin-inline: 22px 0;
+  margin-inline: auto;
   padding: 14px 0 40px;
 }
+.library-page .library-reader-column { margin-inline: 22px 0; }
 .library-page__main[data-panel="open"] { --library-column: 560px; }
 /* The reader's text: 16px section headings 6px under the 12px block gap,
    and 14px text at a 1.65 line height. */
@@ -93,7 +95,6 @@
 .library-passage [data-copy-heading] svg { width: 11px; height: 11px; flex-shrink: 0; }
 
 .library-contents {
-  order: 1;
   box-sizing: border-box;
   /* 230 px beside a full-width page, and about a fifth of a split pane, where
      its side padding narrows to 12 px as R3-PageFindings draws it. Beside

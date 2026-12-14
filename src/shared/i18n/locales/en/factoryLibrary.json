@@ -11,8 +11,6 @@
   "retry": "Retry",
   "loading": "Loading…",
   "description": "Description",
-  "bylineItem": "Written by {writer} on {item}",
-  "byline": "Written by {writer}",
   "workItem": "Work item",
   "unreadFirst": "Unread first",
   "unreadOnly": "Show: unread only",
@@ -39,7 +37,7 @@
     "version": "Version",
     "updated": "Updated",
     "seeAll": "See all",
-    "savedVersion": "saved version {version}",
+    "savedVersion": "{who} saved version {version}",
     "openVersion": "Open version {version}",
     "notesInTray": "Notes in the tray",
     "sendTo": "Send to {agent}"

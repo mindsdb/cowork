@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, MoreHorizontal, PanelRightClose } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Folder, MoreHorizontal, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import StatusDot from '../../components/collection/StatusDot';
@@ -15,7 +15,8 @@ import { viewEditSave } from '../library/pageEditSaves';
 import { SearchField } from '../parts/SearchField';
 import { NO_FACTORY_SEARCH, useFactorySearchQuery, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
-import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels, WORK_ITEM_GLYPH } from './FactorySideBar';
+import { FACTORY_ROW_GLYPHS, START_WORK_GLYPH, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
+import { WorkItemGlyph } from '../parts/glyphs';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
@@ -295,22 +296,26 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
       disabled: split, onClick: panes.split },
   ];
 
-  /* The breadcrumb: the work item or list the view belongs to, as a link,
-     then the view's own name. A work item's page or a list names itself alone.
-     Each level starts with its line icon: a work item's page icon, a list's
-     side bar icon, and the view's own icon when its description names one. */
+  /* The breadcrumb: the work item, project or list the view belongs to, as a
+     link, then the view's own name. A work item's page or a list names itself
+     alone. Each level starts with its line icon: a work item's page icon, a
+     folder for a project, whose link opens its Library, a list's side bar
+     icon, and the view's own icon when its description names one. */
   const breadcrumb = (pane: number, route: WorkspaceRoute) => {
     const described = describeRoute?.(route);
     const mark = editMarks.get(routeKey(route));
     /* The view's own icon, or the Inbox's side bar icon on the Inbox. */
     const hereIcon = described?.icon ?? (route.kind === 'inbox' ? FACTORY_ROW_GLYPHS.inbox : undefined);
     const parent = route.kind === 'workItem' ? undefined : described?.workItem
-      ? { name: described.workItem.title ?? t('workspace.workItem'), icon: WORK_ITEM_GLYPH,
+      ? { name: described.workItem.title ?? t('workspace.workItem'), icon: WorkItemGlyph,
         open: () => panes.open({ kind: 'workItem', id: described.workItem!.id }, { pane }) }
-      : described?.row && described.row !== route.kind
-        ? { name: rowTitle(described.row), icon: FACTORY_ROW_GLYPHS[described.row],
-          open: () => { panes.focus(pane); if (onOpenList) onOpenList(described.row!); else panes.open({ kind: described.row! }, { pane }); } }
-        : undefined;
+      : described?.project
+        ? { name: described.project.name, icon: Folder,
+          open: () => panes.open({ kind: 'library', projectId: described.project!.id }, { pane }) }
+        : described?.row && described.row !== route.kind
+          ? { name: rowTitle(described.row), icon: FACTORY_ROW_GLYPHS[described.row],
+            open: () => { panes.focus(pane); if (onOpenList) onOpenList(described.row!); else panes.open({ kind: described.row! }, { pane }); } }
+          : undefined;
     return <nav className="factory-workspace__crumb" aria-label={t('workspace.whereYouAre')}>
       {parent && <><Icon of={parent.icon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />
         <button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>

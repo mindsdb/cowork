@@ -11,11 +11,24 @@ import type { WorkspacePanes } from './useWorkspacePanes';
    out without it. */
 export const TERMINAL_COUNT_WAIT_MS = 2000;
 
-type Outcome = 'ready' | 'missing' | 'error';
+export type Outcome = 'ready' | 'missing' | 'error';
 /** The work item a view's item belongs to, as the view read it. */
 export interface ViewWorkItem { id: string; title?: string }
-/* `kind` is a Library page's kind, which its breadcrumb draws as an icon. */
-interface Report { outcome: Outcome; title?: string; workItem?: ViewWorkItem; kind?: PageKind }
+/** The project a Library page belongs to, as the page read it. */
+export interface ViewProject { id: string; name: string }
+/**
+ * What a view says once its item loaded or failed, and what the breadcrumb
+ * draws from it: the item's title and work item, and for a Library page its
+ * kind, as an icon, and its project, which a page with no work item names
+ * first.
+ */
+export interface Report { outcome: Outcome; title?: string; workItem?: ViewWorkItem; kind?: PageKind; project?: ViewProject }
+
+function sameReport(known: Report | undefined, next: Report) {
+  return known?.outcome === next.outcome && known.title === next.title && known.kind === next.kind
+    && known.workItem?.id === next.workItem?.id && known.workItem?.title === next.workItem?.title
+    && known.project?.id === next.project?.id && known.project?.name === next.project?.name;
+}
 
 /* What a restored pane shows while its restore settles: the view checked
    now, which moves back a step each time a view's item is gone. */
@@ -64,21 +77,19 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
      history counts, and the reports keep only such views. A report counts
      for every step of its view: a kept view reports once, and a later open
      of it puts a new step in the history. */
-  const report = useCallback((route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem, kind?: PageKind) => {
+  const report = useCallback((route: WorkspaceRoute, next: Report) => {
     const current = live.current;
     const key = routeKey(route);
     const steps = current.layout.panes.flatMap(pane => pane.history.map(routeKey));
     if (current.scope !== scope || !steps.includes(key)) return;
     setReports(previous => {
-      const known = previous.get(key);
-      if (known?.outcome === outcome && known.title === title && known.workItem?.id === workItem?.id
-        && known.workItem?.title === workItem?.title && known.kind === kind) return previous;
+      if (sameReport(previous.get(key), next)) return previous;
       const retained = new Map<string, Report>();
       for (const step of steps) {
         const item = previous.get(step);
         if (item) retained.set(step, item);
       }
-      retained.set(key, { outcome, title, workItem, kind });
+      retained.set(key, next);
       return retained;
     });
   }, [scope]);

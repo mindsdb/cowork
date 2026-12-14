@@ -10,7 +10,9 @@
  * chip matches the board. Icon draws them like any Lucide glyph. Where
  * Lucide's icon draws the board's shape, a part imports it instead: bug,
  * git-pull-request, arrow-right-left, lightbulb, chevrons-up, lock,
- * hourglass, loader-circle, check, circle-x, shield and chevron-down.
+ * hourglass, loader-circle, check, circle-x, shield and chevron-down. The
+ * work item page's glyph, which no Lucide icon draws, keeps the board's paths
+ * here too.
  */
 import { createLucideIcon } from 'lucide-react';
 
@@ -120,6 +122,13 @@ export const CalendarGlyph = createLucideIcon('factory-calendar', [
 export const BookGlyph = createLucideIcon('factory-book', [
   ['path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20', key: 'spine' }],
   ['path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z', key: 'cover' }],
+]);
+
+/* A work item's page: a rounded square with two lines of text, which the
+   breadcrumb draws before a work item's title. */
+export const WorkItemGlyph = createLucideIcon('factory-work-item', [
+  ['rect', { x: '4', y: '4', width: '16', height: '16', rx: '3', key: 'sheet' }],
+  ['path', { d: 'M8 10h8M8 14h5', key: 'lines' }],
 ]);
 
 /* Display options: three sliders, their knobs at x 14, 8 and 16. */

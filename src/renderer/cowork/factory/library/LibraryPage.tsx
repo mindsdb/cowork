@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
@@ -41,7 +41,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { useElementWidth } from '../../hooks/useElementWidth';
+import { useElementWidthOf } from '../../hooks/useElementWidth';
 import './library-page.css';
 
 export function focusLibraryHeading(container: HTMLElement | null) {
@@ -386,7 +386,7 @@ function Description({
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
+          <button type="button" className={VERSIONS_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
             {t('descriptionEdit.versions')}</button>
         </div>}
       </div>
@@ -400,9 +400,9 @@ function Description({
     onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
 }
 
-/* The board's link color: cyan in dark, the accent in light, with an underline
-   only on hover and keyboard focus. */
-const BYLINE_LINK_CLASS = 'border-0 bg-transparent p-0 cursor-pointer rounded-sm text-accent-2 dark:text-cyan-300 '
+/* The Description's History link, in the board's link color: cyan in dark,
+   the accent in light, with an underline only on hover and keyboard focus. */
+const VERSIONS_LINK_CLASS = 'border-0 bg-transparent p-0 cursor-pointer rounded-sm text-accent-2 dark:text-cyan-300 '
   + 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 /* The page's two views: the page's text, and every version of it. */
@@ -567,33 +567,63 @@ export function LibraryPage({
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
   const inbox = useInboxSnapshot();
   /* The page's box, which fills its pane. Read and Edit each draw it anew,
-     so the measured ref follows the box that shows. Its width is 0 until
-     measured, which reads as wide. */
+     so the callback ref keeps the box that shows, and its width follows that
+     box. The pane is narrow under NARROW_PANE. A width of 0 says nothing:
+     the box is not measured yet, or the workspace hides its pane. So the
+     pane reads as wide until measured, and a hidden pane keeps the answer
+     its last width gave. */
   const [pageBox, setPageBox] = useState<HTMLDivElement | null>(null);
-  const paneWidth = useElementWidth(useMemo(() => ({ current: pageBox }), [pageBox]));
+  const paneWidth = useElementWidthOf(pageBox);
+  const [narrow, setNarrow] = useState(false);
+  if (paneWidth > 0 && (paneWidth < NARROW_PANE) !== narrow) setNarrow(paneWidth < NARROW_PANE);
+  /* Whether the right panel shows. It shows with the page, but starts closed
+     in a narrow pane, where it would leave the text too little room. Once
+     the user opens or closes it, that choice wins over the default for as
+     long as the page shows, and so does a send or a highlight that needs the
+     user's eye, which opens it again. */
+  const [chosenPanel, setChosenPanel] = useState<boolean | null>(null);
+  const panelOpen = chosenPanel ?? !narrow;
+  const panelId = useId();
   const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
     requestResume,
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
-    narrow: paneWidth > 0 && paneWidth < NARROW_PANE,
+    panelOpen, onShowPanel: () => setChosenPanel(true),
   });
   const versionList = useVersionList(summary.page_id, summary.head_version, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
      from inside it, and the Activity view, which takes it after a restore. */
   const panelToggle = useRef<HTMLButtonElement>(null);
   const activityView = useRef<HTMLDivElement>(null);
-  /* Closing the page's own diff takes away its Close button, so focus goes
-     where the keyboard stays in the page: to the Activity view when the diff
-     showed there, and in Edit to what shows in the editor's place. */
-  const focusAfterDiff = useRef<'editor' | 'activity' | null>(null);
+  function togglePanel() {
+    setChosenPanel(!panelOpen);
+  }
+  /* ] from inside the panel closes it, which takes away what had focus, so
+     focus goes to the toggle that opens it again. */
+  function closePanel() {
+    setChosenPanel(false);
+    panelToggle.current?.focus({ preventScroll: true });
+  }
+  /* Focus goes to the Activity view once it shows its list: after See all,
+     and after closing a diff the Activity view showed, which takes away the
+     diff's Close button. */
+  const focusActivity = useRef(false);
   useLayoutEffect(() => {
-    if (!focusAfterDiff.current || diff) return;
-    const target = focusAfterDiff.current;
-    focusAfterDiff.current = null;
-    if (target === 'activity') activityView.current?.focus();
-    else focusEditorBox();
-  }, [diff]);
+    if (!focusActivity.current || diff || view !== 'activity') return;
+    focusActivity.current = false;
+    activityView.current?.focus();
+  }, [diff, view]);
+  /* See all shows every version in the Activity view. When the view already
+     lists them, nothing renders again, so focus moves at once. */
+  function seeAllVersions() {
+    if (view === 'activity' && !diff) {
+      activityView.current?.focus();
+      return;
+    }
+    focusActivity.current = true;
+    showView('activity');
+  }
   const raced = saved?.concurrent_with ?? null;
   /* Archives the page, once `saved` ends when it is given. In Edit, that is
      the draft's save: the sidecar refuses a save of an archived page, as it
@@ -736,11 +766,12 @@ export function LibraryPage({
       && <Alert role="alert" variant="danger">{tReader('reader.copyFailed')}</Alert>;
     const pageDiff = shownDiff && <VersionDiff pageId={shownDiff.pageId} before={shownDiff.before} after={shownDiff.after}
       agent={agent || null} writerSessionId={summary.writer_session_id} editBase={edit?.baseVersion} onClose={() => {
-        focusAfterDiff.current = view === 'activity' ? 'activity' : edit !== null ? 'editor' : null;
+        focusActivity.current = view === 'activity';
         setDiff(null);
       }} />;
     /* A diff shows in the view that is open: in Page, in the text's place,
-       and in Activity, in the list's. */
+       and in Activity, in the list's. Only Read opens one in Page, from the
+       line about a saved version, so Edit's Page view never holds a diff. */
     const diffInPage = view === 'page' ? pageDiff : null;
     const panelLabel = t('pageView.panel');
 
@@ -771,7 +802,6 @@ export function LibraryPage({
         <div className="select-text">
           {watcherNotice && <div className="mb-3">{watcherNotice}</div>}
           {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
-          {markError}
           {copyFailed}
           {error && <LoadError message={t('pageLoadError')} retry={retry} />}
           {page?.asked && <p className="mb-3 font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
@@ -782,7 +812,7 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
-              tray={{ ...tray.reader, threadTarget,
+              tray={{ ...tray.reader, threadTarget, onToggle: togglePanel,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
@@ -805,9 +835,8 @@ export function LibraryPage({
     }
 
     /* The editor's column is 700px wide at most, on the main column's 22px
-       edge. The editor fills its height, down to 20px over its bottom, while
-       a diff takes its own height, so the lines after the body follow it.
-       The page's own diff hides the edit's body, as it hides the reader. */
+       edge. The editor fills its height, down to 20px over its bottom, and
+       the lines about the last save follow it. */
     function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error;
       return <div className="flex min-h-0 flex-1 flex-col px-[22px] pt-3.5 pb-5">
@@ -821,8 +850,7 @@ export function LibraryPage({
           </div>}
           <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
-            <div className={diffInPage ? 'hidden' : 'contents'}>{editView.body}</div>
-            {diffInPage && <div className="flex min-h-0 flex-col">{diffInPage}</div>}
+            {editView.body}
             <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
           </div>
         </div>
@@ -855,18 +883,22 @@ export function LibraryPage({
         }
       }}>
       {files.confirmModal}
-      {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} />}
+      {/* The crumb's own 6 px inline padding puts its text on the 22 px edge. */}
+      {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
       <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
-        <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-wi-toggle"
-          aria-pressed={tray.open} aria-label={panelLabel} title={panelLabel} onClick={tray.toggle}>
+        {/* Mark unread's and Archive's failures, under the title row that
+            Read and Edit share. */}
+        <div className="library-page-lines select-text">{markError}</div>
+        <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-panel-toggle"
+          aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined} aria-label={panelLabel} title={panelLabel} onClick={togglePanel}>
           <Icon of={PanelRight} size={16} />
         </button>}>
           <ViewPill value="page">{t('pageView.page')}</ViewPill>
           <ViewPill value="activity">{t('pageView.activity')}</ViewPill>
         </PillsRow>
         {/* Page stays mounted while Activity shows, so the reader keeps its scroll. */}
-        <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={tray.open ? 'open' : 'closed'}>
+        <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
           {edit ? editColumn(edit) : readColumn()}
         </BaseTabs.Panel>
         <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
@@ -882,19 +914,16 @@ export function LibraryPage({
       </BaseTabs.Root>
       </div>
     </article>
-    {tray.open && <PagePanel summary={summary} writer={writer || ''} agent={agent || ''} versions={versionList} onSeeAll={() => showView('activity')}
+    {panelOpen && <PagePanel id={panelId} summary={summary} writer={writer || null} agent={agent || null} versions={versionList}
+      onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {
-        threads: null,
         noteCount: tray.noteCount,
+        /* Open the thread shows the send in the text and keeps the panel
+           open, so the user can go on to the next send. */
         tray: <TrayCardBody tray={tray} path={summary.path}
           onOpenThread={sendId => {
             showView('page');
-            tray.close();
             setThreadTarget(previous => ({ pageId: summary.page_id, sendId, seq: (previous?.seq ?? 0) + 1 }));
-          }}
-          onClose={() => {
-            tray.close();
-            panelToggle.current?.focus({ preventScroll: true });
           }} />,
       }} />}
     {!edit && history && history.pageId === summary.page_id && visible &&

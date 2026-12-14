@@ -11,8 +11,6 @@
   "retry": "重试",
   "loading": "正在加载…",
   "description": "描述",
-  "bylineItem": "由 {writer} 为「{item}」撰写",
-  "byline": "由 {writer} 撰写",
   "workItem": "工作项",
   "unreadFirst": "未读优先",
   "unreadOnly": "仅显示未读页面",
@@ -39,7 +37,7 @@
     "version": "版本",
     "updated": "更新时间",
     "seeAll": "查看全部",
-    "savedVersion": "保存了版本 {version}",
+    "savedVersion": "{who} 保存了版本 {version}",
     "openVersion": "打开版本 {version}",
     "notesInTray": "托盘中的笔记",
     "sendTo": "发送给 {agent}"

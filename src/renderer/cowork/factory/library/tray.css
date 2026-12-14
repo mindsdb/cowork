@@ -110,8 +110,8 @@
    end, the notes, the footer, and Sent folded under them. */
 .library-tray { display: grid; gap: 8px; min-width: 0; }
 .library-tray-head { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; }
-.library-tray-head h3 { flex: 1; min-width: 0; margin: 0; color: var(--ink-3); font: 600 11.5px var(--font-body, inherit); }
-.library-tray-head h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-tray-head__title { flex: 1; min-width: 0; margin: 0; color: var(--ink-3); font: 600 11.5px var(--font-body, inherit); }
+.library-tray-head__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .library-tray-count { color: var(--ink-4); font-variant-numeric: tabular-nums; }
 
 .library-tray-row {

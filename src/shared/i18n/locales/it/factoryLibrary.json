@@ -11,8 +11,6 @@
   "retry": "Riprova",
   "loading": "Caricamento…",
   "description": "Descrizione",
-  "bylineItem": "Scritto da {writer} per {item}",
-  "byline": "Scritto da {writer}",
   "workItem": "Elemento di lavoro",
   "unreadFirst": "Prima le pagine da leggere",
   "unreadOnly": "Mostra solo le pagine da leggere",
@@ -39,7 +37,7 @@
     "version": "Versione",
     "updated": "Aggiornato",
     "seeAll": "Vedi tutto",
-    "savedVersion": "ha salvato la versione {version}",
+    "savedVersion": "{who} ha salvato la versione {version}",
     "openVersion": "Apri la versione {version}",
     "notesInTray": "Note nel vassoio",
     "sendTo": "Invia a {agent}"

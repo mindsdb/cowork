@@ -1,50 +1,17 @@
 /*
  * The work item page's right panel: Description, Properties, Steps, Time and
- * cost, and Activity, each a card that folds from its caret. The Activity
- * view leaves the Activity card out, since the timeline fills the main
- * column there.
+ * cost, and Activity, each a card that folds from its caret (parts'
+ * PanelCard). The Activity view leaves the Activity card out, since the
+ * timeline fills the main column there. These are the Steps and the Time and
+ * cost cards' bodies.
  */
-import { useId, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { Icon } from '../../components/ui/Icon';
 import { agentTitle, dollars } from '../agents/agentsLabels';
 import { PartTime, StateDot } from '../parts';
 import { dotState } from '../parts/StateDot';
 import { clockTime, hoursAndMinutes, stepWords, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import type { CostSummary, StepRow } from './workItemView';
-
-export interface PanelCardProps {
-  title: string;
-  /* A muted count after the title, such as the Library page's notes. */
-  count?: number;
-  action?: ReactNode;
-  /* The fold, when the page holds it: Properties unfolds for P and D. */
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children: ReactNode;
-}
-
-export function PanelCard({ title, count, action, open: held, onOpenChange, children }: PanelCardProps) {
-  const [own, setOwn] = useState(true);
-  const open = held ?? own;
-  const setOpen = onOpenChange ?? setOwn;
-  const id = useId();
-  /* A group, not a region: the panel is the landmark, and the Description
-     card's text is its own region. */
-  return <section role="group" className="factory-wi-card" aria-labelledby={id + 'title'}>
-    <div className="factory-wi-card__head">
-      <button type="button" className="factory-wi-card__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <Icon of={ChevronDown} size={14} className="factory-wi-card__caret" />
-        <b id={id + 'title'}>{title}</b>
-        {count !== undefined && <span className="factory-wi-card__count">{count}</span>}
-      </button>
-      {action}
-    </div>
-    <div id={id} hidden={!open} className="factory-wi-card__body">{children}</div>
-  </section>;
-}
 
 export function StepsCard({ rows }: { rows: StepRow[] }) {
   const { t } = useTranslation('factoryInbox');

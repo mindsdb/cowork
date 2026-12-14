@@ -3,29 +3,27 @@
  * Activity, each a card that folds from its caret (PanelCard, as the work
  * item page draws its own).
  */
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Clock, History, PencilLine } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { Icon } from '../../components/ui/Icon';
+import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { useWorkItemOpener } from '../inbox/workItemOpener';
-import { PanelCard } from '../inbox/WorkItemPanel';
 import { useNow } from '../inbox/useNow';
+import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { PanelCard } from '../parts/PanelCard';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS } from '../workspace/FactorySideBar';
 import { pageGroup, pageWorkItemLabel, type PageSummary, type PageVersion } from './pages';
 import type { VersionList } from './useVersionList';
 import { useVersionLabels, type VersionLabels } from './versionLabels';
-import '../inbox/work-item-page.css';
 
 /* The versions the Activity card lists, newest first. */
 const ACTIVITY_CARD_VERSIONS = 3;
 
 /* What the Comments and notes card holds. */
 export interface PageComments {
-  /* The page's comment threads, which the card lists before the notes in
-     the tray. No page has comment threads yet, so the page passes null. */
-  threads: ReactNode;
   /* How many notes the tray holds, the count beside the card's title. */
   noteCount: number;
   /* The tray's notes, their Send and the sends under Sent (TrayCardBody). */
@@ -33,41 +31,53 @@ export interface PageComments {
 }
 
 interface PagePanelProps {
+  /* The aside's id, which the panel's toggle names in aria-controls. */
+  id: string;
   summary: PageSummary;
   /* The writer's name, its session's name where the sidecar has it, or
-     empty when the page has none. */
-  writer: string;
-  /* The agent the version list names the writer's versions by, or empty. */
-  agent: string;
+     null when the page has none. */
+  writer: string | null;
+  /* The agent the version list names the writer's versions by, or null. */
+  agent: string | null;
   versions: VersionList;
   /* The Comments and notes card, or null while the page shows in Edit,
      where the tray waits for Read. */
   comments: PageComments | null;
   /* Shows every version in the Activity view. */
   onSeeAll: () => void;
+  /* Closes the panel, as ] does from anywhere in it. */
+  onClose: () => void;
 }
 
-export function PagePanel({ summary, writer, agent, versions, comments, onSeeAll }: PagePanelProps) {
+export function PagePanel({ id, summary, writer, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
   const { t } = useTranslation('factoryLibrary');
-  const labels = useVersionLabels({ agent: agent || null, writerSessionId: summary.writer_session_id });
-  return <aside className="library-panel" aria-label={t('pageView.panel')}>
-    <PanelCard title={t('pageView.properties')}>
-      <PageProperties summary={summary} writer={writer} versions={versions} labels={labels} />
-    </PanelCard>
-    {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>
-      {comments.threads}
-      {comments.tray}
-    </PanelCard>}
-    <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-wi-card__action"
-      onClick={onSeeAll}>{t('pageView.seeAll')}</button>}>
-      <RecentVersions versions={versions} labels={labels} />
-    </PanelCard>
+  const labels = useVersionLabels({ agent, writerSessionId: summary.writer_session_id });
+  /* ] closes the panel from any of its cards. It takes Option, since German,
+     Italian, Spanish and French Mac layouts type it with Option, and
+     Chromium reports it as ']' with altKey set. */
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== ']' || event.metaKey || event.ctrlKey || !acceptsFactoryShortcut(event.nativeEvent)) return;
+    event.preventDefault();
+    onClose();
+  }
+  return <aside id={id} className="library-panel" aria-label={t('pageView.panel')}>
+    {/* The panel's keys bubble to this wrapper, which only catches them. */}
+    <div role="presentation" className="contents" onKeyDown={onKeyDown}>
+      <PanelCard title={t('pageView.properties')}>
+        <PageProperties summary={summary} writer={writer} versions={versions} labels={labels} />
+      </PanelCard>
+      {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>{comments.tray}</PanelCard>}
+      <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-panel-card__action"
+        onClick={onSeeAll}>{t('pageView.seeAll')}</button>}>
+        <RecentVersions versions={versions} labels={labels} />
+      </PanelCard>
+    </div>
   </aside>;
 }
 
 interface PagePropertiesProps {
   summary: PageSummary;
-  writer: string;
+  writer: string | null;
   versions: VersionList;
   labels: VersionLabels;
 }
@@ -122,17 +132,26 @@ function versionIcon(version: PageVersion) {
   return version.actor.kind === 'external' ? PencilLine : Clock;
 }
 
-/* The page's latest versions: who saved each, what it did, and when. */
+/* The page's latest versions: who saved each, what it did, and when. A
+   version that names what it did reads as the Versions list's byline, the
+   saver then the detail, such as "Build · Add the cause", and one that names
+   nothing as "Build saved version 5". The saver shows in bold, in each
+   language's own word order. */
 function RecentVersions({ versions, labels }: { versions: VersionList; labels: VersionLabels }) {
   const { t } = useTranslation('factoryLibrary');
   const now = useNow();
   if (versions.failed) return <p className="library-activity__note">{t('history.loadError')}</p>;
   if (!versions.versions) return <p className="library-activity__note">{t('history.loading')}</p>;
+  function what(version: PageVersion): ReactNode {
+    const detail = labels.detail(version);
+    const line = detail === null ? t('pageView.savedVersion', { who: TEXT_SLOT, version: version.version })
+      : t('history.byline', { who: TEXT_SLOT, detail });
+    return withTextSlot(line, <b>{labels.who(version)}</b>);
+  }
   return <ul className="library-activity">
     {versions.versions.slice(0, ACTIVITY_CARD_VERSIONS).map(version => <li key={version.version}>
       <Icon of={versionIcon(version)} size={12} className="library-props__icon" aria-hidden="true" />
-      <span className="library-activity__what"><b>{labels.who(version)}</b>{' '}
-        {labels.detail(version) ?? t('pageView.savedVersion', { version: version.version })}</span>
+      <span className="library-activity__what">{what(version)}</span>
       <span className="sr-only"> · </span>
       <time dateTime={version.created_at}>{labels.when(version, now)}</time>
     </li>)}

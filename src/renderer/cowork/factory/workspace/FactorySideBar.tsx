@@ -1,5 +1,5 @@
 import type { ComponentType, MouseEvent, ReactElement } from 'react';
-import { Book, Compass, createLucideIcon, Inbox, Plus, SquareTerminal, type LucideProps } from 'lucide-react';
+import { Book, Compass, Inbox, Plus, SquareTerminal, type LucideProps } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import Badge from '../../components/ui/Badge';
@@ -21,13 +21,6 @@ export const FACTORY_ROW_GLYPHS: Record<FactoryRow, ComponentType<LucideProps>> 
 };
 
 export const START_WORK_GLYPH = Plus;
-
-/* A work item's page: a rounded square with two lines of text, which the
-   breadcrumb draws before a work item's title. */
-export const WORK_ITEM_GLYPH = createLucideIcon('factory-work-item', [
-  ['rect', { x: '4', y: '4', width: '16', height: '16', rx: '3', key: 'sheet' }],
-  ['path', { d: 'M8 10h8M8 14h5', key: 'lines' }],
-]);
 
 export const START_WORK_SHORTCUT = shortcut('N');
 

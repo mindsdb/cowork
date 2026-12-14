@@ -2454,8 +2454,20 @@ it('restores a page by ID, marks it read only when shown, and keeps its Activity
   expect(state.pages[0].read_at).toBeNull();
   view.rerender(<FactoryLibraryTab {...props} active />);
   await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
-  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title, { id: FIX_LOGIN, title: 'Fix login' }, summary.kind);
+  expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'ready', title: summary.title, workItem: { id: FIX_LOGIN, title: 'Fix login' },
+    kind: summary.kind, project: { id: 'auth', name: 'Auth' } });
   expect(screen.getByRole('tab', { name: 'Activity' })).toBeVisible();
+});
+
+/* The workspace's pane bar names where the page sits and takes Back, so a
+   page the workspace hosts draws no crumb row of its own. */
+it('draws no Library crumb or button on a page the workspace hosts', async () => {
+  const state = fixture([summary]);
+  render(<FactoryLibraryTab {...workspacePageProps()} />);
+  await screen.findByText(state.markdown);
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^← / })).toBeNull();
 });
 
 it('closes only an absent restored page and retries an unreachable page', async () => {
@@ -2465,11 +2477,11 @@ it('closes only an absent restored page and retries an unreachable page', async 
     onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn() };
   render(<FactoryLibraryTab {...props} />);
   await screen.findByRole('button', { name: 'Retry' });
-  expect(props.onOutcome).toHaveBeenCalledWith('error');
-  expect(props.onOutcome).not.toHaveBeenCalledWith('missing');
+  expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'error' });
+  expect(props.onOutcome).not.toHaveBeenCalledWith({ outcome: 'missing' });
   state.pageErrors[summary.page_id] = 404;
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(props.onOutcome).toHaveBeenCalledWith('missing'));
+  await waitFor(() => expect(props.onOutcome).toHaveBeenCalledWith({ outcome: 'missing' }));
 });
 
 function workspacePageProps() {

@@ -11,8 +11,6 @@
   "retry": "Réessayer",
   "loading": "Chargement…",
   "description": "Description",
-  "bylineItem": "Rédigé par {writer} pour {item}",
-  "byline": "Rédigé par {writer}",
   "workItem": "Élément de travail",
   "unreadFirst": "Pages non lues en premier",
   "unreadOnly": "Afficher uniquement les pages non lues",
@@ -39,7 +37,7 @@
     "version": "Version",
     "updated": "Mis à jour",
     "seeAll": "Tout voir",
-    "savedVersion": "a enregistré la version {version}",
+    "savedVersion": "{who} a enregistré la version {version}",
     "openVersion": "Ouvrir la version {version}",
     "notesInTray": "Notes dans le panier",
     "sendTo": "Envoyer à {agent}"

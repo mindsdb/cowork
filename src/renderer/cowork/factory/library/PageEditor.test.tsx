@@ -420,6 +420,30 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   expect(follows(notices, textbox)).toBe(true);
 });
 
+/* Mark unread's and Archive's failures come in through markError, and show
+   once, in one line under the title row that Read and Edit share. */
+it('shows the page\'s Mark unread and Archive failures once, under the title row, in Read and in Edit', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1]);
+  const markError = <><div role="alert">Couldn’t mark Clock test unread.</div><div role="alert">Couldn’t archive Clock test.</div></>;
+  render(<LibraryPage {...pageProps} summary={findings} markError={markError} />);
+  await screen.findByText('Version 1 of the page.');
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const expectUnderTitleRow = () => {
+    const lines = screen.getAllByText(/^Couldn’t (mark|archive) Clock test/);
+    expect(lines.map(line => line.textContent)).toEqual(['Couldn’t mark Clock test unread.', 'Couldn’t archive Clock test.']);
+    for (const line of lines) {
+      expect(follows(screen.getByRole('group', { name: 'View' }), line)).toBe(true);
+      expect(follows(line, screen.getByRole('tablist', { name: 'Page views' }))).toBe(true);
+    }
+  };
+  expectUnderTitleRow();
+
+  await user.click(option('Edit'));
+  await openEditor();
+  expectUnderTitleRow();
+});
+
 it('marks a change unsaved, and says Saved only after the save returns', async () => {
   const state = sidecar(note, [NOTE_5]);
   render(session(pageDetail(note, 1, NOTE_5), 1));

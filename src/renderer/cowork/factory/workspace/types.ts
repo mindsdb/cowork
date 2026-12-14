@@ -77,6 +77,8 @@ export interface ViewDescription {
   tone?: StatusTone;
   /** The work item the view belongs to. The breadcrumb names it first and links to its page. */
   workItem?: { id: string; title?: string };
+  /** The project a Library page with no work item belongs to. The breadcrumb names it first and links to its Library. */
+  project?: { id: string; name: string };
   /** The side bar row a view with no work item belongs to, which the breadcrumb names first. */
   row?: FactoryPage;
   /** The agent the side bar selects under its work item. */

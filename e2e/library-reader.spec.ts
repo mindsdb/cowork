@@ -176,7 +176,7 @@ async function highlight(page: Page, words: string) {
 async function openTray(page: Page): Promise<Locator> {
   await expect(page.locator('.library-page')).toBeVisible();
   const panel = page.locator('.library-panel');
-  if (!await panel.isVisible()) await page.locator('.library-page .factory-wi-toggle').click();
+  if (!await panel.isVisible()) await page.locator('.library-page .factory-panel-toggle').click();
   await expect(panel).toBeVisible();
   expect((await panel.boundingBox())!.width).toBe(360);
   return panel.locator('[data-tray]');
@@ -193,7 +193,7 @@ async function unfoldSent(tray: Locator) {
 }
 
 /* The count of notes in the tray, beside the Comments and notes card's title. */
-const noteCount = (page: Page) => page.locator('.library-panel .factory-wi-card__count');
+const noteCount = (page: Page) => page.locator('.library-panel .factory-panel-card__count');
 
 /* The tray's Send, at the end of the heading of its notes. */
 const sendButton = (tray: Locator) => tray.locator('.library-tray-head button');
@@ -783,6 +783,15 @@ test('the writer thread follows the first sent passage across edits and resolves
   await thread.getByRole('button', { name: 'Start work saved version 3' }).click();
   const history = page.getByRole('dialog', { name: pageTitle });
   await expect(history).toContainText('Version 3');
+  /* The old version's text centers in its dialog. Only a Library page puts
+     the column on the main column's 22 px edge. */
+  const gaps = await history.locator('.library-reader-column').evaluate(column => {
+    const reader = column.closest('.library-reader')!;
+    const left = column.getBoundingClientRect().left - reader.getBoundingClientRect().left - reader.clientLeft;
+    return { left, right: reader.clientWidth - left - column.getBoundingClientRect().width };
+  });
+  expect(gaps.left).toBeGreaterThan(22);
+  expect(Math.abs(gaps.left - gaps.right)).toBeLessThanOrEqual(1);
   await expect(history.getByRole('heading', { name: 'Summary', exact: true })).toHaveCount(0);
   await expect(history).toContainText('adds about 24 ms');
   await page.keyboard.press('Escape');
@@ -826,7 +835,7 @@ test('the writer thread fits beside its passage in a 600 pixel pane with the rig
   await expect(page.locator('.library-reader')).toBeVisible();
   const pane = await page.locator('.library-page').evaluate(element => element.clientWidth);
   expect(pane).toBeLessThan(720);
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.library-panel')).toHaveCount(0);
   const card = page.locator('article[data-send-thread="send-answered"]');
   await expect(card).toContainText(writerReply);
@@ -849,6 +858,6 @@ test('the writer thread fits beside its passage in a 600 pixel pane with the rig
 
   /* The user's toggle still opens the panel, at half the pane. */
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect((await page.locator('.library-panel').boundingBox())!.width).toBe(pane / 2);
 });

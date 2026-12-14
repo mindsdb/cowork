@@ -49,7 +49,7 @@
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
     "note": "Note on the selected text",
-    "toggleTray": "Open or close the tray",
+    "togglePanel": "Open or close the right panel",
     "sendTray": "Send the tray’s notes",
     "oldestAsk": "Open the oldest ask",
     "hideSidebar": "Hide the side bar",

@@ -11,8 +11,6 @@
   "retry": "再試行",
   "loading": "読み込み中…",
   "description": "説明",
-  "bylineItem": "{item}の執筆者：{writer}",
-  "byline": "執筆者：{writer}",
   "workItem": "作業項目",
   "unreadFirst": "未読を先に表示",
   "unreadOnly": "未読のみ表示",
@@ -39,7 +37,7 @@
     "version": "バージョン",
     "updated": "更新日時",
     "seeAll": "すべて表示",
-    "savedVersion": "がバージョン{version}を保存",
+    "savedVersion": "{who} がバージョン{version}を保存",
     "openVersion": "バージョン{version}を開く",
     "notesInTray": "トレイのメモ",
     "sendTo": "{agent}に送信"
