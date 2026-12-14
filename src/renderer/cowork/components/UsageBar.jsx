@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { host } from '../../platform/host';
-import { trackBillingOpened } from '../lib/analytics';
+import { trackBillingOpened, trackUsagePanelAction } from '../lib/analytics';
+import { planOf } from '../lib/subscriptionPlan';
 import { usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { billingActions } from '../lib/billingLinks';
 import { useUsageBarDismiss } from '../lib/usageBarDismiss';
 import { useTranslation } from '../../lib/i18n';
 import { useUsageActions } from '../hooks/useUpgradeOffer';
+import { useAccountUser } from '../hooks/useAccountUser';
+import { useHubUsageContext } from '../lib/hubUsageContext';
 
 // The usage bar above the chat input (ENG-1782): a tab tucked behind the
 // composer's top edge, so it reads as part of the input rather than a system
@@ -33,11 +36,19 @@ const keyOf = (d) => d.dismissKey ?? d.kind;
 
 // `usageKnown`: the poll has answered and nothing, for any pick, is worth
 // warning about. Only then is an empty bar "healthy", which is when closed
-// warnings are forgotten.
-export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice' }) {
+// warnings are forgotten. `onViewUsage`: where the surface can open Settings →
+// Usage, View usage goes there instead of to the console.
+export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice', onViewUsage = null }) {
   const { t } = useTranslation('shell');
   const consoleLink = useConsoleLink();
+  // The usage context's organization is known before any warning can show;
+  // the account hook resolves after the first paint and would read the shared
+  // key for a moment, flashing a warning already closed in this organization.
+  const accountOrg = useAccountUser(false)?.orgId ?? null;
+  const hubUsage = useHubUsageContext();
+  const organizationId = hubUsage?.organizationId ?? accountOrg;
   const [dismissed, dismiss] = useUsageBarDismiss({
+    scope: organizationId,
     // Closed warnings are forgotten once the bar is empty. Not while a warning
     // is up, even one the person has closed, or "healthy" would just mean
     // "closed".
@@ -72,7 +83,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         <span className="font-semibold">{shown.title}.</span>{' '}
         <span>{shown.body}</span>
         {actions.length > 0 && (
-          <span className="inline-flex flex-wrap gap-x-3 ml-2">
+          <span className="flex flex-wrap gap-x-3 mt-0.5">
             {actions.map((a) => (
               <button
                 key={a.key}
@@ -82,7 +93,12 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                     usageActions.openUpgrade(a, 'usage_bar');
                     return;
                   }
-                  trackBillingOpened(trigger);
+                  if (a.key === 'viewUsage' && onViewUsage) {
+                    trackUsagePanelAction('view_usage', planOf(hubUsage?.usage)?.tier ?? null, 'composer_banner');
+                    onViewUsage();
+                    return;
+                  }
+                  trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
                   host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
                 }}
                 className="border-0 bg-transparent p-0 m-0 font-body text-[13px] font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"

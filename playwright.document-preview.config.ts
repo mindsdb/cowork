@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 /*
@@ -7,8 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * - web: Chromium against the preview harness page, one spec per type under
  *   e2e/document-preview. The harness's Vite config serves that page on
- *   HARNESS_URL; until that config exists, no server starts and the project
- *   finds no specs.
+ *   HARNESS_URL.
  * - electron: the desktop isolation spec against the built app (needs
  *   `npm run build` first, like playwright.config.ts).
  *
@@ -45,7 +42,5 @@ export default defineConfig({
       testMatch: 'document-preview-electron.spec.ts',
     },
   ],
-  webServer: fs.existsSync(path.resolve(__dirname, HARNESS_VITE_CONFIG))
-    ? { command: `npx vite --config ${HARNESS_VITE_CONFIG}`, url: HARNESS_URL, reuseExistingServer: !process.env.CI }
-    : undefined,
+  webServer: { command: `npx vite --config ${HARNESS_VITE_CONFIG}`, url: HARNESS_URL, reuseExistingServer: !process.env.CI },
 });

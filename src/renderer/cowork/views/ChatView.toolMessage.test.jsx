@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../platform/host', () => ({
   host: {
@@ -88,5 +88,66 @@ describe('a tool message renders as an agent message between the steps', () => {
     expect(briefNode).toBeTruthy();
     expect(finished.compareDocumentPosition(briefNode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(briefNode.compareDocumentPosition(liveHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+// The page builder's plan (generate_artifact's brief): a card, open while the
+// turn works, folded once the answer is done, and opened again on a click.
+describe("the page builder's plan", () => {
+  const plan = (id, markdown, at) => ({ ...brief(id, markdown, at), data: { markdown, toolName: 'generate_artifact' } });
+
+  it('is open while the turn works', () => {
+    render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          {
+            role: '_streaming', content: '', streamStatus: 'in_progress',
+            steps: [row('step-1', 'Preparing a short brief for you', 1000, 5000), plan('step-2', 'PLAN-TEXT goal', 5000)],
+          },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    const card = screen.getByTestId('plan-card');
+    expect(within(card).getByRole('button', { name: /Plan/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(card.textContent).toContain('PLAN-TEXT goal');
+  });
+
+  it('is folded once the answer is done, and opens on a click', () => {
+    render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          {
+            role: 'assistant', content: 'Created the slide.', startedAt: 1000,
+            steps: [row('step-1', 'Preparing a short brief for you', 1000, 5000), plan('step-2', 'PLAN-TEXT goal', 5000)],
+          },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    const card = screen.getByTestId('plan-card');
+    const toggle = within(card).getByRole('button', { name: /Plan/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Created the slide.')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(card.textContent).toContain('PLAN-TEXT goal');
+  });
+
+  it("leaves another tool's message as it was", () => {
+    const { container } = render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          { role: 'assistant', content: 'Done.', startedAt: 1000, steps: [brief('step-1', 'OTHER-TEXT', 1000)] },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('plan-card')).toBeNull();
+    expect(container.textContent).toContain('OTHER-TEXT');
   });
 });

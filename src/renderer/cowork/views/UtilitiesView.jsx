@@ -26,7 +26,7 @@ import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
-import { publishFailureReason } from '../components/artifact/publish/publishErrors';
+import { publishFailure } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
@@ -420,6 +420,20 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 />
               </div>
             </>
+          ) : totalFiles === 0 ? (
+            /* Nothing remembered yet (ENG-5106): what goes here and how it
+               gets here, in plain words, instead of a prompt to pick nothing. */
+            <div className="h-full flex items-center justify-center">
+              <Alert variant="info" title={t('memory.emptyHelp.title')} className="max-w-[520px]">
+                <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
+                <ul className="my-2 pl-5">
+                  <li>{t('memory.emptyHelp.profile')}</li>
+                  <li>{t('memory.emptyHelp.rules')}</li>
+                  <li>{t('memory.emptyHelp.lessons')}</li>
+                </ul>
+                <p className="m-0">{t('memory.emptyHelp.howTo', { product: PRODUCT_NAME })}</p>
+              </Alert>
+            </div>
           ) : (
             <div className="h-full flex items-center justify-center">
               <EmptyState description={t('memory.selectHint')} />
@@ -668,9 +682,13 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     // This list may not say who a published artifact reaches.
     const knowsAccess = artifact.accessMode != null || artifact.accessProtected != null;
     const before = artifact.publishedUrl && !knowsAccess ? UNKNOWN_SHARE_SNAPSHOT : shareSnapshot(artifact);
+    // A throw after the save answered (the list refresh) is not a failed save
+    // request, so it must not be classified like one.
+    let answered = false;
     try {
       setStatus(t('publish.sharing'));
       const result = await publishArtifact(artifact.path);
+      answered = true;
       if (result.url) trackArtifactPublished(result.report_id || artifact.id || '', 'public');
       if (result.url) {
         reportAccessChanged(artifact, {
@@ -685,7 +703,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
-      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
+      reportAccessChangeFailed(artifact, { entry: 'utilities', ...(answered ? { reason: 'error', status: null } : publishFailure(err)) });
       setStatus(err.message || t('publish.failed'));
     }
   };

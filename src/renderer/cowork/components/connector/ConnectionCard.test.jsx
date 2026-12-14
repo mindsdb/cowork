@@ -15,7 +15,7 @@ async function answerConfirm(button) {
 describe('ConnectionCard', () => {
   it('uses a bundled app logo and a text-labelled healthy state', () => {
     const { container } = render(<ConnectionCard connection={connection} />);
-    expect(container.querySelector('img')).toHaveAttribute('src', 'logos/github.svg');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/logos/github.svg');
     expect(container.querySelector('img')).toHaveAttribute('alt', '');
     expect(screen.getByText('GitHub')).toBeInTheDocument();
     expect(screen.getByText('ianu82')).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe('ConnectionCard', () => {
 
   it('falls back to an initial when a safe connector ID has no public logo', () => {
     const { container } = render(<ConnectionCard connection={{ engine: 'private_connector_2', label: 'Private connector', name: 'one' }} />);
-    expect(container.querySelector('img')).toHaveAttribute('src', 'logos/private_connector_2.svg');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/logos/private_connector_2.svg');
     fireEvent.error(container.querySelector('img'));
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText('P')).toBeInTheDocument();
@@ -120,8 +120,14 @@ describe('ConnectionCard', () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it('shows no access label for a connection that is not MCP', () => {
-    const { container } = render(<ConnectionCard connection={{ ...connection, method: 'browser_oauth_builtin', access_mode: 'write' }} />);
+  it('labels the access the server reports for a non-MCP sign-in, such as Slack over REST', () => {
+    const slack = { engine: 'slack', label: 'Slack', name: 'acme', display_name: 'acme', method: 'browser_oauth_builtin', access_mode: 'write' };
+    render(<ConnectionCard connection={slack} />);
+    expect(screen.getByText('Read and write')).toBeInTheDocument();
+  });
+
+  it('shows no access label for a connection the server gives no access mode', () => {
+    const { container } = render(<ConnectionCard connection={{ ...connection, method: 'browser_oauth_builtin', access_mode: null }} />);
     expect(container.querySelector('[title^="Tool access"]')).toBeNull();
     expect(screen.queryByText(/Read only|Read and write|^Off$/)).not.toBeInTheDocument();
   });

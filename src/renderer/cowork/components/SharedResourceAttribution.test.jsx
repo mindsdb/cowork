@@ -93,3 +93,39 @@ describe('SharedResourceAttribution', () => {
     expect(screen.getByText(/Created by Unknown/)).toBeInTheDocument();
   });
 });
+
+// The project page shows this beside the project name under the composer:
+// it opens with a dot, and the signed-in person reads as "you".
+describe('SharedResourceAttribution beside the project name', () => {
+  const resource = {
+    attribution: {
+      createdBy: { userId: 'me', email: 'Jorge@MindsDB.com' },
+      lastModifiedAt: '2026-12-01T01:29:12Z',
+    },
+  };
+
+  it('says "Created by you" for the signed-in person, ignoring case', () => {
+    render(<SharedResourceAttribution resource={resource} viewerEmail="jorge@mindsdb.com" />);
+    expect(screen.getByText('Created by you')).toBeInTheDocument();
+    expect(screen.queryByText(/Jorge@MindsDB.com/)).not.toBeInTheDocument();
+  });
+
+  it('names someone else, and says "you" for the last edit when it was theirs', () => {
+    render(
+      <SharedResourceAttribution
+        resource={{ attribution: { createdBy: { email: 'ana@example.com' }, lastModifiedBy: { email: 'me@example.com' } } }}
+        viewerEmail="me@example.com"
+      />,
+    );
+    expect(screen.getByText('Created by ana@example.com')).toBeInTheDocument();
+    expect(screen.getByText(/Last modified by you/)).toBeInTheDocument();
+  });
+
+  it('opens with a dot only when it follows something on the line', () => {
+    const { container, rerender } = render(<SharedResourceAttribution resource={resource} />);
+    expect(container.textContent.startsWith('·')).toBe(false);
+    rerender(<SharedResourceAttribution resource={resource} leadingSeparator />);
+    expect(container.textContent.startsWith('· Created by Jorge@MindsDB.com')).toBe(true);
+    expect(container.textContent).toMatch(/· \S/g);
+  });
+});

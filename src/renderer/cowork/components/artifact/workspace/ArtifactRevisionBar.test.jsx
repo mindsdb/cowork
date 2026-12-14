@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ArtifactRevisionBar } from './ArtifactRevisionBar';
+import { unpublishedChanges } from './unpublishedChanges';
 
 describe('ArtifactRevisionBar permissions', () => {
   it('keeps revision context visible while explaining reviewer access', () => {
@@ -117,5 +118,72 @@ describe('ArtifactRevisionBar save and discard', () => {
     render(bar(true));
     expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  });
+});
+
+describe('unpublishedChanges', () => {
+  const REVISIONS = [{ id: 'r3', number: 3 }, { id: 'r2', number: 2 }, { id: 'r1', number: 1 }];
+
+  it('counts the saved revisions the published page is behind', () => {
+    expect(unpublishedChanges({ head: REVISIONS[0], live: REVISIONS[2], revisions: REVISIONS }))
+      .toEqual({ count: 2, liveNumber: 1 });
+    expect(unpublishedChanges({ head: REVISIONS[0], live: REVISIONS[1], revisions: REVISIONS }))
+      .toEqual({ count: 1, liveNumber: 2 });
+  });
+
+  it('counts by number when the live revision is older than the list', () => {
+    expect(unpublishedChanges({ head: { id: 'r9', number: 9 }, live: { id: 'r4', number: 4 }, revisions: REVISIONS }))
+      .toEqual({ count: 5, liveNumber: 4 });
+    // Nothing to count by: still at least one change.
+    expect(unpublishedChanges({ head: { id: 'a' }, live: { id: 'b' }, revisions: [] }))
+      .toEqual({ count: 1, liveNumber: null });
+  });
+
+  it('is null when the published page shows the head, or nothing is published', () => {
+    expect(unpublishedChanges({ head: REVISIONS[0], live: REVISIONS[0], revisions: REVISIONS })).toBeNull();
+    expect(unpublishedChanges({ head: REVISIONS[0], live: null, revisions: REVISIONS })).toBeNull();
+    expect(unpublishedChanges({ head: null, live: REVISIONS[1], revisions: REVISIONS })).toBeNull();
+  });
+});
+
+describe('ArtifactRevisionBar unpublished changes', () => {
+  const bar = (props) => render(
+    <ArtifactRevisionBar
+      revision={{ id: 'r3', number: 3 }}
+      revisions={[]}
+      status="ready"
+      dirty={false}
+      canEdit
+      onSave={vi.fn()}
+      onDiscard={vi.fn()}
+      onCompare={vi.fn()}
+      {...props}
+    />,
+  );
+
+  it('offers Publish changes with the count, and stops saying up to date', () => {
+    const onPublishChanges = vi.fn();
+    bar({ unpublished: { count: 2, liveNumber: 1 }, onPublishChanges });
+
+    const button = screen.getByRole('button', { name: 'Publish 2 changes' });
+    expect(button).toHaveTextContent('Publish changes');
+    expect(button).toHaveTextContent('2');
+    expect(screen.getByText('Not published')).toBeVisible();
+    expect(screen.queryByText('Up to date')).toBeNull();
+    fireEvent.click(button);
+    expect(onPublishChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Publishing… while it publishes, and nothing when the page is current', () => {
+    const view = bar({ unpublished: { count: 1, liveNumber: 2 }, onPublishChanges: vi.fn(), publishing: true });
+    expect(screen.getByRole('button', { name: 'Publish 1 change' })).toBeDisabled();
+    expect(screen.getByText('Publishing…')).toBeVisible();
+
+    view.rerender(
+      <ArtifactRevisionBar revision={{ id: 'r3', number: 3 }} revisions={[]} status="ready" dirty={false} canEdit
+        onSave={vi.fn()} onDiscard={vi.fn()} onCompare={vi.fn()} unpublished={null} onPublishChanges={vi.fn()} />,
+    );
+    expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull();
+    expect(screen.getByText('Up to date')).toBeVisible();
   });
 });

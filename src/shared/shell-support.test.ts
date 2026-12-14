@@ -6,6 +6,7 @@ import {
   MIN_MACOS_FOR_LATEST_SHELL,
   MIN_SUPPORTED_SHELL,
   SUPPORTED_SHELL_WINDOW_DAYS,
+  macosBlocksShellOffers,
 } from './shell-support';
 
 // Prod shell versions are clean CalVer tags (MAJOR.YY.M.D.SEQ). The newest
@@ -211,5 +212,16 @@ describe('deriveShellOsCappedNotice', () => {
   it('returns null for any other verdict', () => {
     expect(deriveShellOsCappedNotice(prod(LATEST))).toBeNull();
     expect(deriveShellOsCappedNotice(null)).toBeNull();
+  });
+});
+
+describe('macosBlocksShellOffers', () => {
+  it('blocks only a readable macOS below the newest shell\'s minimum', () => {
+    expect(macosBlocksShellOffers('darwin', '12.7.4')).toBe(true);
+    expect(macosBlocksShellOffers('darwin', '13.0')).toBe(false);
+    expect(macosBlocksShellOffers('darwin', '15.6.1')).toBe(false);
+    expect(macosBlocksShellOffers('darwin', undefined)).toBe(false);
+    expect(macosBlocksShellOffers('darwin', 'garbage')).toBe(false);
+    expect(macosBlocksShellOffers('win32', '10.0.22631')).toBe(false);
   });
 });

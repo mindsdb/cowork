@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { deletePickedFile, fetchDatasources, fetchSavedConnection, savePickedFiles } from '../api';
 import { host } from '../../platform/host';
 import { connectViaWebRedirect } from '../lib/connectViaWebRedirect';
+import { trackDataSourceConnected } from '../lib/analytics';
 
 // "Add pages from Notion", from the composer "+" menu and the Project files
 // "+" menu. Unlike Google Drive there is nothing to grant: a Notion
@@ -74,6 +75,9 @@ export function useNotionPagePicker({ selectedProject, setComposerAttachments })
     } else {
       const result = await host.oauthConnect({ engine: 'notion', name: '' });
       if (!result?.ok) throw new Error(result?.reason || 'Could not connect Notion.');
+      // The connect form isn't involved, so record the connection here (the
+      // web branch's helper records its own).
+      trackDataSourceConnected('notion');
     }
     return run(await fetchNotionConnections());
   }, [fetchNotionConnections]);

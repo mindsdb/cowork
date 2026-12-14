@@ -123,6 +123,8 @@ export const MINDS_UPGRADE_URL = Object.freeze({
   pro: `${MINDS_BILLING_URL}?upgrade=pro`,
 });
 export type UpgradeTier = keyof typeof MINDS_UPGRADE_URL;
+// The billing page scrolled to its "Use my balance beyond my plan" row (ENG-4707).
+export const MINDS_BALANCE_USE_URL = `${MINDS_BILLING_URL}?highlight=balance-use`;
 // The org's Budgets tab; an administrator raises a spent budget here.
 export const MINDS_BUDGETS_URL = `${MINDS_BILLING_URL}?tab=budgets`;
 // From a budget denial (the stopped-task card, Code's composer lip). `from` lets

@@ -6,10 +6,11 @@ const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn() } }));
 vi.mock('../../platform/host', () => hostMock);
 const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
-const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn() }));
+const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn(), trackUsagePanelAction: vi.fn() }));
 vi.mock('../lib/analytics', () => analyticsMock);
 
 import UsageBar from './UsageBar';
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { USAGE_ACTIONS, deriveComposerWarning } from '../lib/usageWarnings';
 import { resetUsageBarDismissForTests } from '../lib/usageBarDismiss';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, consoleUrlFor } from '../../lib/mindsUrls';
@@ -118,6 +119,58 @@ describe('UsageBar', () => {
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_AUTO_TOP_UP_URL));
   });
 
+  it('opens Settings → Usage from View usage where the surface can, and keeps money actions on the console', async () => {
+    const user = userEvent.setup();
+    const onViewUsage = vi.fn();
+    const warning = { ...freeLow, actions: [USAGE_ACTIONS.viewUsage, USAGE_ACTIONS.addFunds] };
+    render(<UsageBar warning={warning} isBillingOwner onViewUsage={onViewUsage} />);
+    await user.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(onViewUsage).toHaveBeenCalledTimes(1);
+    expect(hostMock.host.openExternal).not.toHaveBeenCalled();
+    // Counted, now that it no longer opens the console as a billing_opened.
+    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('view_usage', null, 'composer_banner');
+    await user.click(screen.getByRole('button', { name: 'Add funds' }));
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
+  });
+
+  it('keeps View usage on the console where the surface cannot open Settings', async () => {
+    const user = userEvent.setup();
+    render(<UsageBar warning={freeLow} isBillingOwner />);
+    await user.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
+  });
+
+  it('keeps a dismissal to the organization it was made in', async () => {
+    const user = userEvent.setup();
+    accountMock.user = { orgId: 'org-a', sub: 'u1' };
+    const first = render(<UsageBar warning={freeLow} />);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    first.unmount();
+
+    accountMock.user = { orgId: 'org-b', sub: 'u1' };
+    const second = render(<UsageBar warning={freeLow} />);
+    expect(document.querySelector('[data-usage-notice="free_low"]')).not.toBeNull();
+    second.unmount();
+
+    accountMock.user = { orgId: 'org-a', sub: 'u1' };
+    render(<UsageBar warning={freeLow} />);
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    accountMock.user = { orgId: 'org-1', sub: 'u1' };
+  });
+
+  it('keeps a closed warning closed on mount, before the account has loaded', () => {
+    window.localStorage.setItem('anton.usageBar.dismissed:org-a', JSON.stringify(['free_low']));
+    accountMock.user = null;
+    render(
+      <HubUsageContext.Provider value={{ usage: null, providerType: 'minds-cloud', organizationId: 'org-a' }}>
+        <UsageBar warning={freeLow} />
+      </HubUsageContext.Provider>,
+    );
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    accountMock.user = { orgId: 'org-1', sub: 'u1' };
+  });
+
   it('forgets dismissals once usage is known to be healthy', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<UsageBar warning={freeLow} usageKnown />);
@@ -163,7 +216,7 @@ describe('mobile usage copy from real account states', () => {
     ['low wallet', { balance: { usd: 8.42, canConsume: true, alert: 'low' } }, /\$8.42/],
     ['failed auto top up', { autoTopUp: { enabled: true, status: 'payment_failed' } }, /couldn't charge your card/i],
     ['capped auto top up', { balance: { usd: 8.42, canConsume: true, alert: 'low' }, autoTopUp: { enabled: true, status: 'cap_reached' } }, /monthly cap/i],
-    ['exhausted allowance', { balance: { usd: 0, canConsume: false }, freeTokens: { limit: 100, remaining: 0, resetsAt: '2099-09-11T12:00:00Z' } }, /Resets at/],
+    ['exhausted allowance', { balance: { usd: 0, canConsume: false }, freeTokens: { limit: 100, remaining: 0, resetsAt: '2099-09-11T12:00:00Z' } }, /More available at/],
   ])('%s exposes only allowance information on mobile', (_name, overrides, fact) => {
     hostMock.host.isMobileShell = true;
     try {

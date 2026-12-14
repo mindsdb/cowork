@@ -6,7 +6,7 @@ import { useTranslation } from '../../lib/i18n';
 /* The browser icon at the top right, beside the panel toggle in a task and
    in the header elsewhere; on a phone, in the top bar instead.
    `onShowBrowser` opens the browser pane. (A voice call starts from its own
-   round button, VoiceLauncher.) */
+   round button in the composer's Send slot.) */
 export default function TopShortcuts({ onShowBrowser = null, className = '', style }) {
   // On a phone it lives in the top bar (MobileShell), beside the theme toggle.
   const { isMobile } = useBreakpoint();

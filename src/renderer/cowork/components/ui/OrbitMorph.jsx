@@ -302,7 +302,7 @@ export default function OrbitMorph({
       if (svg.parentNode) svg.parentNode.removeChild(svg);
       if (satLayer.parentNode) satLayer.parentNode.removeChild(satLayer);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <span

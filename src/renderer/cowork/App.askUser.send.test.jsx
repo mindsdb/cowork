@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+// Each test renders the whole App, which takes 2 to 4 s on a CI runner, so the
+// default 5 s budget leaves too little room on a busy one.
+vi.setConfig({ testTimeout: 15_000 });
+
 // Spies asserted on must be reachable inside the hoisted vi.mock factories.
 const spies = vi.hoisted(() => ({
   submitAnswer: vi.fn(async () => ({ accepted: true })),
@@ -27,6 +31,8 @@ const spies = vi.hoisted(() => ({
   fetchArtifactsStrict: vi.fn(async () => []),
   // An artifact another viewer resolves a repair's chat for, mid-repair.
   otherArtifact: null,
+  // The chat the doc pane's ask bar follows, as useDocAsk hands it back.
+  docChat: null,
 }));
 
 // The live stream handles are captured per streamMessage call so the test can
@@ -96,6 +102,7 @@ vi.mock('./api', async (importOriginal) => {
       return handle;
     },
     tailInFlight: (...args) => {
+      if (spies.useActualStreams) return actual.tailInFlight(...args);
       const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
       streams.push(handle);
       return handle;
@@ -126,7 +133,7 @@ vi.mock('./components/doc/docApi', async (importOriginal) => ({
 vi.mock('./components/doc/DocPane', async () => {
   const { useEffect } = await import('react');
   return {
-    default: ({ artifactId, projectRef, onAskAgent, onViewChange }) => {
+    default: function DocPane({ artifactId, projectRef, onAskAgent, onViewChange }) {
       const view = { artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' };
       useEffect(() => {
         onViewChange?.({ artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' });
@@ -134,7 +141,14 @@ vi.mock('./components/doc/DocPane', async () => {
       return (
         <>
           <button type="button" onClick={() => onViewChange?.({ ...view, selection: spies.picked })}>Pick a passage</button>
-          <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit' })}>
+          <button
+            type="button"
+            onClick={() => onAskAgent({
+              blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit',
+              conversationId: spies.docChat,
+              onChat: (id) => { spies.docChat = id; },
+            })}
+          >
             Edit with agent
           </button>
         </>
@@ -250,6 +264,9 @@ import {
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
 
+// The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
+const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
+
 const ASK_EVENT = {
   type: 'response.ask_user',
   question_id: 'ask:1',
@@ -315,6 +332,22 @@ async function attach(user, name = 'notes.txt') {
   await user.upload(input, new File(['hello'], name, { type: 'text/plain' }));
   return screen.findByText(name);
 }
+
+/* Fake setTimeout that also follows the wall clock, started before App mounts,
+   so a test waits out a settle time or a retry by moving the clock instead of
+   sleeping. Returns the user-event session that moves the same clock. */
+function fakeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+async function settle(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   // App uses createBrowserRouter under jsdom, which writes the shared window
@@ -654,6 +687,66 @@ describe('a background task draining files while another is on screen', () => {
 });
 
 describe('reconnected background stream (tailInFlight)', () => {
+  it.each(['slow read', 'failed read'])('restores the prompt before the finished reply after a %s', async (scenario) => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    await openTask(userEvent.setup());
+    const tail = await waitForStream();
+    const recovered = { messages: [{ role: 'user', id: 'user-run', content: 'Scheduled question' }] };
+    let finishRead;
+    const firstRead = new Promise((resolve) => { finishRead = resolve; });
+    spies.fetchSession.mockClear().mockReturnValueOnce(firstRead).mockResolvedValue(recovered);
+
+    await emitOn(tail, { type: 'response.created', user_message_id: 'user-run' });
+    await emitOn(tail, { type: 'response.output_text.delta', delta: 'Scheduled answer' });
+    expect(spies.fetchSession).toHaveBeenCalledTimes(1);
+    await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-run' });
+    await act(async () => { tail.opts.onDone(); });
+    const answer = await screen.findByText('Scheduled answer');
+
+    await act(async () => { finishRead(scenario === 'failed read' ? null : recovered); });
+    const prompt = await screen.findByText('Scheduled question');
+    expect(prompt.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spies.fetchSession).toHaveBeenCalledTimes(scenario === 'failed read' ? 2 : 1);
+  });
+
+  it.each(['saved failure', 'failure frame'])('shows the shutdown time on reconnect from the %s', async (source) => {
+    const started = Date.now() - 350_000;
+    const events = [
+      { type: 'response.created', conversation_id: 'conv-a', user_message_id: 'user-run', at_ms: started },
+      { type: 'response.output_text.delta', delta: 'Checking the latest figures.', at_ms: started + 10_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_start',
+        content: 'tool_start: search', message: 'search', at_ms: started + 20_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_done',
+        content: 'tool_done: search', message: 'search', at_ms: started + 40_000 },
+      { type: 'response.output_text.delta', delta: 'Partial report', at_ms: started + 45_000 },
+      { type: 'response.failed', code: 'turn_lost', error: 'Run interrupted by shutdown',
+        assistant_message_id: 'partial-run', ...(source === 'failure frame' ? { at_ms: started + 157_000 } : {}) },
+    ];
+    spies.useActualStreams = true;
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    const api = await vi.importActual('./api');
+    spies.fetchSession.mockImplementation(api.fetchSession);
+    const items = [{ role: 'user', id: 'user-run', content: 'Run report' }];
+    if (source === 'saved failure') {
+      // Shutdown can save an unstamped response.failed alongside the assistant row.
+      items.push({ role: 'assistant', id: 'partial-run', content: 'Partial report', events,
+        created_at: new Date(started + 157_000).toISOString().slice(0, -1) });
+    }
+    vi.stubGlobal('fetch', async (url) => {
+      if (String(url).includes('/conversations/conv-a/items?')) return Response.json({ items });
+      if (String(url).endsWith('/conversations/conv-a')) return Response.json({ id: 'conv-a', title: 'Alpha task' });
+      if (!String(url).includes('/responses/tail?')) throw new Error(`Unexpected fetch: ${url}`);
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
+    });
+    try {
+      await openTask(userEvent.setup());
+      expect(await screen.findByText('Partial report')).toBeInTheDocument();
+      expect(await screen.findByText('Worked for 2m 37s')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('releases a pending question when the reattached stream dies', async () => {
     const user = userEvent.setup();
     // The server says a producer is still running for this conversation, so
@@ -827,7 +920,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops retrying history when a failed read returns after unmount', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -846,7 +939,7 @@ describe('interrupted stream recovery', () => {
     spies.fetchSession.mockClear();
     resolveHistory(null);
     // Give the 50 ms retry time to issue its request.
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    await settle(250);
     expect(spies.fetchSession.mock.calls.filter(([cid]) => cid === 'conv-a')).toEqual([]);
   });
 
@@ -881,7 +974,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops trying to reach a dropped turn once the app unmounts', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -897,7 +990,7 @@ describe('interrupted stream recovery', () => {
     cleanup();
     spies.fetchSession.mockClear();
     spies.fetchInFlightStatus.mockClear();
-    await new Promise((r) => { setTimeout(r, 1200); });
+    await settle(1200);
     // Only this conversation's: under a shuffled order, another test's
     // leftover work can still land here.
     const forThisTurn = (fn) => fn.mock.calls.filter(([cid]) => cid === 'conv-a');
@@ -1038,7 +1131,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('Stop during recovery waits for it, keeps the failed partial, and still cancels', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -1046,7 +1139,7 @@ describe('interrupted stream recovery', () => {
       spies.cancelResponse.mockClear();
 
       await user.click(screen.getByRole('button', { name: 'Stop generation' }));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(spies.cancelResponse).not.toHaveBeenCalled();
 
       // Later reads return a real page that ends at the question: a reload by
@@ -1057,7 +1150,7 @@ describe('interrupted stream recovery', () => {
       await release(null);
 
       await waitFor(() => expect(spies.cancelResponse).toHaveBeenCalledWith('conv-a'));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
       expect(screen.getByText('The provider rejected the request.')).toBeInTheDocument();
       const originalAlert = window.alert;
@@ -1110,7 +1203,7 @@ describe('interrupted stream recovery', () => {
       }
 
       it('holds sends until both recoveries settle, and only one writes the failed turn', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail, composer } = await failTwice(user);
         await act(async () => { tail.opts.onError('The provider rejected the request.', failure); });
         await waitFor(() => expect(reloads).toHaveLength(2));
@@ -1120,7 +1213,7 @@ describe('interrupted stream recovery', () => {
 
         // The replay's recovery lands first; the turn's own is still out.
         await act(async () => { reloads[1](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(sentTexts()).toEqual(['do something']);
 
         await act(async () => { reloads[0](pendingPage); });
@@ -1147,25 +1240,25 @@ describe('interrupted stream recovery', () => {
       });
 
       it('leaves a turn the reattached stream completed alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail } = await failTwice(user);
         await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-done' });
         await act(async () => { tail.opts.onDone(); });
         trackTurnFailed.mockClear();
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         expect(screen.queryByText('The provider rejected the request.')).toBeNull();
         expect(trackTurnFailed).not.toHaveBeenCalled();
       });
 
       it('leaves the reattached stream\'s live row alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads } = await failTwice(user);
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         // The tail still owns the turn: no failed partial or error card from
         // the older recovery, and it is still streaming.
@@ -1175,7 +1268,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('a connect form submitted meanwhile starts its stream only after recovery', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -1186,7 +1279,7 @@ describe('interrupted stream recovery', () => {
       const vaultStarted = () => streams.some((x) => x.kind === 'datavault');
       try {
         await user.click(await screen.findByRole('button', { name: /^submit$/i }));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(vaultStarted()).toBe(false);
         // The form stays busy while held, so a second click submits nothing more.
         const busyButton = screen.getByRole('button', { name: 'Working…' });
@@ -1196,7 +1289,7 @@ describe('interrupted stream recovery', () => {
         await release(null);
 
         await waitFor(() => expect(vaultStarted()).toBe(true));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(streams.filter((x) => x.kind === 'datavault')).toHaveLength(1);
         const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
         expect(within(answer).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
@@ -1739,7 +1832,7 @@ describe('the checklist\'s own-work row', () => {
 
 describe('a second Enter while a send from Home is still preparing', () => {
   it('starts one conversation, not two', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     await openTask(user);
     await user.click(screen.getByRole('button', { name: /new task/i }));
     const homeComposer = await waitFor(() => {
@@ -1763,7 +1856,7 @@ describe('a second Enter while a send from Home is still preparing', () => {
 
       await act(async () => { releaseUpload(); await Promise.resolve(); });
       await waitFor(() => expect(streams.some((x) => x.kind === 'new')).toBe(true));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.filter((x) => x.kind === 'new')).toHaveLength(1);
     } finally {
       uploadAttachments.mockClear();
@@ -2072,7 +2165,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
   });
 
   it('reopening a task still uploading doesn\'t attach a second stream after another task took the slot', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user); // Alpha (conv-a)
     let releaseUpload;
     uploadAttachments.mockImplementationOnce(
@@ -2093,7 +2186,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: true }));
     try {
       await openByTitle(user, 'Alpha task');
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.some((h) => h.kind === 'tail')).toBe(false);
     } finally {
       spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: false }));
@@ -2369,15 +2462,25 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     uploadAttachments.mockReset();
     uploadAttachments.mockResolvedValue([]);
   });
-  afterEach(() => { spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]); });
+  afterEach(() => {
+    spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]);
+    spies.docChat = null;
+  });
 
   async function askFromTheLibrary(user) {
-    await user.click(screen.getByRole('button', { name: /Live Artifacts/ }));
+    await user.click(artifactsNav());
     await user.click(await screen.findByRole('button', { name: /Hiring plan/ }));
     await user.click(await screen.findByRole('button', { name: 'Edit with agent' }));
   }
 
-  it('asks in the doc\'s own chat, which keeps its history, and leaves the composer\'s files staged', async () => {
+  // The request goes in the background: the doc stays open over the library
+  // and no chat shows (its ask bar follows the chat instead).
+  function expectDocStillOpen() {
+    expect(screen.getByRole('button', { name: 'Edit with agent' })).toBeInTheDocument();
+    expect(document.querySelector('textarea')).toBeNull();
+  }
+
+  it('asks in the doc\'s own chat in the background, which keeps its history, and leaves the composer\'s files staged', async () => {
     // Found in review: the library sent the request through the new-chat
     // path under the doc's chat's id, so it built an empty task over that
     // chat (its history gone from view, a second row with its key, a new
@@ -2402,14 +2505,17 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     expect(opts).toMatchObject({ attachmentIds: [], docContext: docRequest });
     expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
     expect(uploadAttachments).not.toHaveBeenCalled();
-    // Back in that chat: its history, the file still staged, the doc beside it.
+    expectDocStillOpen();
+    // That chat, opened later: its history and the file still staged, and no
+    // doc docked beside it, since the preview kept it.
+    await openByTitle(user, 'Alpha task');
     expect(await screen.findByText('The plan is in a doc.')).toBeInTheDocument();
     expect(screen.getByText('Draft the hiring plan')).toBeInTheDocument();
     expect(screen.getByText('notes.txt')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick a passage' })).toBeNull();
   });
 
-  it('starts a new chat with the doc beside it when the doc has no chat to go back to', async () => {
+  it('starts a new chat in the background when the doc has no chat to go back to', async () => {
     spies.fetchArtifactsStrict.mockResolvedValue([plan]);
     const user = userEvent.setup();
     // Home, past the boot choreography (see the new-session tests above).
@@ -2427,14 +2533,35 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     expect(started.opts).toMatchObject({ conversationId: 'conv-new', attachmentIds: [], docContext: docRequest });
     expect(spies.streamMessage).not.toHaveBeenCalled();
     expect(uploadAttachments).not.toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
-    // A new chat clears the composer as any chat switch does, without sending its files.
-    expect(screen.queryByText('notes.txt')).toBeNull();
+    expectDocStillOpen();
   });
 
-  it('puts the doc beside the chat that asks for a provider, when none is set up', async () => {
-    // Found in review: that chat took a tmp- id of its own, not the one the
-    // doc was kept for, so it opened without the doc.
+  it('sends a second ask to the chat the first one started, when the doc has no chat of its own', async () => {
+    // Found in review: every ask from the open preview started a chat of its
+    // own, so two agents wrote the doc at once.
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    await askFromTheLibrary(user);
+    const started = await waitFor(() => {
+      const handle = streams.find((h) => h.kind === 'new');
+      if (!handle) throw new Error('no new session yet');
+      return handle;
+    });
+    await act(async () => { started.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    await user.click(screen.getByRole('button', { name: 'Edit with agent' }));
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    expect(spies.streamMessage.mock.calls[0].slice(0, 2)).toEqual(['conv-new', '> Acme leads\n\nMake it shorter']);
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(1);
+    expectDocStillOpen();
+  });
+
+  it('starts nothing and keeps the doc open when no provider is set up', async () => {
+    // In the background no chat opens to show the provider card: the send
+    // answers that nothing started, and the preview's bar says so.
     spies.fetchArtifactsStrict.mockResolvedValue([plan]);
     const user = userEvent.setup();
     await openTask(user);
@@ -2443,9 +2570,10 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
     await askFromTheLibrary(user);
 
-    expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
+    await waitFor(() => expect(spies.fetchHealth).toHaveBeenCalled());
     expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
+    expect(screen.queryByText('Connect a provider to start chatting')).toBeNull();
+    expectDocStillOpen();
   });
 
   it('lets the doc\'s chat read its history again when no turn starts', async () => {
@@ -2464,6 +2592,9 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
     await askFromTheLibrary(user);
 
+    expectDocStillOpen();
+    // The provider card lands in that chat, opened by hand: the send is over.
+    await openByTitle(user, 'Alpha task');
     expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
     expect(spies.streamMessage).not.toHaveBeenCalled();
     await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(false));
@@ -2500,6 +2631,8 @@ describe('"Edit with agent" on a doc opened from the library', () => {
 
     await askFromTheLibrary(user);
     await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(true));
+    // Sent in the background: the queue is in that chat, opened by hand.
+    await openByTitle(user, 'Alpha task');
     await user.click(await screen.findByLabelText('Remove from queue'));
     // The chat's own turn still runs; once it ends, nothing holds the mark.
     await turns.finish(1);
@@ -2520,7 +2653,7 @@ describe('a comment addressed from the library while another viewer resolves its
     spies.otherArtifact = card('beta-page', 'Beta page', 'conv-b');
     const user = userEvent.setup();
     await openTask(user);
-    await user.click(screen.getByRole('button', { name: /Live Artifacts/ }));
+    await user.click(artifactsNav());
     await user.click(await screen.findByRole('button', { name: /Alpha page/ }));
     await user.click(await screen.findByRole('button', { name: 'Address the comment' }));
 

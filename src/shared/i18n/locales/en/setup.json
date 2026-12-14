@@ -204,8 +204,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Your first Live Artifact",
-    "body": "Your first Live Artifact is ready. It lives here. Open it anytime, or publish it to share a live URL.",
+    "ariaLabel": "Your first artifact",
+    "body": "Your first artifact is ready. It lives here. Open it anytime, or publish it to share a live URL.",
     "gotIt": "Got it",
     "showMe": "Show me"
   }

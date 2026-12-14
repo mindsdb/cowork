@@ -1,6 +1,4 @@
-// When the Use Case Gallery column is offered and when it opens by itself.
-
-const STORAGE_KEY = 'anton.gallery.settled';
+// When the Use Case Gallery column is offered, and how an example starts.
 
 // How an example starts is the list's `start`, never its `needs` copy, so
 // rewording that copy cannot change what a click does. 'send' runs it at once
@@ -28,81 +26,61 @@ export function galleryOffered({ isWeb, platformUi, isMobileShell }) {
   return true;
 }
 
+/* The column opened by itself once, on a new account's first visit to Home,
+   and remembered being folded under this key. It now opens only when asked
+   (ENG-5106), so nothing reads the key; this drops it. */
+const RETIRED_SETTLED_KEY = 'anton.gallery.settled';
+
+/** Drops what the first-run opening left in storage. Safe on every start. */
+export function forgetGallerySettled(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem(RETIRED_SETTLED_KEY);
+  } catch {
+    // Storage blocked: nothing was written there either.
+  }
+}
+
+/* Whether the person last left the column open or closed (ENG-5349), so it
+   comes back the way they left it. '1' open, '0' closed, nothing before
+   their first choice. */
+export const GALLERY_OPEN_KEY = 'cowork.gallery.open';
+
+/** The saved choice: true (open), false (closed), or null before any. */
+export function readGalleryOpen(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(GALLERY_OPEN_KEY);
+    return saved === '1' ? true : saved === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeGalleryOpen(open, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(GALLERY_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts this visit.
+  }
+}
+
 /**
- * Whether it opens by itself on Home: only for an account with no tasks yet,
- * once the task list has actually loaded (a list still loading, or one that
- * failed, is not an empty account), and only until it has been folded or used
- * in this browser or on this Desktop install.
+ * Whether Home opens the column by itself: the way the person last left it,
+ * and before any choice of theirs, open on a first visit (no task yet) and
+ * closed otherwise (ENG-5106's default).
  */
-export function opensByItself({ offered, hasManifest, tasksStatus, taskCount, settled }) {
-  return Boolean(offered && hasManifest && tasksStatus === 'ready' && taskCount === 0 && !settled);
-}
-
-const PRODUCTION_API = 'https://api.mindshub.ai';
-
-/**
- * Whether to replay the first run for testing: `?gallery=first-run` on the
- * address, honoured only away from production (PR environments, dev,
- * staging), so the first run can be seen again with any account. Production
- * ignores it, so it never needs removing and real users cannot trigger it.
- */
-export function firstRunPreviewRequested({ search, apiBase }) {
-  if (String(apiBase || '').replace(/\/+$/, '') === PRODUCTION_API) return false;
-  try {
-    return new URLSearchParams(search || '').get('gallery') === 'first-run';
-  } catch {
-    return false;
-  }
-}
-
-const PREVIEW_KEY = 'anton.gallery.firstRunPreview';
-
-/**
- * The replay request, kept for this tab: every full load here goes through
- * the sign-in redirect, which comes back to the bare address and drops the
- * query, so the request is remembered when the address carries it and read
- * after the redirect. Never honoured against production.
- */
-export function takeFirstRunPreview({ search, apiBase, storage = globalThis.sessionStorage }) {
-  if (String(apiBase || '').replace(/\/+$/, '') === PRODUCTION_API) return false;
-  try {
-    if (firstRunPreviewRequested({ search, apiBase })) storage?.setItem(PREVIEW_KEY, '1');
-    return storage?.getItem(PREVIEW_KEY) === '1';
-  } catch {
-    return firstRunPreviewRequested({ search, apiBase });
-  }
-}
-
-/** Forgets the replay request once it has been shown. */
-export function clearFirstRunPreview(storage = globalThis.sessionStorage) {
-  try {
-    storage?.removeItem(PREVIEW_KEY);
-  } catch {
-    // Nothing kept.
-  }
-}
-
-/* Per browser, or per Desktop install: localStorage, like the checklist. A
-   storage that throws (private mode, blocked site data) reads as not settled,
-   so at worst the column opens once more; it never fails to render. */
-export function readGallerySettled(storage = globalThis.localStorage) {
-  try {
-    return storage?.getItem(STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markGallerySettled(storage = globalThis.localStorage) {
-  try {
-    storage?.setItem(STORAGE_KEY, '1');
-  } catch {
-    // Not remembered; see readGallerySettled.
-  }
-}
+export const opensByItself = ({ saved = null, firstRun = false } = {}) => (saved ?? firstRun);
 
 /** "About 3 minutes" style run time, or null when unknown. */
 export function runMinutes(seconds) {
   if (seconds == null) return null;
   return Math.max(1, Math.round(seconds / 60));
 }
+
+/**
+ * Closing the gallery on a use case gives it back to its buttons only while
+ * nothing was written or attached for it: Home's box drops it, and the
+ * gallery forgets it, so the next opening starts from every use case.
+ */
+export const releasesUseCase = ({ draft = '', attachmentCount = 0 } = {}) => (
+  !String(draft || '').trim() && !attachmentCount
+);

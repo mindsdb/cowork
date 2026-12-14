@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
+import { createServer, loadConfigFromFile, type InlineConfig, type ViteDevServer } from 'vite';
 
 /*
  * Loads the real renderer config as a dev server, puts it in front of a
@@ -13,9 +13,10 @@ import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEV_API_ORIGIN = 'http://gateway.example.test:8800';
 const TOKEN = 'a1'.repeat(32);
 const PROOF = 'b2'.repeat(32);
-const ENV_KEYS = ['BUILD_TARGET', 'COWORK_SERVER_PORT', 'VITE_RENDERER_PORT'] as const;
+const ENV_KEYS = ['BUILD_TARGET', 'COWORK_SERVER_PORT', 'VITE_RENDERER_PORT', 'MINDS_API_HOST'] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
 /* The headers each request to the stand-in cowork-server arrived with. */
@@ -69,7 +70,7 @@ afterAll(async () => {
    clears COWORK_SERVER_* before every test. */
 async function startVite(withCredentials: boolean): Promise<number> {
   process.env.COWORK_SERVER_PORT = String(backendPort);
-  process.env.BUILD_TARGET = 'web';
+  delete process.env.BUILD_TARGET;
   process.env.VITE_RENDERER_PORT = '5173';
   const options: InlineConfig = {
     logLevel: 'silent',
@@ -78,7 +79,7 @@ async function startVite(withCredentials: boolean): Promise<number> {
   };
   if (withCredentials) {
     const { createDevWebServer } = await import(/* @vite-ignore */ path.resolve(__dirname, '../../scripts/dev-web-vite.mjs'));
-    dev = (await createDevWebServer({ authToken: TOKEN, windowProof: PROOF }, options)) as ViteDevServer;
+    dev = (await createDevWebServer({ authToken: TOKEN, windowProof: PROOF, mindsApiOrigin: DEV_API_ORIGIN }, options)) as ViteDevServer;
   } else {
     dev = await createServer({ ...options, configFile: path.resolve(__dirname, 'vite.config.ts') });
   }
@@ -110,6 +111,7 @@ describe("Vite's /api proxy under dev:web", () => {
 
     expect(headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(headers['x-cowork-window-proof']).toBe(PROOF);
+    expect(dev?.config.define?.['import.meta.env.VITE_MINDS_API_URL']).toBe(JSON.stringify(DEV_API_ORIGIN));
   });
 
   it("adds them to a same-origin GET, which carries Vite's page as its Referer", async () => {
@@ -172,8 +174,9 @@ describe("Vite's /api proxy under dev:web", () => {
   });
 });
 
-describe("Vite's /api proxy under npm run dev", () => {
-  it("forwards desktop main's headers unchanged when dev-web set no credentials", async () => {
+describe('the Electron renderer under npm run dev', () => {
+  it("uses desktop main's API origin and forwards its headers unchanged", async () => {
+    process.env.MINDS_API_HOST = DEV_API_ORIGIN + '/v1/';
     const port = await startVite(false);
 
     const headers = await through(port, {
@@ -185,5 +188,21 @@ describe("Vite's /api proxy under npm run dev", () => {
 
     expect(headers.authorization).toBe('Bearer from-desktop-main');
     expect(headers['x-cowork-window-proof']).toBe('from-desktop-main');
+    const renderer = await dev!.transformRequest('/lib/mindsUrls.ts');
+    expect(renderer?.code).toContain(JSON.stringify(DEV_API_ORIGIN));
+  });
+});
+
+describe('other renderer targets', () => {
+  it.each([
+    ['electron', 'build'], ['web', 'build'], ['web', 'serve'],
+  ] as const)('keeps the development shell host out of %s %s', async (target, command) => {
+    process.env.BUILD_TARGET = target;
+    process.env.MINDS_API_HOST = DEV_API_ORIGIN;
+    const result = await loadConfigFromFile(
+      { command, mode: command === 'build' ? 'production' : 'development' }, path.resolve(__dirname, 'vite.config.ts'),
+    );
+    expect(result).toBeTruthy();
+    expect(result!.config.define?.['import.meta.env.VITE_MINDS_API_URL']).toBeUndefined();
   });
 });

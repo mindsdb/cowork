@@ -11,6 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
@@ -87,12 +88,14 @@ import { nextScrollAnchor } from '../lib/scrollAnchor';
 import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
+import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactIdentity } from '../lib/artifactIdentity';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -101,16 +104,16 @@ import { isThinkingActive } from '../lib/thinkingActive';
 import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
 import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
-import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
-import { billingActions, billingCopyKey, offersBilling } from '../lib/billingLinks';
+import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL } from '../../lib/mindsUrls';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
-import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { cleanRequiredTier } from '../lib/subscriptionPlan';
+import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
+import { cleanRequiredTier, freePlanOfferTier, tierCovers } from '../lib/subscriptionPlan';
 import { trackBillingOpened, trackKeyProvisioningRefused } from '../lib/analytics';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { budgetPeriodOf, budgetScopeOf, budgetModelName } from '../lib/budgetScope';
-import { USAGE_ACTIONS, upgradeAction, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, airRoom, isBalanceEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, upgradeAction, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, airRoom, isBalanceEmpty, balanceKnownEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
 import { MINDSHUB_AIR_MODEL_ID } from '../lib/modelCatalog';
 import { usageNoticeBuckets } from '../lib/usageNoticePlacement';
 import { ChatScroller } from '../components/chat/ChatScroller';
@@ -724,7 +727,34 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 
 // A tool's message to the user, rendered like an agent message. Memoised: the
 // live turn re-renders on every progress line, the message never changes.
-const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId }) {
+// The page builder's plan (generate_artifact's brief): a card open while the
+// turn works, folded once its answer is done. A person's own open or close
+// wins from then on.
+const PLAN_TOOL = 'generate_artifact';
+function PlanCard({ markdown, id, conversationId, finished }) {
+  const { t } = useTranslation('chat');
+  const [chosen, setChosen] = useState(null);
+  const open = chosen ?? !finished;
+  return (
+    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
+      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
+        <MarkdownContent
+          text={markdown}
+          id={id}
+          complete
+          conversationId={conversationId}
+          isAssistant
+          enableForms={false}
+        />
+      </Collapsible>
+    </div>
+  );
+}
+
+const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
+  if (toolName === PLAN_TOOL) {
+    return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
   return (
     <MarkdownContent
       text={markdown}
@@ -792,6 +822,8 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
             conversationId={conversationId}
+            toolName={seg.step.data?.toolName || ''}
+            finished={!live}
           />
         </div>,
       );
@@ -922,7 +954,16 @@ function StepConnectorDrafts({ steps, onConnect }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+// The list's card for an artifact: by its full id, since old slugs are not
+// unique across projects; by slug only for a card without a full id.
+function useListedArtifactCard(artifact) {
+  const fullId = artifactIdentity(artifact);
+  const byId = useArtifactCardById(fullId || '');
+  const bySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
+  return byId || bySlug;
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -930,13 +971,17 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
+  // The card is drawn from the turn's stream events, which a rename never
+  // rewrites; the list has the current name. A chat card carries no
+  // capabilities either (only the artifacts list adds them).
+  const listedCard = useListedArtifactCard(streamArtifact);
+  const artifact = listedCard?.title && listedCard.title !== streamArtifact.title
+    ? { ...streamArtifact, title: listedCard.title }
+    : streamArtifact;
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
-  // A chat card carries no capabilities (only the artifacts list adds them),
-  // so the listed card for the same artifact says whether the person may edit it.
-  const listedCard = useArtifactCardBySlug(artifact.capabilities ? '' : artifact.slug);
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
   const statusTimerRef = useRef(null);
@@ -1094,7 +1139,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       showStatus('ok', t('chatView.artifactCard.opened'));
     }
     catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
       showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
       revalidateAfterFailure();
@@ -1121,7 +1165,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       await revealArtifact(path);
       showStatus('ok', platform === 'darwin' ? t('chatView.artifactCard.shownInFinder') : t('chatView.artifactCard.shownInFolder'));
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_reveal_failed", '[artifact-reveal] failed', e || bridgeError);
       showStatus('error', e?.message || bridgeError?.message || bridgeError || t('chatView.artifactCard.couldNotShow'));
       revalidateAfterFailure();
@@ -1469,8 +1512,32 @@ async function waitForServerReady(timeoutMs = 8000) {
 // the row (e.g. reconnect's "done" state).
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
-function Reconnecting() {
+/** Whole seconds until `at` (ms since the epoch), never below 0. */
+export function secondsUntil(at, now) {
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/* A dropped connection's error: the countdown to the next try to reach the
+   turn (App's recoverDroppedTurn), with Try now, or "Trying to reconnect"
+   while a try is under way. */
+function Reconnecting({ at = null }) {
   const { t } = useTranslation('chat');
+  // Keyed on `at` by its callers, so each try's countdown starts fresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [at]);
+  const seconds = at ? secondsUntil(at, now) : 0;
+  if (seconds > 0) {
+    return (
+      <span className="chat-reconnecting is-countdown" role="status">
+        {t('chatView.reconnectIn', { seconds })}
+        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+      </span>
+    );
+  }
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
@@ -1521,8 +1588,21 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 // viewer's timezone, and parsing it on the server shifts the day for some
 // users.
 
+/* Whether this viewer is a member who can't add funds, from the card's own
+   usage read or the provider's. Their cards ask an admin to add funds and
+   offer none of the buttons that pay. */
+function useAsksAdmin(usage = null) {
+  return asksAdminForFunds(useCardUsage(usage));
+}
+
+/* The usage read a card judges by: its own, or the provider's. */
+function useCardUsage(usage = null) {
+  const hubUsage = useHubUsageContext();
+  return usage ?? hubUsage?.usage ?? null;
+}
+
 export function AllowanceExhaustedCard({
-  time, agentLabel, resetAt, usage, isBillingOwner, deleting = false,
+  time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
@@ -1530,8 +1610,14 @@ export function AllowanceExhaustedCard({
      No plan (gate off, older server) or no right to buy: no button, and the
      card reads exactly as before. */
   const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
   const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
+  const cardUsage = useCardUsage(usage);
+  const asksAdmin = asksAdminForFunds(cardUsage);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && offersBilling()) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   /* A desktop or hosted turn carries the gate's reset_at. A hosted turn from a
      cowork-server that predates it arrives with none, and the hub usage read
      carries the same allowance's refill, so the free way forward still has a
@@ -1545,14 +1631,17 @@ export function AllowanceExhaustedCard({
       // balance to fall onto, so the turn ended.
       kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
-      body={allowanceStopCopy({ resetAt, usage })}
+      // Asked to get an admin to add funds but free to set up auto top up: said so beside its button.
+      body={offersBilling() && asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
+        ? `${allowanceStopCopy({ resetAt, usage })} ${t('chatView.cards.autoTopUpYouCan')}`
+        : allowanceStopCopy({ resetAt, usage })}
       buttons={billingActions([
         ...(getPlus ? [{
           label: upgradeAction('plus').label,
           onClick: () => upgrade.open('plus', 'allowance_card'),
           primary: true,
         }] : []),
-        {
+        ...(asksAdmin ? [] : [{
           label: t('chatView.cards.addFunds'),
           // The click, not an impression — same rule as
           // the drained-wallet card. token_cap_hit already
@@ -1564,9 +1653,9 @@ export function AllowanceExhaustedCard({
             host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
           primary: !getPlus,
-        },
+        }]),
         // Only offer auto top up when it isn't already on.
-        ...(usage?.autoTopUp?.enabled ? [] : [{
+        ...(!mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') || usage?.autoTopUp?.enabled ? [] : [{
           label: USAGE_ACTIONS.setUpAutoTopUp.label,
           onClick: () => {
             trackBillingOpened('included_allowance_exhausted');
@@ -1574,6 +1663,26 @@ export function AllowanceExhaustedCard({
           },
         }]),
       ])}
+    />
+  );
+}
+
+/*
+ * A stop the person bought a plan from while it was on screen:
+ * the plan now covers what stopped, so the card says so and offers to send
+ * the task again, in place of the ways to pay it no longer needs.
+ */
+function PlanBoughtCard({ time, agentLabel, tier, onTryAgain, deleting }) {
+  const { t } = useTranslation('chat');
+  return (
+    <ActionCard
+      deleting={deleting}
+      time={time}
+      agentLabel={agentLabel}
+      kind={t('chatView.kinds.billing')}
+      title={t('chatView.cards.taskStopped')}
+      body={t('chatView.cards.planNowActive', { tier })}
+      buttons={onTryAgain ? [{ label: t('chatView.cards.tryAgain'), onClick: onTryAgain, primary: true }] : []}
     />
   );
 }
@@ -1587,19 +1696,51 @@ export function AllowanceExhaustedCard({
  * going now: funds, and on Plus, Pro. Never a dollar or token figure.
  */
 export function WindowAllowanceExhaustedCard({
-  time, agentLabel, resetAt, allowanceWindow, isBillingOwner, deleting = false,
+  time, agentLabel, resetAt, allowanceWindow, isBillingOwner, balanceUse = null, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const upgrade = useUpgradeOffer();
   const consoleLink = useConsoleLink();
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
+  const asksAdmin = useAsksAdmin();
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   const until = formatResetTime(resetAt);
   const windowKey = allowanceWindow === '7d' || allowanceWindow === '5h' ? allowanceWindow : 'other';
   // The mobile copy names the window and when it frees up, and nothing about the balance.
   const body = until
-    ? t(billingCopyKey('chatView.cards.windowPausedUntil'), { window: windowKey, time: until })
-    : t(billingCopyKey('chatView.cards.windowPaused'), { window: windowKey });
+    ? t(billingCopyKey('chatView.cards.windowPausedUntil', { asksAdmin }), { window: windowKey, time: until })
+    : t(billingCopyKey('chatView.cards.windowPaused', { asksAdmin }), { window: windowKey });
   const offerPro = upgrade.plan?.tier === 'plus' && upgrade.canOffer('pro');
+  const proButton = offerPro ? [{
+    label: upgradeAction('pro').label,
+    onClick: () => upgrade.open('pro', 'window_card'),
+  }] : [];
+  // Balance use is off (ENG-4707): money in the balance doesn't help until it's turned on.
+  if (balanceUse === 'off' && offersBilling()) {
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    // One who may add funds themselves keeps Add funds, so the ask leaves funds out.
+    const asksOwner = asksOwnerForPlan(hubUsageForCard);
+    const funds = walletEmpty && (!asksOwner || asksAdmin) ? 'Funds' : '';
+    const ownerAsk = asksOwner ? 'Member' : '';
+    return (
+      <ActionCard
+        deleting={deleting}
+        time={time}
+        agentLabel={agentLabel}
+        kind={t('chatView.kinds.billing')}
+        title={t('chatView.cards.windowUsedUpBalanceOffTitle', { window: windowKey })}
+        body={until
+          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}${ownerAsk}`, { time: until })
+          : t(`chatView.cards.windowPausedBalanceOff${funds}${ownerAsk}`)}
+        buttons={[
+          ...(asksOwner ? [] : [balanceUseButton(consoleLink, true)]),
+          ...(walletEmpty && !asksAdmin ? [addFundsButton(consoleLink, isBillingOwner, 'window_allowance_exhausted')] : []),
+          ...proButton,
+        ]}
+      />
+    );
+  }
   return (
     <ActionCard
       deleting={deleting}
@@ -1609,7 +1750,7 @@ export function WindowAllowanceExhaustedCard({
       title={t('chatView.cards.windowUsedUpTitle')}
       body={body}
       buttons={billingActions([
-        {
+        ...(asksAdmin ? [] : [{
           label: t('chatView.cards.addFunds'),
           // The click only; token_cap_hit counted the impression on receipt.
           onClick: () => {
@@ -1617,14 +1758,34 @@ export function WindowAllowanceExhaustedCard({
             host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
           primary: true,
-        },
-        ...(offerPro ? [{
-          label: upgradeAction('pro').label,
-          onClick: () => upgrade.open('pro', 'window_card'),
-        }] : []),
+        }]),
+        ...proButton,
       ])}
     />
   );
+}
+
+/* "Add funds" beside "Turn on balance use" when the wallet is empty too (ENG-4707). */
+function addFundsButton(consoleLink, isBillingOwner, trigger) {
+  return {
+    label: tc('chatView.cards.addFunds'),
+    onClick: () => {
+      trackBillingOpened(trigger);
+      host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+    },
+  };
+}
+
+/* "Turn on balance use": the billing page scrolled to the setting (ENG-4707). */
+function balanceUseButton(consoleLink, primary) {
+  return {
+    label: tc('chatView.cards.turnOnBalanceUse'),
+    onClick: () => {
+      trackBillingOpened('balance_use_off');
+      host.openExternal(consoleLink(MINDS_BALANCE_USE_URL));
+    },
+    primary,
+  };
 }
 
 /* "Switch to MindsHub Air": resend the failed message on Air. One action for
@@ -1668,11 +1829,20 @@ function switchToAirButtons(onSwitchToAir) {
  * `usage` is the `/hub/usage/` view (null outside the provider).
  */
 export function BalanceEmptyCard({
-  time, agentLabel, usage, isBillingOwner, onSwitchToAir, deleting = false,
+  time, agentLabel, usage, isBillingOwner, onSwitchToAir, coveredByTier = null, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
+  /* `token_limit` also carries an own-key provider's out-of-quota refusal,
+     which no MindsHub plan lifts: only a MindsHub turn is offered one. */
+  const onMindsHub = (useHubUsageContext()?.providerType ?? 'minds-cloud') === 'minds-cloud';
+  const asksAdmin = useAsksAdmin(usage);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && onMindsHub && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   const free = freeAllowanceState(usage);
   const room = airRoom(usage);
   if (!offersBilling()) {
@@ -1695,16 +1865,31 @@ export function BalanceEmptyCard({
     },
     primary: true,
   };
+  /* A Free organization is offered the plan that covers the model, whether
+     or not a card is saved. A saved card is what turns the spent allowance
+     into this 402 instead of the spent-allowance card, so without this a
+     person who once saved a card never saw a plan again. Not once the wallet
+     can pay: the stop no longer applies then. */
+  const offerTier = walletPaysNow || !onMindsHub ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
+  const plan = offerTier && upgrade.canOffer(offerTier) ? {
+    label: upgradeAction(offerTier).label,
+    onClick: () => upgrade.open(offerTier, 'balance_card'),
+    primary: true,
+  } : null;
+  const ways = asksAdmin ? (plan ? [plan] : []) : plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
   // Fixed copy, not the server string: the
   // gateway's wording predates pay as you go.
-  let body = t(billingCopyKey('chatView.cards.balanceRanOut'));
-  let buttons = billingActions([addFunds]);
+  let body = t(billingCopyKey('chatView.cards.balanceRanOut', { asksAdmin }));
+  let buttons = billingActions(ways);
   if (!walletPaysNow && room && onSwitchToAir) {
     body = t(room === 'plan' ? 'chatView.cards.balanceEmptyAirOnPlan' : 'chatView.cards.balanceEmptyAirLeft');
-    buttons = [...billingActions([addFunds]), ...switchToAirButtons(onSwitchToAir)];
+    // A member keeps the way back to this model: an admin adding funds.
+    if (asksAdmin) body = `${body} ${t('chatView.cards.askAdmin')}`;
+    buttons = [...billingActions(ways), ...switchToAirButtons(onSwitchToAir)];
   } else if (!walletPaysNow && free.status === 'spent' && refill) {
     body = allowanceStopCopy({ usage });
   }
+  if (plan) body = `${body} ${t('chatView.cards.planOffer', { tier: offerTier })}`;
   return (
     <ActionCard
       deleting={deleting}
@@ -1736,6 +1921,8 @@ export function FreeServingPausedCard({
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const hubUsage = useHubUsageContext();
+  const asksAdmin = asksAdminForFunds(hubUsage?.usage);
   if (!PLATFORM_UI) {
     return (
       <ActionCard
@@ -1757,8 +1944,8 @@ export function FreeServingPausedCard({
       agentLabel={agentLabel}
       kind={t('chatView.kinds.usage')}
       title={t('chatView.cards.freeAirPausedTitle')}
-      body={freeServingPausedCopy(resetAt)}
-      buttons={billingActions([
+      body={freeServingPausedCopy(resetAt, hubUsage?.usage)}
+      buttons={billingActions(asksAdmin ? [] : [
         {
           label: t('chatView.cards.addFunds'),
           /* The click only, like the other stopped-task cards. Its own
@@ -1872,10 +2059,12 @@ export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) 
 // click the bar.
 function UsageAlertCard({
   time, agentLabel, kind, resetsAt, fractionLeft, isBillingOwner,
-  allowanceWindow = null, percentUsed = null, onWallet = false,
+  allowanceWindow = null, percentUsed = null, onWallet = false, walletIfOn = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const cardUsage = useCardUsage();
+  const asksAdmin = asksAdminForFunds(cardUsage);
   // Inside the mobile app only the lines that name no wallet show: the free
   // allowance or a plan window running low, and a plan window used up that
   // paused the task. A window that put the task on the wallet stays hidden.
@@ -1893,10 +2082,15 @@ function UsageAlertCard({
         agentLabel={agentLabel}
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.autoTopUpFailedTitle')}
-        body={t(billingCopyKey('chatView.cards.autoTopUpFailedBody'))}
+        // Someone who may buy credits but not change the card is told only about Add funds.
+        body={t(billingAccessOf(cardUsage)?.topUp && !billingAccessOf(cardUsage)?.managePaymentMethods
+          ? 'chatView.cards.autoTopUpFailedBodyFundsOnly'
+          : billingCopyKey('chatView.cards.autoTopUpFailedBody', { asksAdmin }))}
         buttons={billingActions([
-          { label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true },
-          { label: USAGE_ACTIONS.updatePaymentMethod.label, onClick: open(USAGE_ACTIONS.updatePaymentMethod) },
+          ...(mayTakeBillingAction(cardUsage, 'addFunds')
+            ? [{ label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true }] : []),
+          ...(mayTakeBillingAction(cardUsage, 'updatePaymentMethod')
+            ? [{ label: USAGE_ACTIONS.updatePaymentMethod.label, onClick: open(USAGE_ACTIONS.updatePaymentMethod) }] : []),
         ])}
       />
     );
@@ -1906,14 +2100,15 @@ function UsageAlertCard({
   // the router resolves per turn and can land on a paid model.
   // No usable reset time drops the clause rather than leaving a bare "resets at".
   const refillsAt = formatResetTime(resetsAt);
-  // A Plus or Pro window (ENG-4186): its share used, or that it filled up,
-  // and when it frees up. Never a dollar or token figure.
-  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.round(Number(percentUsed) || 0)}%` };
+  // A Plus or Pro window: its share left, or that it filled up, and when more
+  // is available. Never a dollar or token figure.
+  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.max(0, 100 - Math.round(Number(percentUsed) || 0))}%` };
   let text;
   if (kind === 'window_low') {
     text = refillsAt ? t('chatView.usageAlert.windowLowResets', windowVars) : t('chatView.usageAlert.windowLow', windowVars);
   } else if (kind === 'window_exhausted') {
-    if (onWallet) text = t('chatView.usageAlert.windowOnWallet', windowVars);
+    // An unknown balance-use setting says the wallet pays only if it's on.
+    if (onWallet) text = t(walletIfOn ? 'chatView.usageAlert.windowOnWalletIfOn' : 'chatView.usageAlert.windowOnWallet', windowVars);
     else text = refillsAt ? t('chatView.usageAlert.windowUsedUntil', windowVars) : t('chatView.usageAlert.windowUsed', windowVars);
   } else if (kind === 'free_low') {
     text = refillsAt
@@ -2156,14 +2351,18 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
  * unlock it, so the card offers Open Settings only: no Top up, no Air switch.
  * A hosted turn cannot name the model, so the title falls back to
  * "This model is restricted".
+ * `zdr_restricted` (zero data retention rules the model out) takes the same card with ZDR copy.
  */
 export function ModelUnavailableCard({
   time, agentLabel, onOpenSettings, code, failedModel, onSwitchToAir, modelLabels,
-  isBillingOwner = false, requiredTier = null, deleting = false,
+  isBillingOwner = false, requiredTier = null, balanceUse = null, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
+  const asksAdmin = useAsksAdmin();
   // Same naming rule as the picker (ENG-1638): MindsHub's catalog label when we
   // hold one, else the id-derived form. This card used to call the bare
   // prettifier, so the row the user had just picked as "MindsHub Air" came back
@@ -2175,17 +2374,20 @@ export function ModelUnavailableCard({
   // only, leaving anything already spaced/cased untouched.
   const raw = displayModelLabel(failedModel, modelLabels) || failedModel || t('chatView.model.thisModel');
   const label = /\s/.test(raw) ? raw : raw.charAt(0).toUpperCase() + raw.slice(1);
-  if (code === 'model_restricted' || !PLATFORM_UI) {
+  if (code === 'model_restricted' || code === 'zdr_restricted' || !PLATFORM_UI) {
+    const zdr = code === 'zdr_restricted';
     return (
       <ActionCard
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
         kind={t('chatView.kinds.model')}
-        title={code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
+        title={zdr
+          ? t('chatView.model.zdrRestrictedTitle', { model: label })
+          : code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
         body={!PLATFORM_UI
           ? t('chatView.model.askOperatorBody')
-          : t('chatView.model.restrictedBody')}
+          : zdr ? t('chatView.model.zdrRestrictedBody') : t('chatView.model.restrictedBody')}
         buttons={PLATFORM_UI ? [
           { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: true },
         ] : []}
@@ -2203,6 +2405,11 @@ export function ModelUnavailableCard({
     // Inside the mobile app it reads like the credit denial below: the model
     // is unavailable, with no plan to buy and no word about the balance.
     const billing = offersBilling();
+    // Balance use is off (ENG-4707): funds alone won't run it, so offer the setting instead.
+    const balanceOff = billing && balanceUse === 'off';
+    const offFunds = balanceOff && walletEmpty;
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    const ownerAsk = balanceOff && asksOwnerForPlan(hubUsageForCard) ? 'Member' : '';
     return (
       <ActionCard
         deleting={deleting}
@@ -2213,23 +2420,28 @@ export function ModelUnavailableCard({
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
         body={billing
-          ? t('chatView.model.notInTierBody', { model: label, tier: tier || 'other' })
+          ? t(offFunds && (!ownerAsk || asksAdmin) ? `chatView.model.notInTierBalanceOffFundsBody${ownerAsk}`
+            : balanceOff ? `chatView.model.notInTierBalanceOffBody${ownerAsk}`
+              : billingCopyKey('chatView.model.notInTierBody', { asksAdmin }), { model: label, tier: tier || 'other' })
           : t('chatView.model.askOperatorBody')}
         buttons={[
           ...billingActions([
+            // Balance use off: the setting leads, as everywhere else (ENG-4707).
+            ...(balanceOff && !ownerAsk ? [balanceUseButton(consoleLink, true)] : []),
             ...(canUpgrade ? [{
               label: upgradeAction(offerTier).label,
               onClick: () => upgrade.open(offerTier, 'model_card'),
-              primary: true,
+              primary: !balanceOff,
             }] : []),
-            {
+            ...(balanceOff || asksAdmin ? [] : [{
               label: t('chatView.cards.addFunds'),
               onClick: () => {
                 trackBillingOpened('model_not_in_tier');
                 host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
               },
               primary: !canUpgrade,
-            },
+            }]),
+            ...(offFunds && !asksAdmin ? [addFundsButton(consoleLink, isBillingOwner, 'model_not_in_tier')] : []),
           ]),
           ...switchToAirButtons(onSwitchToAir),
         ]}
@@ -2264,11 +2476,11 @@ export function ModelUnavailableCard({
       kind={t('chatView.kinds.model')}
       title={title}
       body={denied
-        ? t(offersBilling() ? 'chatView.model.needsCreditsBody' : 'chatView.model.askOperatorBody')
+        ? t(offersBilling() ? billingCopyKey('chatView.model.needsCreditsBody', { asksAdmin }) : 'chatView.model.askOperatorBody')
         : t('chatView.model.disabledBody')}
       buttons={denied
         ? [
-            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true }]),
+            ...billingActions(asksAdmin ? [] : [{ label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true }]),
             // Only while Air can still run (free allowance or a payable
             // wallet) — a switch offer into another locked model is the same
             // dead end this card exists to close.
@@ -2276,7 +2488,7 @@ export function ModelUnavailableCard({
           ]
         : [
             { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: true },
-            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling }]),
+            ...billingActions(asksAdmin ? [] : [{ label: t('chatView.model.topUpBalance'), onClick: openBilling }]),
           ]}
     />
   );
@@ -2329,6 +2541,13 @@ function ProviderOverloadedCard({
    own list, [] when it had none: a resend passes it to onSend so the files and
    Drive references go with the question again, and an empty list keeps the
    composer's staged files out of the resend. */
+/* Whether the stop at `i` is still the task's open one: nothing was sent after
+   it. A plan bought mid-chat turns only that card into "send it again", so an
+   older stop never offers to resend a message the person has moved on from. */
+function isLatestStop(visibleMessages, i) {
+  return !visibleMessages.slice(i + 1).some((m) => m?.role === 'user');
+}
+
 function lastUserMessageBefore(visibleMessages, i) {
   for (let j = i - 1; j >= 0; j--) {
     const m = visibleMessages[j];
@@ -2413,6 +2632,8 @@ export default function ChatView({
   disabledConnections,
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // A voice call asked to show this task's browser: {taskId, sessionId, at}.
   browserRequest = null,
@@ -2477,7 +2698,7 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
-  // A doc to open beside this chat as it shows, then `onDocDocked`.
+  // `{ artifact, tabId? }`: a doc to open beside this chat as it shows, then `onDocDocked`.
   dockDoc = null,
   onDocDocked,
   agentLabel,
@@ -2588,11 +2809,11 @@ export default function ChatView({
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
   });
-  // A doc the app brought this chat up for ("Edit with agent" on a doc from
-  // the library) opens beside it, once.
+  // A doc the app brought this chat up for ("Edit with agent" or Open chat on
+  // a doc from the library) opens beside it, once.
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc);
+    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
   }, [dockDoc, docSide.open, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
@@ -2625,6 +2846,17 @@ export default function ChatView({
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState(null);
+  // On a phone the task menu opens from the top bar's title (MobileShell),
+  // anchored under it. A Compare pane has no task menu of its own.
+  useEffect(() => {
+    if (!isMobile || pane) return undefined;
+    const onOpen = (e) => {
+      setSettingsAnchor(e.detail?.rect || null);
+      setSettingsOpen(true);
+    };
+    window.addEventListener(OPEN_TASK_MENU_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASK_MENU_EVENT, onOpen);
+  }, [isMobile, pane]);
   // Whether a data-vault form is currently active for this conversation.
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
@@ -2696,6 +2928,7 @@ export default function ChatView({
       allowanceWindow={n.window ?? null}
       percentUsed={n.percentUsed ?? null}
       onWallet={!!n.onWallet}
+      walletIfOn={!!n.walletIfOn}
       isBillingOwner={isBillingOwner}
     />
   );
@@ -3115,6 +3348,14 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
+  // A phone's top bar already names the task, and its title opens the task
+  // menu (MobileShell's 'anton:open-task-menu'), so the chat starts with the
+  // conversation, not a second header. Rename edits the title in place, so
+  // the header comes back for as long as that takes.
+  const showHeader = !pane && (!isMobile || titleEditing);
+  const headerRows = showHeader
+    ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
+    : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -3425,7 +3666,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3470,7 +3711,7 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
+        {showHeader && (<div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
@@ -3831,12 +4072,17 @@ export default function ChatView({
                   const balanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <BalanceEmptyCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
+                      coveredByTier={modelMeta?.modelCoveredByTier?.[taskModelId] ?? null}
+                      onTryAgain={balanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(balanceResend.text, balanceResend.attachments, balanceResend.docContext, balanceResend.output)
+                        : undefined}
                       /* The switch resends the failed message on Air, so it
                          needs one to resend, and a task already on Air has
                          nothing to switch to. */
@@ -3908,7 +4154,7 @@ export default function ChatView({
                  * `model_restricted` shares the card: an org admin's model
                  * rule, which the card answers with Open Settings only. */
                 if (m.code === 'model_access_denied' || m.code === 'model_disabled' || m.code === 'model_restricted'
-                  || m.code === 'model_not_in_tier') {
+                  || m.code === 'zdr_restricted' || m.code === 'model_not_in_tier') {
                   const deniedResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <ModelUnavailableCard
@@ -3922,6 +4168,7 @@ export default function ChatView({
                       modelLabels={modelLabels}
                       isBillingOwner={isBillingOwner}
                       requiredTier={m.requiredTier ?? null}
+                      balanceUse={m.balanceUse ?? null}
                       onSwitchToAir={
                         onSwitchToAirAndResend && deniedResend
                           ? () => onSwitchToAirAndResend(deniedResend.text, deniedResend.attachments)
@@ -4182,7 +4429,7 @@ export default function ChatView({
                       title={t('chatView.errors.stalledTitle')}
                       body={<>
                         {t('chatView.errors.stalledBody', { product: productName('Cowork') })}
-                        {m._reconnecting && <Reconnecting />}
+                        {m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}
                       </>}
                       buttons={resend && !turnMayBeRunning && sendAgain
                         ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
@@ -4195,8 +4442,10 @@ export default function ChatView({
                 // names the refill time as a free alternative and says what
                 // credits actually unlock (ENG-1537).
                 if (m.code === 'included_allowance_exhausted') {
+                  const allowanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <AllowanceExhaustedCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
@@ -4204,6 +4453,9 @@ export default function ChatView({
                       resetAt={m.resetAt}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
+                      onTryAgain={allowanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(allowanceResend.text, allowanceResend.attachments, allowanceResend.docContext, allowanceResend.output)
+                        : undefined}
                     />
                   );
                 }
@@ -4219,6 +4471,7 @@ export default function ChatView({
                       agentLabel={agentLabel}
                       resetAt={m.resetAt}
                       allowanceWindow={m.allowanceWindow ?? null}
+                      balanceUse={m.balanceUse ?? null}
                       isBillingOwner={isBillingOwner}
                     />
                   );
@@ -4304,7 +4557,7 @@ export default function ChatView({
                 return (
                   <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
                     <Alert variant="danger">
-                      <div>{m.content}{m._reconnecting && <Reconnecting />}</div>
+                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"
@@ -4673,6 +4926,7 @@ export default function ChatView({
             disabledConnections={disabledConnections ?? task.disabledConnections ?? []}
             onUpdateConnectorMute={onUpdateConnectorMute}
             onStartVoiceCall={onStartVoiceCall}
+            voiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             browserSwitch={browserSwitch}
             onRemoveAttachment={onRemoveAttachment}

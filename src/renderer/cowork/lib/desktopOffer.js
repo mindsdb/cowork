@@ -16,6 +16,7 @@ export const DESKTOP_DOWNLOAD_FROM = {
   code_mode: 'cowork-web-code',
   local_folder: 'cowork-web-folder',
   connector: 'cowork-web-connector',
+  account_menu: 'cowork-web-menu',
 };
 
 export function desktopDownloadUrl(feature) {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchNotices, markAllNoticesRead, markNoticeRead,
 } from '../api';
-import { scheduleState } from '../components/schedule/ScheduleStatusBadge';
 import { msg, noticeText, runKind } from '../lib/noticeText';
 
 // How often the newest notices are read. Window focus and navigation read
@@ -32,7 +31,7 @@ export function noticesToAnnounce(notices, { announced, since, now }) {
 function autoPausedSchedule(schedules, scheduleId) {
   if (!scheduleId) return false;
   const schedule = (schedules || []).find((s) => s.id === scheduleId);
-  return !!schedule && scheduleState(schedule) === 'auto_paused';
+  return schedule?.state === 'auto_paused';
 }
 
 const DEFAULT_API = { fetchNotices, markNoticeRead, markAllNoticesRead };

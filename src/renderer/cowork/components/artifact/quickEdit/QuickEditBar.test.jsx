@@ -255,3 +255,16 @@ describe('QuickEditBar thread over the artifact', () => {
   });
 });
 
+
+describe('QuickEditBar: a note from the viewer', () => {
+  it('shows it in the thread as a status line, never as a reply to undo', () => {
+    const controller = {
+      messages: [{ id: 'n1', role: 'note', text: 'Published. The live page now shows revision 3.' }],
+      running: false, direct: true, send: vi.fn(), askAgent: vi.fn(), undo: vi.fn(), undoableId: null,
+      cancel: vi.fn(), note: vi.fn(), queue: [], removeQueued: vi.fn(), runningThreadId: null, queuedThreadIds: [],
+    };
+    render(<QuickEditBar controller={controller} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Published. The live page now shows revision 3.');
+    expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
+  });
+});

@@ -31,6 +31,9 @@ export function trackKeyProvisioningRefused(outcome: string): void;
  */
 export function trackBillingOpened(trigger: string, workspaceMode?: 'code'): void;
 
+/** A data source was connected; `sourceType` is the connector's engine id. */
+export function trackDataSourceConnected(sourceType: string): void;
+
 /** A plan upgrade was clicked: the placement that offered it, which plan, and from which. */
 export function trackUpgradeClicked(placement: string, tier?: string | null, fromTier?: string | null): void;
 
@@ -50,7 +53,7 @@ export function trackCompareViewOpened(): void;
 /** A comparison was created on the server. Never throws. */
 export function trackComparisonStarted(
   comparison: { id: string; sourceProjectId?: string | null; sides?: { model?: string; reasoningEffort?: string | null }[] },
-  options?: { fileCount?: number; exampleId?: string | null },
+  options?: { fileCount?: number },
 ): void;
 /** A follow-up went out to both sides or one. Never throws. */
 export function trackComparisonFollowUpSent(comparisonId: string, target: 'both' | 'a' | 'b', turnIndex: number): void;

@@ -29,12 +29,28 @@ const pick = async (select, name) => {
 };
 
 describe('ScheduleTaskModal — what, then when', () => {
-  it('asks for the prompt first, and requires it', async () => {
-    const { onSubmit } = renderModal();
-    expect(screen.getByLabelText(/What should Anton do/)).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
-    expect(await screen.findByText(/Tell Anton what to do/)).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+  it('focuses the prompt and brings its error into view on every rejected attempt', async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const { onSubmit } = renderModal();
+      expect(screen.getByLabelText(/What should Anton do/)).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+      const message = await screen.findByText(/Tell Anton what to do/);
+      expect(onSubmit).not.toHaveBeenCalled();
+      // The message ends a body that scrolls, so it is brought into view.
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+
+      scrollIntoView.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it('reads the schedule back with its time zone and next runs, and sends the first of them', async () => {
@@ -244,24 +260,49 @@ describe('ScheduleTaskModal — connections', () => {
     return onSubmit.mock.calls[0][0];
   };
 
+  const openList = () => userEvent.setup().click(screen.getByRole('button', { name: 'Change' }));
+
+  it('sums up the connections until asked to change them', async () => {
+    renderModal({ connectors: CONNECTORS });
+    expect(screen.getByText('All 2 connections')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Gmail/ })).not.toBeInTheDocument();
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Hubspot/ }));
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+  });
+
+  it('uses the singular when the only connection is disabled', async () => {
+    renderModal({ connectors: [CONNECTORS[0]] });
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Gmail/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('0 of 1 connection')).toBeInTheDocument();
+  });
+
   it('uses every connection unless one is left out', async () => {
     const { onSubmit } = renderModal({ connectors: CONNECTORS });
     prompt('send the digest');
-    expect(screen.getByRole('checkbox', { name: /Work mail/ })).toBeChecked();
+    await openList();
+    expect(screen.getByRole('checkbox', { name: /Gmail/ })).toBeChecked();
     expect((await submitted(onSubmit)).disabled_connections).toEqual([]);
   });
 
   it('sends the connections left out', async () => {
     const { onSubmit } = renderModal({ connectors: CONNECTORS });
     prompt('send the digest');
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: /CRM/ }));
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Hubspot/ }));
     expect((await submitted(onSubmit)).disabled_connections).toEqual([{ engine: 'hubspot', name: 'CRM' }]);
   });
 
   it('starts an edit from the task’s left-out connections, and can give one back', async () => {
     const task = { id: 's1', prompt: 'digest', cadence: 'daily', disabledConnections: [{ engine: 'gmail', name: 'Work mail' }] };
     const { onSubmit } = renderModal({ connectors: CONNECTORS, task });
-    const mail = screen.getByRole('checkbox', { name: /Work mail/ });
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+    await openList();
+    const mail = screen.getByRole('checkbox', { name: /Gmail/ });
     expect(mail).not.toBeChecked();
     await userEvent.setup().click(mail);
     expect((await submitted(onSubmit, /Save changes/i)).disabled_connections).toEqual([]);
@@ -280,6 +321,7 @@ describe('ScheduleTaskModal — connections', () => {
     const { onSubmit } = renderModal({
       task, connectors: [{ engine: 'postgres', name: 'Renamed', datasourceId: 12 }],
     });
+    await openList();
     expect(screen.getByRole('checkbox', { name: /Renamed/ })).not.toBeChecked();
     expect((await submitted(onSubmit, /Save changes/i)).disabled_connections).toEqual(task.disabledConnections);
   });

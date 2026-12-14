@@ -88,6 +88,12 @@ export const SETTINGS_KEY_MAP = {
   browser_approve_steps_off_at: 'browserApproveStepsOffAt',
   proactive_dashboards: 'proactiveDashboards',
   act_first: 'actFirst',
+  // Chart blocks, inline artifacts and widgets in the agent's replies (on by
+  // default). Off, anton is taught none of them (ENG-4904).
+  inline_visuals: 'inlineVisuals',
+  // "Suggest next steps" (on by default): one short idea for what to do next
+  // after real work (ENG-5349).
+  proactive_mode: 'proactiveMode',
   // Off sends every MindsHub turn to the agent: no Jev routing or checks.
   jev_decisions_enabled: 'jevDecisionsEnabled',
   // Off takes the scratchpad's classify() and classify_yes_no() from the agent.
@@ -159,6 +165,19 @@ export function effectiveRoleModel(settings, role) {
   if (role === 'planning') return s.planningModel ?? s.defaultModel ?? '';
   if (role === 'router') return s.routerModel ?? '';
   return s.codingModel ?? '';
+}
+
+/**
+ * The planning model a send on Model Router runs: the stored pick, else the
+ * model the server starts the planning role on (`recommendedPair`, which it
+ * builds from the same availability-adjusted default resolution uses). The
+ * same fallback the Settings planning row shows when nothing is stored.
+ */
+export function routerPlanningModel(settings) {
+  const stored = effectiveRoleModel(settings, 'planning');
+  if (stored) return stored;
+  const pair = (settings?.recommendedPair || {})[effectiveRoleProvider(settings, 'planning')] || [];
+  return pair[0] || '';
 }
 
 export function effectiveRoleProvider(settings, role) {
@@ -334,6 +353,17 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   const mindsHubRead = Array.isArray(rec.recommendedModels?.['minds-cloud'])
     && rec.recommendedModels['minds-cloud'].length > 0;
   const imageListLive = liveImageModels.length > 0 || (mindsHubRead && Array.isArray(rec.imageModels));
+  /* Where the MindsHub list came from: 'live' from a listing that worked, or
+     'stored' when the listing failed and cowork-server served the ids its last
+     good listing stored, with no labels, effort levels or grouping. The marker
+     describes the 'minds-cloud' list, so it moves with that list: it is
+     replaced whenever a response carries a non-empty one, and kept when the
+     list is kept. Keeping the held marker whenever a response leaves it out,
+     the way the maps below keep theirs, would hold 'stored' past a new list
+     that carries no marker, and App would retry that list forever. A missing
+     marker (an older server) reads as live. */
+  const asMindsCatalog = (marker) => (marker === 'stored' ? 'stored' : 'live');
+  const mindsCatalog = asMindsCatalog(mindsHubRead ? rec.mindsCatalog : base.mindsCatalog);
   const imageModels = liveImageModels.length
     ? (keepOrder ? keepListOrder(base.imageModels, liveImageModels) : liveImageModels)
     : (imageListLive ? [] : (Array.isArray(base.imageModels) ? base.imageModels : []));
@@ -358,6 +388,7 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
       overlayLists(base.recommendedModels, rec.recommendedModels, keepOrder ? keepListOrder : null),
     ),
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
+    mindsCatalog,
     imageModels,
     imageModelDefault: (typeof rec.imageModelDefault === 'string' && rec.imageModelDefault)
       || (imageListLive ? '' : base.imageModelDefault) || '',
@@ -421,17 +452,28 @@ export function showJevSwitch(routing, codingProviderType) {
   return routing.mode === 'jev' || routing.mode === 'off' || codingProviderType === 'minds-cloud';
 }
 
+/** Whether zero data retention keeps Jev off, whatever the switch says. Sent by servers with ZDR. */
+export function jevOffForZdr(routing) {
+  return !!routing && typeof routing === 'object' && routing.zdr === true;
+}
+
+/** Whether Jev is off only because the server couldn't read ZDR, so Settings mustn't name ZDR. */
+export function zdrUnknown(routing) {
+  return jevOffForZdr(routing) && routing.zdrState === 'unknown';
+}
+
 /**
  * The "Use Jev for classification" switch. Shown when the server has the
  * setting (a server always sends every setting it knows). The agent's
  * classify() runs on Jev, which only MindsHub serves, so the switch is usable,
  * and on unless turned off, only while the coding model runs on MindsHub;
- * elsewhere it shows off and locked.
+ * elsewhere it shows off and locked. Under zero data retention (`zdr`) MindsHub
+ * refuses Jev, so it shows off and locked there too.
  */
-export function jevClassifySwitch(settings, codingProviderType) {
+export function jevClassifySwitch(settings, codingProviderType, zdr = false) {
   const shown = typeof settings?.jevClassifyEnabled === 'boolean';
-  const available = codingProviderType === 'minds-cloud';
-  return { shown, available, checked: available && settings?.jevClassifyEnabled !== false };
+  const available = codingProviderType === 'minds-cloud' && !zdr;
+  return { shown, available, zdr, checked: available && settings?.jevClassifyEnabled !== false };
 }
 
 // ─── Role row copy ──────────────────────────────────────────────────
@@ -653,7 +695,8 @@ export function buildModelOptions(
       // `label` for the same reason. lib/modelPickerOptions builds both the same
       // way, so the pickers agree.
       ...unavailableModelFields(modelEnabled, modelDisabledReasons, m, modelCoveredByTier),
-      // Which plan covers it (ENG-4186); ModelSelect shows it on a paid plan.
+      // Which plan covers it. ModelSelect names it on a paid plan's
+      // open rows, and on Free's wallet-locked rows as the plan to buy.
       ...(modelCoveredByTier?.[m] ? { coveredByTier: modelCoveredByTier[m] } : {}),
       ...(latest.has(m) ? { note: tr('latestNote') } : {}),
       // MindsHub's authoritative serving-vendor field, which decides the picker

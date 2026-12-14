@@ -83,6 +83,31 @@ it('saves a retained setting without changing hidden providers or models', async
   expect(save).toHaveBeenCalledWith({ actFirst: false });
 });
 
+it('offers the inline charts and widgets toggle, on by default, and saves it off (ENG-4904)', async () => {
+  const save = vi.fn(async () => ({}));
+  const { inlineVisuals: _unset, ...withoutIt } = settings;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Inline charts and widgets' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ inlineVisuals: false });
+});
+
+it('offers Suggest next steps, on by default, and saves it off (ENG-5349)', async () => {
+  const save = vi.fn(async () => ({}));
+  const withoutIt = { ...settings };
+  delete withoutIt.proactiveMode;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Suggest next steps' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ proactiveMode: false });
+});
+
 it.each(['no_credits', 'allowance_used', 'paused', 'slow_down', 'billing_unavailable'])('keeps provider refusals neutral: %s', (kind) => {
   render(<><MindsProbeNotice notice={{ kind }} /><UnavailableModelHint label="Configured model" /></>);
   expect(screen.getByText(/configured provider is unavailable/)).toBeInTheDocument();

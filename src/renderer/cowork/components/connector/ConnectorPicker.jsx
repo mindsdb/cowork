@@ -25,6 +25,8 @@ import { Card } from '../ui/Card';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { Alert, Badge, EmptyState, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 
 // Category → fallback Ico name when a connector doesn't ship its own
 // flat icon. Keep this map small and obvious; "other" → generic puzzle.
@@ -128,7 +130,7 @@ function ConnectorLogo({ connector, size = 22 }) {
   if (connector.logo_url) {
     return (
       <img
-        src={connector.logo_url}
+        src={publicAsset(connector.logo_url)}
         alt=""
         className="object-contain"
         style={{ width: size, height: size }}
@@ -160,6 +162,7 @@ const ConnectorTile = memo(function ConnectorTile({ connector, onPick }) {
         <span className="flex items-center gap-1.5 min-w-0">
           <span className="font-[family-name:var(--font-display)] font-semibold text-base text-ink tracking-[0] truncate">{connector.label || connector.id}</span>
           {connector.custom && <Badge variant="accent" size="xs" className="shrink-0">{t('connectionCard.custom')}</Badge>}
+          {connector.bot && <Badge variant="muted" size="xs" className="shrink-0">{t('connectorPicker.bot')}</Badge>}
           {/* Spec-driven, not per-connector code: any connector that sets
               `notice` in its JSON gets the badge, and one that doesn't gets
               no extra markup at all. */}
@@ -349,12 +352,14 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
     };
   }, [open, offersBuild]);
 
-  // Main says whether this desktop server keeps custom MCP settings; asked on
-  // each open and hidden until it answers. Never in org mode.
-  const offersMcpUrl = Boolean(onAddMcpUrl);
+  // The host says whether custom MCP servers can be added here: on desktop main,
+  // on the web cowork-server's config. Asked on each open, hidden until it answers.
+  // Desktop keeps them out of org mode, where its server refuses them. The mobile
+  // app's webview opens no sign-in pop-up, so it offers none.
+  const offersMcpUrl = Boolean(onAddMcpUrl) && (host.isWeb || !orgMode) && !host.isMobileShell;
   const [mcpUrlAllowed, setMcpUrlAllowed] = useState(false);
   useEffect(() => {
-    if (!open || orgMode || !offersMcpUrl || typeof host.customMcpAvailable !== 'function') return undefined;
+    if (!open || !offersMcpUrl || typeof host.customMcpAvailable !== 'function') return undefined;
     let live = true;
     host.customMcpAvailable().then((available) => {
       if (live) setMcpUrlAllowed(available === true);
@@ -365,14 +370,16 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
       live = false;
       setMcpUrlAllowed(false);
     };
-  }, [open, orgMode, offersMcpUrl]);
+  }, [open, offersMcpUrl]);
 
-  // Auto-focus the search input when the picker opens.
+  // Auto-focus the search input when the picker opens. Not on a phone, where
+  // the keyboard would come up over the list before anyone asked to search.
+  const { isMobile: phone } = useBreakpoint();
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, phone]);
 
   // Esc-to-close + portal + body-scroll lock all live in <Modal>.
 
@@ -414,7 +421,7 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
   }, [filtered]);
 
   const canBuildCustom = offersBuild && buildAllowed;
-  const canAddMcpUrl = offersMcpUrl && !orgMode && mcpUrlAllowed;
+  const canAddMcpUrl = offersMcpUrl && mcpUrlAllowed;
   const trimmedQuery = query.trim();
   const offerBuildForQuery = canBuildCustom && Boolean(trimmedQuery) && !queryMatchesAny;
 
@@ -448,11 +455,15 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
               // width, and the UA focus ring uses outline-style:auto whose
               // width the browser controls — so it kept painting a second,
               // inner ring inside the wrapper's .focus-within-ring.
-              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-[13.5px] text-ink"
+              // 16px on a phone: iOS zooms the page into a smaller field.
+              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-[13.5px] max-sm:text-[16px] text-ink"
+              enterKeyHint="search"
             />
           </label>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* One row on a phone too, scrolling sideways if it must, so the
+            list starts higher. */}
+        <div className="flex items-center gap-2 flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
           <Select
             variant="pill"
             label={t('connectorPicker.filterBy')}

@@ -1249,6 +1249,32 @@ describe('billing + provisioning events (ENG-1533)', () => {
   });
 });
 
+describe('home_gallery_shown', () => {
+  it('says whether the opening came on a first visit and from a website link', async () => {
+    const fetchMock = mockFetch();
+    const { trackGalleryShown } = await importAnalytics();
+
+    trackGalleryShown('mode', { firstVisit: true, fromLink: true });
+
+    const { properties } = await sentEvent(fetchMock, 'home_gallery_shown');
+    expect(properties.how).toBe('mode');
+    expect(properties.first_visit).toBe(true);
+    expect(properties.from_link).toBe(true);
+  });
+
+  it('sends both as false when neither is said', async () => {
+    const fetchMock = mockFetch();
+    const { trackGalleryShown } = await importAnalytics();
+
+    trackGalleryShown('button');
+
+    const { properties } = await sentEvent(fetchMock, 'home_gallery_shown');
+    expect(properties.how).toBe('button');
+    expect(properties.first_visit).toBe(false);
+    expect(properties.from_link).toBe(false);
+  });
+});
+
 describe('upgrade_clicked', () => {
   /* capture() stamps `surface` with the client type after the caller's
      properties, so a card sent as `surface` never reached PostHog. These run
@@ -1424,11 +1450,9 @@ describe('chat_turn_failed', () => {
 
 // ─── aid: the join key between anton's cost events and an identified user ────
 //
-// The defect is structural: `turn_completed` carries `aid` on 100% of events
-// and an identified person on 0%; these events are the mirror image. These pin
-// that the key lands, that it is a PROPERTY and never an identity (ENG-713 was
-// an over-merge incident, and `aid` is machine-grain so aliasing on it would be
-// unrecoverable), and that web never carries it.
+// Desktop events carry the installation ID as a property, so a query can
+// associate agent events with a signed-in account. Multiple accounts can share
+// an installation. The ID must never become a person alias or appear on web.
 describe('anton install id (aid) stamping', () => {
   beforeEach(() => {
     hostState.isElectron = true;
@@ -1509,9 +1533,8 @@ describe('anton install id (aid) stamping', () => {
   });
 
   it('stamps it on an IDENTIFIED event — the whole point of the join', async () => {
-    // The key is worthless unless it lands on an event that also knows who the
-    // person is. That pairing is what makes anton's anonymous cost rows
-    // attributable, so it is asserted directly rather than inferred.
+    // The account ID and installation ID on one desktop event let queries
+    // associate Anton's installation-keyed cost rows with the account.
     const event = await captureWith('a1b2c3d4e5f60718', { identified: true });
     expect(event).toBeDefined();
     expect(event.properties.aid).toBe('a1b2c3d4e5f60718');
@@ -2024,6 +2047,95 @@ describe('console handoff attribution', () => {
   });
 });
 
+describe('website handoff attribution', () => {
+  const ARRIVAL = { useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres-q4', content: 'ad-7' };
+  const PROPS = {
+    entry_use_case: 'slides', entry_start: 'make', entry_landing: 'slides-maker', entry_campaign: 'pres-q4', entry_content: 'ad-7',
+  };
+
+  it('records where the visitor came from on the arrival, the first message and the task', async () => {
+    hostState.isElectron = false;
+    const fetchMock = mockFetch();
+    const {
+      setEntryAttribution, trackComposerReady, trackNewTaskMessageSent, trackAgentSessionStarted,
+    } = await importAnalytics();
+
+    trackComposerReady('site', null, false, null, { arrival: ARRIVAL });
+    setEntryAttribution('site', null, null, ARRIVAL);
+    trackNewTaskMessageSent({ text: 'A deck about our Q4 plan', start: { start_kind: 'free_text' } });
+    trackAgentSessionStarted();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    const bodies = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    const byEvent = (name) => bodies.find((b) => b.event === name);
+    expect(byEvent('composer_ready').properties).toMatchObject({
+      entry_source: 'site', example_id: null, prefilled: false, composer_blocked: false, ...PROPS,
+    });
+    expect(byEvent('new_task_message_sent').properties).toMatchObject({ via: 'site_link', ...PROPS });
+    expect(byEvent('agent_session_started').properties).toMatchObject({ entry_source: 'site', ...PROPS });
+    for (const body of bodies) {
+      expect(body.properties).not.toHaveProperty('entry_placement');
+      // Never the link itself.
+      expect(JSON.stringify(body)).not.toMatch(/usecase=|from=site|https?:\/\/[^"]*slides-maker/);
+    }
+  });
+
+  it('records only the values the link carried', async () => {
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+
+    trackComposerReady('site', null, false, null, { arrival: { useCase: 'slides', start: null, landing: null } });
+    const { properties } = await sentEvent(fetchMock, 'composer_ready');
+    expect(properties.entry_use_case).toBe('slides');
+    for (const key of ['entry_start', 'entry_landing', 'entry_campaign', 'entry_content']) {
+      expect(properties).not.toHaveProperty(key);
+    }
+  });
+
+  it('attributes one task only, like a console link', async () => {
+    const fetchMock = mockFetch();
+    const { setEntryAttribution, trackNewTaskMessageSent, trackAgentSessionStarted } = await importAnalytics();
+
+    setEntryAttribution('site', null, null, ARRIVAL);
+    trackNewTaskMessageSent({ text: 'x' });
+    trackAgentSessionStarted();
+    trackNewTaskMessageSent({ text: 'y' });
+    trackAgentSessionStarted();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+
+    const [, , sent, session] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    expect(sent.properties.via).toBe('composer');
+    expect(sent.properties).not.toHaveProperty('entry_use_case');
+    expect(session.properties).not.toHaveProperty('entry_source');
+    expect(session.properties).not.toHaveProperty('entry_campaign');
+  });
+
+  it('lets a gallery start keep its own via, still crediting the website', async () => {
+    const fetchMock = mockFetch();
+    const { setEntryAttribution, trackNewTaskMessageSent } = await importAnalytics();
+
+    setEntryAttribution('site', null, null, ARRIVAL);
+    trackNewTaskMessageSent({ text: 'x', startVia: 'gallery' });
+    const { properties } = await sentEvent(fetchMock, 'new_task_message_sent');
+    expect(properties).toMatchObject({ via: 'gallery', ...PROPS });
+  });
+
+  it('adds none of these to a console handoff', async () => {
+    const fetchMock = mockFetch();
+    const { setEntryAttribution, trackNewTaskMessageSent, trackComposerReady } = await importAnalytics();
+
+    trackComposerReady('console', 'classic-snake-game', true);
+    setEntryAttribution('console', 'classic-snake-game');
+    trackNewTaskMessageSent({ text: 'x' });
+    const ready = await sentEvent(fetchMock, 'composer_ready');
+    const sent = await sentEvent(fetchMock, 'new_task_message_sent');
+    expect(sent.properties.via).toBe('console_link');
+    for (const { properties } of [ready, sent]) {
+      for (const key of Object.keys(PROPS)) expect(properties).not.toHaveProperty(key);
+    }
+  });
+});
+
 describe('artifact_stats_opened', () => {
   it('carries the artifact, its access mode and whether it has views', async () => {
     const fetchMock = mockFetch();
@@ -2128,10 +2240,23 @@ describe('artifact sharing events', () => {
     const common = { artifact_id: 'a1', artifact_type: 'html', entry: 'list', report_id: 'rep-9', sso_organization_id: 'org-share' };
     expect((await sentEvent(fetchMock, 'artifact_share_opened')).properties).toMatchObject({ ...common, is_shared: null });
     expect((await sentEvent(fetchMock, 'artifact_access_change_failed')).properties)
-      .toMatchObject({ ...common, reason: 'share_org_not_allowed' });
+      .toMatchObject({ ...common, reason: 'share_org_not_allowed', http_status: null });
     expect((await sentEvent(fetchMock, 'artifact_link_copied')).properties).toMatchObject(common);
     expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties)
       .toMatchObject({ ...common, kind: 'export', format: 'pdf' });
+  });
+
+  it('a failed save carries its HTTP status, and nothing it was not given', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactAccessChangeFailed } = await importAnalytics();
+
+    trackArtifactAccessChangeFailed({ artifactId: 'a1', entry: 'viewer', reason: 'server_error', status: 503, message: 'planted-message-9f3' });
+
+    const props = (await sentEvent(fetchMock, 'artifact_access_change_failed')).properties;
+    expect(props).toMatchObject({ reason: 'server_error', http_status: 503 });
+    expect(props).not.toHaveProperty('status');
+    expect(JSON.stringify(props)).not.toMatch(/planted-message-9f3/);
   });
 
   describe('the organization the action ran under', () => {
@@ -2471,11 +2596,11 @@ describe('Compare Models events', () => {
     const { trackComparisonStarted } = await importAnalytics();
     trackComparisonStarted(
       { id: 'cmp-1', title: 'A secret prompt', sourceProjectId: 'p-1', sides: [{ model: 'kimi', reasoningEffort: null }, { model: 'qwen', reasoningEffort: 'xhigh' }] },
-      { fileCount: 2, exampleId: 'website' },
+      { fileCount: 2 },
     );
     const { properties } = await sentEvent(fetchMock, 'comparison_started');
     expect(properties).toMatchObject({
-      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2, example_id: 'website',
+      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2,
     });
     expect(properties.effort_a).toBeUndefined();
     expect(JSON.stringify(properties)).not.toContain('secret');
@@ -2716,6 +2841,25 @@ describe('next steps under an answer', () => {
     analytics.trackNextStepClicked({ step: 'schedule', resultKind: 'research', position: 1 });
     const event = await sentEvent(fetchMock, 'next_step_clicked');
     expect(event.properties).toMatchObject({ step: 'schedule', result_kind: 'research', position: 1 });
+  });
+});
+
+describe('finished tasks on Home', () => {
+  it('names its task on every event, so a turn sent after a click joins it', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueShown('conv-9', { state: 'answer', ageDays: 1 });
+    analytics.trackContinueClicked('conv-9', { action: 'open', state: 'answer' });
+    expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', state: 'answer' });
+  });
+
+  it('leaves out a client placeholder id, which matches nothing on the server', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueClicked('tmp-123', { state: 'answer' });
+    const event = await sentEvent(fetchMock, 'home_continue_clicked');
+    expect(event.properties.conversation_id).toBeUndefined();
   });
 });
 

@@ -349,3 +349,19 @@ describe('"Shared with you" on the page', () => {
     });
   });
 });
+
+describe('the gallery under an empty page (ENG-4923)', () => {
+  beforeEach(() => { fetchSharedLiveApps.mockResolvedValue([]); });
+
+  it('shows the starters under the empty card while there are no artifacts', async () => {
+    render(<ArtifactsView artifacts={[]} projects={[GENERAL]} starters={<div>Gallery row</div>} />);
+    expect(await screen.findByText('No artifacts yet')).toBeInTheDocument();
+    expect(screen.getByText('Gallery row')).toBeInTheDocument();
+  });
+
+  it('leaves them out once there is an artifact', async () => {
+    render(<ArtifactsView artifacts={[page]} projects={[GENERAL]} starters={<div>Gallery row</div>} />);
+    expect((await screen.findAllByText(page.title))[0]).toBeInTheDocument();
+    expect(screen.queryByText('Gallery row')).toBeNull();
+  });
+});

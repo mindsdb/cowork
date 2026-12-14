@@ -20,7 +20,6 @@ import {
   fetchActiveProject,
   fetchArtifacts,
   fetchProjects,
-  unpublishArtifact,
 } from '../../api';
 import { ArtifactViewer } from '../artifact';
 import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
@@ -30,7 +29,8 @@ import { ConfirmModal } from '../ConfirmModal';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
-import { noPreviewDownloadedNote, artifactOpenTarget, needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
+import { noPreviewDownloadedNote, artifactOpenTarget } from '../../lib/artifactActions';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../../lib/liveAppSharing';
 import { liveAppLines, liveAppOpenAddress } from '../../lib/liveAppState';
 import { useLiveAppStates } from '../../hooks/useLiveAppStates';
@@ -48,10 +48,10 @@ import {
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { deleteArtifactAndSync, onArtifactRenamed } from '../../lib/artifactsStore';
+import { noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import { canRemoveFromProject } from '../../lib/orgSharing';
+import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
-import { reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
-import { stopSharingNotice } from '../artifact/publish/linkLeftLive';
 
 // Map a file extension to a glyph from `Icons.jsx`. Buckets group
 // extensions that read the same at glance — code files all get the
@@ -104,6 +104,7 @@ export function WorkingFolderLive({
   onOpenDoc,
 }) {
   const { t } = useTranslation('shell');
+  const { t: tp } = useTranslation('projects');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   // Re-read when a turn starts or ends; the end is when the agent launches an app.
@@ -208,7 +209,7 @@ export function WorkingFolderLive({
    * and its row scrolls into view: the rail scrolls, and the copy may land
    * out of sight, or past the collapsed list's end, where it would be hidden.
    */
-  // A doc renamed in its editor, opened here or anywhere else: the rail does not refetch.
+  // An artifact renamed from any surface, or a store load: the rail does not refetch.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     setArtifacts((prev) => withArtifactTitle(prev, id, title));
   }), []);
@@ -288,6 +289,8 @@ export function WorkingFolderLive({
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
+  // Someone else's artifact the project's owner is removing (ENG-4943).
+  const [removeTarget, setRemoveTarget] = useState(null);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   const [docArt, setDocArt] = useState(null);
@@ -379,6 +382,13 @@ export function WorkingFolderLive({
         label: t('common.delete'), icon: Ico.trash(14), danger: true, disabled: busy,
         onClick: () => setPendingDeleteArtifact(a),
       },
+      // Someone else's artifact in the caller's own project: delete it or
+      // give it back (ENG-4943).
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && { divider: true },
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && {
+        label: tp('projectSharing.remove.menuItem'), icon: Ico.trash(14), danger: true, disabled: busy,
+        onClick: () => setRemoveTarget(a),
+      },
     ].filter(Boolean);
   };
   const openLiveApp = async (address) => {
@@ -431,21 +441,7 @@ export function WorkingFolderLive({
     const previous = a;
     setArtifacts((prev) => prev.filter((r) => r.path !== a.path));
     try {
-      // Unpublish first so deletion never leaves an orphaned public copy.
-      // The server enforces the same rule as a backstop. Skipped in org mode —
-      // see needsClientUnpublishBeforeDelete.
-      let leftLive = '';
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: a.publishedUrl });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(a.path));
-        reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a), leftLive: !!leftLive });
-      }
-      // Deletion is centralized through cowork-server (not shell.trashItem),
-      // so it works in every shell and the server's unpublish-before-delete
-      // guard always runs.
-      await deleteArtifactAndSync(a);
-      // On Web that guard is the takedown, and the delete fails without it.
-      if (!clientUnpublishes && a.publishedUrl) reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a) });
+      const { leftLive } = await deleteArtifactWithPage(a, { orgMode, entry: 'rail_delete' });
       // The page itself is still open to anyone with its link.
       if (leftLive) setRowNote(leftLive);
     } catch (e) {
@@ -696,6 +692,18 @@ export function WorkingFolderLive({
           const target = pendingDeleteArtifact;
           setPendingDeleteArtifact(null);
           if (target) onDeleteArtifact(target);
+        }}
+      />
+
+      <RemoveArtifactDialog
+        artifact={removeTarget}
+        project={effectiveProject}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(action) => {
+          const target = removeTarget;
+          setArtifacts((prev) => prev.filter((r) => r.path !== target?.path));
+          if (action === REMOVE_ACTION.DELETE && target) noteArtifactDeleted(target);
+          revalidate().catch(() => {});
         }}
       />
 

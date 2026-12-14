@@ -3,6 +3,9 @@
 // and files along ("move everything", default on). The actual move +
 // (optional) object relocation happens server-side; the parent's onConfirm
 // creates the project if it's new, then calls the move endpoint.
+//
+// `tasks` is one task from a row's menu, or several from a list's selection
+// (ENG-4937); the choices apply to each.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
@@ -10,7 +13,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { Button, Checkbox, Input } from './ui';
 import { useTranslation } from '../../lib/i18n';
 
-export default function MoveToProjectModal({ open, task, projects = [], onClose, onConfirm }) {
+export default function MoveToProjectModal({ open, tasks = [], projects = [], onClose, onConfirm }) {
   const { t } = useTranslation('projects');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);   // existing project name
@@ -18,6 +21,8 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
 
+  const task = tasks.length === 1 ? tasks[0] : null;
+  const taskKey = tasks.map((x) => x?.id).join(',');
   // Reset each time the modal opens for a (possibly different) task.
   useEffect(() => {
     if (open) {
@@ -29,9 +34,12 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
       const timer = setTimeout(() => inputRef.current?.focus(), 30);
       return () => clearTimeout(timer);
     }
-  }, [open, task?.id]);
+  }, [open, taskKey]);
 
-  const currentName = task?.projectName || '';
+  // The project every task is already in, if they share one: moving there
+  // would do nothing, so it isn't offered.
+  const names = [...new Set(tasks.map((x) => x?.projectName || ''))];
+  const currentName = names.length === 1 ? names[0] : '';
   const q = query.trim();
 
   const candidates = useMemo(() => {
@@ -74,7 +82,9 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
       <ModalHeader
         id="move-modal-title"
         title={t('moveToProjectModal.title')}
-        subtitle={task?.title ? t('moveToProjectModal.subtitleNamed', { title: task.title }) : t('moveToProjectModal.subtitle')}
+        subtitle={tasks.length > 1
+          ? t('moveToProjectModal.subtitleMany', { count: tasks.length })
+          : task?.title ? t('moveToProjectModal.subtitleNamed', { title: task.title }) : t('moveToProjectModal.subtitle')}
         onClose={onClose}
       />
       <ModalBody>
@@ -122,7 +132,9 @@ export default function MoveToProjectModal({ open, task, projects = [], onClose,
 
           {!candidates.length && !canCreateNew && (
             <div className="py-[10px] px-1 text-sm opacity-60">
-              {currentName ? t('moveToProjectModal.alreadyIn', { name: currentName }) : t('moveToProjectModal.noOtherProjects')}
+              {currentName
+                ? (tasks.length > 1 ? t('moveToProjectModal.alreadyInMany', { name: currentName }) : t('moveToProjectModal.alreadyIn', { name: currentName }))
+                : t('moveToProjectModal.noOtherProjects')}
             </div>
           )}
         </div>

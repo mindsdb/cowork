@@ -16,7 +16,8 @@ import Select from './ui/Select.jsx';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels } from '../lib/modelPickerOptions';
+import { routerDetailFields } from './ModelSelect.jsx';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions,
 } from '../code/reasoning';
@@ -74,7 +75,15 @@ export function ModelEffortPicker({
       ];
     }
     return [
-      { value: MODEL_ROUTER_ID, label: modelRouterLabel(), maker: 'mindshub', title: t('composer.model.routerTitle') },
+      {
+        value: MODEL_ROUTER_ID,
+        label: modelRouterLabel(),
+        maker: 'mindshub',
+        title: t('composer.model.routerTitle'),
+        // A bar request under Model Router carries no effort, so the quick
+        // edit runs at its own default rather than the saved one.
+        ...routerDetailFields(modelRouterStatus(models || [], modelMeta, null, DEFAULT_EFFORT)),
+      },
       ...buildModelPickerOptions(models || [], modelMeta),
     ];
   }, [operatorPicker, operatorModels, models, modelMeta, t]);

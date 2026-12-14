@@ -60,10 +60,11 @@ export const ArtifactStatusTeams = createContext([]);
 // Names a hover lists before "and N more".
 const HINT_NAMES = 5;
 
-/* Who a restricted artifact reaches, named, for its badge's hover once its
-   card knows (MindsHub mode reads it: useArtifactAudiences). Mounted only
-   while the hover is open, so a list of rows asks nothing until then. */
-function AudienceHint({ audience, orgName }) {
+/* Who a restricted artifact or project reaches, named, for its badge's hover
+   once its card knows (MindsHub mode reads an artifact's: useArtifactAudiences;
+   ProjectAccessTag passes its owner's project access). Mounted only while the
+   hover is open, so a list of rows asks nothing until then. */
+export function AudienceHint({ audience, orgName }) {
   const { t } = useTranslation('artifacts');
   const items = useRecipientItems(
     { teamIds: audience.teamIds, userIds: audience.userIds, emails: audience.emails },

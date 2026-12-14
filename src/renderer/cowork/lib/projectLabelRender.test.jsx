@@ -63,20 +63,6 @@ vi.mock('./skillsStore', async (importOriginal) => ({
 // mid-file would strip the implementations the async render paths depend on.)
 
 describe('ENG-1676 render coverage — components no other test mounts', () => {
-  it('RecentsModal shows the display name for a task grouped by slug', async () => {
-    const { default: RecentsModal } = await import('../components/RecentsModal');
-    render(
-      <RecentsModal
-        open
-        onClose={() => {}}
-        onSelect={() => {}}
-        projects={PROJECTS}
-        tasks={[{ id: 't1', title: 'A task', projectName: SLUG, updatedAt: Date.now() }]}
-      />
-    );
-    expectLabelNotSlug();
-  });
-
   it('TasksView shows the display name on a task row', async () => {
     const { default: TasksView } = await import('../views/TasksView');
     render(

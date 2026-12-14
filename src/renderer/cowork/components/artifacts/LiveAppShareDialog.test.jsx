@@ -51,7 +51,7 @@ describe('LiveAppShareDialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Allow' }));
 
     const message = await within(dialog).findByText(
-      'ben@example.com can now duplicate it. They find it under "Apps you can duplicate" on their Live Artifacts page, '
+      'ben@example.com can now duplicate it. They find it under "Apps you can duplicate" on their Artifacts page, '
         + 'with your email.',
     );
     expect(shareLiveApp).toHaveBeenCalledWith({ projectId: 'p1', slug: 'table-counts', email: 'ben@example.com' });
@@ -68,7 +68,7 @@ describe('LiveAppShareDialog', () => {
     expect(within(dialog).queryByLabelText("Colleague's email")).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Allow' }));
 
-    expect(await within(dialog).findByText(/^Everyone on this stack can now duplicate it\. They find it under "Apps you can duplicate" on their Live Artifacts page/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/^Everyone on this stack can now duplicate it\. They find it under "Apps you can duplicate" on their Artifacts page/)).toBeInTheDocument();
     expect(shareLiveApp).toHaveBeenCalledWith({ projectId: 'p1', slug: 'table-counts', everyone: true });
   });
 

@@ -77,7 +77,6 @@ export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {})
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, iframeRef]);
 
   // New room (a panel opening, the window resized): measured again at the

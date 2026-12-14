@@ -204,8 +204,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Ihr erstes Live-Artefakt",
-    "body": "Ihr erstes Live-Artefakt ist fertig und befindet sich hier. Öffnen Sie es jederzeit, oder veröffentlichen Sie es, um eine Live-URL zu teilen.",
+    "ariaLabel": "Ihr erstes Artefakt",
+    "body": "Ihr erstes Artefakt ist fertig und befindet sich hier. Öffnen Sie es jederzeit, oder veröffentlichen Sie es, um eine Live-URL zu teilen.",
     "gotIt": "Verstanden",
     "showMe": "Zeigen"
   }

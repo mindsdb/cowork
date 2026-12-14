@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
 import { changeLocale } from '../lib/i18n';
@@ -309,6 +309,43 @@ describe('fetchRecommendedModels', () => {
   it('returns null on failure so callers keep the lists they have', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect(await fetchRecommendedModels({ refresh: true })).toBeNull();
+  });
+});
+
+/* App keeps retrying a MindsHub list the server marked as stored, so the
+   settings load has to carry the marker, and a save must never send it. */
+describe('fetchSettings carries where the MindsHub list came from', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const stub = (recommended) => {
+    const puts = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      const u = String(url);
+      if (u.includes('/settings/recommended-models')) return jsonRes(recommended);
+      if (method === 'PUT' && u.endsWith('/settings/')) {
+        puts.push(JSON.parse(options.body).values);
+        return jsonRes({ updated: [] });
+      }
+      if (method === 'GET' && u.endsWith('/settings/')) return jsonRes([{ key: 'nav_title', value: 'Cowork' }]);
+      return jsonRes({});
+    }));
+    return puts;
+  };
+
+  it('marks a stored list "stored" and a live one "live"', async () => {
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    expect((await fetchSettings()).mindsCatalog).toBe('stored');
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'live' });
+    expect((await fetchSettings()).mindsCatalog).toBe('live');
+  });
+
+  it('never writes the marker back to the server', async () => {
+    const puts = stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    const settings = await fetchSettings();
+    await updateSettings({ ...settings, mindsCatalog: 'live', navTitle: 'Renamed' });
+    expect(puts).toHaveLength(1);
+    expect(Object.keys(puts[0])).toEqual(['nav_title']);
   });
 });
 
@@ -726,6 +763,42 @@ describe('revealSettingKey — web gate (ENG-932)', () => {
   it('soft-fails to empty when the desktop fetch throws', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect(await revealSettingKey('anthropic')).toBe('');
+  });
+});
+
+describe('revealInferenceKey — Code mode reads the pinned turn key', () => {
+  let calls;
+  const stub = (...responses) => {
+    calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      calls.push(String(url));
+      return responses.shift();
+    }));
+  };
+
+  beforeEach(() => { hostMock.isWeb = false; });
+  afterEach(() => {
+    hostMock.isWeb = true;
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the turn key, never reading the login token', async () => {
+    stub(jsonRes({ value: 'mdb_turn' }));
+    expect(await revealInferenceKey()).toBe('mdb_turn');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/runtime-credential/minds/inference-key');
+  });
+
+  it('throws the server reason when signed in with no turn key yet', async () => {
+    stub(jsonRes({ detail: { code: 'turn_key_unavailable', message: 'The MindsHub credential for this organization is not available.' } }, false, 409));
+    await expect(revealInferenceKey()).rejects.toMatchObject({ status: 409, code: 'turn_key_unavailable' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reads reveal-key only from an older server without the route', async () => {
+    stub(jsonRes({ detail: 'Not Found' }, false, 404), jsonRes({ value: 'jwt-old-server' }));
+    expect(await revealInferenceKey()).toBe('jwt-old-server');
+    expect(calls[1]).toContain('/settings/reveal-key/minds');
   });
 });
 
@@ -1153,6 +1226,20 @@ describe('a refused request with an object detail', () => {
     expect(err).toBeInstanceOf(Error);
     expect(err.message).toBe(DENIED);
     expect(err.status).toBe(403);
+  });
+
+  it('deleteProject asks the server to delete other people\'s work only when told to (ENG-4943)', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteProject({ id: 'proj-1', name: 'shared' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'return' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'delete' });
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[1]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[2]).toMatch(/\/projects\/proj-1\?others_work=delete$/);
   });
 
   it('req shows a plain-text error body, which a JSON read used to consume', async () => {
@@ -1975,6 +2062,28 @@ describe('fetchHubWorkspaces', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toMatch(/\/api\/v1\/hub\/workspaces\/$/);
     expect(calls[0].options.headers['X-MindsHub-Authorization']).toBe('Bearer jwt-abc');
+  });
+});
+
+// The sidecar caches /hub/usage/ for 30s; only a turn's end asks past it, so
+// the route each call names is the whole contract.
+describe('fetchHubUsage', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  let calls;
+  const respond = (res) => {
+    calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => { calls.push(String(url)); return res; }));
+  };
+
+  it('asks past the sidecar cache only when told to', async () => {
+    respond(jsonRes({ reachable: true }));
+
+    await fetchHubUsage();
+    await fetchHubUsage({ refresh: true });
+
+    expect(calls[0]).toMatch(/\/api\/v1\/hub\/usage\/$/);
+    expect(calls[1]).toMatch(/\/api\/v1\/hub\/usage\/\?refresh=true$/);
   });
 });
 

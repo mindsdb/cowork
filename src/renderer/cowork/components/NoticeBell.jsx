@@ -19,13 +19,12 @@ export function badgeText(count) {
   return count > 99 ? '99+' : String(count);
 }
 
-export default function NoticeBell({
-  available, unreadCount = 0, notices = [], listStatus = 'idle', showList, openNotice, markAllRead,
+// The notices as menu rows: the bell's own menu, and the Notifications
+// fly-out in the collapsed rail's More menu (ENG-4923).
+export function useNoticeMenuItems({
+  unreadCount = 0, notices = [], listStatus = 'idle', openNotice, markAllRead,
 }) {
   const { t } = useTranslation('shell');
-  const [open, setOpen] = useState(false);
-  if (!available) return null;
-
   const label = t('notices.ariaLabel', { count: unreadCount });
 
   const rows = notices.map((notice) => {
@@ -81,6 +80,18 @@ export default function NoticeBell({
       onClick: () => markAllRead?.(),
     });
   }
+  return { label, items };
+}
+
+export default function NoticeBell(props) {
+  const { available, unreadCount = 0, showList } = props;
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation('shell');
+  const { label, items } = useNoticeMenuItems(props);
+  // Only with something new to show: an empty bell is one more thing to look
+  // at in the sidebar's header. It stays while its list is open, so marking
+  // everything read there does not pull the list out from under the person.
+  if (!available || (unreadCount === 0 && !open)) return null;
 
   return (
     <Menu

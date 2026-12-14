@@ -21,6 +21,8 @@ import {
   expectedOrganizationHeaders,
   handleOrganizationBoundaryResponse,
 } from '../cowork/lib/organizationRequestBoundary';
+import { clearAccountScopedStateForSignOut } from '../cowork/lib/accountLocalState';
+import { clearDraftsForOrganizationSwitch } from '../cowork/lib/draftStore';
 import { MINDS_KEYCLOAK_URL } from './mindsUrls';
 import { endViewSession } from './viewSession';
 import { isMobileShell } from './mobileShell';
@@ -553,5 +555,15 @@ export const logout = async (): Promise<void> => {
   // browser's session for the next person at the machine. Both settle before
   // Keycloak, whose redirect leaves this page.
   await Promise.allSettled([closeLiveAppPreviewsForSignOut(), endViewSession()]);
+  // Before the redirect leaves this page, so the next person on this browser
+  // cannot read this account's cached conversations or drafts. Drafts go
+  // through their store first, which also deletes attachment bytes from
+  // IndexedDB and stops a pending flush writing them back on pagehide.
+  try {
+    clearDraftsForOrganizationSwitch();
+  } catch {
+    // Never block sign-out; the storage sweep below still runs.
+  }
+  clearAccountScopedStateForSignOut();
   await keycloak.logout({ redirectUri });
 };

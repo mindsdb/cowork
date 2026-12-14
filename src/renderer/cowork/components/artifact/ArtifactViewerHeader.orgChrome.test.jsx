@@ -1,8 +1,4 @@
 // What the preview window offers, per deployment mode.
-//
-// Org mode is a review surface for MVP: sharing controls and the actions kebab
-// are not part of it, and both used to render there because the header only ever
-// asked about capabilities. Delete stays reachable from the gallery card.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -119,14 +115,12 @@ describe('preview window chrome in org mode', () => {
     expect(report).toHaveBeenLastCalledWith(artifact.projectId, artifact.id);
   });
 
-  // The ⋯ menu stays hidden: its entries are OS/file actions plus `/publish`
-  // routes, none of which an org deployment can answer. Sharing is the one
-  // affordance that was wrongly grouped with them.
-  it('still hides the OS/file actions menu', () => {
+  // The ⋯ menu holds only Reload and Delete, both of which work in org mode.
+  it('offers the actions menu', () => {
     setOrgMode(true);
     render(<ArtifactViewerHeader {...props} />);
 
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   });
 
   it('keeps the address and close; Comments moved to the revision line', () => {
@@ -142,7 +136,6 @@ describe('preview window chrome in org mode', () => {
 });
 
 describe('preview window chrome on desktop', () => {
-  // The menu's removal must stay mode-scoped, or the assertion above is vacuous.
   it('keeps sharing and the actions menu', () => {
     setOrgMode(false);
     render(<ArtifactViewerHeader {...props} />);

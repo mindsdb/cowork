@@ -51,6 +51,10 @@ import { noteAccountVisit } from './cowork/lib/accountVisit';
 import { captureConsoleHandoff } from './cowork/lib/consoleHandoff';
 import { captureSettingsDeepLink } from './cowork/lib/settingsDeepLink';
 import { captureSignupWelcome } from './cowork/lib/signupWelcome';
+import { captureCustomMcpCompletion, isCustomMcpFinishPage } from './cowork/lib/customMcpFinish';
+import CustomMcpFinishPage from './cowork/components/connector/CustomMcpFinishPage';
+import { captureOAuthCompletion, isOAuthFinishPage } from './cowork/lib/oauthFinish';
+import OAuthFinishPage from './cowork/components/connector/OAuthFinishPage';
 import { keycloak, mobileSession, mobileShellAdapter } from './lib/keycloak';
 import { keycloakInitOptions } from './lib/mobileAuth';
 import { applyMobileShellDocument, mobileShell } from './lib/mobileShell';
@@ -86,12 +90,19 @@ import { whenI18nReady } from './lib/i18n';
 if (mobileShell) startMobilePush();
 
 // Before the redirect below drops the query string: a console link's
-// ?from=console&mode=…&sample=… has to outlive the Keycloak round trip.
+// ?from=console&mode=…&sample=…, or a website link's ?from=site&usecase=…, has
+// to outlive the Keycloak round trip.
 captureConsoleHandoff();
 // Same for a link into Settings (?settings=appearance&section=branding).
 captureSettingsDeepLink();
 // And a brand-new account's landing (?welcome=1&from=desktop, ENG-4288).
 captureSignupWelcome();
+// And a sign-in's one-time id, carried in the fragment.
+captureCustomMcpCompletion();
+captureOAuthCompletion();
+// A sign-in pop-up shows only its completion page, never the app.
+const page = isCustomMcpFinishPage() ? <CustomMcpFinishPage />
+  : isOAuthFinishPage() ? <OAuthFinishPage /> : <App />;
 
 // Base URL without query params. Keycloak validates redirect URIs strictly.
 const cleanRedirectUri = `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
@@ -124,7 +135,7 @@ void whenI18nReady().then(() => {
   createRoot(root).render(
     <StrictMode>
       {legacyTenant || codeFixture ? (
-        <App />
+        page
       ) : mobileShell ? (
         <MobileShellRoot
           shell={mobileShell}
@@ -133,7 +144,7 @@ void whenI18nReady().then(() => {
           onTokens={bindOrganizationCacheTokens}
           session={mobileSession}
         >
-          <App />
+          {page}
         </MobileShellRoot>
       ) : (
         // Hold mounting until auth resolves, so the first API probe has a token.
@@ -143,7 +154,7 @@ void whenI18nReady().then(() => {
           LoadingComponent={<WelcomeLoading />}
           onTokens={bindOrganizationCacheTokens}
         >
-          <App />
+          {page}
         </ReactKeycloakProvider>
       )}
     </StrictMode>

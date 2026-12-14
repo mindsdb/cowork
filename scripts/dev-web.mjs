@@ -11,7 +11,8 @@
 import { createDevWebServer } from './dev-web-vite.mjs';
 import { start, stop, onUnexpectedExit, SERVER_PORT } from './start-server.mjs';
 
-const READY_TIMEOUT_MS = 15000;
+// A fresh checkout's first server start can take about 30 s.
+const READY_TIMEOUT_MS = 60000;
 
 let vite = null;
 let shuttingDown = false;

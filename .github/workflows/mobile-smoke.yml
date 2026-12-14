@@ -2,14 +2,15 @@ name: Mobile smoke
 
 # Unsigned smoke build of the Capacitor shell in mobile/ (ENG-4023): proves the
 # iOS project compiles for the simulator and the Android project assembles a
-# debug APK. No certificates, no store upload; signed release builds live in
+# debug APK and passes the session tests on an emulator. Signed releases live in
 # their own workflows.
 #
 # Node 22, not 20: Capacitor 8's CLI requires Node >= 22.
 
-# `workflow_call` from the PR pipeline (dev-build-deploy.yml, only when the PR
-# touches mobile/, this file, or build-android.yml), so every PR event lands in one run tree.
-# Concurrency belongs to the caller. `workflow_dispatch` for a manual run.
+# `workflow_call` from pr-test-suite.yml when the tested merge changes the mobile
+# shell, its filter, its workflows, or the shared retry action, so every PR
+# event lands in one run tree. Concurrency belongs to the caller.
+# `workflow_dispatch` for a manual run.
 on:
   workflow_call:
   workflow_dispatch:
@@ -67,7 +68,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile
@@ -94,6 +95,8 @@ jobs:
           working-directory: mobile
       - name: Sync Android
         run: npx cap sync android
+        env:
+          COWORK_ENV: staging
       - name: Assemble debug APK
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
@@ -128,3 +131,22 @@ jobs:
           jarsigner -verify -verbose -certs "$aab" > "$RUNNER_TEMP/verify.txt"
           grep -m1 'jar verified' "$RUNNER_TEMP/verify.txt"
           grep -m1 'CN=mobile smoke' "$RUNNER_TEMP/verify.txt"
+      - name: Build the isolated app and instrumentation APKs
+        working-directory: mobile/android
+        run: ./gradlew -PcoworkTestApplicationId :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android device cases on a fresh emulator
+        uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          working-directory: mobile/android
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            bash run-device-tests.sh

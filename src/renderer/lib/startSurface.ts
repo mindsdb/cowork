@@ -22,12 +22,18 @@ export const START_SURFACE_PATTERN = /^[a-z0-9_]{1,48}$/;
  *  `upgrade.open` and `openUpgrade` callers pass. */
 export const UPGRADE_PLACEMENTS = Object.freeze([
   'allowance_card',
+  'balance_card',
   'window_card',
   'model_card',
   'model_picker',
   'usage_bar',
   'usage_settings',
+  'usage_panel',
+  'code_composer',
   'compare',
+  'home',
+  'account_row',
+  'user_menu',
 ] as const);
 
 export type UpgradePlacement = (typeof UPGRADE_PLACEMENTS)[number];

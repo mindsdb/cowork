@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { scheduleState } from '../components/schedule/ScheduleStatusBadge';
 
 // What this device knows about each auto-pause, keyed by schedule id + the
 // time it was paused, so a later pause of the same task counts as new:
@@ -60,7 +59,7 @@ export function pauseKey(schedule) {
 }
 
 export function autoPaused(schedules) {
-  return (schedules || []).filter((s) => s.autoPausedAt && scheduleState(s) === 'auto_paused');
+  return (schedules || []).filter((s) => s.autoPausedAt && s.state === 'auto_paused');
 }
 
 export function unseenAutoPauses(schedules, reviewed) {

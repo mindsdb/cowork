@@ -21,7 +21,6 @@ export class FormErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.components.datavault.FormErrorBoundary", "ERROR", "datavaultformpanel_render_crash", '[DataVaultFormPanel] render crash', error, info);
   }
 

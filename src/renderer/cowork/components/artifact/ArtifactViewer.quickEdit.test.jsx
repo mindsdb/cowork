@@ -69,7 +69,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck,
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({
@@ -144,6 +148,7 @@ import { ArtifactViewer } from './ArtifactViewer';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
   id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa',
@@ -245,6 +250,34 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(bar()).not.toBeNull();
   });
 
+  // A change asked for on a voice call goes through this bar, as typed.
+  it('takes a change asked for by voice through the bar, and forgets the viewer once closed', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'route', route: 'edit', confidence: 0.94, ms: 80 },
+      applied,
+    ));
+    const { unmount } = renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+
+    let said;
+    await act(async () => { said = await changeArtifactOnScreen('Make the title blue'); });
+    expect(said).toMatch(/^Asked for the change to "/);
+    expect(await within(thread()).findByText('Made the title blue.')).toBeInTheDocument();
+    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].message).toBe('Make the title blue');
+    unmount();
+    expect(artifactsOnScreen()).toEqual([]);
+  });
+
+  it('refuses a change by voice over unsaved edits', async () => {
+    workspaceMock.dirty = true;
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+    await expect(changeArtifactOnScreen('Make the title blue')).rejects.toThrow(/unsaved edits/);
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
+  });
+
   it('applies an edit: posts the request, reloads, and shows the summary with Undo', async () => {
     workspaceApi.streamQuickEdit.mockImplementation(plays(
       { type: 'route', route: 'edit', confidence: 0.94, ms: 80 },
@@ -273,6 +306,31 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(opts.signal).toBeInstanceOf(AbortSignal);
     expect(workspaceMock.load).toHaveBeenCalledTimes(1);
     expect(within(thread()).getByRole('button', { name: 'Undo' })).toBeEnabled();
+  });
+
+  // MindsHub mode publishes a published artifact's change with it (the
+  // server's `published`): the thread says so, and shows the stage meanwhile.
+  it('says Published in the thread when the change went live with the edit', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'progress', stage: 'publishing' },
+      { ...applied, published: true },
+    ));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(await within(thread()).findByText('Published. The live page is up to date.')).toBeInTheDocument();
+  });
+
+  it('says nothing about publishing for a draft', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays({ ...applied, published: null }));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(within(thread()).queryByText(/^Published\./)).toBeNull();
   });
 
   it('sends the earlier messages as history and the new head as the expected revision', async () => {

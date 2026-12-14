@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -33,6 +33,10 @@ vi.mock('../../lib/analytics', () => ({
 
 import { useState } from 'react';
 import SettingsView from './SettingsView';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ENG-3200: edits write straight into App-level `settings`, which outlives the
 // Settings modal. A save the server rejected (a Member changing org-only
@@ -266,6 +270,8 @@ describe('SettingsView appearance request ownership', () => {
     ['Sidebar title text', 'navTitle'],
     ['Greeting text', 'greeting'],
   ])('flushes the latest %s edit once when closed mid-debounce', async (label, key) => {
+    // Fake setTimeout that follows the wall clock, so the debounce's wait is a clock move.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     const latest = { current: null };
     const onSave = vi.fn(async () => ({}));
     render(<Harness onSave={onSave} latest={latest} />);
@@ -276,7 +282,7 @@ describe('SettingsView appearance request ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle' }));
     await waitFor(() => expect(latest.current[key]).toBe('Latest'));
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ [key]: 'Latest' });
-    await new Promise((resolve) => setTimeout(resolve, 650));
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 

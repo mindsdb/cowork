@@ -6,6 +6,7 @@
  * below.
  *
  * Requests take snake_case: `PUT /skills/{slug}/sharing`,
+ * `PUT /projects/{id}/sharing`,
  * `PUT /artifacts/workspace/{project}/{id}/access` (MindsHub mode) and
  * `POST /publish` (desktop). Answers come back camelCase only: a skill's
  * `access`, an artifact's access and its card, and
@@ -291,6 +292,20 @@ export function skillAccessRequest(audience, { alwaysOn }) {
 }
 
 /**
+ * `PUT /projects/{id}/sharing`'s body (ENG-4943): who can see the project,
+ * and, when the save adds people, whether MindsHub emails them (`notify`, a
+ * plain flag on this route, left out unless asked).
+ *
+ * @param {Pick<import('./sharingContract').Audience, 'orgAllowed' | 'teamIds' | 'userIds'>} audience
+ * @param {{ notify?: boolean | null }} [options]
+ * @returns {import('./sharingContract').ProjectAccessPayload}
+ */
+export function projectAccessRequest(audience, { notify = null } = {}) {
+  const body = orgAudienceFields(audience);
+  return typeof notify === 'boolean' ? { ...body, [AUDIENCE_FIELD.NOTIFY]: notify } : body;
+}
+
+/**
  * The same route's body from someone who may switch only "always on": the
  * route keeps the audience it has.
  *
@@ -316,16 +331,17 @@ export function orgRestrictedAccessRequest({ emails = NO_IDS, ownerOnly, ...audi
 }
 
 /**
- * Desktop's restricted body: everyone named by email.
+ * Desktop's restricted body: everyone named by email, and with `orgAllowed`
+ * everyone in the publisher's organization too.
  *
- * @param {{ emails: string[], ownerOnly: boolean }} audience
+ * @param {{ emails: string[], ownerOnly: boolean, orgAllowed?: boolean }} audience
  * @returns {import('./sharingContract').DesktopRestrictedAccessPayload}
  */
-export function desktopRestrictedAccessRequest({ emails, ownerOnly }) {
+export function desktopRestrictedAccessRequest({ emails, ownerOnly, orgAllowed = false }) {
   return {
     mode: 'restricted',
     [AUDIENCE_FIELD.EMAILS]: [...emails],
-    [AUDIENCE_FIELD.ORG_ALLOWED]: false,
+    [AUDIENCE_FIELD.ORG_ALLOWED]: orgAllowed === true,
     [AUDIENCE_FIELD.OWNER_ONLY]: ownerOnly === true,
   };
 }

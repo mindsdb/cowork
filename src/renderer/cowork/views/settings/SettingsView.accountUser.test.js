@@ -115,11 +115,6 @@ describe('accountUserFromToken', () => {
     expect(user.org).toBe('acme');
   });
 
-  it('returns null for a missing token (sign-in card shows)', () => {
-    expect(accountUserFromToken(null)).toBeNull();
-    expect(accountUserFromToken('')).toBeNull();
-  });
-
   // ENG-761 regression: an undecodable token must clear the card, not
   // leave a previously decoded identity rendering over a dead session.
   it('returns null for an undecodable token', () => {

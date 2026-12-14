@@ -182,6 +182,10 @@ import { SHORT_REQUEST_TIMEOUT_MS } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
 
+// The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
+const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
+const findArtifactsNav = async () => { await screen.findAllByRole('button', { name: 'Artifacts' }); return artifactsNav(); };
+
 const listed = (id, title, extra = {}) => ({
   id,
   title,
@@ -224,7 +228,7 @@ async function sendAndFinish(user) {
 }
 
 async function openLiveArtifacts(user) {
-  await user.click(await screen.findByRole('button', { name: /Live Artifacts/ }));
+  await user.click(await findArtifactsNav());
   await screen.findByRole('button', { name: 'repair A' });
 }
 

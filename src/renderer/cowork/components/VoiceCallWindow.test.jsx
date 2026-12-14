@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+const hostMock = vi.hoisted(() => ({ openExternal: vi.fn(), isMobileShell: false }));
+vi.mock('../../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, host: { ...actual.host, openExternal: hostMock.openExternal, get isMobileShell() { return hostMock.isMobileShell; } } };
+});
 import VoiceCallWindow from './VoiceCallWindow';
+import { HubUsageContext } from '../lib/hubUsageContext';
 
 function call(over = {}) {
   return {
@@ -82,3 +88,32 @@ describe('the voice call card while it connects', () => {
     expect(c.hangUp).toHaveBeenCalled();
   });
 });
+
+describe('a call refused for want of credits (ENG-4923)', () => {
+  it('offers to add credits, opening the console', async () => {
+    render(<VoiceCallWindow call={call({ phase: 'ended', notice: 'You need to add credits to your account to use voice mode.', needsCredits: true })} />);
+    expect(screen.getByText('You need to add credits to your account to use voice mode.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+    expect(hostMock.openExternal).toHaveBeenCalledWith(expect.stringContaining('billing'));
+  });
+
+  it('asks a member who cannot add funds to get an admin to, with no Add credits', () => {
+    render(
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false, walletCanConsume: false } }}>
+        <VoiceCallWindow call={call({ phase: 'ended', notice: 'You need to add credits to your account to use voice mode.', needsCredits: true })} />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText('Voice mode needs credits on your account.')).toBeInTheDocument();
+    expect(screen.queryByText(/You need to add credits/)).toBeNull();
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+
+  it('says so without a link inside the mobile app', () => {
+    hostMock.isMobileShell = true;
+    render(<VoiceCallWindow call={call({ phase: 'ended', notice: 'Voice mode needs credits on your account.', needsCredits: true })} />);
+    expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    hostMock.isMobileShell = false;
+  });
+});
+

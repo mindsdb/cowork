@@ -660,6 +660,22 @@ describe('useDoc undo and redo', () => {
     await act(async () => { t.posts[3].resolve({ doc: one('Fresh', 6), undo: back('Agent text') }); });
     expect(await act(async () => result.current.redo())).toBe('none');
   });
+
+  it('keeps a step refuseStep refuses (a block it changes is locked) and sends it once allowed', async () => {
+    const t = fakeTransport();
+    let locked = true;
+    const refuseStep = vi.fn(() => locked);
+    const { result } = renderHook(() => useDoc({ projectRef: 'p', artifactId: 'a', transport: t, refuseStep }));
+    await act(async () => { t.fetches.at(-1).resolve({ doc: one('One', 1) }); });
+    act(() => { result.current.apply(edit('b_1', 'Two'), { tab: 't_1' }); });
+    await act(async () => { t.posts[0].resolve({ doc: one('Two', 2), undo: back('One') }); });
+    expect(await act(async () => result.current.undo())).toBe('locked');
+    expect(refuseStep).toHaveBeenCalledWith(back('One'));
+    expect(t.posts).toHaveLength(1);
+    locked = false;
+    await act(async () => { result.current.undo(); await Promise.resolve(); });
+    expect(t.posts[1].body.ops).toEqual(back('One'));
+  });
 });
 
 describe('useDoc undo with no doc to undo in', () => {

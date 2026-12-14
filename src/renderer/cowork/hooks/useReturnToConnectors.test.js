@@ -1,0 +1,63 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { useReturnToConnectors } from './useReturnToConnectors';
+import { clearForm, getForm, moveForm, patchForm, setForm } from '../components/datavault/formStore';
+
+const flush = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+const known = { known: ['github-github-1'] };
+const connectForm = (id, extra = {}) => setForm(id, { form_id: 'f1', title: 'Connect Gmail', _return_to_connectors: known, ...extra });
+
+beforeEach(() => {
+  for (const id of ['tmp-connect-1', 'conv-1', 'conv-2']) clearForm(id);
+});
+
+describe('back to Connectors after a connect started there (ENG-5106)', () => {
+  it('returns once the open connect task succeeds, and clears its form', async () => {
+    const onReturn = vi.fn();
+    connectForm('tmp-connect-1');
+    renderHook(() => useReturnToConnectors({ route: 'task', taskId: 'tmp-connect-1', onReturn }));
+    await flush();
+    expect(onReturn).not.toHaveBeenCalled();
+    act(() => { patchForm('tmp-connect-1', { form_id: 'f1', _is_success: true }); });
+    expect(onReturn).toHaveBeenCalledWith(known);
+    expect(getForm('tmp-connect-1')).toBeNull();
+  });
+
+  it("follows the task to the server's id", async () => {
+    const onReturn = vi.fn();
+    connectForm('tmp-connect-1');
+    const view = renderHook((props) => useReturnToConnectors(props), {
+      initialProps: { route: 'task', taskId: 'tmp-connect-1', onReturn },
+    });
+    act(() => {
+      moveForm('tmp-connect-1', 'conv-1');
+      patchForm('conv-1', { form_id: 'f1', _is_success: true });
+    });
+    view.rerender({ route: 'task', taskId: 'conv-1', onReturn });
+    await flush();
+    expect(onReturn).toHaveBeenCalledWith(known);
+  });
+
+  it('does not jump away later once the person left before it succeeded', async () => {
+    const onReturn = vi.fn();
+    connectForm('conv-1');
+    const view = renderHook((props) => useReturnToConnectors(props), {
+      initialProps: { route: 'task', taskId: 'conv-1', onReturn },
+    });
+    view.rerender({ route: 'home', taskId: 'conv-1', onReturn });
+    act(() => { patchForm('conv-1', { form_id: 'f1', _is_success: true }); });
+    view.rerender({ route: 'task', taskId: 'conv-1', onReturn });
+    await flush();
+    expect(onReturn).not.toHaveBeenCalled();
+    expect(getForm('conv-1')?._is_success).toBe(true);
+  });
+
+  it('leaves a connect started in a chat where it is', async () => {
+    const onReturn = vi.fn();
+    setForm('conv-2', { form_id: 'f2', title: 'Connect Gmail' });
+    renderHook(() => useReturnToConnectors({ route: 'task', taskId: 'conv-2', onReturn }));
+    act(() => { patchForm('conv-2', { form_id: 'f2', _is_success: true }); });
+    await flush();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+});

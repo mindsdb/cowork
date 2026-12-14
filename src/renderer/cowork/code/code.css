@@ -180,7 +180,7 @@
 .btn.code-standalone-folder-picker { min-width: 0; max-width: 300px; margin-left: 2px; gap: 6px; }
 .code-standalone-folder-picker__icon { display: inline-flex; flex: none; }
 .code-standalone-folder-picker__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-start-composer > textarea { min-height: 112px; max-height: 340px; padding: 12px 9px 8px; resize: vertical; border: 0; background: transparent; box-shadow: none; font-size: 14.5px; line-height: 1.55; }
+.code-start-composer > textarea { min-height: 112px; padding: 12px 9px 8px; resize: none; border: 0; background: transparent; box-shadow: none; font-size: 14.5px; line-height: 1.55; }
 .code-start-composer > textarea:focus { border: 0; box-shadow: none; }
 .code-file-input { display: none; }
 .code-reference-chips { padding: 4px 3px 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -391,7 +391,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-composer__shell { width: min(var(--code-measure), 100%); margin: 0 auto; padding: 8px 10px 8px 13px; }
 .code-start-composer.is-dragging-files { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent), var(--sh-1); }
 .code-drop-hint { position: absolute; inset: 5px; z-index: 4; display: grid; place-items: center; border: 1px dashed var(--accent); border-radius: calc(var(--r-xl) - 4px); background: color-mix(in srgb, var(--surface-0) 92%, var(--accent)); color: var(--ink); font-size: 12px; font-weight: 650; pointer-events: none; }
-.code-composer textarea { min-height: 52px; max-height: 180px; padding: 7px 4px; resize: none; border: 0; background: transparent; box-shadow: none; font-size: 14.5px; line-height: 1.5; }
+.code-composer textarea { min-height: 52px; padding: 7px 4px; resize: none; border: 0; background: transparent; box-shadow: none; font-size: 14.5px; line-height: 1.5; }
 .code-composer textarea:focus { border: 0; box-shadow: none; }
 .code-composer .code-reference-chips { padding: 2px 0 5px; }
 .code-reference-error { padding: 0 4px 5px; color: var(--danger); font-size: 10px; }

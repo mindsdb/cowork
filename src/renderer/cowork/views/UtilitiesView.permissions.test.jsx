@@ -364,3 +364,14 @@ describe('UtilitiesView own memory on a deployment that saves it on its own', ()
     expect(screen.queryByText(/returned 500/)).toBeNull();
   });
 });
+
+describe('UtilitiesView with nothing remembered (ENG-5106)', () => {
+  it('explains what memories are and how to add one, instead of asking to pick one', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [] });
+    render(<UtilitiesView kind="memory" />);
+    expect(await screen.findByText('Nothing remembered yet')).toBeTruthy();
+    expect(screen.getByText(/Rules: things to always do, or never do/)).toBeTruthy();
+    expect(screen.getByText(/Remember that our weeks start on Monday/)).toBeTruthy();
+    expect(screen.queryByText('Pick an item on the left to read it.')).toBeNull();
+  });
+});

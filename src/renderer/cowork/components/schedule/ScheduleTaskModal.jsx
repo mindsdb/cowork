@@ -3,20 +3,24 @@
 //
 // Layout: the name, what to do (the prompt), then when, read back as a
 // sentence with the next few runs, then the project and model side by side.
-// Pausing lives on the task's page and row, not here.
+// Pausing lives on the task's page and row, not here. Where the person has
+// connected Microsoft Teams (Bot), it can also send each result to Teams.
 //
 // "When" is one line of compact controls sized to their values (how often,
 // the days or date when that needs them, the time, the zone), the way
 // calendar and scheduler forms read: "Every week · M T W T F S S · at 9:00 AM"
 // or "Every month · First · Monday · at 9:00 AM".
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toggle } from '@base-ui/react/toggle';
 import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { Alert, Button, Checkbox, Field, Select, Input, Textarea, Tooltip } from '../ui';
 import { connectionMuteKey } from '../../lib/connectionMutes';
+import { listedConnectionIdentity } from '../../lib/connectionIdentity';
+import { ConnectionLabel, ConnectionLogo } from '../connector/ConnectionCard';
 import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
+import { fetchTeamsBotConnection } from '../../api';
 import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
 import {
   INTERVAL_MINUTES, MONTH_WEEKS, defaultWhen, describeWhen, deviceZone, formatRun, nextRuns, recurrenceFromWhen,
@@ -30,10 +34,13 @@ import { PLATFORM_UI } from '../../../lib/deployment';
 import { productName } from '../../../lib/deploymentBrand';
 import { host } from '../../../platform/host';
 import { askToNotify } from '../../hooks/useAutoPauseNotifications';
-import { scheduleState } from './ScheduleStatusBadge';
 import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = 'var(--font-body)';
+
+// Set once the Teams connection route answers 404: an install without the
+// Teams bot, which then isn't asked again this session.
+let teamsRouteMissing = false;
 
 // Sentinel for the "No project" (unassigned) choice in the Project <Select>.
 // It must be a non-empty string: Base UI's <Select.Value> treats an
@@ -84,7 +91,7 @@ const fieldSelectStyle = {
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
-  initial = null,          // new schedule only: { prompt } to start from
+  initial = null,          // new schedule only: what to start from (startingForm)
   projects = [],
   models = [],
   modelMeta = {},
@@ -107,14 +114,50 @@ export default function ScheduleTaskModal({
   const monthDayOptions = Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
+  // Each rejection scrolls the alert, even when the message repeats.
+  const reportError = (message) => setError({ message });
+  // The error sits at the end of a body that scrolls, so a rejected save
+  // would look like a click that did nothing until it is brought into view.
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+  // Most tasks keep every connection, so the list stays behind a summary
+  // until someone asks to change it.
+  const [pickingConnections, setPickingConnections] = useState(false);
+  // Whether the person has connected Microsoft Teams (Bot), which only a
+  // self-hosted web install offers; anywhere else the route isn't there.
+  const [teamsConnected, setTeamsConnected] = useState(false);
+  // Each opening starts unconnected until Teams answers again; reset while
+  // rendering, as React advises, rather than in the effect that asks.
+  const [teamsAskedOpen, setTeamsAskedOpen] = useState(open);
+  if (teamsAskedOpen !== open) {
+    setTeamsAskedOpen(open);
+    setTeamsConnected(false);
+  }
+
+  useEffect(() => {
+    if (!open || !host.isWeb || teamsRouteMissing) return undefined;
+    let live = true;
+    fetchTeamsBotConnection()
+      .then((c) => { if (live) setTeamsConnected(c?.state === 'connected'); })
+      .catch((err) => {
+        if (err?.status === 404) teamsRouteMissing = true;
+        if (live) setTeamsConnected(false);
+      });
+    return () => { live = false; };
+  }, [open]);
+  // A task already sending to Teams keeps the option, so it can be turned off.
+  const showTeams = teamsConnected || !!task?.deliverToTeams;
 
   // Whenever the modal opens (or the editing target changes), reset
   // form state so reopening doesn't show stale fields from a previous
   // pass.
   useEffect(() => {
     if (!open) return;
-    setError('');
+    setError(null);
+    setPickingConnections(false);
     if (task) {
       // The server keys the project association by `projectId` (a UUID) and
       // the form's Project select uses the project PATH as its value. Hydrate
@@ -129,15 +172,15 @@ export default function ScheduleTaskModal({
         prompt:      task.prompt || '',
         projectPath: match?.path || defaultProjectPath || NO_PROJECT,
         model:       task.model || DEFAULT_MODEL,
+        deliverToTeams: !!task.deliverToTeams,
         disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
         timezone,
         ...at,
       });
     } else {
-      const blank = emptyForm({ defaultProjectPath });
-      setForm(initial?.prompt ? { ...blank, prompt: initial.prompt } : blank);
+      setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
     }
-  }, [open, task?.id, defaultProjectPath, projects, initial?.prompt]);
+  }, [open, task?.id, defaultProjectPath, projects, initial]);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // Switching zone keeps the clock time and day the user picked, so "9:00"
@@ -172,20 +215,20 @@ export default function ScheduleTaskModal({
 
   async function handleSubmit({ runOnce = false } = {}) {
     if (!form.prompt.trim()) {
-      setError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
+      reportError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
       return;
     }
     if (form.cadence === 'weekly' && !(form.days || []).length) {
-      setError(t('scheduleTaskModal.errorPickDays'));
+      reportError(t('scheduleTaskModal.errorPickDays'));
       return;
     }
     // A preview can outlive its next occurrence while the dialog stays open.
     const first = formRuns(form, task, new Date())[0];
     if (!first) {
-      setError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
+      reportError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
       return;
     }
-    setError('');
+    setError(null);
     // Still inside the click, which browsers require before they will ask.
     askToNotify();
     // The server keys the project association by `project_id` (a UUID); a
@@ -209,16 +252,17 @@ export default function ScheduleTaskModal({
       // Sent even when empty, so an edit can give a task every connection back.
       disabled_connections: form.disabledConnections,
     };
+    if (showTeams) payload.deliver_to_teams = form.deliverToTeams;
     // A one-off that already ran stays off when only its time changes, so a
     // new time in the future turns it back on: "from the next run" is true.
-    if (isEdit && form.cadence === 'once' && scheduleState(task) === 'done') {
+    if (isEdit && form.cadence === 'once' && task.state === 'done') {
       payload.enabled = true;
     }
     try {
       await onSubmit(payload, task?.id || null, { runOnce });
       onClose?.();
     } catch (err) {
-      setError(err?.message || t('scheduleTaskModal.errorSave'));
+      reportError(err?.message || t('scheduleTaskModal.errorSave'));
     }
   }
 
@@ -401,35 +445,84 @@ export default function ScheduleTaskModal({
             )}
           </div>
 
-          {connectors.length > 0 && (
-            // A group, not a Field: Field names its one control after its
-            // label, and each box here needs its own name.
-            <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
-              <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
-                {t('scheduleTaskModal.connections')}
-              </span>
-              <div className="flex flex-col gap-1.5">
-                {connectors.map((c) => {
-                  const key = c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name);
-                  const used = !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors));
-                  return (
-                    <label key={key} className="flex items-center gap-2 text-[13px] cursor-pointer">
-                      <Checkbox
-                        size="sm"
-                        checked={used}
-                        onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
-                      />
-                      <span className="text-ink">{c.name}</span>
-                      <span className="text-ink-3">{c.display_name || c.engine}</span>
-                    </label>
-                  );
-                })}
+          {connectors.length > 0 && (() => {
+            const used = connectors.filter((c) => !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors)));
+            const summary = used.length === connectors.length
+              ? t('scheduleTaskModal.connectionsAll', { count: connectors.length })
+              : t('scheduleTaskModal.connectionsSome', { used: used.length, total: connectors.length });
+            const keyOf = (c) => (c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name));
+            return (
+              // A group, not a Field: Field names its one control after its
+              // label, and each box here needs its own name.
+              <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
+                <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
+                  {t('scheduleTaskModal.connections')}
+                </span>
+                {pickingConnections ? (
+                  <div className="flex flex-col rounded-lg border border-solid border-line">
+                    <div className="flex items-center gap-2 border-0 border-b border-solid border-line py-1 pl-2.5 pr-1">
+                      <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                      <Button size="sm" variant="subtle" onClick={() => setPickingConnections(false)}>
+                        {t('scheduleTaskModal.connectionsDone')}
+                      </Button>
+                    </div>
+                    <div className="flex flex-col gap-1.5 p-2.5">
+                      {connectors.map((c) => {
+                        const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                        return (
+                          <label key={keyOf(c)} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                            <Checkbox
+                              size="sm"
+                              checked={used.includes(c)}
+                              onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
+                            />
+                            <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-10 items-center gap-2.5 rounded-md border border-solid border-line pl-2.5 pr-1">
+                    <span aria-hidden="true" className="flex items-center gap-1">
+                      {used.slice(0, 5).map((c) => {
+                        const { title } = listedConnectionIdentity(c, connectors);
+                        return <ConnectionLogo key={keyOf(c)} engine={c.engine || 'unknown'} label={title} custom={c.custom} logoColor={c.logo_color} size={16} />;
+                      })}
+                    </span>
+                    <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                    <Button size="sm" variant="subtle" onClick={() => setPickingConnections(true)}>
+                      {t('scheduleTaskModal.connectionsChange')}
+                    </Button>
+                  </div>
+                )}
               </div>
-            </div>
+            );
+          })()}
+          {showTeams && (
+            <label htmlFor="schedule-send-to-teams" className="flex cursor-pointer items-start gap-2.5">
+              <Checkbox
+                id="schedule-send-to-teams"
+                checked={form.deliverToTeams}
+                onCheckedChange={(v) => update('deliverToTeams', v)}
+                aria-label={t('scheduleTaskModal.sendToTeams')}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-ink-2">{t('scheduleTaskModal.sendToTeams')}</span>
+                <span className="text-[12.5px] text-ink-3">
+                  {teamsConnected
+                    ? t('scheduleTaskModal.sendToTeamsHint', { agent: displayName })
+                    : t('scheduleTaskModal.sendToTeamsNotConnected')}
+                </span>
+              </span>
+            </label>
           )}
 
           {error && (
-            <Alert variant="danger">{error}</Alert>
+            <div ref={errorRef}>
+              <Alert variant="danger">{error.message}</Alert>
+            </div>
           )}
         </div>
       </ModalBody>
@@ -516,12 +609,27 @@ function WeekdayToggles({ days, onChange, label }) {
   );
 }
 
+// A new schedule's form, from what the caller started it with: a prompt (a
+// chat's "schedule this"), or a whole idea (the empty Scheduled Tasks page's
+// starters, ENG-4937) with a title, cadence, time and weekly days. Anything
+// not given keeps the blank form's value.
+export function startingForm(blank, initial) {
+  if (!initial) return blank;
+  const picked = {};
+  for (const key of ['title', 'prompt', 'cadence', 'time', 'weekday']) {
+    if (initial[key] != null && initial[key] !== '') picked[key] = initial[key];
+  }
+  if (Array.isArray(initial.days) && initial.days.length) picked.days = initial.days;
+  return { ...blank, ...picked };
+}
+
 function emptyForm({ defaultProjectPath }) {
   return {
     title: '',
     prompt: '',
     projectPath: defaultProjectPath || NO_PROJECT,
     model: DEFAULT_MODEL,
+    deliverToTeams: false,
     disabledConnections: [],
     timezone: deviceZone(),
     ...defaultWhen(),

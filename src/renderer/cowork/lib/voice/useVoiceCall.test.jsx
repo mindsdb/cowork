@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../api', () => ({ startVoiceSession: vi.fn() }));
+const allowSleep = vi.hoisted(() => vi.fn());
+const keepScreenAwake = vi.hoisted(() => vi.fn());
+vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, useVoiceCall, voiceCallRunning, voiceStartFailure,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -59,6 +62,8 @@ beforeEach(() => {
   startVoiceSession.mockResolvedValue({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } });
   track.enabled = true;
   track.stop.mockClear();
+  allowSleep.mockReset();
+  keepScreenAwake.mockReset().mockReturnValue(allowSleep);
 });
 
 afterEach(() => {
@@ -331,6 +336,49 @@ describe('a voice call', () => {
     expect(result.current.phase).toBe('ended');
     expect(result.current.notice).toBe("Voice calls aren't available on this deployment.");
     expect(voiceStartFailure(Object.assign(new Error('x'), { name: 'NotAllowedError' }))).toMatch(/Allow the microphone/);
+  });
+
+  it('says credits are needed, in its own words, when MindsHub refuses for want of them (ENG-4923)', async () => {
+    startVoiceSession.mockRejectedValueOnce(Object.assign(new Error("Your wallet has no balance to cover the model 'gpt-live-1'."), { status: 402 }));
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toBe('You need to add credits to your account to use voice mode.');
+    expect(result.current.needsCredits).toBe(true);
+    act(() => result.current.dismiss());
+    expect(result.current.needsCredits).toBe(false);
+  });
+});
+
+// ENG-5274: the phone locked mid-sentence, suspending the page and the call.
+describe('the screen during a call', () => {
+  it('stays on from the start of a call until it has hung up', async () => {
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(result.current.phase).toBe('live');
+    expect(keepScreenAwake).toHaveBeenCalledTimes(1);
+
+    await act(() => result.current.end());
+    expect(result.current.phase).toBe('ending');
+    expect(allowSleep).not.toHaveBeenCalled();
+
+    act(() => peer.channel.emit({ type: 'session.closed', reason: 'client_requested', usage: { seconds: 30 } }));
+    expect(result.current.phase).toBe('idle');
+    expect(allowSleep).toHaveBeenCalledTimes(1);
+    expect(keepScreenAwake).toHaveBeenCalledTimes(1);
+  });
+
+  it('is left alone with no call, and let go if the page closes mid-call', async () => {
+    const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
+    expect(keepScreenAwake).not.toHaveBeenCalled();
+    await act(() => hook.result.current.start());
+    expect(keepScreenAwake).toHaveBeenCalledTimes(1);
+    hook.unmount();
+    expect(allowSleep).toHaveBeenCalledTimes(1);
+  });
+
+  it('is kept on while starting, live or ending, not otherwise', () => {
+    expect(['starting', 'live', 'ending'].every(keepsScreenOn)).toBe(true);
+    expect(['idle', 'ended', undefined].some(keepsScreenOn)).toBe(false);
   });
 });
 

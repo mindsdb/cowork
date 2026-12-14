@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 // happy-dom has no layout, so whether a grid track starves the title needs a
 // real browser. The card's head is `auto minmax(0, 1fr) auto`: anything that
@@ -17,6 +18,13 @@ test('a disabled action and its reason leave the title readable', async ({ page 
     await expect(card(page, id).getByText(/no project folder/)).toBeVisible();
     await expect(card(page, id).getByRole('button', { name: 'Preview' })).toBeDisabled();
   }
+});
+
+test('artifact card accessibility with a disabled action and its reason visible', async ({ page }) => {
+  await page.goto('/');
+  await expect(card(page, 'disabled-440').getByText(/no project folder/)).toBeVisible();
+  await expect(card(page, 'ready-440').getByRole('button', { name: 'Preview' })).toBeEnabled();
+  expect(await axeViolations(page, '.chat-artifact-card')).toEqual([]);
 });
 
 test('the primary action stays beside the title at 440px and drops under it at 380px', async ({ page }) => {

@@ -235,6 +235,7 @@ describe("the operator's model picker", () => {
 
 // Compare Models offers a model choice, so App shows it under the operator's
 // picker only while the picker offers a model, as the composer shows its own.
+// It is an option of the switch under the new-task box (ENG-5106).
 describe("Compare Models under the operator's model picker", () => {
   const offered = { ...SETTINGS.modelEnabled };
   afterEach(() => { Object.assign(SETTINGS.modelEnabled, offered); });
@@ -246,8 +247,16 @@ describe("Compare Models under the operator's model picker", () => {
   ])('%s: entry shown is %s', async (_case, mode, noneOffered, shown) => {
     if (mode) setMode(mode);
     if (noneOffered) for (const id of Object.keys(SETTINGS.modelEnabled)) SETTINGS.modelEnabled[id] = false;
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+    ]);
+    const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('button', { name: /new task/i });
+    // On the new-task screen, whose box carries the switch. A task opened
+    // first skips Home's intro, so the box mounts straight away (goHome).
+    await user.click(await screen.findByText('Alpha task'));
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
     // Settings, and with them the offered models, land after the first paint.
     await new Promise((resolve) => { setTimeout(resolve, 100); });
     if (shown) expect(await screen.findByRole('button', { name: 'Compare Models' })).toBeTruthy();
@@ -274,21 +283,38 @@ describe('a link to Compare Models where users choose no model', () => {
   });
 });
 
-// A comparison copies its source project's files, and Continue moves a side
-// into a project: both need a project the person can run tasks in, never one
-// shared with them read-only.
-describe('Compare Models offers only projects the person can run', () => {
-  it("leaves a project shared with them out of the start screen's picker", async () => {
+// Compare is New task with two models (ENG-5106): the box stays, with what
+// was typed in it, and only the model pills change.
+describe('Compare on New task', () => {
+  it('swaps the model pill for two pickers and a help card, keeping what was typed', async () => {
     setMode('open');
-    spies.fetchProjects.mockResolvedValue([
-      { id: 'p-own', name: 'reports', display_name: 'Reports', path: '/tmp/reports' },
-      { id: 'p-shared', name: 'finance', display_name: 'Finance', path: '/tmp/finance', shared: true },
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
     ]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByText('Alpha task'));
+    await goHome(user);
+    await user.click(document.querySelector('textarea'));
+    await user.keyboard('Rank the vendors');
+    await user.click(screen.getAllByRole('button', { name: 'Compare Models' })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
+    expect(screen.getByLabelText('Model A')).toBeTruthy();
+    expect(screen.getByLabelText('Model B')).toBeTruthy();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+
+    await user.click(screen.getAllByRole('button', { name: 'Cowork' })[0]);
+    await waitFor(() => expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull());
+    expect(screen.queryByLabelText('Model A')).toBeNull();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+  });
+
+  it('sends an empty Compare page to New task in Compare', async () => {
+    setMode('open');
     window.history.replaceState(null, '', '/compare');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Compare two models' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose project' }));
-    expect(await screen.findByRole('button', { name: /Reports/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Finance/ })).toBeNull();
+    await screen.findByText('Compare two models');
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /New comparison/ })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
   });
 });
