@@ -222,8 +222,9 @@ export function HostedAgentChat({ sessionId, harness, agentName, watchLevel, rec
     body = <Placeholders />;
   } else {
     body = <ChatScroller stick={stick} minimap={false} className="code-timeline scroll-clean" contentClassName="code-timeline__inner chat-column">
-      {items.map(item => <ChatEntry key={item.seq} item={item} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />)}
-      {empty && <p className="factory-chat__empty">{t('agent.chatView.empty')}</p>}
+      {/* An empty session shows its line alone, with no divider above it, as R14-AgentChat-States draws it. */}
+      {empty ? <p className="factory-chat__empty">{t('agent.chatView.empty')}</p>
+        : items.map(item => <ChatEntry key={item.seq} item={item} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />)}
     </ChatScroller>;
   }
   return <section className="factory-agent factory-hosted-chat code-page">

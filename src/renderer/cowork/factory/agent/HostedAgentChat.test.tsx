@@ -105,11 +105,11 @@ describe("a hosted agent's Chat", () => {
     expect(screen.queryByText(/No prompts yet/)).toBeNull();
   });
 
-  it('says an empty session has no prompts yet, under a new conversation divider', () => {
+  it('says an empty session has no prompts yet, alone, with no divider above it', () => {
     history({ events: [{ ...envelope(1), kind: 'conversation.started', data: { opened_by: 'startup' } }] });
     render(<HostedAgentChat {...props} />);
-    expect(screen.getByText('New conversation')).toBeVisible();
     expect(screen.getByText('No prompts yet. What you type in the Terminal shows here.')).toBeVisible();
+    expect(screen.queryByText('New conversation')).toBeNull();
   });
 
   it('draws prompts as bubbles keyed by seq, Cowork lines, steps, replies and marks, in seq order', async () => {
