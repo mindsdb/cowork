@@ -280,7 +280,8 @@ document.getElementById('stage').innerHTML = '<h1></h1>';`);
     const next = apply(source, doc.elements, scripted[0].id, "Bitcoin's fall");
     expect(next.content).toContain("title: 'Bitcoin\\'s fall'");
     // The script still parses.
-    expect(() => new Function(next.content.match(/<script>([\s\S]*)<\/script>/)[1])).not.toThrow();
+    const script = next.content.slice(next.content.indexOf('<script>') + '<script>'.length, next.content.lastIndexOf('</script>'));
+    expect(() => new Function(script)).not.toThrow();
   });
 
   it('offers an element written as HTML in a template string', async () => {
