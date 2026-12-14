@@ -419,6 +419,7 @@
       "toolOn": "{values} に {tool} を使用しますか？"
     },
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
+    "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
     "reconnecting": "Coworkに再接続しています…",
     "expiry": {
       "model_told": "時間切れになると、回答がなかったことがエージェントに通知されます。",

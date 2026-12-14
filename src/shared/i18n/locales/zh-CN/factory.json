@@ -354,6 +354,7 @@
       "toolOn": "对 {values} 使用 {tool}？"
     },
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
+    "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
     "reconnecting": "正在重新连接 Cowork…",
     "expiry": {
       "model_told": "超时后，智能体将收到未获答复的通知。",

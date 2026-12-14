@@ -419,6 +419,7 @@
       "toolOn": "{values}에 {tool} 사용할까요?"
     },
     "stillAsksInTerminal": "Claude Code가 여전히 자체 터미널에서 묻고 있습니다.",
+    "codexOutsideSandbox": "Codex가 이 명령을 샌드박스 밖에서 실행할 수 있습니다.",
     "reconnecting": "Cowork에 다시 연결하는 중…",
     "expiry": {
       "model_told": "시간이 만료되면 에이전트에 응답이 없었다고 알립니다.",

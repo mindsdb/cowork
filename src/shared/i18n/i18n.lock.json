@@ -114919,6 +114919,40 @@
       "text": "e77508f8ad35"
     }
   },
+  "factory:asks.codexOutsideSandbox": {
+    "de": {
+      "from": "3ec177fa7bd2",
+      "text": "87b6de0e1dc1"
+    },
+    "es": {
+      "from": "3ec177fa7bd2",
+      "text": "f7ebb0f9256a"
+    },
+    "fr": {
+      "from": "3ec177fa7bd2",
+      "text": "7c440e7947c2"
+    },
+    "it": {
+      "from": "3ec177fa7bd2",
+      "text": "6c3d86eeea16"
+    },
+    "ja": {
+      "from": "3ec177fa7bd2",
+      "text": "cb48069fea9b"
+    },
+    "ko": {
+      "from": "3ec177fa7bd2",
+      "text": "3af8df7da82d"
+    },
+    "pt-BR": {
+      "from": "3ec177fa7bd2",
+      "text": "56d50fda2211"
+    },
+    "zh-CN": {
+      "from": "3ec177fa7bd2",
+      "text": "0c02a06368bd"
+    }
+  },
   "factory:asks.confirmRule": {
     "de": {
       "from": "d1e59c333919",

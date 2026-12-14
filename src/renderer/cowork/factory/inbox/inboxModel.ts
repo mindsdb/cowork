@@ -13,7 +13,7 @@ import {
   RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf, SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
@@ -648,16 +648,20 @@ export interface TerminalPromptScope {
 }
 
 /**
- * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, and each question or plan review the window can't answer.
- * The work item's page shows them all, and an agent's page shows its own, so
- * both pages pick them with this one rule.
+ * A prompt a work item's hosted agents, in Claude Code and Codex tabs, wait on
+ * in their terminals: each permission ask, and each question or plan review
+ * the window can't answer, such as a Codex tab's Plan mode question. A Codex
+ * tab's permission ask counts while the Inbox holds it too, when Codex's
+ * Terminal shows only a status line and the Inbox takes the answer. The work
+ * item's page shows them all, and a page that shows its agent's Terminal
+ * alone shows its own (agentPageAsks), so both pages pick them with this one
+ * rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
-    if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
+    if (askWorkItemId(ask, agent) !== scope.workItemId || !isOneOf(HOSTED_HARNESSES, ask.harness ?? agent?.harness)) return false;
     if (ask.kind === 'permission') return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');

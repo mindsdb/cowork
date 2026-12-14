@@ -33,6 +33,13 @@ const fixtures: Record<string, FactoryAsk> = {
   readPath: { ...base, summary: 'Read', grant: grant({ type: 'other', command: null, tool_name: 'Read', paths: ['/repo/README.md'] }) },
   longCommand: { ...base, grant: grant({ command: longCommand }) },
   codexEngine: { ...base, harness: 'codex_engine', grant: grant({ command: 'pnpm test --filter sync' }) },
+  /* A Codex tab's permission as the sidecar opens it from Codex's hook: held
+     for the Inbox for 30 seconds, then left to Codex's Terminal. The sidecar
+     strips any rule from it (prepare_opening in cowork-server's
+     cowork/factory/ask_answers.py), so the Inbox allows it once or denies it. */
+  codexTab: { ...base, harness: 'codex_tab', source: 'hook', answerable_in: ['inbox'], expiry_effect: 'tab_dialog',
+    expires_at: new Date(Date.now() + 30_000).toISOString(), grant: grant({ command: 'curl -sI https://api.github.com' }) },
+  codexTabTerminal: { ...base, harness: 'codex_tab', source: 'hook', answerable_in: ['tab'], grant: grant({ command: 'curl -sI https://api.github.com' }) },
   tabOnly: { ...base, answerable_in: ['tab'] },
   secret: { ...base, secret: true },
   noGrant: { ...base, grant: null },
@@ -98,6 +105,8 @@ describe('the answers each ask card offers', () => {
     readPath: ['Allow once', 'Deny', 'Open Terminal'],
     longCommand: ['Allow once', 'Deny', 'Open Terminal'],
     codexEngine: ['Allow once', 'Deny'],
+    codexTab: ['Allow once', 'Deny'],
+    codexTabTerminal: ['Open Terminal'],
     tabOnly: ['Open Terminal'],
     secret: ['Open Terminal'],
     noGrant: ['Open Terminal'],

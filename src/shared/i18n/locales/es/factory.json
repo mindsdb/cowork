@@ -354,6 +354,7 @@
       "toolOn": "¿Usar {tool} en {values}?"
     },
     "stillAsksInTerminal": "Claude Code sigue preguntando en su Terminal.",
+    "codexOutsideSandbox": "Es posible que Codex lo ejecute fuera de su sandbox.",
     "reconnecting": "Reconectando con Cowork…",
     "expiry": {
       "model_told": "Cuando se agota el tiempo, se informa al agente de que no hubo respuesta.",

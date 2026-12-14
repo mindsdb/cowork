@@ -17,90 +17,21 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { codexHookDefinitions, codexTrustArgs } from './codex-args';
 import { listCodexHooks, readCodexHookTrust } from './codex-hook-trust';
 import { checkCodexShellCommand, plainFormReason } from './codex-shell-check';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
+import { findCodex, standInModel, type ModelCall, type ModelRequest } from '../../../tests/helpers/codexStandIn';
 
-function findCodex(): string | null {
-  const dirs = [...(process.env.PATH ?? '').split(delimiter), join(homedir(), '.local', 'bin')];
-  for (const dir of dirs) {
-    if (!dir) continue;
-    try {
-      accessSync(join(dir, 'codex'), constants.X_OK);
-      return join(dir, 'codex');
-    } catch { /* Not in this folder. */ }
-  }
-  return null;
-}
-const codexPath = process.platform === 'win32' ? null : findCodex();
-
-/* One request the stand-in model got: the output Codex handed back for
-   each shell call so far, by call id. */
-interface ModelRequest {
-  readonly outputs: ReadonlyMap<string, string>;
-}
-
-/* One function call the stand-in model makes: a tool, in its namespace for an MCP server's. */
-interface ModelCall {
-  readonly name: string;
-  readonly namespace?: string;
-  readonly arguments: string;
-}
+const codexPath = findCodex();
 
 /* A call of Codex's shell tool. */
 function shellCall(cmd: string): ModelCall {
   return { name: 'exec_command', arguments: JSON.stringify({ cmd }) };
-}
-
-/* A Responses API stand-in that makes each of `calls` in turn, then ends
-   the turn. */
-async function standInModel(calls: readonly ModelCall[]): Promise<{ server: Server; url: string; requests: ModelRequest[] }> {
-  const requests: ModelRequest[] = [];
-  let turn = 0;
-  const server = createServer((req, res) => {
-    const parts: Buffer[] = [];
-    req.on('data', (part: Buffer) => parts.push(part));
-    req.on('end', () => {
-      if (req.method !== 'POST') {
-        res.writeHead(404).end();
-        return;
-      }
-      let body: { input?: unknown } = {};
-      try {
-        body = JSON.parse(Buffer.concat(parts).toString('utf8')) as { input?: unknown };
-      } catch { /* An empty or partial body reads as no input. */ }
-      const outputs = new Map<string, string>();
-      for (const item of Array.isArray(body.input) ? body.input : []) {
-        const entry = item as { type?: unknown; call_id?: unknown; output?: unknown };
-        if (entry.type === 'function_call_output' && typeof entry.call_id === 'string') {
-          outputs.set(entry.call_id, typeof entry.output === 'string' ? entry.output : JSON.stringify(entry.output));
-        }
-      }
-      requests.push({ outputs });
-      const n = turn++;
-      const id = `resp_${n}`;
-      const item = n < calls.length
-        ? { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, ...calls[n] }
-        : { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: 'done' }] };
-      const events = [
-        { type: 'response.created', response: { id } },
-        { type: 'response.output_item.done', output_index: 0, item },
-        { type: 'response.completed', response: { id, usage: { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 } } },
-      ];
-      const data = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
-      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(data);
-    });
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, requests };
 }
 
 describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {

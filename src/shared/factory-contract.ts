@@ -354,7 +354,9 @@ export const COWORK_MCP_SERVER = 'cowork';
 /* Mirrored in cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV),
    which cowork/factory/mcp_bridge.py repeats. The variable every hosted
    Claude Code tab gets, naming its session folder, so the shared local-scope
-   `cowork` entry's cowork-mcp, which has no argument, finds the session. */
+   `cowork` entry's cowork-mcp, which has no argument, finds the session. A
+   Codex tab's launch and resume set it in the `cowork_hooks` entry's own
+   environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools

@@ -356,6 +356,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* The card's headings, which the Inbox's Needs you row repeats (askHeadings). */
   const headings = askHeadings(ask, t);
   const { ended: endedSummary, summary, asked, anton: antonHeading } = headings;
+  /* A Codex tab asks to run a shell command when the command needs more than
+     its sandbox allows, such as network for curl, and an Allow then lets
+     Codex run it with that access. The ask carries no reliable flag for this,
+     and an ask that a project rule makes Codex raise need not be such a case,
+     so the line under the question says "may". It goes with a permission's
+     question that names the command (headings.grant). */
+  const outsideSandbox = ask.harness === 'codex_tab' && ask.grant?.type === 'command' && Boolean(headings.grant);
   const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
   const antonWaits = antonLines?.waits;
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
@@ -604,9 +611,14 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
+  /* Open Terminal sits beside Allow only on a Claude Code permission, whose
+     dialog stays up in its Terminal. While the Inbox holds a Codex tab's ask,
+     its Terminal shows only a status line, so the card offers Open Terminal
+     once the ask is tab-only. */
   const showTerminal = !terminalBelow && !engine && !anton && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
-  /* Claude Code's own dialog stays up in the Terminal, and the first answer wins. */
-  const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed && ask.kind === 'permission';
+  /* Claude Code's own dialog stays up in the Terminal, and the first answer
+     wins. A Codex tab's Terminal takes no answer while the Inbox holds its ask. */
+  const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed && ask.kind === 'permission' && ask.harness !== 'codex_tab';
   /* An engine or Anton ask the Inbox can't answer goes to the agent's Chat in
      Factory: neither agent has a Terminal. So does a Codex · MindsHub agent's
      plan, since its Chat holds the plan turn in full. The agent's own views
@@ -674,6 +686,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
+            {outsideSandbox && <p className="text-xs text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
               : <p className="text-xs text-ink-3" title={pageTitle ?? undefined}>
@@ -832,8 +845,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
       </>;
+    /* A row has no room under its line, so an open row that can allow a Codex
+       tab's command says beside its buttons what Details says under the question. */
     const note = errorMessage !== null ? null : startOff ? <StartOffNote />
-      : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span> : null;
+      : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
+      : outsideSandbox ? <span className="factory-ask-row__state">{t('asks.codexOutsideSandbox')}</span> : null;
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
       if (!isRowStartKey(event)) return;
       if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }

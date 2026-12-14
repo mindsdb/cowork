@@ -9,6 +9,7 @@ import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, ty
 import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
+import { askRow, closeDetails, openDetails } from './askRowsTesting';
 import * as factoryRead from '../factoryRead';
 import english from '../../../../shared/i18n/locales/en/factory.json';
 
@@ -742,6 +743,117 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Cowork could not send your answer.');
     expect(screen.queryByText('Agent reports it moved on')).toBeNull();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+  });
+});
+
+describe('Codex tab asks', () => {
+  const SANDBOX = 'Codex may run it outside its sandbox.';
+  const BELOW = 'Or answer in the Terminal below. The first answer counts.';
+  const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+  /* A Codex tab's permission as the sidecar opens it from Codex's
+     PermissionRequest hook: held for the Inbox for 30 seconds, while Codex's
+     Terminal shows only a status line, and then left to that Terminal. The
+     sidecar strips any rule from a Codex tab's ask (prepare_opening in
+     cowork-server's cowork/factory/ask_answers.py). */
+  const held = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+    ...base, harness: 'codex_tab', source: 'hook', summary: 'Bash', grant: curl, answerable_in: ['inbox'],
+    expires_at: new Date(Date.now() + 30_000).toISOString(), expiry_effect: 'tab_dialog', ...fields,
+  });
+  /* After the hold, below the version floor, or for an ask the card can't state. */
+  const tabOnly = (fields: Partial<FactoryAsk> = {}) => held({ answerable_in: ['tab'], ...fields });
+  const command = question('Run curl -sI https://api.github.com?');
+
+  it('offers Allow once and Deny while the Inbox holds it, says Codex may run the command outside its sandbox, and offers no Terminal', async () => {
+    const view = render(list([held()]));
+    const line = screen.getByText(SANDBOX);
+    expect(line).toBeVisible();
+    expect(screen.getByText(command).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/^Time left: /)).toBeVisible();
+    expect(screen.getByText('When time runs out, answer in the agent’s Terminal.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Allow and remember' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once', rule: null });
+    /* A turn that ends in Codex closes the ask as answered in its tab. */
+    view.rerender(list([held({ state: 'answered_in_tab' })]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  it('says nothing about the Terminal below while the Inbox holds it, where a Claude Code card does', () => {
+    const below = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} terminalBelow onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+    const view = render(below(held()));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    expect(screen.queryByText(BELOW)).toBeNull();
+    view.rerender(below({ ...base, harness: 'claude_code' }));
+    expect(screen.getByText(BELOW)).toBeVisible();
+  });
+
+  it('offers Open Terminal and no Allow once the ask is tab-only, and says the agent moved on once Codex answers there', async () => {
+    const view = render(list([tabOnly()]));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    expect(screen.getByText(SANDBOX)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    expect(screen.queryByText(/When time runs out/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+    view.rerender(list([tabOnly({ state: 'answered_in_tab' })]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("says so beside an open row's buttons and under the question in Details, and gives that place to the row's state once tab-only", async () => {
+    const rows = (ask: FactoryAsk) => <FactoryAskCards layout="rows" asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+    const view = render(rows(held()));
+    const row = askRow(/curl -sI/);
+    expect(within(row).getByText(SANDBOX)).toBeVisible();
+    expect(within(row).getByRole('button', { name: /Allow once/ })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: 'Deny' })).toBeEnabled();
+    expect(within(row).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    const details = await openDetails(/curl -sI/);
+    expect(details.getByText(command).compareDocumentPosition(details.getByText(SANDBOX)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await closeDetails();
+    view.rerender(rows(tabOnly()));
+    const terminalRow = askRow(/curl -sI/);
+    expect(within(terminalRow).getByText('Answer in its terminal')).toBeVisible();
+    expect(within(terminalRow).queryByText(SANDBOX)).toBeNull();
+    expect(within(terminalRow).queryByRole('button', { name: /Allow once/ })).toBeNull();
+    expect(within(terminalRow).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+  });
+
+  it("leaves a Plan mode question to Codex's Terminal, with Open Terminal and no answer", async () => {
+    render(list([tabOnly({ kind: 'question', grant: null, expires_at: null, expiry_effect: null, summary: 'Which retry policy?',
+      questions: [{ text: 'Which retry policy?', options: choices('Exponential', 'Every 30 s'), multi_select: false, is_other: true }] })]));
+    expect(screen.getByRole('heading', { name: 'Which retry policy?' })).toBeVisible();
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+  });
+
+  it("says nothing about a sandbox on another harness's command, or on a Codex tab ask that names no command", () => {
+    const view = render(list([{ ...base, harness: 'claude_code', grant: curl }]));
+    expect(screen.getByText(command)).toBeVisible();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
+    view.rerender(list([{ ...base, harness: 'codex_engine', source: 'engine', grant: curl }]));
+    expect(screen.getByText(command)).toBeVisible();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
+    view.rerender(list([held({ grant: { ...curl, type: 'network', command: null, hosts: ['api.github.com'] } })]));
+    expect(screen.getByText(question('Reach api.github.com?'))).toBeVisible();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
+    view.rerender(list([tabOnly({ grant: { ...curl, type: 'mcp_tool', command: null, tool_name: 'mcp__linear__get_issue' } })]));
+    expect(screen.getByText(question('Use mcp__linear__get_issue?'))).toBeVisible();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
+    /* A command grant with no command asks with the summary, so the line has nothing to name. */
+    view.rerender(list([tabOnly({ grant: { ...curl, command: null } })]));
+    expect(screen.getByText(question('Bash'))).toBeVisible();
+    expect(screen.queryByText(SANDBOX)).toBeNull();
   });
 });
 

@@ -354,6 +354,7 @@
       "toolOn": "{tool} für {values} verwenden?"
     },
     "stillAsksInTerminal": "Claude Code fragt in seinem Terminal weiterhin nach.",
+    "codexOutsideSandbox": "Codex führt den Befehl möglicherweise außerhalb seiner Sandbox aus.",
     "reconnecting": "Die Verbindung zu Cowork wird wiederhergestellt…",
     "expiry": {
       "model_told": "Nach Ablauf der Zeit erfährt der Agent, dass keine Antwort eingegangen ist.",

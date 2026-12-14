@@ -6,7 +6,7 @@ import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, 
 import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseInboxSnapshot, sideBarGroups, terminalPrompts,
-  type InboxEntry, type WorkItemsTab,
+  type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -593,12 +593,14 @@ it('takes an outside edit of a standard, and only a standard in the standards sc
   }
 });
 
-describe("the asks only a Claude Code agent's Terminal shows", () => {
+describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () => {
   const build = agent('b1', workItemUuid(2));
   const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, ...fields });
   const ids = (asks: ReturnType<typeof ask>[]) => terminalPrompts(asks, scope).map(row => row.ask_id);
+  /* A Codex tab's ask as the sidecar opens it from Codex's hooks. */
+  const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
 
   it('takes a permission ask, and a question or plan review only its Terminal can answer', () => {
     expect(ids([
@@ -611,19 +613,38 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
     ])).toEqual(['permission', 'tab-question', 'plan']);
   });
 
+  it("takes a Codex tab's permission while the Inbox holds it and once it is tab-only, and its Plan mode question, but not its agent question", () => {
+    const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    expect(ids([
+      codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
+      codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
+      codex('mcp-tool', { grant: { ...curl, type: 'mcp_tool', command: null, tool_name: 'mcp__linear__get_issue' }, answerable_in: ['tab'] }),
+      codex('plan-mode', { kind: 'question', summary: 'Which retry policy?', answerable_in: ['tab'] }),
+      codex('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
+      codex('agent-question', { kind: 'question', answerable_in: ['tab'], source: 'mcp', expiry_effect: 'no_answer' }),
+      codex('sign-off', { kind: 'sign_off', answerable_in: ['tab'] }),
+    ])).toEqual(['held', 'tab-only', 'mcp-tool', 'plan-mode']);
+  });
+
   it("leaves out another store's, another project's, another work item's and another harness's asks", () => {
     expect(ids([
       own('older-store', { storeEpoch: 0 }),
       own('other-project', { project_id: 'p2' }),
       own('other-item', { work_item_id: workItemUuid(3) }),
       own('engine', { harness: 'codex_engine' }),
+      own('anton', { harness: 'anton' }),
+      codex('codex-older-store', { storeEpoch: 0 }),
+      codex('codex-other-item', { work_item_id: workItemUuid(3) }),
       own('kept'),
     ])).toEqual(['kept']);
   });
 
   it("reads the harness from the agent's row when the ask names none", () => {
-    const codex = { ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness: 'codex_tab' as const } : undefined) };
-    expect(terminalPrompts([own('permission')], codex)).toEqual([]);
+    const rowHarness = (harness: InboxAgent['harness']) =>
+      ({ ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness } : undefined) });
+    expect(terminalPrompts([own('permission')], rowHarness('codex_tab')).map(row => row.ask_id)).toEqual(['permission']);
+    expect(terminalPrompts([own('permission')], rowHarness('codex_engine'))).toEqual([]);
+    expect(terminalPrompts([own('permission')], rowHarness('anton'))).toEqual([]);
   });
 });
 
