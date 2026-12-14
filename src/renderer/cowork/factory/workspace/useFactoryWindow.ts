@@ -34,7 +34,7 @@ export function openAgentOpening(panes: Pick<WorkspacePanes, 'open'>, next: Agen
 
 /*
  * Every open of a coordinator's agent lands on its project's coordinator
- * page: a Terminal open on its Terminal, any other on its Chat. The page
+ * page, preserving its requested section. The page
  * holds the coordinator's one Terminal, so it never shows twice. A session
  * the snapshot doesn't list yet opens as an agent, and turns into its page
  * once the snapshot lists it (coordinatorSteps).

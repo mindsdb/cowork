@@ -633,12 +633,16 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  /* Claude's bypass availability at spawn, absent on older desktop receipts. */
+  readonly bypass_available?: boolean | null;
+  /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
+  readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
      the rollout under it. Absent on a Claude Code tab, and on a Codex tab
-     whose home the sidecar would refuse (sidecarTakesCodexHome() in
+     whose home the sidecar would refuse (sidecarTakesConfigDir() in
      src/main/factory/launch-client.ts). */
   readonly codex_home?: string;
   /* True when the process runs Codex's trust step: a go's, or one desktop
@@ -1773,7 +1777,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 /* The box a text send came from: Chat's own box (`chat_view`) or the
    coordinator's panel (`dock`). Its words go back there when the send
    leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock'] as const;
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1814,6 +1818,7 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
+  readonly mail_batch_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;

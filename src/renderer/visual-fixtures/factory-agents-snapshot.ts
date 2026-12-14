@@ -8,7 +8,7 @@ import { agent, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures
 import type { InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 
-export type AgentsCase = 'list' | 'deleted';
+export type AgentsCase = 'list' | 'deleted' | 'mail';
 
 const LOADED = Date.now();
 
@@ -78,5 +78,39 @@ function deleted(): InboxSnapshot {
 }
 
 export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
+  if (which === 'mail') {
+    const sync = workItem(2, { title: 'Add retry to the sync job' });
+    const login = workItem(1, { title: 'Fix the flaky login test' });
+    const suite = workItem(3, { title: 'Speed up the test suite' });
+    return snapshot({ work_items: [sync, login, suite], sessions: [
+      coordinator(),
+      agent('build-mail', sync.id, { name: 'Build', group: 'idle', state: 'idle', line_code: null,
+        unread_mail: 1, mail_badge: 'loop_stopped' }),
+      agent('review-mail', login.id, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle', line_code: null,
+        unread_mail: 1, mail_badge: 'permission_class' }),
+      agent('held-mail', suite.id, { name: 'Build', harness: 'codex_engine', group: 'stopped', state: 'stopped', line_code: 'stopped',
+        unread_mail: 2, mail_badge: 'stopped' }),
+      agent('anton-mail', sync.id, { name: 'Anton', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle', line_code: null,
+        unread_mail: 1, mail_badge: 'no_wait' }),
+    ] });
+  }
   return which === 'list' ? list() : deleted();
+}
+
+export function mailHistory(sessionId: string) {
+  const common = { kind: 'mail', chain_id: 'chain-1', wake_blocked_reason: null, read_at: null, announced_at: null };
+  return [
+    { ...common, id: 'm1', from_session: 'coord', from_name: 'Coordinator', to_session: 'build-mail', to_name: 'Build',
+      created_at: ago(24), read_at: ago(22), subject: 'The test suite PR changed the sync fixtures', body: 'Use the fixtures from the test suite PR.' },
+    { ...common, id: 'm2', from_session: 'build-mail', from_name: 'Build', to_session: 'review-mail', to_name: 'Review',
+      created_at: ago(18), read_at: ago(16), subject: 'The plan is in the Library', body: 'The plan sets the retry limit.' },
+    { ...common, id: 'm3', from_session: 'review-mail', from_name: 'Review', to_session: 'build-mail', to_name: 'Build',
+      created_at: ago(12), wake_blocked_reason: 'loop_stopped', subject: 'Please confirm the retry limit', body: 'Is the total wait capped?' },
+    { ...common, id: 'm4', from_session: 'review-mail', from_name: 'Review', to_session: 'build-mail', to_name: 'Build',
+      created_at: ago(5), announced_at: ago(5), read_at: ago(5), subject: 'Which retry limit did you pick?',
+      body: 'The plan says three tries with backoff. The fix plan I’m writing assumes the same. Did you cap the total wait, or only the tries?' },
+    { ...common, id: 'm5', from_session: 'build-mail', from_name: 'Build', to_session: 'anton-mail', to_name: 'Anton',
+      created_at: ago(25), subject: 'What retry limit do other sync jobs use?', body: 'Please check the nightly import and webhook sender.' },
+  ].filter(message => message.from_session === sessionId || message.to_session === sessionId)
+    .sort((left, right) => left.created_at.localeCompare(right.created_at));
 }
