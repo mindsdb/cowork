@@ -8,10 +8,13 @@
    ?case=plan and ?case=fix-plan run Build and Review in plan mode, on a
    Claude Code whose plan the Inbox answers. The
    folder picker answers `window.fixturePick`, so a capture can pick an
-   Extra folder. */
+   Extra folder. ?case=chat gives the Chat's composer an unsent draft and
+   one text waiting in the agent's queue. */
 
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { HostedAgentInfo } from '../../shared/factory-launch';
+import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 
 const params = new URLSearchParams(window.location.search);
 const exitedAlone = params.get('case') === 'exited-alone';
@@ -24,6 +27,7 @@ export const planAgent = params.get('case') === 'plan' ? 'build' as const : para
    Inbox answer decides, since the sidecar keeps an older release's asks in
    its Terminal. */
 const cliVersion = planAgent ? CLAUDE_CODE_INBOX_ANSWERS_VERSION : '2.1.336';
+const chatCase = params.get('case') === 'chat';
 
 const E = '\x1b[';
 const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
@@ -76,7 +80,34 @@ export const fixtureAgent: HostedAgentInfo = {
   resumable: exitedAlone,
 };
 
+/* The Chat's queue: one text waiting while the agent works. */
+const CHAT_QUEUE: SendQueueSnapshot = chatCase ? {
+  queues: [{ sessionId: fixtureAgent.sessionId, agentName: fixtureAgent.name, items: [{
+    kind: 'text', id: 'rec_0123456789abcdef0123456789abcdef', sessionId: fixtureAgent.sessionId, agentName: fixtureAgent.name,
+    box: 'chat_view', text: 'Also check the credit-note export for the same rounding.', reason: 'no_input_state',
+    queuedAt: '2026-12-12T14:05:00Z',
+  }] }],
+  returned: [],
+} : { queues: [], returned: [] };
+
+const factorySendQueue: FactorySendQueueBridge = {
+  type: async () => ({ kind: 'failed', failure: 'unavailable' }),
+  act: async () => ({ kind: 'failed', failure: 'unavailable' }),
+  snapshot: async () => CHAT_QUEUE,
+  onChanged: () => () => {},
+};
+
+/* The Chat's unsent text, as desktop main kept it. */
+const factoryChatDrafts: FactoryChatDraftsBridge = {
+  read: async sessionId => ({
+    kind: 'read', text: chatCase && sessionId === fixtureAgent.sessionId ? 'Then add a test for a credit note with ten lines.' : '',
+  }),
+  write: async () => true,
+};
+
 Object.assign(window, { antontron: {
+  factorySendQueue,
+  factoryChatDrafts,
   homeDir: '/Users/alex',
   pickCodeFolder: async () => ({ ok: true, path: (window as { fixturePick?: string }).fixturePick ?? '/Users/alex/factory-prompts' }),
   factoryLaunch: {

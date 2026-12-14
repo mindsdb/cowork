@@ -565,12 +565,12 @@ describe('the Agents list', () => {
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await screen.findByText(/^Reconnecting… states as of /)).toBeVisible();
     expect(screen.getByText('Each row keeps its last state.')).toBeVisible();
-    /* ST-Lists: the first line sits in a filled bar behind a gray dot, and
-       the rows line sits under the bar as plain text. */
+    /* ST-Lists: the first line sits in a filled bar behind a dot in the
+       Idle dot's muted ink, and the rows line sits under the bar as plain text. */
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent(/^Reconnecting… states as of /);
     expect(bar).toHaveClass('rounded-[7px]', 'px-2', 'py-[5px]', 'text-[11.5px]', 'text-ink-3');
-    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-ink-4');
+    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-[color:var(--factory-ink-idle)]');
     expect(bar).not.toHaveTextContent('Each row keeps its last state.');
     expect(screen.getByText('Each row keeps its last state.')).toHaveClass('text-[12px]', 'text-ink-3');
     expect(document.querySelector('.factory-agents__alerts')).toContainElement(bar);

@@ -69,10 +69,11 @@ export interface LibraryThreadOpening {
 /*
  * Whether a hosted agent's ask notification, a Claude Code or Codex tab's,
  * opens the agent rather than its work item's page. Only a hosted agent's
- * page shows asks above its Terminal, and only the ones agentPageAsks picks,
- * so any other ask opens the work item's page, which shows it. An ask the
- * store no longer holds still opens the agent. Before the first snapshot the
- * harness is unknown, and the work item's page shows the ask.
+ * page shows its terminal asks above its sections, which the notification
+ * opens on its Terminal, and only the ones agentPageAsks picks, so any other
+ * ask opens the work item's page, which shows it. An ask the store no longer
+ * holds still opens the agent. Before the first snapshot the harness is
+ * unknown, and the work item's page shows the ask.
  */
 export function notificationOpensAgent(target: Extract<FactoryNotificationTarget, { kind: 'agent' }>,
   snapshot: InboxSnapshot | null, asks: readonly FactoryAsk[]): boolean {
@@ -84,7 +85,7 @@ export function notificationOpensAgent(target: Extract<FactoryNotificationTarget
   if (!item) return false;
   return agentPageAsks(asks, {
     projectId: item.project_id, workItemId: item.id, epoch: snapshot.epoch, sessionId: agent.session_id, agent, showsPrompts: true,
-    terminalOnly: agent.harness === 'claude_code',
+    hostedClaude: agent.harness === 'claude_code',
   }).cards.includes(ask);
 }
 

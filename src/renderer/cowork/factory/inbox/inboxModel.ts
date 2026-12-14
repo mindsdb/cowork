@@ -779,11 +779,12 @@ export interface AgentPageScope {
   /* The agent's row, when the snapshot holds it. */
   agent: InboxAgent | undefined;
   /* A page that shows a hosted agent's Terminal, a Claude Code or Codex
-     tab's, which shows the agent's terminal prompts above it. */
+     tab's, whose strip shows the agent's terminal prompts above every
+     section. */
   showsPrompts: boolean;
-  /* A hosted Claude Code agent's page, which shows its Terminal alone, and
-     with it the agent's open `ask_user` questions. */
-  terminalOnly: boolean;
+  /* A hosted Claude Code agent's page, whose strip also shows the agent's
+     open questions above every section. */
+  hostedClaude: boolean;
 }
 
 export interface AgentPageAsks {
@@ -796,17 +797,17 @@ export interface AgentPageAsks {
 }
 
 /**
- * The asks an agent's page shows above its Terminal. A notification click
+ * The asks an agent's page shows above its sections. A notification click
  * opens the agent only for an ask this rule shows, so the click never lands
  * on a Terminal without its card.
  */
 export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope): AgentPageAsks {
-  const { projectId, workItemId, epoch, sessionId, agent, showsPrompts, terminalOnly } = scope;
+  const { projectId, workItemId, epoch, sessionId, agent, showsPrompts, hostedClaude } = scope;
   const prompts = showsPrompts && agent ? terminalPrompts(asks, {
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
+    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }

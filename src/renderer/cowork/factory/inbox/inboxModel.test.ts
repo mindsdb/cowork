@@ -772,7 +772,7 @@ describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () =
 
 describe("the asks an agent's page shows above its Terminal", () => {
   const build = agent('b1', workItemUuid(2));
-  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, showsPrompts: true, terminalOnly: true };
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, showsPrompts: true, hostedClaude: true };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, opened_seq: 1, ...fields });
   const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
@@ -793,7 +793,7 @@ describe("the asks an agent's page shows above its Terminal", () => {
   });
 
   it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
-    const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, terminalOnly: false });
+    const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
     expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
   });
@@ -809,7 +809,7 @@ describe("the asks an agent's page shows above its Terminal", () => {
       codex('plan-mode', { kind: 'question', summary: 'request_user_input', questions: [], answerable_in: ['tab'] }),
       codex('agent-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer' }),
       codex('other-agent', { session_id: 'b2', grant: curl, answerable_in: ['inbox'] }),
-    ], { ...scope, agent: codexAgent, showsPrompts: true, terminalOnly: false });
+    ], { ...scope, agent: codexAgent, showsPrompts: true, hostedClaude: false });
     expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
   });

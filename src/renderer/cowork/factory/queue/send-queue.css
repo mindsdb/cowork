@@ -44,7 +44,9 @@
    tab, keeps its content's height, so no empty room shows under it. The
    coordinator panel's footer has no set height, since it follows its
    content, so its bar takes at most 30% of the window's height instead,
-   and the panel's messages keep their room. */
+   and the panel's messages keep their room. The Chat's composer foot
+   follows its content too, so its bar takes the same cap, and the
+   agent's chat keeps its room. */
 .factory-send-queue--terminal {
   min-height: calc-size(max-content, min(size, var(--factory-agent-queue-min)));
   max-height: 40%;
@@ -52,6 +54,7 @@
   overscroll-behavior: contain;
 }
 .factory-send-queue--panel { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.factory-send-queue--chat { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
 
 /* The line an item's hold reason shows, and the line its latest action left. */
 .factory-send-queue__line { margin: 0; color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }

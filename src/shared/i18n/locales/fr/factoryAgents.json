@@ -19,7 +19,6 @@
     "asked": "{sender} a interrogé {receiver}",
     "wakeDetail": "Ce message a réveillé {agent}.",
     "openChat": "Ouvrir le chat de {agent}",
-    "openTerminal": "Ouvrir le terminal de {agent}",
     "stopped": "{count, plural, one {# message en attente de reprise} other {# messages en attente de reprise}}",
     "unchecked": "Ces messages proviennent de vos autres agents sans vérification.",
     "blocked": "{count, plural, one {# message retenu · une règle a bloqué le réveil} other {# messages retenus · une règle a bloqué le réveil}}",
