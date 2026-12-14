@@ -15,7 +15,9 @@ import {
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type SessionState } from '../../../../shared/factory-contract';
+import {
+  SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AgentLatestPage, type AnsweredPick, type SessionState,
+} from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem, WorkItemRepository } from '../workItems';
@@ -171,6 +173,10 @@ export interface InboxAgent {
      deleted loses its Code task whatever its state, and its row gets the
      flag in whatever state it holds. */
   records_deleted: boolean;
+  /* The latest Library page the agent's session wrote, which an Anton row
+     names (writtenPage()); null while it wrote none, and from a sidecar
+     older than the field. */
+  latest_page: AgentLatestPage | null;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -423,6 +429,12 @@ function watchCodes(value: unknown): WatchCode[] {
   return texts(value).filter((code): code is WatchCode => (WATCH_CODES as readonly string[]).includes(code));
 }
 
+function latestPage(value: unknown): AgentLatestPage | null {
+  if (value === undefined || value === null) return null;
+  const page = record(value);
+  return { page_id: text(page.page_id), title: text(page.title) };
+}
+
 function agent(value: unknown): InboxAgent {
   const row = record(value);
   const unread = row.unread_mail == null ? 0 : count(row.unread_mail);
@@ -467,6 +479,7 @@ function agent(value: unknown): InboxAgent {
     watch_codes: watchCodes(row.watch_codes),
     watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
     records_deleted: row.records_deleted === true,
+    latest_page: latestPage(row.latest_page),
   };
 }
 

@@ -10,8 +10,10 @@
  * The view reads the window's one snapshot, the InboxLoad that
  * useFactoryInbox builds from the ask stream (useFactoryAsks), and never
  * opens a stream of its own. Its filters and Show cost are the user's saved
- * view. The load of the machine, which the line under the title showed,
- * is on the coordinator's page now (LoadCard). A row's Delete records… that
+ * view. For its Anton agents' artifact links, it reads the artifact list of
+ * each project an Anton agent works in (useProjectArtifacts). The load of
+ * the machine, which the line under the title showed, is on the
+ * coordinator's page now (LoadCard). A row's Delete records… that
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
@@ -20,6 +22,7 @@ import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { CollectionState } from '../../components/collection';
 import Ico from '../../components/Icons';
 import { OverflowMenu } from '../../components/OverflowMenu';
@@ -35,10 +38,12 @@ import { useNow } from '../inbox/useNow';
 import { GroupBar, PillsRow, useGroupFolds, ViewPill, type DotState } from '../parts';
 import { FilterBar } from '../parts/FilterBar';
 import { anyFilterSet, FilterMenu, useFilterMenu, type FilterSet } from '../parts/FilterMenu';
+import type { OpenLibraryTab } from '../library/LibraryPage';
 import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
+import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
 import { AgentRow, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
@@ -63,6 +68,10 @@ export interface FactoryAgentsViewProps {
   /* Cowork's service answers: the saved view loads and saves only then. */
   serverOnline: boolean;
   onOpenAgent?: (sessionId: string, terminalOnly?: boolean) => void;
+  /* Shows a Library page, from an Anton row's "Wrote a page" line. */
+  onOpenPage: OpenLibraryTab;
+  /* Opens an artifact in Cowork's Artifacts view, from an Anton row's link. */
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
   /* Shows the coordinator's page when its project is available. */
   onOpenCoordinator?: (sessionId: string) => void;
   /* Whether a coordinator's project can show its page. A row it refuses offers no Open. */
@@ -181,7 +190,8 @@ function AgentsGroup({ id, state, name, shown, total, folded, onToggle, children
 }
 
 export function FactoryAgentsView({
-  load, storeKey, serverOnline, onOpenAgent, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent, harnessFilter, models,
+  load, storeKey, serverOnline, onOpenAgent, onOpenPage, onOpenArtifact, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent,
+  harnessFilter, models,
 }: FactoryAgentsViewProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -243,6 +253,7 @@ export function FactoryAgentsView({
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
   const asks = openAsksBySession(snapshot?.open_asks ?? []);
+  const artifacts = useProjectArtifacts(rows, serverOnline);
   const disableFilters = !serverOnline || !prefs.ready;
   const countsReady = !load.loading && !prefs.loading && snapshot !== null;
   const filters = agentsFilterSet(t, rows, titles, snapshot !== null, { work_item_id: workItem, harness },
@@ -263,7 +274,8 @@ export function FactoryAgentsView({
     return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
       mindsHubAccess={mindsHubAccess.get(agent.session_id)}
       workItemTitle={title} cost={cost} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
-      onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent} />;
+      artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}
+      onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />;
   }
 
   function pick(next: AgentsView) {

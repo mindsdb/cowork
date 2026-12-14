@@ -186,6 +186,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \
 	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
+	  tests/factory/test_anton_bridge.py tests/factory/test_anton_tools_both_ways.py tests/test_anton_factory_turns.py \
+	  tests/factory/test_anton_wrap_up.py tests/factory/test_anton_wrap_up_races.py tests/factory/test_latest_page_ranking.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \

@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "Öffnen",
+    "openPage": "{title} öffnen",
+    "artifacts": "Artefakte:",
+    "separator": " · ",
     "menu": "Weitere Aktionen für {agent}",
     "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
@@ -93,6 +96,7 @@
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
     "endedByUser": "Beendet",
     "starting": "Startet…",
+    "wrotePage": "Hat eine Seite geschrieben: {title}",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
     "waitingOutside": "Wartet auf {reason}",

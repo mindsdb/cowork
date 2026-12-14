@@ -394,6 +394,25 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
   });
 
+  it("reads the latest page an agent's session wrote, none from a sidecar older than the field, and a malformed page as an error", () => {
+    const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+    const read = (latest: unknown) => {
+      const row: Record<string, unknown> = { ...agent('a1', null, { harness: 'anton' }) };
+      if (latest === undefined) delete row.latest_page;
+      else row.latest_page = latest;
+      return parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [row] }).sessions[0].latest_page;
+    };
+    expect(read(page)).toEqual(page);
+    expect(read(null)).toBeNull();
+    expect(read(undefined)).toBeNull();
+    for (const malformed of [
+      { title: 'No id' }, { page_id: '', title: 'Empty id' }, { page_id: 'page-7' }, { page_id: 'page-7', title: '' },
+      { page_id: 'page-7', title: 7 }, 'page-7',
+    ]) {
+      expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
+  });
+
   it('reads a work item that carries no number, by its ID alone', () => {
     const item = workItem(1);
     expect(item).not.toHaveProperty('number');

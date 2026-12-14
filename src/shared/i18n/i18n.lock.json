@@ -159595,6 +159595,40 @@
       "text": "1f075d659819"
     }
   },
+  "factoryAgents:line.wrotePage": {
+    "de": {
+      "from": "4be51f92c6eb",
+      "text": "0a57082625eb"
+    },
+    "es": {
+      "from": "4be51f92c6eb",
+      "text": "7534bf95056d"
+    },
+    "fr": {
+      "from": "4be51f92c6eb",
+      "text": "34fe7d81b7c0"
+    },
+    "it": {
+      "from": "4be51f92c6eb",
+      "text": "5c84261f8ca7"
+    },
+    "ja": {
+      "from": "4be51f92c6eb",
+      "text": "25e6fd931dfd"
+    },
+    "ko": {
+      "from": "4be51f92c6eb",
+      "text": "feb13714878c"
+    },
+    "pt-BR": {
+      "from": "4be51f92c6eb",
+      "text": "f5c17353a8ef"
+    },
+    "zh-CN": {
+      "from": "4be51f92c6eb",
+      "text": "174f7e644394"
+    }
+  },
   "factoryAgents:load.clearFilters": {
     "de": {
       "from": "7179ea0035fc",
@@ -162043,6 +162077,40 @@
       "text": "dcaf6585535b"
     }
   },
+  "factoryAgents:row.artifacts": {
+    "de": {
+      "from": "371361034b90",
+      "text": "c994f0b0f51f"
+    },
+    "es": {
+      "from": "371361034b90",
+      "text": "2e1a91db689a"
+    },
+    "fr": {
+      "from": "371361034b90",
+      "text": "cf9c9f9eb30a"
+    },
+    "it": {
+      "from": "371361034b90",
+      "text": "3660265767b0"
+    },
+    "ja": {
+      "from": "371361034b90",
+      "text": "fcde8ec320c5"
+    },
+    "ko": {
+      "from": "371361034b90",
+      "text": "3eb7062b3e7c"
+    },
+    "pt-BR": {
+      "from": "371361034b90",
+      "text": "dfdad785ad83"
+    },
+    "zh-CN": {
+      "from": "371361034b90",
+      "text": "bfa9bd6ce665"
+    }
+  },
   "factoryAgents:row.deleteRecords": {
     "de": {
       "from": "3a34b8660467",
@@ -162177,6 +162245,74 @@
     "zh-CN": {
       "from": "ed077f3d8125",
       "text": "c771248e511f"
+    }
+  },
+  "factoryAgents:row.openPage": {
+    "de": {
+      "from": "7944e5ee09b9",
+      "text": "37248db0c28b"
+    },
+    "es": {
+      "from": "7944e5ee09b9",
+      "text": "2b4869369500"
+    },
+    "fr": {
+      "from": "7944e5ee09b9",
+      "text": "756f15d78c57"
+    },
+    "it": {
+      "from": "7944e5ee09b9",
+      "text": "87d8adefb8f6"
+    },
+    "ja": {
+      "from": "7944e5ee09b9",
+      "text": "183d685e8a61"
+    },
+    "ko": {
+      "from": "7944e5ee09b9",
+      "text": "b4ac2ce724a9"
+    },
+    "pt-BR": {
+      "from": "7944e5ee09b9",
+      "text": "2b4869369500"
+    },
+    "zh-CN": {
+      "from": "7944e5ee09b9",
+      "text": "f355005a179e"
+    }
+  },
+  "factoryAgents:row.separator": {
+    "de": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "es": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "fr": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "it": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "ja": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "ko": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "pt-BR": {
+      "from": "588da4105320",
+      "text": "588da4105320"
+    },
+    "zh-CN": {
+      "from": "588da4105320",
+      "text": "588da4105320"
     }
   },
   "factoryAgents:row.stop": {
@@ -168263,40 +168399,6 @@
     "zh-CN": {
       "from": "6c048cf173a3",
       "text": "e08c42773970"
-    }
-  },
-  "factoryInbox:lifecycle.stopNowAgent": {
-    "de": {
-      "from": "8a55ba8e036b",
-      "text": "bd8aaa491084"
-    },
-    "es": {
-      "from": "8a55ba8e036b",
-      "text": "f3c7b92f2a37"
-    },
-    "fr": {
-      "from": "8a55ba8e036b",
-      "text": "59d87323af95"
-    },
-    "it": {
-      "from": "8a55ba8e036b",
-      "text": "3ade5f718dbe"
-    },
-    "ja": {
-      "from": "8a55ba8e036b",
-      "text": "1526765fe0eb"
-    },
-    "ko": {
-      "from": "8a55ba8e036b",
-      "text": "8abe0068b619"
-    },
-    "pt-BR": {
-      "from": "8a55ba8e036b",
-      "text": "ec8ed038a37d"
-    },
-    "zh-CN": {
-      "from": "8a55ba8e036b",
-      "text": "473f31e41062"
     }
   },
   "factoryInbox:lifecycle.stopUnavailable": {
