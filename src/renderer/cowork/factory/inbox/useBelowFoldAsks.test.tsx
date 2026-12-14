@@ -68,6 +68,37 @@ describe('useBelowFoldAsks', () => {
     expect(result.current.newAskCount).toBe(0);
   });
 
+  it('counts no opening on a reminded work item, which the side bar leaves out', () => {
+    const reminded = (snap: InboxSnapshot) => ({ ...snap, work_items: snap.work_items.map(item => (
+      { ...item, snoozed_until: new Date(Date.now() + 3_600_000).toISOString() })) });
+    const { result, rerender } = renderHook(
+      ({ snap }) => useBelowFoldAsks('store', 1, buildEntries(snap)),
+      { initialProps: { snap: reminded(asking('k1')) } },
+    );
+    rerender({ snap: reminded(asking('k1', 'k2')) });
+    expect(result.current.newAskCount).toBe(0);
+  });
+
+  it('counts an ask seen before its work item was reminded as seen when it comes back, and a newer one as new', () => {
+    const remind = (snap: InboxSnapshot, until: number | null) => ({ ...snap, work_items: snap.work_items.map(item => (
+      { ...item, snoozed_until: until === null ? null : new Date(until).toISOString() })) });
+    const { result, rerender } = renderHook(
+      ({ snap }) => useBelowFoldAsks('store', 1, buildEntries(snap)),
+      { initialProps: { snap: asking('k0') } },
+    );
+    const first = asking('k0', 'k1');
+    rerender({ snap: first });
+    expect(result.current.newAskCount).toBe(1);
+    /* Remind me later marks the work item's asks seen as it sets the reminder. */
+    act(() => result.current.markAsksSeen(first.open_asks.map(askProjectionKey)));
+    rerender({ snap: remind(first, Date.now() + 3_600_000) });
+    rerender({ snap: remind(asking('k0', 'k1', 'k2'), Date.now() + 3_600_000) });
+    expect(result.current.newAskCount).toBe(0);
+    /* The reminder comes due: the ask that came while it waited is new, the ones seen before are not. */
+    rerender({ snap: remind(asking('k0', 'k1', 'k2'), null) });
+    expect(result.current.newAskCount).toBe(1);
+  });
+
   it('counts nothing before the store has an epoch', () => {
     const { result } = renderHook(() => useBelowFoldAsks('store', undefined, buildEntries(asking('k1'))));
     expect(result.current.newAskCount).toBe(0);

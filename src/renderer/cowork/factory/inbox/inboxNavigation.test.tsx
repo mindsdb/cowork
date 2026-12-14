@@ -11,7 +11,7 @@ vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
 function supply(state: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockReturnValue({
     asks: state.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), loading: false, error: false,
-    snapshot: state, syncedAt: 0, fileRead: 0, retry: vi.fn(), followUsage: vi.fn(() => () => {}),
+    snapshot: state, syncedAt: 0, fileRead: 0, streamOpens: 0, retry: vi.fn(), followUsage: vi.fn(() => () => {}),
   });
 }
 

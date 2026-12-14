@@ -75,6 +75,10 @@ export interface RecordsDeleteDeps {
      served delete committed: the served store's records are gone, and the
      markers delete the other stores' at their next start. */
   readonly forgetExitedTerminals: (owner: string) => void;
+  /* Drops every session's unsent Chat text in every store of the account
+     (dropAccountChatDrafts), running agents' included, once the served
+     delete committed. */
+  readonly dropChatDrafts: (accountRoot: string) => void;
   readonly fetch: typeof fetch;
   readonly now: () => Date;
 }
@@ -139,6 +143,7 @@ async function deleteUnderLock(deps: RecordsDeleteDeps, documentIsCurrent: () =>
   const served = await askSidecar(deps, sidecar);
   if (served === 'refused' || served === 'unanswered') return { ok: false, failure: served };
   deps.forgetExitedTerminals(scope.owner);
+  deps.dropChatDrafts(accountRoot);
   const ownMarkerGone = await removeCoveredRecordsDeleteMarker(scope.storeRoot, scope.owner);
   const orgIds = await organizations;
   const marked = await markStoresForRecordsDelete(stores, {

@@ -24,7 +24,7 @@ function opened(row: NotificationAsk, extra: Record<string, unknown> = {}) {
   return event(row.opened_seq!, 'ask.opened', { ...row, grant: { command: 'make deploy' }, ...extra });
 }
 
-function desktop() {
+function desktop(locale = 'en') {
   let now = 10_000;
   let focused = false;
   let asksEnabled = true;
@@ -42,7 +42,7 @@ function desktop() {
       banners.push(native);
       return native;
     },
-    translate: notificationLanguage('en'),
+    translate: notificationLanguage(locale),
     projectName: id => id === 'general' ? 'Team Docs' : undefined,
   });
   return { notifier, banners, onFailed, onAvailable, setBadge, open,
@@ -219,6 +219,19 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(4, [secret]));
     d.notifier.onEvent(opened(secret));
     expect(d.banners[0].body).toBe('Build needs you');
+  });
+
+  /* The sidecar gives a Codex tab's Plan mode question the tool's name as its
+     summary, and the question itself shows in Codex's Terminal. */
+  it.each([
+    ['en', 'Build: Codex asks a question in its Terminal'],
+    ['de', 'Build: Codex stellt in seinem Terminal eine Frage'],
+  ])("heads a Codex tab's Plan mode question as its card does in %s, not by its tool's name", (locale, body) => {
+    const d = desktop(locale);
+    const question = ask(1, { kind: 'question', source: 'hook', harness: 'codex_tab', summary: 'request_user_input' });
+    d.notifier.onSnapshot(state(1, [question]));
+    d.notifier.onEvent(opened(question));
+    expect(d.banners[0].body).toBe(body);
   });
 
   /* A Claude Code agent's own plan and question name their tool in the
@@ -399,6 +412,38 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(102, []));
     last.click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
+  });
+
+  it('leaves the asks of a work item reminded later out of the Dock count until its reminder clears', () => {
+    const d = desktop();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: '2026-12-15T09:00:00Z', new: null } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(7, 'work_item.changed', { snoozed_until: { old: null, new: '2026-12-16T09:00:00Z' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { title: { old: 'Repair login', new: 'Repair the login' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+  });
+
+  /* The sidecar releases a reminder that came due a few seconds after its
+     time, and the Dock counts its asks from the due time, as the window does. */
+  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+    const d = desktop();
+    const due = new Date(15_000).toISOString();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: new Date(9_000).toISOString() }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: null, new: due } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.advance(5_000);
+    d.notifier.onSnapshot({ ...state(7, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync' }, { id: 'w2', title: 'Repair login', snoozed_until: due }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    /* An event that arrives after its reminder came due, as on a stream that caught up late, takes nothing away. */
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { snoozed_until: { old: null, new: new Date(12_000).toISOString() } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
   });
 
   it('shows the failure notice once and keeps the Dock clear through later changes', () => {

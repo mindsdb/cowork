@@ -9,7 +9,6 @@
     "changesTitle": "Supprimer les modifications locales ?",
     "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
-    "stopNowAgent": "Arrêter {name} maintenant",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
     "dropAnyway": "Abandonner quand même",
@@ -81,6 +80,7 @@
     "cannotClose": "L’action Fermer est indisponible pour {titles}.",
     "cannotDrop": "L’action Abandonner est indisponible pour {titles}.",
     "cannotCloseOrDrop": "Les actions Fermer et Abandonner sont indisponibles pour {titles}.",
+    "cannotRemind": "L’action Me le rappeler plus tard est indisponible pour {titles}.",
     "row": "Sélectionner {title}",
     "all": "Sélection : {selected} sur {total}",
     "count": "Sélection : {count}",
@@ -546,5 +546,73 @@
     "clear": "Effacer les filtres",
     "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
     "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
+  },
+  "newLine": {
+    "label": "Nouveau",
+    "ask": {
+      "permission": {
+        "command": "{agent} demande à exécuter {target}",
+        "file_write": "{agent} demande à modifier {target}",
+        "network": "{agent} demande à joindre {target}",
+        "tool": "{agent} demande à utiliser {target}"
+      },
+      "question": "{agent} vous pose une question",
+      "plan_review": "Le plan de {agent} est prêt",
+      "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
+      "next_agent_final": "{agent} a terminé",
+      "next_agent_ended": "{agent} a terminé sans passer le relais",
+      "sign_off": "{agent} demande votre validation",
+      "reaches_people": "{agent} demande à : {target}"
+    },
+    "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "waiting": "{agent} vous attend",
+    "report": {
+      "findings": "Nouveau constat : {summary}",
+      "plan": "Nouveau plan : {summary}",
+      "answer": "Nouvelle réponse : {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} ouverte",
+      "merged": "PR #{number} fusionnée",
+      "closed": "PR #{number} fermée"
+    },
+    "ci": {
+      "failing": "CI en échec : {checks}",
+      "passing_again": "La CI passe à nouveau"
+    },
+    "part": {
+      "done": "Partie {part} terminée",
+      "failed": "Partie {part} en échec"
+    },
+    "failed": "{agent} a échoué",
+    "interrupted": "{agent} a été interrompu",
+    "resume_needed": "{agent} peut reprendre, ouvrez son onglet",
+    "mail": {
+      "stopped": "{agent} : {count, plural, one {# message retenu jusqu’à sa reprise} other {# messages retenus jusqu’à sa reprise}}",
+      "loop_stopped": "{agent} et {other_agent} se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés",
+      "permission_class": "{agent} : {count, plural, one {# message retenu} other {# messages retenus}} · une règle a bloqué le réveil"
+    },
+    "notes_answered": "{agent} a répondu à vos notes",
+    "reminder_due": "Votre rappel est arrivé à échéance",
+    "unnamed": {
+      "permission": "{agent} demande une autorisation",
+      "reachesPeople": "{agent} demande à contacter d’autres personnes",
+      "findings": "Nouveau constat",
+      "plan": "Nouveau plan",
+      "answer": "Nouvelle réponse",
+      "ciFailing": "CI en échec",
+      "trustPending": "Répondez à la demande de confiance dans le terminal de l’agent",
+      "loopStopped": "{agent} et un autre agent se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés"
+    }
+  },
+  "reminder": {
+    "today": "Aujourd’hui, {time}",
+    "tomorrow": "Demain, {time}",
+    "chip": "Rappel programmé · {time}",
+    "clear": "Supprimer le rappel",
+    "failed": "Impossible de programmer le rappel. Réessayez.",
+    "clearFailed": "Impossible de supprimer le rappel. Réessayez.",
+    "closed": "Impossible de programmer le rappel : {count, plural, one {{titles} est fermé} other {{titles} sont fermés}}.",
+    "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   }
 }

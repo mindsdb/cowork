@@ -129,6 +129,7 @@ import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { skillScopeKey } from './lib/accountUser';
@@ -760,12 +761,18 @@ export function searchRecents(tasks, projects) {
   ];
 }
 
-function RoutedArtifactsView(props) {
+export function RoutedArtifactsView(props) {
   const location = useLocation();
   const navigate = useNavigate();
   const target = location.state?.sharedArtifact;
+  const openRequest = location.state?.openArtifact ?? null;
+  /* An ask to open an artifact is taken once: after the view opens it, the
+     entry drops the ask, so a later mount on the same entry opens nothing. */
+  useEffect(() => {
+    if (openRequest) navigate({ pathname: location.pathname, search: location.search }, { replace: true });
+  }, [openRequest, navigate, location.pathname, location.search]);
   return <>
-    <ArtifactsView {...props} />
+    <ArtifactsView {...props} openRequest={openRequest} />
     {target && <SharedArtifactPreview key={location.key} target={target}
       onClose={() => navigate({ pathname: location.pathname, search: location.search }, { replace: true })} />}
   </>;
@@ -4467,6 +4474,19 @@ function AppCore() {
     // Flip route state; the URL bridge mirrors it and the route element's
     // enterRoute() (re)fetches that view's data.
     setRoute(key);
+  };
+  /* An Anton agent's artifact link on Factory's Agents list: Cowork's
+     Artifacts view, with that artifact open in its viewer as a click on its
+     card opens it. The route's state carries the ask with the link's own card
+     (RoutedArtifactsView), which the viewer shows while the app's list lacks
+     it, such as an artifact older than the list's newest cards. Entering the
+     route reads the artifact list again; a view already on it reads it here,
+     so an artifact made since its last read opens from the list too. */
+  const openFactoryArtifact = (artifact) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    setWorkspaceMode('cowork');
+    routerRef.current.navigate('/artifacts', { state: { openArtifact: { path: artifact.path, artifact } } });
+    if (route === 'artifacts') reloadArtifacts();
   };
   // The project of the place the user came to Factory from: the open work
   // item's, else the Code task's or the Cowork task's, else Cowork's project.
@@ -8794,6 +8814,8 @@ function AppCore() {
 
         {factoryAvailable && factoryInbox.load.snapshot && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
           storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
+        {factoryAvailable && factoryInbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
+          inbox={factoryInbox} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
@@ -8862,7 +8884,7 @@ function AppCore() {
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
-                canOpenCoordinator={canRunProjectId}
+                canOpenCoordinator={canRunProjectId} onOpenArtifact={openFactoryArtifact}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
                 onOpenMemories={() => navigate('memory')} />}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}

@@ -9,8 +9,9 @@
    writes its tokens inline on body (applyCustomTheme in lib/customTheme.ts),
    and a mix declared on :root would resolve before them. */
 body {
-  /* The Idle dot, the Stopped ring and the search placeholder: the muted ink
-     pushed toward the surface, as Dark's #5A6A8A sits between them. */
+  /* The Idle dot, the Stopped ring, the search placeholder, and the times in
+     Chat's Prompts rail: the muted ink pushed toward the surface, as Dark's
+     #5A6A8A sits between them. */
   --factory-ink-idle: color-mix(in srgb, var(--ink-3) 65%, var(--surface));
   /* The group bar's fill: the panel surface with a touch of the accent. */
   --factory-group-fill: color-mix(in srgb, var(--surface-2) 95%, var(--accent));

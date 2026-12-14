@@ -136,6 +136,30 @@ export const RETURN_LINES: Readonly<Record<SendReturnCause, string>> = {
   not_delivered: 'sendQueue.returned.not_delivered',
 };
 
+/* The line under a box that sends through the queue: what its last send
+   came to, or why text came back into the box. */
+export type SendFootLine =
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
+  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
+  | { readonly kind: 'failed'; readonly failure: SendFailure }
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
+
+export function sendFootText(t: (key: string, vars?: Record<string, unknown>) => string, line: SendFootLine, agent: string): string {
+  switch (line.kind) {
+    case 'typed': return t('tray.sent.states.' + line.state, { agent });
+    case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
+    case 'failed': return t(FAILURE_LINES[line.failure], { agent });
+    case 'returned': return t(RETURN_LINES[line.cause], { agent });
+  }
+}
+
+/* Whether the box's draft already holds `words` on lines of their own, as
+   when the box kept the text of a send a quit cut short and the restart
+   gives the same words back. */
+export function draftHolds(draft: string, words: string): boolean {
+  return `\n${draft.trim()}\n`.includes(`\n${words.trim()}\n`);
+}
+
 /* What a queued tray send's row quotes, in the send's note order: the words
    of each note that has some, as the user wrote them, or, for a send of
    highlights alone, each highlight's passage, as Edit quotes it. The

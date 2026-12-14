@@ -144,6 +144,28 @@ describe('Library reader heading navigation', () => {
     const nav = screen.getByRole('navigation', { name: 'On this page' });
     expect(within(nav).getAllByRole('button').map(el => el.textContent)).toEqual(['Summary']);
   });
+
+  it('scrolls its Contents rail to keep the current heading’s entry in sight', () => {
+    const text = Array.from({ length: 12 }, (_, index) => `## Section ${index + 1}\n\nBody ${index + 1}.`).join('\n\n');
+    render(<LibraryReader pageId="pg_long" text={text} loadPage={loadPage} />);
+    const nav = screen.getByRole('navigation', { name: 'On this page' });
+    const buttons = within(nav).getAllByRole('button');
+    /* The rail shows 60px at the top of the window, with its entries 30px apart. */
+    Object.defineProperty(nav, 'clientHeight', { configurable: true, get: () => 60 });
+    const page = vi.mocked(HTMLElement.prototype.getBoundingClientRect).getMockImplementation()!;
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function rect(this: HTMLElement) {
+      const index = buttons.indexOf(this as HTMLButtonElement);
+      if (index < 0) return page.call(this);
+      const top = index * 30 - nav.scrollTop;
+      return { top, bottom: top + 30, left: 0, right: 0, width: 0, height: 30, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    fireEvent.click(buttons[11]);
+    expect(buttons[11]).toHaveAttribute('aria-current', 'location');
+    expect(nav.scrollTop).toBe(11 * 30 + 30 - 60);
+    fireEvent.click(buttons[0]);
+    expect(buttons[0]).toHaveAttribute('aria-current', 'location');
+    expect(nav.scrollTop).toBe(0);
+  });
 });
 
 describe('LibraryReader opens a page at a line', () => {

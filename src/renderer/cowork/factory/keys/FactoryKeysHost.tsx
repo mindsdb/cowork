@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
 import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
-import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
+import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
@@ -29,7 +30,7 @@ const pageShortcuts = new Map<string, PageShortcut>([
   ['e', (item, actions) => item.item_type === 'todo'
     ? actions.markDone?.bind(actions, item.id) : canMoveWorkItem(item, 'done') ? actions.close?.bind(actions, [item.id]) : undefined],
   ['x', (item, actions) => canMoveWorkItem(item, 'drop') ? actions.drop?.bind(actions, [item.id]) : undefined],
-  ['z', ({ id }, actions) => actions.remind?.bind(actions, [id])],
+  ['z', (item, actions) => canRemindWorkItem(item) ? actions.remind?.bind(actions, [item.id]) : undefined],
   ['s', (item, actions) => item.item_type === 'todo' ? actions.start?.bind(actions, item.id) : undefined],
 ]);
 
@@ -115,7 +116,9 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       } else if (key === 'a') {
         const snapshot = inbox.load.snapshot;
         if (!snapshot) return;
-        const oldest = snapshot.open_asks.filter(ask => ask.state === 'open').sort(compareAsks)[0];
+        /* An ask on a work item reminded later waits with it, as the open-ask count leaves it out. */
+        const reminded = remindedWorkItemIds(snapshot.work_items, Date.now());
+        const oldest = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsWithReminder(ask, reminded)).sort(compareAsks)[0];
         if (!oldest) return;
         if (!focusAsk(root, oldest, snapshot.epoch)) {
           if (actions.openAsk) {

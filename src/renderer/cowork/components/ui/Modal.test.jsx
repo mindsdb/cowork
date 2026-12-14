@@ -147,3 +147,48 @@ describe('Modal on a phone', () => {
     expect(await popup()).not.toHaveClass('modal-sheet');
   });
 });
+
+describe('Modal focus return', () => {
+  /* A row the keyboard focused, with tabIndex -1, that holds a button, and
+     a dialog that opens over it while it has focus, as a shortcut opens one. */
+  function RowAndDialog({ onPress }) {
+    const [open, setOpen] = useState(false);
+    useEffect(() => {
+      const shortcut = (event) => { if (event.key === 'o') setOpen(true); };
+      document.addEventListener('keydown', shortcut);
+      return () => document.removeEventListener('keydown', shortcut);
+    }, []);
+    return <>
+      <div role="group" aria-label="Row" tabIndex={-1}>
+        <button type="button" onClick={onPress}>Sign off</button>
+      </div>
+      <button type="button" onClick={() => setOpen(true)}>Open</button>
+      {open && <Modal open onClose={() => setOpen(false)} ariaLabel="Confirm">
+        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+      </Modal>}
+    </>;
+  }
+
+  it.each(['{Escape}', '{Enter}'])('gives focus back to a row it opened over, not to the button inside it (%s)', async (close) => {
+    const onPress = vi.fn();
+    render(<RowAndDialog onPress={onPress} />);
+    const row = screen.getByRole('group', { name: 'Row' });
+    row.focus();
+    await userEvent.keyboard('o');
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(' ');
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('gives focus back to a tabbable opener as Base UI does', async () => {
+    render(<RowAndDialog onPress={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus());
+  });
+});

@@ -7,7 +7,7 @@ import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, 
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
-  terminalPrompts, type InboxEntry, type WorkItemsTab,
+  terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -385,6 +385,47 @@ describe('the Work items tabs', () => {
   });
 });
 
+describe('New and reminded entries', () => {
+  const later = new Date(NOW + 3_600_000).toISOString();
+
+  it("reads each unread entry's line code and params, an unknown code as none, and a malformed entry as an error", () => {
+    const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test', number: null, mood: 'calm' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
+    ] });
+    expect(parsed.unread).toEqual([
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
+    ]);
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
+    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
+      .toThrow(MalformedBody);
+  });
+
+  it('gives a New entry its line and leaves the others without one', () => {
+    const data = fourGroups();
+    data.unread = [{ entry_key: workItemUuid(2), last_read_seq: 1, marked_seq: 5, unread_reason: 'pr.merged', unread_params: { number: 812 } }];
+    const entries = buildEntries(data, NOW);
+    expect(entries.find(entry => entry.item.id === workItemUuid(2))?.newLine).toEqual({ code: 'pr.merged', params: { number: 812 } });
+    expect(entries.filter(entry => entry.newLine !== null)).toHaveLength(1);
+  });
+
+  it('takes a reminded work item off the side bar and the Open tab until its time, and keeps it on All', () => {
+    const data = fourGroups();
+    data.work_items[1] = { ...data.work_items[1], snoozed_until: later };
+    const reminded = buildEntries(data, NOW);
+    expect(reminded.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBe(later);
+    expect(titles(sideBarGroups(reminded).in_progress)).toEqual([]);
+    expect(titles(pillRows(reminded, 'open'))).not.toContain('B runs');
+    expect(titles(pillRows(reminded, 'all'))).toContain('B runs');
+    const due = buildEntries(data, NOW + 3_600_000);
+    expect(due.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBeNull();
+    expect(titles(sideBarGroups(due).in_progress)).toEqual(['B runs']);
+  });
+});
+
 describe('the snapshot', () => {
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);
@@ -392,6 +433,25 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot({ as_of_seq: 3 })).toThrow(MalformedBody);
     const unknownGroup = { epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), group: 'sleeping' }] };
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
+  });
+
+  it("reads the latest page an agent's session wrote, none from a sidecar older than the field, and a malformed page as an error", () => {
+    const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+    const read = (latest: unknown) => {
+      const row: Record<string, unknown> = { ...agent('a1', null, { harness: 'anton' }) };
+      if (latest === undefined) delete row.latest_page;
+      else row.latest_page = latest;
+      return parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [row] }).sessions[0].latest_page;
+    };
+    expect(read(page)).toEqual(page);
+    expect(read(null)).toBeNull();
+    expect(read(undefined)).toBeNull();
+    for (const malformed of [
+      { title: 'No id' }, { page_id: '', title: 'Empty id' }, { page_id: 'page-7' }, { page_id: 'page-7', title: '' },
+      { page_id: 'page-7', title: 7 }, 'page-7',
+    ]) {
+      expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
   });
 
   it('reads a work item that carries no number, by its ID alone', () => {
@@ -686,12 +746,14 @@ it("reads a checkout's tier key, a sidecar's that sends none as none, and one th
   expect(() => read({ tier_key: 7 })).toThrow(MalformedBody);
 });
 
-describe("the asks only a Claude Code agent's Terminal shows", () => {
+describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () => {
   const build = agent('b1', workItemUuid(2));
   const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, ...fields });
   const ids = (asks: ReturnType<typeof ask>[]) => terminalPrompts(asks, scope).map(row => row.ask_id);
+  /* A Codex tab's ask as the sidecar opens it from Codex's hooks. */
+  const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
 
   it('takes a permission ask, and a question or plan review only its Terminal can answer', () => {
     expect(ids([
@@ -702,6 +764,19 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
       own('agent-question', { kind: 'question', answerable_in: ['tab'], source: 'mcp', expiry_effect: 'no_answer' }),
       own('sign-off', { kind: 'sign_off', answerable_in: ['tab'] }),
     ])).toEqual(['permission', 'tab-question', 'plan']);
+  });
+
+  it("takes a Codex tab's permission while the Inbox holds it and once it is tab-only, and its Plan mode question, but not its agent question", () => {
+    const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    expect(ids([
+      codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
+      codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
+      codex('mcp-tool', { grant: null, summary: 'mcp__linear__get_issue', answerable_in: ['tab'] }),
+      codex('plan-mode', { kind: 'question', summary: 'request_user_input', questions: [], answerable_in: ['tab'] }),
+      codex('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
+      codex('agent-question', { kind: 'question', answerable_in: ['tab'], source: 'mcp', expiry_effect: 'no_answer' }),
+      codex('sign-off', { kind: 'sign_off', answerable_in: ['tab'] }),
+    ])).toEqual(['held', 'tab-only', 'mcp-tool', 'plan-mode']);
   });
 
   it("takes each question and plan the agent's hook opened, which the Inbox may answer too", () => {
@@ -720,19 +795,25 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
       own('other-project', { project_id: 'p2' }),
       own('other-item', { work_item_id: workItemUuid(3) }),
       own('engine', { harness: 'codex_engine' }),
+      own('anton', { harness: 'anton' }),
+      codex('codex-older-store', { storeEpoch: 0 }),
+      codex('codex-other-item', { work_item_id: workItemUuid(3) }),
       own('kept'),
     ])).toEqual(['kept']);
   });
 
   it("reads the harness from the agent's row when the ask names none", () => {
-    const codex = { ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness: 'codex_tab' as const } : undefined) };
-    expect(terminalPrompts([own('permission')], codex)).toEqual([]);
+    const rowHarness = (harness: InboxAgent['harness']) =>
+      ({ ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness } : undefined) });
+    expect(terminalPrompts([own('permission')], rowHarness('codex_tab')).map(row => row.ask_id)).toEqual(['permission']);
+    expect(terminalPrompts([own('permission')], rowHarness('codex_engine'))).toEqual([]);
+    expect(terminalPrompts([own('permission')], rowHarness('anton'))).toEqual([]);
   });
 });
 
 describe("the asks an agent's page shows above its Terminal", () => {
   const build = agent('b1', workItemUuid(2));
-  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, showsPrompts: true, hostedClaude: true };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, opened_seq: 1, ...fields });
   const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
@@ -752,10 +833,26 @@ describe("the asks an agent's page shows above its Terminal", () => {
     expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
   });
 
-  it("shows no terminal prompt or agent question on a page that isn't a hosted Claude Code agent's", () => {
-    const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
+  it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
+    const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
     expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+  });
+
+  it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {
+    const codexAgent = { ...build, harness: 'codex_tab' as const };
+    const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
+    const { prompts, cards } = agentPageAsks([
+      own('sign-off', { kind: 'sign_off', handoff }),
+      codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
+      codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
+      codex('plan-mode', { kind: 'question', summary: 'request_user_input', questions: [], answerable_in: ['tab'] }),
+      codex('agent-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer' }),
+      codex('other-agent', { session_id: 'b2', grant: curl, answerable_in: ['inbox'] }),
+    ], { ...scope, agent: codexAgent, showsPrompts: true, hostedClaude: false });
+    expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
+    expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
   });
 
   it("shows its own hook question and plan above its Terminal, answerable there or in the Inbox", () => {

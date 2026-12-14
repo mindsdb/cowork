@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
@@ -18,6 +19,7 @@ import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordina
 import { flowFor } from '../flow';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
+import { markWorkItemRead } from '../workItems';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
 import { useBranchLine } from './useBranchLine';
@@ -29,6 +31,8 @@ import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartRequestErro
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
+
+const LOGGER = 'renderer.factory';
 
 interface ProjectChoice { id: string; name: string; display_name?: string | null }
 interface StartDraft {
@@ -477,6 +481,12 @@ function StartDraftForm({
       }
       signal.throwIfAborted();
       save({ ...current.current, receipt });
+      /* The user made this work item here, so its create's own events, such
+         as its first agent's proposal, never mark it New. A read that fails
+         leaves the mark, which the user's next open of the item clears, and
+         logs why. */
+      markWorkItemRead(receipt.id, receipt.last_seq)
+        .catch(error => diagnostic(LOGGER, 'WARNING', 'factory_start_mark_read_failed', error));
       // An ambiguous request can have been accepted and reopened elsewhere.
       // Render that opening before a new click authorizes it, even with identical picks.
       if (latest.request) throw new StartRequestError(t('startBox.proposalChanged'));

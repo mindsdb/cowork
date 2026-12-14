@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkCodexShellCommand, CODEX_SHELL_TOOL, codexShellHookAnswer, type PlainForm, plainFormReason, plainWord, UNCHECKED_DENY,
 } from './codex-shell-check';
+import { CODEX_SHELL_HOOK_TIMEOUT_SECONDS } from './codex-args';
 import { MAX_SHELL_DEPTH, parseShellScript } from './shell-script';
 
 /* The plain form the check names for a command, or its verdict's kind. */
@@ -339,8 +340,12 @@ describe('the Codex shell check', () => {
   });
 
   /* Codex runs the command when the hook outlasts its timeout, so a long
-     command must not take the check long. */
+     command must not take the check long. The bound is a fifth of the hook's
+     timeout: a check that grew faster than the command's length would take
+     many times longer on these inputs, while a busy CI runner takes about a
+     second on the slowest of them. */
   it('checks a long command in time that grows with its length, well inside the hook’s timeout', () => {
+    const bound = (CODEX_SHELL_HOOK_TIMEOUT_SECONDS * 1_000) / 5;
     const long = [
       `${Array.from({ length: 20_000 }, (_, k) => `cd d${k}`).join(' && ')} && git push 2>&1`,
       Array.from({ length: 20_000 }, (_, k) => `export GIT_CONFIG_KEY_${k}=a.b; git status`).join('; '),
@@ -350,7 +355,7 @@ describe('the Codex shell check', () => {
     for (const command of long) {
       const started = performance.now();
       checkCodexShellCommand(command);
-      expect(performance.now() - started).toBeLessThan(1_000);
+      expect(performance.now() - started).toBeLessThan(bound);
     }
   });
 
