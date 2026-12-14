@@ -1,6 +1,6 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isNotificationRecord, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk,
 } from '../../shared/factory-notifications';
@@ -47,6 +47,8 @@ const closedKinds = new Set(['ask.answered', 'ask.withdrawn', 'ask.expired']);
 export class FactoryAskNotifier {
   private snapshot?: FactoryNotificationSnapshot;
   private openAsks = new Map<string, NotificationAsk>();
+  /* The work items reminded later: the snapshot's, then each change of a reminder. */
+  private reminded = new Set<string>();
   private byOpening = new Map<number, NotificationAsk>();
   private announced = new Map<string, { seq: number; at?: string }>();
   private lastDelivered = 0;
@@ -66,6 +68,7 @@ export class FactoryAskNotifier {
     this.group = undefined;
     this.snapshot = undefined;
     this.openAsks.clear();
+    this.reminded.clear();
     this.byOpening.clear();
     this.announced.clear();
     this.lastDelivered = 0;
@@ -84,6 +87,7 @@ export class FactoryAskNotifier {
     this.projectionSeq = snapshot.as_of_seq;
     this.snapshot = snapshot;
     this.openAsks = new Map(snapshot.open_asks.map(ask => [ask.ask_id, ask]));
+    this.reminded = remindedWorkItemIds(snapshot.work_items);
     this.byOpening.clear();
     for (const ask of this.openAsks.values()) {
       if (ask.opened_seq) this.byOpening.set(ask.opened_seq, ask);
@@ -96,7 +100,7 @@ export class FactoryAskNotifier {
   }
 
   refreshBadge(force = false): void {
-    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values());
+    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.reminded);
     if (force || this.badge !== count) {
       this.options.setBadge(count);
       this.badge = count;
@@ -117,6 +121,14 @@ export class FactoryAskNotifier {
       throw new Error('An ask opening needs a current Factory snapshot');
     }
     this.lastDelivered = event.seq;
+    const reminder = event.data.snoozed_until;
+    if (event.kind === 'work_item.changed' && event.work_item_id && isNotificationRecord(reminder)
+      && event.seq > this.snapshot.as_of_seq) {
+      if (typeof reminder.new === 'string') this.reminded.add(event.work_item_id);
+      else this.reminded.delete(event.work_item_id);
+      this.refreshBadge();
+      return;
+    }
     if (closedKinds.has(event.kind) && event.seq > this.projectionSeq) {
       this.projectionSeq = event.seq;
       const opening = event.data.opened_seq;

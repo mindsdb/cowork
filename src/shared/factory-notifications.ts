@@ -36,6 +36,8 @@ export interface NotificationSession {
 export interface NotificationWorkItem {
   id: string;
   title: string;
+  /* When a work item reminded later comes back; null or absent when it isn't reminded. */
+  snoozed_until?: string | null;
   parts?: { label: string; state: string }[];
   prs?: { repo: string; number: number; ci: string }[];
 }
@@ -116,6 +118,7 @@ function isUnreadEntry(value: unknown): value is NotificationUnreadEntry {
 
 function isWorkItem(value: unknown): value is NotificationWorkItem {
   return isNotificationRecord(value) && typeof value.id === 'string' && typeof value.title === 'string'
+    && (value.snoozed_until === undefined || value.snoozed_until === null || typeof value.snoozed_until === 'string')
     && (value.parts === undefined || (Array.isArray(value.parts) && value.parts.every(part =>
       isNotificationRecord(part) && typeof part.label === 'string' && typeof part.state === 'string')))
     && (value.prs === undefined || (Array.isArray(value.prs) && value.prs.every(pr =>
@@ -141,18 +144,29 @@ const countedKinds = new Set([
   'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change',
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id'>;
 
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {
   return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind);
 }
 
+/** The work items reminded later, whose open asks wait with them until they come back. */
+export function remindedWorkItemIds(items: Iterable<Pick<NotificationWorkItem, 'id' | 'snoozed_until'>>): Set<string> {
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (item.snoozed_until) ids.add(item.id);
+  }
+  return ids;
+}
+
 /** The Dock and the renderer count each open card once, including a coordinator's
- * proposal with any number of changes. Starting a coordinator is a UI action. */
-export function countOpenFactoryAsks(asks: Iterable<CountableAsk>): number {
+ * proposal with any number of changes. Starting a coordinator is a UI action. An
+ * ask on a work item reminded later counts once the item comes back; a new ask
+ * brings it back at once, since the sidecar then clears the reminder. */
+export function countOpenFactoryAsks(asks: Iterable<CountableAsk>, reminded: ReadonlySet<string> = new Set()): number {
   const ids = new Set<string>();
   for (const ask of asks) {
-    if (countsAsOpenFactoryAsk(ask)) ids.add(ask.ask_id);
+    if (countsAsOpenFactoryAsk(ask) && !(ask.work_item_id && reminded.has(ask.work_item_id))) ids.add(ask.ask_id);
   }
   return ids.size;
 }

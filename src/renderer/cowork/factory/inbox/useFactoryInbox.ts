@@ -5,7 +5,7 @@
  * progress line still changes in place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { countOpenFactoryAsks, remindedWorkItemIds, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -311,7 +311,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'list', tab: 'open', notification: target });
     }
   }, [show, holdScope]);
-  const openAskCount = useMemo(() => countOpenFactoryAsks(latestSnapshot?.open_asks ?? []), [latestSnapshot]);
+  const openAskCount = useMemo(() => countOpenFactoryAsks(
+    latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [])), [latestSnapshot]);
 
   return {
     load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,

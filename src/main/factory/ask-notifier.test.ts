@@ -302,6 +302,19 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
   });
 
+  it('leaves the asks of a work item reminded later out of the Dock count until its reminder clears', () => {
+    const d = desktop();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: '2026-12-15T09:00:00Z', new: null } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(7, 'work_item.changed', { snoozed_until: { old: null, new: '2026-12-16T09:00:00Z' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { title: { old: 'Repair login', new: 'Repair the login' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+  });
+
   it('shows the failure notice once and keeps the Dock clear through later changes', () => {
     const d = desktop();
     const first = ask(1);

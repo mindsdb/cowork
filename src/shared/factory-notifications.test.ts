@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotificationSnapshot } from './factory-notifications';
+import { countOpenFactoryAsks, isFactoryNotificationEvent, isFactoryNotificationSnapshot, remindedWorkItemIds } from './factory-notifications';
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
@@ -9,6 +9,20 @@ describe('the Factory open-ask count', () => {
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
     expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(7);
     expect(countOpenFactoryAsks([])).toBe(0);
+  });
+
+  it('leaves out the asks of a work item reminded later', () => {
+    const reminded = remindedWorkItemIds([
+      { id: 'w1', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', snoozed_until: null }, { id: 'w3' },
+    ]);
+    expect([...reminded]).toEqual(['w1']);
+    const asks = [
+      { ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' },
+      { ask_id: 'a2', kind: 'question', state: 'open', work_item_id: 'w2' },
+      { ask_id: 'a3', kind: 'work_item_change', state: 'open', work_item_id: null },
+    ];
+    expect(countOpenFactoryAsks(asks, reminded)).toBe(2);
+    expect(countOpenFactoryAsks(asks)).toBe(3);
   });
 });
 
