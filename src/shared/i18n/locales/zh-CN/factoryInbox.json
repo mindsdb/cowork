@@ -49,7 +49,7 @@
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
     "note": "为选中的文本添加笔记",
-    "toggleTray": "打开或关闭托盘",
+    "togglePanel": "打开或关闭右侧面板",
     "sendTray": "发送托盘中的笔记",
     "oldestAsk": "打开最早的请求",
     "hideSidebar": "隐藏侧栏",

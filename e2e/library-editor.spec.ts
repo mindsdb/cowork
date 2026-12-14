@@ -8,10 +8,6 @@ import enShell from '../src/shared/i18n/locales/en/shell.json';
 import frShell from '../src/shared/i18n/locales/fr/shell.json';
 import deShell from '../src/shared/i18n/locales/de/shell.json';
 import jaShell from '../src/shared/i18n/locales/ja/shell.json';
-import enFactory from '../src/shared/i18n/locales/en/factory.json';
-import frFactory from '../src/shared/i18n/locales/fr/factory.json';
-import deFactory from '../src/shared/i18n/locales/de/factory.json';
-import jaFactory from '../src/shared/i18n/locales/ja/factory.json';
 
 /* happy-dom runs no CodeMirror input and lays nothing out, so whether the
    Library page's editor takes typed keys, saves the file's exact bytes on
@@ -403,7 +399,7 @@ test('Merge whose versions fail to load keeps focus after a click, so Cmd-S with
 });
 
 for (const [name, control] of [
-  ['Versions', (page: Page) => button(page, 'Versions')],
+  ['the right panel\'s toggle', (page: Page) => button(page, 'Right panel')],
   ['the pressed Edit', (page: Page) => option(page, 'Edit')],
 ] as const) {
   test(`${name} keeps focus after a click, so Cmd-S with no other click saves the draft`, async ({ page }) => {
@@ -527,193 +523,169 @@ test('an edit outside Cowork while you edit names itself over the editor', async
   await expect(editorBox(page)).toBeFocused();
 });
 
+const right = (found: { x: number; width: number }) => found.x + found.width;
+const bottom = (found: { y: number; height: number }) => found.y + found.height;
+const center = (found: { y: number; height: number }) => found.y + found.height / 2;
+
+/* Leaves the page's right panel closed. A pane under 720 px opens the page
+   with the panel closed, and its toggle opens it at half the pane, so the
+   toggle stays in the main column, then closes it again. A wider pane
+   opens the page with the panel, which the toggle closes. */
+async function closePanel(page: Page, frame: number) {
+  const panel = page.locator('.library-panel');
+  const toggle = page.locator('.library-page .factory-panel-toggle');
+  if (frame < 720) {
+    await expect(panel).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    expect((await box(panel)).width).toBe(frame / 2);
+    expect(right(await box(toggle))).toBeLessThanOrEqual(right(await box(page.locator('.library-page__col'))) + 0.5);
+  }
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+}
+
 /* A 1200 px window gives the workspace's pane 885 px, as the window run's
-   captures show, and the Versions panel takes 330 of them. Split in two, the
-   window gives each pane 440 px. The bar keeps the switch, Versions and More
-   on its first row, where they stay put as the save text changes. The text
-   and its Retry sit between them while 12rem is free there, with the text's
-   first line centered on them: in English, whose reason and Retry share that
-   line in the whole pane, and in French, whose reason for a Library older
-   than the window is the longest of the nine catalogs. With less room the
-   text takes a line of its own under them, as wide as the bar: German's
-   reason in a 440 px pane, and in a 300 px one Japanese, whose text may
-   break after any character, on one line. */
-for (const { locale, library, shell, frame, versionsOpen, failure, line, text, lines } of [
+   captures show, and the right panel takes 360 of them. Split in two, the
+   window gives each pane 440 px. In Edit the title row keeps Mark unread,
+   the switch and More, which stay put as the save text changes. The text
+   and its Retry show over the editor, under the pills and inside the main
+   column: in English, whose reason and Retry share one line in the whole
+   pane, in French, whose reason for a Library older than the window is the
+   longest of the nine catalogs, beside the panel, and in German in a
+   440 px pane and Japanese in a 300 px one, with the panel closed. */
+for (const { locale, library, shell, frame, panelOpen, failure, line, lines } of [
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, versionsOpen: false, failure: 'network',
-    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), text: 'beside', lines: 1,
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: false, failure: 'network',
+    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: 1,
   },
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, versionsOpen: true, failure: 'network',
-    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), text: 'beside', lines: null,
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, failure: 'network',
+    line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: null,
   },
   {
-    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, versionsOpen: true, failure: 405,
-    line: frLibrary.edit.notSaved.replace('{reason}', frLibrary.edit.reasons.outdated), text: 'beside', lines: null,
+    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, failure: 405,
+    line: frLibrary.edit.notSaved.replace('{reason}', frLibrary.edit.reasons.outdated), lines: null,
   },
   {
-    locale: 'de', library: deLibrary, shell: deShell, frame: 440, versionsOpen: false, failure: 405,
-    line: deLibrary.edit.notSaved.replace('{reason}', deLibrary.edit.reasons.outdated), text: 'below', lines: null,
+    locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, failure: 405,
+    line: deLibrary.edit.notSaved.replace('{reason}', deLibrary.edit.reasons.outdated), lines: null,
   },
   {
-    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, versionsOpen: false, failure: null,
-    line: jaLibrary.edit.saved.replace('{version}', '6'), text: 'below', lines: 1,
+    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, failure: null,
+    line: jaLibrary.edit.saved.replace('{version}', '6'), lines: 1,
   },
 ] as const) {
-  const pane = `a ${frame} px pane${versionsOpen ? ' beside Versions' : ''}`;
-  test(`the edit bar keeps its controls in place, with the ${locale} save text ${text} them, in ${pane}`, async ({ page }) => {
+  const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
+  test(`Edit keeps the title row's controls in place, with the ${locale} save text uncut over the editor, in ${pane}`, async ({ page }) => {
     await page.goto(`/?editor=findings&frame=${frame}x782&locale=${locale}`);
     await expect(page.locator('.library-reader')).toBeVisible();
     const view = page.getByRole('group', { name: library.edit.view, exact: true });
-    const versions = button(page, library.history.title);
+    const unread = button(page, library.markUnread);
     const more = button(page, shell.ui.actionBar.moreActions);
     const editor = page.getByRole('textbox', { name: library.edit.editorLabel, exact: true });
+    if (!panelOpen) await closePanel(page, frame);
     await view.getByRole('button', { name: library.edit.edit, exact: true }).click();
     await expect(editor).toBeFocused();
-    if (versionsOpen) {
-      await versions.click();
-      await expect(page.getByRole('complementary', { name: library.history.title, exact: true })).toBeVisible();
-      await editor.click();
-    }
+    await expect(page.locator('.library-panel')).toHaveCount(panelOpen ? 1 : 0);
     await page.keyboard.type('x');
-    const controls = async () => [await box(view), await box(versions), await box(more)];
+    const controls = async () => [await box(unread), await box(view), await box(more)];
     const before = await controls();
     if (failure !== null) await page.evaluate(mode => window.failNextSave(mode), failure);
     await page.keyboard.press('ControlOrMeta+s');
     const words = page.getByText(line, { exact: true });
     await expect(words).toBeVisible();
 
-    const [switchBox, versionsBox, moreBox] = await controls();
-    expect([switchBox, versionsBox, moreBox]).toEqual(before);
-    const center = (found: { y: number; height: number }) => found.y + found.height / 2;
-    /* The switch starts the bar, with no room above it, and Versions and
-       More center on it, as the boards draw the row. */
-    const barTop = await view.evaluate(element => element.closest('.flex-wrap')!.getBoundingClientRect().top);
-    expect(Math.abs(switchBox.y - barTop)).toBeLessThanOrEqual(0.25);
-    expect(Math.abs(center(versionsBox) - center(switchBox))).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(center(moreBox) - center(switchBox))).toBeLessThanOrEqual(0.5);
+    const [unreadBox, switchBox, moreBox] = await controls();
+    expect([unreadBox, switchBox, moreBox]).toEqual(before);
+    /* Mark unread, the switch and More center on one line, 10 px apart. */
+    expect(Math.abs(center(switchBox) - center(unreadBox))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(center(moreBox) - center(unreadBox))).toBeLessThanOrEqual(0.5);
+    expect(switchBox.x - right(unreadBox)).toBeCloseTo(10, 0);
+    expect(moreBox.x - right(switchBox)).toBeCloseTo(10, 0);
     /* The text's every line shows, uncut. */
     const shown = await words.evaluate(element => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const holder = element.parentElement!;
-      const { left, right } = holder.getBoundingClientRect();
       return {
         text: element.textContent,
         lines: [...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })),
-        holder: { left, right },
         clipped: holder.scrollWidth > holder.clientWidth || holder.scrollHeight > holder.clientHeight,
       };
     });
     expect(shown.text).toBe(line);
     expect(shown.clipped).toBe(false);
     if (lines !== null) expect(shown.lines).toHaveLength(lines);
+    /* The text and Retry sit under the pills, between the main column's
+       22 px edge and its right edge less 22 px, above the editor. */
     const retry = failure === null ? null : await box(button(page, library.retry));
     const spans = retry ? [...shown.lines, retry] : shown.lines;
-    const rowEnd = Math.max(...[switchBox, versionsBox, moreBox].map(found => found.y + found.height));
-    if (text === 'beside') {
-      /* The text's first line centers on the controls, as Retry does when it
-         follows that line on its row, and the text and Retry sit between
-         the switch and Versions. */
-      const [first] = shown.lines;
-      expect(Math.abs(center(first) - center(switchBox))).toBeLessThanOrEqual(2);
-      if (retry && shown.lines.length === 1 && retry.x >= first.x + first.width) {
-        expect(Math.abs(center(retry) - center(switchBox))).toBeLessThanOrEqual(2);
-      }
-      for (const { x, width } of spans) {
-        expect(x).toBeGreaterThanOrEqual(switchBox.x + switchBox.width);
-        expect(x + width).toBeLessThanOrEqual(versionsBox.x);
-      }
-    } else {
-      /* The text and Retry start under the controls, on a line that runs
-         from the switch's start to More's end. */
-      expect(Math.abs(shown.holder.left - switchBox.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(shown.holder.right - (moreBox.x + moreBox.width))).toBeLessThanOrEqual(1);
-      for (const { x, y, width } of spans) {
-        expect(y).toBeGreaterThanOrEqual(rowEnd);
-        expect(x).toBeGreaterThanOrEqual(switchBox.x);
-        expect(x + width).toBeLessThanOrEqual(moreBox.x + moreBox.width);
-      }
+    const [main, pills, source] = [
+      await box(page.locator('.library-page__col')), await box(page.getByRole('tablist')), await box(editor),
+    ];
+    for (const { x, y, width, height } of spans) {
+      expect(y).toBeGreaterThanOrEqual(bottom(pills));
+      expect(y + height).toBeLessThanOrEqual(source.y);
+      expect(x).toBeGreaterThanOrEqual(main.x + 22 - 0.5);
+      expect(x + width).toBeLessThanOrEqual(right(main) - 22 + 0.5);
     }
   });
 }
 
-/* In Read, the switch and the page's actions take a row of their own between
-   the crumb and the title, as the reader boards draw them, so a long title
-   keeps the header column's full width. The page's kind starts the row at
-   the column's left edge, and the row ends at its right edge, 14 px under
-   the crumb and 14 px over the title. In a pane wide enough, it holds one
-   line, with the switch 10 px from the Tray button, which leads the
-   actions, and the actions 2 px apart. In German in a 440 px pane, and in
-   Japanese in a 300 px one, it wraps inside the column instead of running
-   past it: the switch goes on a line under the kind, and the actions on a
-   line of their own under the switch. */
-for (const { locale, library, factory, shell, frame, oneLine } of [
-  { locale: 'en', library: enLibrary, factory: enFactory, shell: enShell, frame: 1280, oneLine: true },
-  { locale: 'en', library: enLibrary, factory: enFactory, shell: enShell, frame: 885, oneLine: true },
-  { locale: 'fr', library: frLibrary, factory: frFactory, shell: frShell, frame: 885, oneLine: true },
-  { locale: 'de', library: deLibrary, factory: deFactory, shell: deShell, frame: 440, oneLine: false },
-  { locale: 'ja', library: jaLibrary, factory: jaFactory, shell: jaShell, frame: 300, oneLine: false },
+/* In Read, the title row holds the title, which ends in an ellipsis, the
+   page's kind 10 px after it, and Mark unread, the switch and More, 10 px
+   apart, at the row's end, as R8-Reader-Linear-v3 draws it, all inside the
+   main column's 22 px insets. In a pane wide enough, it holds one line,
+   beside the right panel. Where the title and the kind would get less than
+   200 px, the controls take a line of their own under them: in French
+   beside the panel in an 885 px pane, and with the panel closed in German
+   in a 440 px pane and in Japanese in a 300 px one. Nothing in the row runs
+   past the main column, so the page never scrolls sideways. */
+for (const { locale, library, shell, frame, panelOpen, oneLine } of [
+  { locale: 'en', library: enLibrary, shell: enShell, frame: 1280, panelOpen: true, oneLine: true },
+  { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, oneLine: true },
+  { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, oneLine: false },
+  { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, oneLine: false },
+  { locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, oneLine: false },
 ] as const) {
-  test(`Read puts the ${locale} switch and actions in a row above the title, which keeps the column's width, in a ${frame} px pane`, async ({ page }) => {
+  const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
+  test(`Read lines up the ${locale} title row inside the main column, in ${pane}`, async ({ page }) => {
     await page.goto(`/?editor=login&frame=${frame}x782&locale=${locale}`);
     await expect(page.locator('.library-reader')).toBeVisible();
-    const head = page.locator('.library-reader-head');
-    const title = head.getByRole('heading', { level: 1 });
+    if (!panelOpen) await closePanel(page, frame);
+    const row = page.locator('.library-page-title');
+    const title = row.getByRole('heading', { level: 1 });
     await expect(title).toHaveText('Login flake: the cookie parser throws on an empty Set-Cookie header');
-    const [crumbs, titleBox, column] = [
-      await box(head.getByRole('navigation')), await box(title),
-      await box(page.locator('.library-reader .library-reader-column:has(> .library-reader-head)')),
-    ];
+    const [main, titleBox, chip] = [await box(page.locator('.library-page__col')), await box(title), await box(row.locator('.factory-kind-chip'))];
     const controls = [
-      await box(head.getByRole('group', { name: library.edit.view, exact: true })),
-      await box(head.locator('button[aria-pressed]').filter({ hasText: factory.tray.button })),
-      await box(head.getByRole('button', { name: library.history.title, exact: true })),
-      await box(head.getByRole('button', { name: library.markUnread, exact: true })),
-      await box(head.getByRole('button', { name: shell.ui.actionBar.moreActions, exact: true })),
+      await box(row.getByRole('button', { name: library.markUnread, exact: true })),
+      await box(row.getByRole('group', { name: library.edit.view, exact: true })),
+      await box(row.getByRole('button', { name: shell.ui.actionBar.moreActions, exact: true })),
     ];
-    const [switchBox, trayBox, versionsBox, unreadBox, moreBox] = controls;
-    const kicker = await box(head.locator('.library-kind-chip'));
-    const right = (found: { x: number; width: number }) => found.x + found.width;
-    const bottom = (found: { y: number; height: number }) => found.y + found.height;
-    const center = (found: { y: number; height: number }) => found.y + found.height / 2;
+    const [unreadBox, switchBox, moreBox] = controls;
 
-    /* The row sits between the crumb and the title, 14 px from each. The
-       page's kind starts it. */
-    for (const found of [kicker, ...controls]) {
-      expect(found.y).toBeGreaterThanOrEqual(bottom(crumbs));
-      expect(bottom(found)).toBeLessThanOrEqual(titleBox.y);
-    }
-    expect(Math.min(kicker.y, switchBox.y) - bottom(crumbs)).toBeCloseTo(14, 0);
-    expect(kicker.x).toBeCloseTo(column.x, 0);
-    expect(titleBox.y - Math.max(...controls.map(bottom))).toBeCloseTo(14, 0);
-    /* The title runs from the column's left edge to its right edge. */
-    expect(Math.abs(titleBox.x - column.x)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(right(titleBox) - right(column))).toBeLessThanOrEqual(0.5);
-    /* Every control stays inside the column, and the row ends at its right
-       edge. Nothing in the row runs past that edge, so the header never
-       scrolls the reader sideways. */
-    for (const found of controls) {
-      expect(found.x).toBeGreaterThanOrEqual(column.x - 0.5);
-      expect(right(found)).toBeLessThanOrEqual(right(column) + 0.5);
-    }
-    expect(Math.abs(right(moreBox) - right(column))).toBeLessThanOrEqual(0.5);
-    const rowEnd = await head.getByRole('group', { name: library.edit.view, exact: true }).evaluate(group =>
-      Math.max(...[...group.closest('header > div')!.querySelectorAll('*')].map(element => element.getBoundingClientRect().right)));
-    expect(rowEnd).toBeLessThanOrEqual(right(column) + 0.5);
+    /* The title starts on the 22 px edge and ends in an ellipsis, and the kind follows it. */
+    expect(titleBox.x - main.x).toBeCloseTo(22, 0);
+    expect(await title.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    expect(chip.x - right(titleBox)).toBeCloseTo(10, 0);
+    expect(Math.abs(center(chip) - center(titleBox))).toBeLessThanOrEqual(1);
+    /* The controls center on one line, 10 px apart, and More ends 22 px
+       inside the main column's right edge. */
+    for (const found of controls) expect(Math.abs(center(found) - center(unreadBox))).toBeLessThanOrEqual(0.5);
+    expect(switchBox.x - right(unreadBox)).toBeCloseTo(10, 0);
+    expect(moreBox.x - right(switchBox)).toBeCloseTo(10, 0);
+    expect(Math.abs(right(moreBox) - (right(main) - 22))).toBeLessThanOrEqual(0.5);
+    const rowEnd = await row.evaluate(element =>
+      Math.max(...[...element.querySelectorAll('*')].map(child => child.getBoundingClientRect().right)));
+    expect(rowEnd).toBeLessThanOrEqual(right(main) + 0.5);
+    expect(await page.locator('.library-page').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     if (oneLine) {
-      for (const found of [kicker, trayBox, versionsBox, unreadBox, moreBox]) {
-        expect(Math.abs(center(found) - center(switchBox))).toBeLessThanOrEqual(0.5);
-      }
-      expect(trayBox.x - right(switchBox)).toBeCloseTo(10, 0);
-      expect(versionsBox.x - right(trayBox)).toBeCloseTo(2, 0);
-      expect(unreadBox.x - right(versionsBox)).toBeCloseTo(2, 0);
-      expect(moreBox.x - right(unreadBox)).toBeCloseTo(2, 0);
+      expect(Math.abs(center(unreadBox) - center(titleBox))).toBeLessThanOrEqual(1);
+      expect(unreadBox.x - right(chip)).toBeCloseTo(20, 0);
     } else {
-      expect(switchBox.y).toBeGreaterThanOrEqual(bottom(kicker));
-      expect(Math.abs(right(switchBox) - right(column))).toBeLessThanOrEqual(0.5);
-      for (const found of [trayBox, versionsBox, unreadBox, moreBox]) expect(found.y).toBeGreaterThanOrEqual(bottom(switchBox));
+      for (const found of controls) expect(found.y).toBeGreaterThanOrEqual(bottom(titleBox));
     }
   });
 }

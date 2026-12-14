@@ -33,7 +33,7 @@ import { copyText } from '../../lib/clipboard';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
-import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
+import { PanelCard, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
 import { remindedWhen, retainedLabel } from './inboxLabels';
@@ -42,7 +42,7 @@ import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView } from './WorkItemActivity';
-import { CostCard, PanelCard, StepsCard } from './WorkItemPanel';
+import { CostCard, StepsCard } from './WorkItemPanel';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
@@ -256,7 +256,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
       <Reminder entry={entry} />
-      <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-wi-toggle"
+      <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-panel-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
         <Icon of={PanelRight} size={16} />
       </button>}>
@@ -300,7 +300,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </PanelCard>
       <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
       <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
-      {view === 'overview' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-wi-card__action"
+      {view === 'overview' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
         onClick={() => setView('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
         <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding} />
       </PanelCard>}

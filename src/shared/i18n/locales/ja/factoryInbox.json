@@ -49,7 +49,7 @@
     "captureText": "選択したテキストを記録",
     "highlight": "選択したテキストをハイライト",
     "note": "選択したテキストにメモを追加",
-    "toggleTray": "トレイを開く・閉じる",
+    "togglePanel": "右パネルを開く・閉じる",
     "sendTray": "トレイのメモを送信",
     "oldestAsk": "最も古いリクエストを開く",
     "hideSidebar": "サイドバーを隠す",

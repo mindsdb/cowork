@@ -2,9 +2,9 @@
  * The view pills and the row that holds them. A pill is a bordered 26px tab,
  * filled while selected, with an optional muted count after its name. It is
  * Base UI's Tab, so the row keeps the tab roles, the arrow keys and Home and
- * End. The row is 46px tall, puts its first pill on the main column's 22px
- * edge, and holds the screen's 28px icon buttons at its right end, outside
- * the tablist. A screen wraps the row in Base UI's Tabs root, or Cowork's
+ * End. A disabled pill dims and doesn't open. The row is 46px tall, puts its
+ * first pill on the main column's 22px edge, and holds the screen's 28px icon
+ * buttons at its right end, outside the tablist. A screen wraps the row in Base UI's Tabs root, or Cowork's
  * Tabs, and puts each view in a TabPanel:
  *
  *   <Tabs value={view} onValueChange={setView}>
@@ -25,11 +25,13 @@ export interface ViewPillProps {
   children: ReactNode;
   /* A number, or "12+" while more remain to load. */
   count?: number | string;
+  /* The view can't open now, as while a saved pick can't be read or saved. */
+  disabled?: boolean;
 }
 
-export function ViewPill({ value, children, count }: ViewPillProps) {
+export function ViewPill({ value, children, count, disabled = false }: ViewPillProps) {
   return (
-    <BaseTabs.Tab value={value} className="factory-pill">
+    <BaseTabs.Tab value={value} className="factory-pill" disabled={disabled}>
       {children}
       {count !== undefined && <>{' '}<span className="factory-pill__count">{count}</span></>}
     </BaseTabs.Tab>

@@ -49,7 +49,7 @@
     "captureText": "선택한 텍스트 기록",
     "highlight": "선택한 텍스트 강조 표시",
     "note": "선택한 텍스트에 메모 추가",
-    "toggleTray": "트레이 열기 또는 닫기",
+    "togglePanel": "오른쪽 패널 열기 또는 닫기",
     "sendTray": "트레이의 메모 보내기",
     "oldestAsk": "가장 오래된 요청 열기",
     "hideSidebar": "사이드바 숨기기",
