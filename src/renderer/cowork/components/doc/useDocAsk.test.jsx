@@ -39,6 +39,7 @@ describe('useDocAsk', () => {
     await waitFor(() => expect(onAskAgent).toHaveBeenCalledTimes(1));
     expect(onAskAgent).toHaveBeenCalledWith({
       blockIds: [], request: 'Shorten the summary', tabId: 't2', attachments: [], onChat: expect.any(Function),
+      conversationId: null,
     });
   });
 
@@ -92,5 +93,47 @@ describe('useDocAsk', () => {
       { role: 'assistant', content: 'Changed it to three.' },
     ] }]));
     expect(await screen.findByText('Changed it to three.')).toBeInTheDocument();
+  });
+
+  it('names the chat it follows on the next ask, and keeps it when a send does not start', async () => {
+    const asks = [];
+    const onAskAgent = vi.fn(async (ask) => {
+      asks.push(ask);
+      if (asks.length === 1) { ask.onChat('conv-7', [], 'First'); return true; }
+      ask.onChat('conv-8', [], 'Second');
+      return false;
+    });
+    const { setTasks } = renderBar({ onAskAgent, tasks: [{ id: 'conv-7', messages: [] }] });
+    send('First');
+    await waitFor(() => expect(onAskAgent).toHaveBeenCalledTimes(1));
+    expect(asks[0].conversationId).toBeNull();
+    send('Second');
+    await waitFor(() => expect(onAskAgent).toHaveBeenCalledTimes(2));
+    expect(asks[1].conversationId).toBe('conv-7');
+    // conv-8 never started: the first message's reply still comes from conv-7.
+    act(() => setTasks([{ id: 'conv-7', messages: [
+      { role: 'user', content: 'First' },
+      { role: 'assistant', content: 'Done in conv-7.' },
+    ] }]));
+    expect(await screen.findByText('Done in conv-7.')).toBeInTheDocument();
+  });
+
+  it('keeps the blocks and passage of an ask from the page that waited in the queue', async () => {
+    const askRef = { current: null };
+    let finishFirst;
+    const onAskAgent = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = () => resolve(true); }))
+      .mockImplementation(async () => true);
+    renderBar({ onAskAgent, askRef });
+    // The first one is still being handed to the chat: the second waits.
+    act(() => { void askRef.current({ request: 'First', blockIds: ['b_1'], tabId: 't_1', mode: 'edit' }); });
+    await waitFor(() => expect(onAskAgent).toHaveBeenCalledTimes(1));
+    act(() => { void askRef.current({ request: 'Second', blockIds: ['b_2'], quote: 'Beta', tabId: 't_2', mode: 'edit' }); });
+    expect(onAskAgent).toHaveBeenCalledTimes(1);
+    await act(async () => { finishFirst(); });
+    await waitFor(() => expect(onAskAgent).toHaveBeenCalledTimes(2));
+    expect(onAskAgent.mock.calls[1][0]).toMatchObject({
+      request: 'Second', blockIds: ['b_2'], quote: 'Beta', tabId: 't_2', mode: 'edit',
+    });
   });
 });

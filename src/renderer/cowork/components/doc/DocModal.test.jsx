@@ -22,6 +22,7 @@ import * as api from './docApi';
 import { host } from '../../../platform/host';
 import { LAYOUT_STORAGE_KEY } from '../artifact/useViewerLayout';
 import { OriginChatContext } from '../../lib/originChat';
+import { ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 
 const doc = {
   schema: 'cowork.doc/1',
@@ -176,6 +177,7 @@ describe('DocModal panel rail', () => {
       onTurnEnd: expect.any(Function),
       // Sent through the ask bar, which follows the chat the host names.
       onChat: expect.any(Function),
+      conversationId: null,
     }));
     // The block the comment is on is the agent's until its turn is over.
     await waitFor(() => expect(document.querySelector('[data-block-id="b_2"]')).toHaveClass('doc-block--locked'));
@@ -259,6 +261,35 @@ describe('DocModal panel rail', () => {
   it('shows no Comments tab while the doc has no comments to reach', async () => {
     await renderModal();
     expect(screen.queryByRole('button', { name: /^Comments/ })).toBeNull();
+  });
+
+  it("opens the chat its ask bar sent to from the bar's Open in chat, the doc docked beside it", async () => {
+    api.fetchDoc.mockResolvedValue({ doc, capabilities: { canEdit: true } });
+    const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+    const onClose = vi.fn();
+    const onAskAgent = vi.fn(async ({ onChat }) => {
+      onChat('conv-7', [], 'Shorten it');
+      return true;
+    });
+    // The agent's turn waits on a question: the bar offers the chat to answer it.
+    const tasks = [{ id: 'conv-7', messages: [
+      { role: 'user', content: 'Shorten it' },
+      { role: 'assistant', content: 'Which part?', steps: [{ badge: 'AskUser', data: { question: 'Which part?' }, status: 'running' }] },
+    ] }];
+    render(
+      <OriginChatContext.Provider value={chats}>
+        <ConversationTranscriptsContext.Provider value={transcriptLookup(tasks)}>
+          <DocModal artifact={artifact} onClose={onClose} onAskAgent={onAskAgent} />
+        </ConversationTranscriptsContext.Provider>
+      </OriginChatContext.Provider>,
+    );
+    const input = await screen.findByRole('textbox', { name: 'Ask for a change' });
+    fireEvent.change(input, { target: { value: 'Shorten it' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in chat' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(chats.open).toHaveBeenCalledWith('conv-7', { dock: { artifact, tabId: 't_1' } });
   });
 
   describe('Open chat', () => {

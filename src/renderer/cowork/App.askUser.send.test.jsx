@@ -31,6 +31,8 @@ const spies = vi.hoisted(() => ({
   fetchArtifactsStrict: vi.fn(async () => []),
   // An artifact another viewer resolves a repair's chat for, mid-repair.
   otherArtifact: null,
+  // The chat the doc pane's ask bar follows, as useDocAsk hands it back.
+  docChat: null,
 }));
 
 // The live stream handles are captured per streamMessage call so the test can
@@ -139,7 +141,14 @@ vi.mock('./components/doc/DocPane', async () => {
       return (
         <>
           <button type="button" onClick={() => onViewChange?.({ ...view, selection: spies.picked })}>Pick a passage</button>
-          <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit' })}>
+          <button
+            type="button"
+            onClick={() => onAskAgent({
+              blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit',
+              conversationId: spies.docChat,
+              onChat: (id) => { spies.docChat = id; },
+            })}
+          >
             Edit with agent
           </button>
         </>
@@ -2453,7 +2462,10 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     uploadAttachments.mockReset();
     uploadAttachments.mockResolvedValue([]);
   });
-  afterEach(() => { spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]); });
+  afterEach(() => {
+    spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]);
+    spies.docChat = null;
+  });
 
   async function askFromTheLibrary(user) {
     await user.click(artifactsNav());
@@ -2521,6 +2533,29 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     expect(started.opts).toMatchObject({ conversationId: 'conv-new', attachmentIds: [], docContext: docRequest });
     expect(spies.streamMessage).not.toHaveBeenCalled();
     expect(uploadAttachments).not.toHaveBeenCalled();
+    expectDocStillOpen();
+  });
+
+  it('sends a second ask to the chat the first one started, when the doc has no chat of its own', async () => {
+    // Found in review: every ask from the open preview started a chat of its
+    // own, so two agents wrote the doc at once.
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    await askFromTheLibrary(user);
+    const started = await waitFor(() => {
+      const handle = streams.find((h) => h.kind === 'new');
+      if (!handle) throw new Error('no new session yet');
+      return handle;
+    });
+    await act(async () => { started.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    await user.click(screen.getByRole('button', { name: 'Edit with agent' }));
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    expect(spies.streamMessage.mock.calls[0].slice(0, 2)).toEqual(['conv-new', '> Acme leads\n\nMake it shorter']);
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(1);
     expectDocStillOpen();
   });
 

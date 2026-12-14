@@ -785,7 +785,7 @@ export default function DocPane({
                   viewer={commentViewer}
                   capabilities={comments.capabilities}
                   onStatus={onCommentStatus}
-                  onAddressWithAgent={askHere ? addressWithAgent : undefined}
+                  onAddressWithAgent={askHere && !version ? addressWithAgent : undefined}
                   onDeleteThread={comments.deleteThread}
                   onEditThread={comments.editThread}
                   onCreate={createComment}

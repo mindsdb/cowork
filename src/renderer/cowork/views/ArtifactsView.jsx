@@ -1432,6 +1432,7 @@ export default function ArtifactsView({
             attachments: ask.attachments || [],
             onTurnEnd: ask.onTurnEnd,
             onChat: ask.onChat,
+            conversationId: ask.conversationId,
             inBackground: true,
           }) : undefined}
         />

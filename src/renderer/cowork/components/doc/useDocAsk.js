@@ -14,7 +14,6 @@ import { useCallback, useState } from 'react';
 import { useQuickEdit } from '../artifact/quickEdit/useQuickEdit';
 import { countUserPrompts } from '../../lib/quickEditPrompt';
 import { useConversationTranscript } from '../../lib/chatTranscriptContext';
-import '../artifact/artifactWorkspace.css';
 
 /**
  * @param {{
@@ -41,12 +40,16 @@ export function useDocAsk({ artifact, enabled, tabId = null, onAskAgent }) {
     headRevisionId: null,
     resolveConversation: async () => null,
     continueInChat: async (_prompt, images, { recount, message, context }) => {
+      const before = chatId;
       const started = await onAskAgent({
         blockIds: [],
         ...context,
         request: message,
         tabId: context?.tabId ?? tabId,
         attachments: images,
+        // The chat followed so far: a doc with no chat of its own sends every
+        // ask from this preview to the one its first ask started.
+        conversationId: chatId,
         // The chat, its messages before this one (where earlier copies of
         // the text are counted) and the text as the chat shows it.
         onChat: (id, messages, sent) => {
@@ -54,6 +57,8 @@ export function useDocAsk({ artifact, enabled, tabId = null, onAskAgent }) {
           recount(countUserPrompts(messages, sent), sent);
         },
       });
+      // No turn started: the bar goes back to the chat it followed before.
+      if (started === false) setChatId(before);
       return started !== false;
     },
     onApplied: () => {},
