@@ -344,6 +344,7 @@
     "draftChanged": "編集中にこの項目が変更されました。保存する前に、下書きと以下の現在のファイルを比較してください。",
     "reviewed": "現在のファイルを確認しました",
     "listingTimedOut": "メモリの読み込みに時間がかかりすぎました。",
+    "reloadFailed": "メモリを再読み込みできませんでした。このページは最新ではない可能性があります。",
     "title": "メモリ",
     "subtitle": "エージェントがタスクをまたいで再利用できるプロフィール、ルール、教訓です。",
     "scope": {
@@ -358,12 +359,16 @@
       "unreadable": "{product}はこのリポジトリの事実ファイルを読み取れません。",
       "remove": "削除",
       "removeFailed": "この事実を削除できませんでした。もう一度お試しください。",
+      "removeLessonFailed": "この教訓を削除できませんでした。もう一度お試しください。",
       "outside": "{product}の外部で追加",
-      "loadFailed": "エージェントがリポジトリについて学んだ内容を読み込めませんでした。",
+      "loadFailed": "エージェントがリポジトリとプロジェクトについて学んだ内容を読み込めませんでした。",
+      "savedAutomatically": "自動で保存",
       "facts": "事実",
+      "lessons": "教訓",
       "origin": "{workItem} の {agent}",
       "fromCommand": "{command} から",
-      "removeLabel": "事実を削除：{text}"
+      "removeLabel": "事実を削除：{text}",
+      "removeLessonLabel": "教訓を削除：{text}"
     },
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",

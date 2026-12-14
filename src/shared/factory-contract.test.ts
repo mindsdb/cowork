@@ -26,7 +26,7 @@ import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
-import { parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
+import { type LearnedRemoval, parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
 import {
   ASK_ID_MAX_CHARS,
   CODEX_HOME_MAX_CHARS,
@@ -1178,19 +1178,28 @@ describe('the factory launch contract with the sidecar', () => {
      has no record behind it. The sidecar sends the time of the first version
      in the newest unbroken run of versions that reached the file and hold the
      line, and no time while the newest such version lacks it, as for the line
-     here. */
-  it.skipIf(!sidecar)("parses the paired sidecar's repository facts, a line added outside Cowork among them", () => {
+     here. A project's lessons that Cowork saved ride the same answer, each
+     with its source, whether saved on a card or by Autopilot. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts and saved project lessons, a line added outside Cowork among them", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'from cowork.factory.repository_facts import RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'from cowork.factory.repository_facts import ProjectLessons, RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
       'saved = RepositoryFactSource(agent="build-1", work_item_id="00000001-0000-4000-8000-000000000001", work_item_title="Fix the parser", session_id="s-1",',
       '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
       'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
       '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
       'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
       '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[]),',
-      '    RepositoryFacts(key="github.com/example-org/docs", name="docs", version=None, facts=[], unreadable=True)]).model_dump_json())',
+      '    RepositoryFacts(key="github.com/example-org/docs", name="docs", version=None, facts=[], unreadable=True)],',
+      '    projects=[ProjectLessons(project_id="6f1c2e3a-0000-4000-8000-000000000001", version=4, lessons=[RepositoryFact(',
+      '        id="c" * 64, text="The retry tests need the fake clock.",',
+      '        source=saved.model_copy(update={"command": None, "saved_by": "automatically"}))])]).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [svc, billing, docs] = parseRepositoryMemory(JSON.parse(output));
+    const { repositories: [svc, billing, docs], projects } = parseRepositoryMemory(JSON.parse(output));
+    expect(projects).toEqual([{ project_id: '6f1c2e3a-0000-4000-8000-000000000001', version: 4, lessons: [{
+      id: 'c'.repeat(64), text: 'The retry tests need the fake clock.', source: { agent: 'build-1',
+        work_item_id: '00000001-0000-4000-8000-000000000001', work_item_title: 'Fix the parser', session_id: 's-1',
+        at: '2026-12-11T00:00:00Z', command: null, saved_by: 'automatically' },
+    }] }]);
     expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
     expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
       at: null, command: null, saved_by: 'outside' });
@@ -1198,11 +1207,12 @@ describe('the factory launch contract with the sidecar', () => {
     expect(docs).toEqual({ key: 'github.com/example-org/docs', name: 'docs', version: null, facts: [], unreadable: true });
   }, 30_000);
 
-  /* Memories reads the facts with GET and removes one with POST, which names
-     the fact by its repository's key and its id. A route moved or a method
-     changed on one side reads as no facts or fails every Remove, and a body
-     field renamed fails every Remove with 422, since the sidecar's
-     RepositoryFactRemoval forbids fields it doesn't declare. */
+  /* Memories reads the facts and the project lessons with GET and removes one
+     with POST, which names a fact by its repository's key, or a lesson by its
+     project's id, and its id. A route moved or a method changed on one side
+     reads as no facts or fails every Remove, and a body field renamed fails
+     every Remove with 422, since the sidecar's RepositoryFactRemoval forbids
+     fields it doesn't declare. */
   it.skipIf(!sidecar)("matches the paired sidecar's repository facts routes and Remove body fields", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1216,8 +1226,27 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([served(read_repository_facts), served(remove_fact), sorted(RepositoryFactRemoval.model_fields)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      [FACTORY_REPOSITORY_MEMORY_PATH, ['GET']], [FACTORY_REPOSITORY_FACT_REMOVE_PATH, ['POST']], ['fact_id', 'key'],
+      [FACTORY_REPOSITORY_MEMORY_PATH, ['GET']], [FACTORY_REPOSITORY_FACT_REMOVE_PATH, ['POST']], ['fact_id', 'key', 'project_id'],
     ]);
+  }, 30_000);
+
+  /* Remove sends one of LearnedRemoval's two bodies (repositoryMemory.ts),
+     whose exact JSON repositoryMemory.test.ts pins: a repository fact by its
+     repository's key, or a project lesson by its project's id. The sidecar's
+     strict RepositoryFactRemoval must take each one, or that Remove fails
+     with 422. */
+  it.skipIf(!sidecar)("sends Remove bodies the paired sidecar's RepositoryFactRemoval takes", () => {
+    const bodies: LearnedRemoval[] = [
+      { key: 'github.com/example-org/svc', fact_id: 'a'.repeat(64) },
+      { project_id: '6f1c2e3a-0000-4000-8000-000000000001', fact_id: 'c'.repeat(64) },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.repository_facts import RepositoryFactRemoval',
+      'print(json.dumps([RepositoryFactRemoval.model_validate_json(body).model_dump(exclude_none=True)',
+      '    for body in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(bodies.map(body => JSON.stringify(body))), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(bodies);
   }, 30_000);
 
   /* Memories takes this refusal of the facts read as nobody signed in, which

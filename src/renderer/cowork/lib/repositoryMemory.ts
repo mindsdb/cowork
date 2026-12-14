@@ -1,6 +1,8 @@
 /*
- * What agents learned about each repository, as the sidecar serves it to the
- * Memories page, and the one change the page makes to it: removing a fact.
+ * What agents learned about each repository, and the project lessons Cowork
+ * saved, as the sidecar serves them to the Memories page, and the one change
+ * the page makes to them: removing one. Each lesson Cowork saved has a
+ * source, whether saved on a card or by Autopilot.
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
@@ -54,6 +56,20 @@ export interface RepositoryMemory {
   unreadable: boolean;
 }
 
+/** One project's lessons that Cowork saved and its lessons.md still holds, each in a fact's shape. Each has a
+    source, whether saved on a card or by Autopilot. */
+export interface ProjectLessons {
+  project_id: string;
+  version: number | null;
+  lessons: RepositoryFact[];
+}
+
+/** The read route's whole body. */
+export interface LearnedMemory {
+  repositories: RepositoryMemory[];
+  projects: ProjectLessons[];
+}
+
 function textOrNull(value: unknown): string | null {
   if (value === null) return null;
   if (typeof value !== 'string') throw new MalformedBody();
@@ -83,30 +99,47 @@ function parseFact(value: unknown): RepositoryFact {
   };
 }
 
-/** The read route's body, or MalformedBody when it doesn't match the contract. */
-export function parseRepositoryMemory(body: unknown): RepositoryMemory[] {
-  return list(record(body).repositories).map(value => {
-    const repository = record(value);
-    const { version, unreadable } = repository;
-    if (version !== null && !Number.isInteger(version)) throw new MalformedBody();
-    if (typeof unreadable !== 'boolean') throw new MalformedBody();
-    return {
-      key: text(repository.key),
-      name: text(repository.name),
-      version: version as number | null,
-      facts: list(repository.facts).map(parseFact),
-      unreadable,
-    };
-  });
+function versionOrNull(value: unknown): number | null {
+  if (value !== null && !Number.isInteger(value)) throw new MalformedBody();
+  return value as number | null;
 }
 
-/** What the facts read found: every repository the sidecar keeps facts for, or `signedOut` when the sidecar
-    has no signed-in account to read them for. */
-export type RepositoryMemoryRead = { kind: 'read'; repositories: RepositoryMemory[] } | { kind: 'signedOut' };
+/** The read route's body, or MalformedBody when it doesn't match the contract. */
+export function parseRepositoryMemory(body: unknown): LearnedMemory {
+  const fields = record(body);
+  return {
+    repositories: list(fields.repositories).map(value => {
+      const repository = record(value);
+      if (typeof repository.unreadable !== 'boolean') throw new MalformedBody();
+      return {
+        key: text(repository.key),
+        name: text(repository.name),
+        version: versionOrNull(repository.version),
+        facts: list(repository.facts).map(parseFact),
+        unreadable: repository.unreadable,
+      };
+    }),
+    /* A sidecar from before it kept each project lesson's source sends no projects. */
+    projects: fields.projects === undefined ? [] : list(fields.projects).map(value => {
+      const project = record(value);
+      return { project_id: text(project.project_id), version: versionOrNull(project.version), lessons: list(project.lessons).map(parseFact) };
+    }),
+  };
+}
 
-/** Reads the facts; a sidecar without the route keeps none. The sidecar decides who is signed in, since it
-    keeps the account through a network failure that drops the desktop's access token, so its 401
-    `signed_in_account_required` reads as `signedOut`. Any other refusal throws. */
+/** The facts read when it gave them: every repository the sidecar keeps facts for, and each project's
+    lessons that carry a source. */
+export interface LearnedMemoryRead extends LearnedMemory {
+  kind: 'read';
+}
+
+/** What the facts read found: what agents learned, or `signedOut` when the sidecar has no signed-in
+    account to read it for. */
+export type RepositoryMemoryRead = LearnedMemoryRead | { kind: 'signedOut' };
+
+/** Reads the facts and the project lessons; a sidecar without the route keeps none. The sidecar decides who
+    is signed in, since it keeps the account through a network failure that drops the desktop's access token,
+    so its 401 `signed_in_account_required` reads as `signedOut`. Any other refusal throws. */
 export async function fetchRepositoryMemory(signal: AbortSignal): Promise<RepositoryMemoryRead> {
   let result: FactoryRead;
   try {
@@ -116,16 +149,41 @@ export async function fetchRepositoryMemory(signal: AbortSignal): Promise<Reposi
       && error.detail === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) return { kind: 'signedOut' };
     throw error;
   }
-  if (result.kind === 'missing') return { kind: 'read', repositories: [] };
-  return { kind: 'read', repositories: parseRepositoryMemory(result.body) };
+  if (result.kind === 'missing') return { kind: 'read', repositories: [], projects: [] };
+  return { kind: 'read', ...parseRepositoryMemory(result.body) };
 }
 
+/** The remove route's body for a repository fact: its repository's key and the fact's id. */
+export interface RepositoryFactRemoval {
+  key: string;
+  fact_id: string;
+}
+
+/** The remove route's body for a project lesson: its project's id and the lesson's id. */
+export interface ProjectLessonRemoval {
+  project_id: string;
+  fact_id: string;
+}
+
+/** The remove route names its file by a repository's key or a project's id, never both. Mirrors
+    RepositoryFactRemoval in cowork-server's cowork/factory/repository_facts.py, which refuses any other field. */
+export type LearnedRemoval = RepositoryFactRemoval | ProjectLessonRemoval;
+
 /** Removes one fact from a repository's lessons and returns the file's new version. */
-export async function removeRepositoryFact(key: string, factId: string): Promise<number> {
+export function removeRepositoryFact(key: string, factId: string): Promise<number> {
+  return removeLearned({ key, fact_id: factId });
+}
+
+/** Removes one lesson Cowork saved from a project's lessons and returns the file's new version. */
+export function removeProjectLesson(projectId: string, factId: string): Promise<number> {
+  return removeLearned({ project_id: projectId, fact_id: factId });
+}
+
+async function removeLearned(removal: LearnedRemoval): Promise<number> {
   const response = await authFetch(BASE + REPOSITORY_FACT_REMOVE_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key, fact_id: factId }),
+    body: JSON.stringify(removal),
   });
   if (!response.ok) throw new Error(String(response.status));
   const { version } = record(await response.json());
