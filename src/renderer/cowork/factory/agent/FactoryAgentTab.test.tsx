@@ -8,6 +8,14 @@ import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapsho
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The agent's send records from Chat, none unless a test lists some. */
+vi.mock('../followFactoryEvents', () => ({
+  followFactoryEvents: vi.fn((follow: { read: () => void }) => {
+    follow.read();
+    return () => {};
+  }),
+}));
+vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn(async () => []) }));
 
 const launch = vi.hoisted(() => ({
   agents: vi.fn(async () => [] as HostedAgentInfo[]),
@@ -75,6 +83,7 @@ import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { listSendRecords } from '../queue/sendRecords';
 import { FactoryAgentTab } from './FactoryAgentTab';
 import { closeDetails, openDetails } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
@@ -296,6 +305,21 @@ describe('an agent in the workspace', () => {
     expect(act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: back.id });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Your input' })).toBeNull();
+  });
+
+  it('shows what became of the messages Chat typed into its tab at the foot of its Terminal, before its queue', async () => {
+    vi.mocked(listSendRecords).mockResolvedValueOnce([{
+      record_id: 'rec_' + 'd'.repeat(32), session_id: AGENT.sessionId, agent_name: AGENT.name, box: 'chat_view',
+      state: 'finished_unanswered', reason: null, text: 'Why does the login test flake?', created_at: '2026-12-09T10:00:00Z',
+      updated_at: '2026-12-09T10:04:00Z', written_at: '2026-12-09T10:00:01Z', taken_at: null, read_at: '2026-12-09T10:00:02Z',
+      answered_at: null, resolved_at: null,
+    }]);
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);
+    const list = await screen.findByRole('list', { name: 'Your messages to Build' });
+    expect(screen.getByRole('tabpanel')).toContainElement(list);
+    expect(within(list).getByText('Build finished without answering')).toBeVisible();
+    expect(within(list).getAllByRole('button').map(button => button.textContent)).toEqual(['Ask again', 'Resolve']);
+    expect(listSendRecords).toHaveBeenLastCalledWith(AGENT.sessionId, expect.any(AbortSignal));
   });
 
   it.each([

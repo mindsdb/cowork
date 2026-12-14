@@ -3448,6 +3448,8 @@ describe('the send queue over the launcher', () => {
       editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
       writeRecord: async () => ({ kind: 'unavailable' }),
       takeRecord: async () => ({ kind: 'unavailable' }),
+      resolveRecord: async () => ({ kind: 'unavailable' }),
+      recordWords: async () => ({ kind: 'unavailable' }),
       queuedSends: async () => ({ kind: 'unavailable' }),
     };
     queue = createSendQueue({

@@ -112,7 +112,8 @@
     "taskDeleted": "其任务已被删除",
     "chatDeleted": "其聊天已被删除",
     "archived": "其任务已被归档",
-    "recordsDeleted": "记录已删除 · 其发现和 PR 会保留"
+    "recordsDeleted": "记录已删除 · 其发现和 PR 会保留",
+    "trayWorking": "正在处理托盘中的笔记 · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex 尚未信任 Cowork 的钩子；请在 /hooks 中信任它们",

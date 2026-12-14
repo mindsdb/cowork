@@ -312,5 +312,26 @@
     "edit": "clique para editar",
     "done": "Concluído",
     "versions": "Versões"
+  },
+  "traySent": {
+    "needsAttention": "Precisa de atenção: {reason}",
+    "needsAttentionPlain": "Precisa de atenção",
+    "finishedUnanswered": "{agent} terminou sem responder",
+    "attention": {
+      "typed_not_sent": "digitado, não enviado",
+      "queued_too_long": "na fila há 10 minutos",
+      "tab_gone": "o terminal dele sumiu",
+      "writer_stopped": "{agent} foi parado",
+      "writer_interrupted": "{agent} foi interrompido",
+      "writer_failed": "{agent} falhou",
+      "writer_limited": "{agent} atingiu um limite de uso",
+      "turn_error": "O turno de {agent} terminou com um erro",
+      "writer_ended": "{agent} encerrou"
+    },
+    "retry": "Tentar de novo",
+    "askAgain": "Perguntar de novo",
+    "resolvedCount": "Resolvidos ({count})",
+    "retryFailed": "Não foi possível enviar de novo. Tente outra vez em instantes.",
+    "retryRefused": "Este envio não pode ser repetido. Resolva-o ou devolva as notas à bandeja."
   }
 }

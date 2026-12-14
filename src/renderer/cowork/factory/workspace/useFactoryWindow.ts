@@ -56,6 +56,10 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
       panes.open({ kind: 'coordinator', projectId: next.notification.projectId, notification: next.notification });
     } else if (next.kind === 'agent') openAgentOpening(panes, next);
     else if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id, notification: next.notification });
+    else if (next.kind === 'library-thread') {
+      /* The step carries the notification, so a click from an older store drops out (expireNotifications). */
+      panes.open({ kind: 'page', id: next.notification.pageId, sendId: next.notification.sendId, notification: next.notification });
+    }
     else panes.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined });
   } });
   const sessions = inbox.load.snapshot?.sessions;

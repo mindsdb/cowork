@@ -25,6 +25,7 @@ import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
+import { SendRecordList } from '../queue/SendRecordList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
@@ -376,9 +377,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
-        {/* An approved plan's input that came back unsent, and what waits to
-            be typed into the agent's tab, at the Terminal's foot. */}
+        {/* An approved plan's input that came back unsent, what became of the
+            messages Chat typed into the agent's tab, and what waits to be
+            typed, at the Terminal's foot. */}
         <ReturnedPlanInputs sessionId={sessionId} agent={title} className="mx-[22px] mt-2" />
+        <SendRecordList sessionId={sessionId} box="chat_view" agent={title}
+          className="mx-[22px] mt-2 max-h-[30%] shrink-0 overflow-y-auto overscroll-contain" />
         <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       <TabPanel value="history" className="factory-agent-tab__history flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">

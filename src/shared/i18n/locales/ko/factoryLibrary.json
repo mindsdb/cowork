@@ -312,5 +312,26 @@
     "edit": "클릭하여 편집",
     "done": "완료",
     "versions": "버전"
+  },
+  "traySent": {
+    "needsAttention": "확인 필요: {reason}",
+    "needsAttentionPlain": "확인 필요",
+    "finishedUnanswered": "{agent}이(가) 답하지 않고 끝났습니다",
+    "attention": {
+      "typed_not_sent": "입력됨, 전송 안 됨",
+      "queued_too_long": "10분 동안 대기열에 있음",
+      "tab_gone": "터미널이 사라짐",
+      "writer_stopped": "{agent}이(가) 중지됨",
+      "writer_interrupted": "{agent}이(가) 중단됨",
+      "writer_failed": "{agent}이(가) 실패함",
+      "writer_limited": "{agent}이(가) 사용 한도에 도달함",
+      "turn_error": "{agent}의 차례가 오류로 끝남",
+      "writer_ended": "{agent}이(가) 종료됨"
+    },
+    "retry": "다시 시도",
+    "askAgain": "다시 요청",
+    "resolvedCount": "해결됨 ({count})",
+    "retryFailed": "다시 보내지 못했습니다. 잠시 후 다시 시도하세요.",
+    "retryRefused": "이 전송은 다시 보낼 수 없습니다. 해결하거나 메모를 트레이로 되돌리세요."
   }
 }
