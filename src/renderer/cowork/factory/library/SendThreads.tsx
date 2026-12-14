@@ -75,15 +75,16 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
     .sort((a, b) => a.top! - b.top!);
   const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
   const resolved = threads.filter(thread => thread.send.state === 'resolved');
-  /* A target under "Resolved (N)" opens the fold once, as the target comes
-     or once its thread loads; the user may close it again. */
+  /* A target opens "Resolved (N)" once, as the target comes or once its
+     thread loads, if the thread is resolved then. A thread the user resolves
+     later folds away, and the user may close the fold again. */
   const [resolvedOpen, setResolvedOpen] = useState(false);
   const [foldTarget, setFoldTarget] = useState<ReaderTray['threadTarget']>(null);
   const wanted = tray.threadTarget;
-  if (wanted && (foldTarget?.seq !== wanted.seq || foldTarget.sendId !== wanted.sendId)
-    && resolved.some(thread => thread.send.send_id === wanted.sendId)) {
+  const wantedThread = wanted && threads.find(thread => thread.send.send_id === wanted.sendId);
+  if (wanted && wantedThread && (foldTarget?.seq !== wanted.seq || foldTarget.sendId !== wanted.sendId)) {
     setFoldTarget(wanted);
-    setResolvedOpen(true);
+    if (wantedThread.send.state === 'resolved') setResolvedOpen(true);
   }
   useLayoutEffect(() => {
     const holder = cards.current;

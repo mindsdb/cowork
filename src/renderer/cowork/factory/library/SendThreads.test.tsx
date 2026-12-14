@@ -157,6 +157,15 @@ describe('a send in the Library reader', () => {
     scroll.mockRestore();
   });
 
+  it('folds away a target thread the user resolves', () => {
+    const store = { ...tray([send]), threadTarget: { sendId: send.send_id, seq: 1 } };
+    const { container, rerender } = render(reader(store));
+    expect(container.querySelector('[data-send-thread="s1"]')).toBeVisible();
+    rerender(reader({ ...store, sends: [{ ...send, state: 'resolved' }] }));
+    expect(screen.getByRole('button', { name: 'Resolved (1)' })).toHaveAttribute('aria-expanded', 'false');
+    expect(container.querySelector('[data-send-thread="s1"]')).toBeNull();
+  });
+
   it('opens a thread address on the shown page through the host, and passes one for another page with its send', async () => {
     const sendId = 'snd_' + 'c'.repeat(32);
     const onOpenThread = vi.fn();

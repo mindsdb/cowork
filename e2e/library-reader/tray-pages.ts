@@ -184,8 +184,8 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
       if (openOnly || !thread) return Response.json({ sends: listed });
       return Response.json({ sends: listed.map(row => ({
         ...row,
-        passages: row.state === 'returned' ? [] : OPEN_NOTES.map(({ note_id, anchor }) => ({
-          note_id, anchor, resolved_version: 3, line: anchor.block_line,
+        passages: row.state === 'returned' ? [] : OPEN_NOTES.map(({ note_id, anchor }, index) => ({
+          note_id, anchor, resolved_version: 3, line: anchor.block_line, number: index + 1,
         })),
       })) });
     }
