@@ -6,6 +6,9 @@ vi.mock('./settingsCache', () => cacheMock);
 const draftMock = vi.hoisted(() => ({ clearDraftsForOrganizationSwitch: vi.fn() }));
 vi.mock('./draftStore', () => draftMock);
 
+const themesMock = vi.hoisted(() => ({ resetDocThemes: vi.fn() }));
+vi.mock('./docThemesCache', () => themesMock);
+
 import {
   __resetOrganizationTransitionForTests,
   assertOrganizationTransitionClear,
@@ -46,6 +49,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { locks });
   cacheMock.clearCachedSettings.mockReset();
   draftMock.clearDraftsForOrganizationSwitch.mockReset();
+  themesMock.resetDocThemes.mockReset();
   reloadSpy = vi.fn();
   Object.defineProperty(window.location, 'reload', { configurable: true, value: reloadSpy });
 });
@@ -95,6 +99,7 @@ describe('organizationTransition', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toMatchObject({ id, phase: 'reload' });
     expect(cacheMock.clearCachedSettings).toHaveBeenCalledTimes(1);
     expect(draftMock.clearDraftsForOrganizationSwitch).toHaveBeenCalledTimes(1);
+    expect(themesMock.resetDocThemes).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(cacheMock.clearCachedSettings.mock.invocationCallOrder[0])
       .toBeLessThan(draftMock.clearDraftsForOrganizationSwitch.mock.invocationCallOrder[0]);
@@ -142,6 +147,7 @@ describe('organizationTransition', () => {
 
     expect(cacheMock.clearCachedSettings).not.toHaveBeenCalled();
     expect(draftMock.clearDraftsForOrganizationSwitch).not.toHaveBeenCalled();
+    expect(themesMock.resetDocThemes).not.toHaveBeenCalled();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
