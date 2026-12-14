@@ -96,12 +96,13 @@
       "connectionsHint": "オフにすると、このチャットの次のメッセージから適用されます。",
       "disableConnection": "このチャットで{name}を無効にする",
       "enableConnection": "このチャットで{name}を有効にする",
-      "toolsSummary": "{count, plural, other {ツール # 件}} · 1 メッセージあたり約 {tokens, number} トークン",
+      "toolsSummary": "{count, plural, other {有効なツール # 件}} · 1 メッセージあたり約 {tokens, number} トークン",
       "toolsLoading": "ツールを取得中…",
       "toolsUnavailable": "ツールを取得できませんでした",
       "reconnectNeeded": "再接続が必要です",
       "showTools": "{name} が送信するツールを表示",
-      "hideTools": "{name} が送信するツールを非表示"
+      "hideTools": "{name} が送信するツールを非表示",
+      "manageTools": "ツールを管理"
     },
     "progress": {
       "title": "進行状況"

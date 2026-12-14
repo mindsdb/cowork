@@ -96,12 +96,13 @@
       "connectionsHint": "Turning one off applies from your next message in this chat.",
       "disableConnection": "Disable {name} for this chat",
       "enableConnection": "Enable {name} for this chat",
-      "toolsSummary": "{count, plural, one {# tool} other {# tools}} · about {tokens, number} tokens per message",
+      "toolsSummary": "{count, plural, one {# tool on} other {# tools on}} · about {tokens, number} tokens per message",
       "toolsLoading": "Listing tools…",
       "toolsUnavailable": "Couldn't list tools",
       "reconnectNeeded": "Reconnect needed",
       "showTools": "Show the tools {name} sends",
-      "hideTools": "Hide the tools {name} sends"
+      "hideTools": "Hide the tools {name} sends",
+      "manageTools": "Manage tools"
     },
     "progress": {
       "title": "Progress"

@@ -96,12 +96,13 @@
       "connectionsHint": "Desactivar una se aplica desde tu próximo mensaje en este chat.",
       "disableConnection": "Desactivar {name} para este chat",
       "enableConnection": "Activar {name} para este chat",
-      "toolsSummary": "{count, plural, one {# herramienta} other {# herramientas}} · unos {tokens, number} tokens por mensaje",
+      "toolsSummary": "{count, plural, one {# herramienta activa} other {# herramientas activas}} · unos {tokens, number} tokens por mensaje",
       "toolsLoading": "Listando herramientas…",
       "toolsUnavailable": "No se pudieron listar las herramientas",
       "reconnectNeeded": "Requiere reconexión",
       "showTools": "Mostrar las herramientas que envía {name}",
-      "hideTools": "Ocultar las herramientas que envía {name}"
+      "hideTools": "Ocultar las herramientas que envía {name}",
+      "manageTools": "Gestionar herramientas"
     },
     "progress": {
       "title": "Progreso"

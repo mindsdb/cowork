@@ -96,12 +96,13 @@
       "connectionsHint": "La désactivation d’une connexion s’applique à partir de votre prochain message dans cette conversation.",
       "disableConnection": "Désactiver {name} pour cette conversation",
       "enableConnection": "Activer {name} pour cette conversation",
-      "toolsSummary": "{count, plural, one {# outil} other {# outils}} · environ {tokens, number} tokens par message",
+      "toolsSummary": "{count, plural, one {# outil actif} other {# outils actifs}} · environ {tokens, number} tokens par message",
       "toolsLoading": "Liste des outils…",
       "toolsUnavailable": "Impossible de lister les outils",
       "reconnectNeeded": "Reconnexion nécessaire",
       "showTools": "Afficher les outils envoyés par {name}",
-      "hideTools": "Masquer les outils envoyés par {name}"
+      "hideTools": "Masquer les outils envoyés par {name}",
+      "manageTools": "Gérer les outils"
     },
     "progress": {
       "title": "Progression"

@@ -189583,6 +189583,40 @@
       "text": "0be126e1ed20"
     }
   },
+  "shell:rail.context.manageTools": {
+    "de": {
+      "from": "2b7b1ebbf8e4",
+      "text": "2f3c9a06747e"
+    },
+    "es": {
+      "from": "2b7b1ebbf8e4",
+      "text": "8519d88ef37f"
+    },
+    "fr": {
+      "from": "2b7b1ebbf8e4",
+      "text": "4c8330e998bf"
+    },
+    "it": {
+      "from": "2b7b1ebbf8e4",
+      "text": "eb2ef2c70252"
+    },
+    "ja": {
+      "from": "2b7b1ebbf8e4",
+      "text": "e6a0a8afba20"
+    },
+    "ko": {
+      "from": "2b7b1ebbf8e4",
+      "text": "fca07ebc9f76"
+    },
+    "pt-BR": {
+      "from": "2b7b1ebbf8e4",
+      "text": "11ffb7effa48"
+    },
+    "zh-CN": {
+      "from": "2b7b1ebbf8e4",
+      "text": "612977104954"
+    }
+  },
   "shell:rail.context.memoryDescriptions.lessons": {
     "de": {
       "from": "dcdadfcc55a2",
@@ -190435,36 +190469,36 @@
   },
   "shell:rail.context.toolsSummary": {
     "de": {
-      "from": "8a130445d331",
-      "text": "7f68f30f5d5e"
+      "from": "8d9e31cf3ec8",
+      "text": "eef8b8e9c83c"
     },
     "es": {
-      "from": "8a130445d331",
-      "text": "49051ba64cff"
+      "from": "8d9e31cf3ec8",
+      "text": "2d437788d8a5"
     },
     "fr": {
-      "from": "8a130445d331",
-      "text": "d69db71a30d3"
+      "from": "8d9e31cf3ec8",
+      "text": "edd6e6fe1f35"
     },
     "it": {
-      "from": "8a130445d331",
-      "text": "e2fd00b67d97"
+      "from": "8d9e31cf3ec8",
+      "text": "54347e2551ca"
     },
     "ja": {
-      "from": "8a130445d331",
-      "text": "25bdbc2e9704"
+      "from": "8d9e31cf3ec8",
+      "text": "a45448011932"
     },
     "ko": {
-      "from": "8a130445d331",
-      "text": "f2b3b2b53e3e"
+      "from": "8d9e31cf3ec8",
+      "text": "306a12e36c01"
     },
     "pt-BR": {
-      "from": "8a130445d331",
-      "text": "13ff82360002"
+      "from": "8d9e31cf3ec8",
+      "text": "710c14a8f16e"
     },
     "zh-CN": {
-      "from": "8a130445d331",
-      "text": "fe27b69d97f2"
+      "from": "8d9e31cf3ec8",
+      "text": "f886244700cf"
     }
   },
   "shell:rail.context.toolsUnavailable": {

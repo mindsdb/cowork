@@ -22,6 +22,15 @@ function connectionName(connection) {
   return connection.name;
 }
 
+/**
+ * The line under a connection's name: "MCP server" for a custom MCP server,
+ * whose engine id means nothing to a reader, the app's name otherwise.
+ */
+function connectionKind(connection, t) {
+  if (isCustomMcp(connection.engine)) return t('messages.connectionIdentity.mcpServer', { ns: 'projects' });
+  return connection.display_name || connection.engine;
+}
+
 /** Whether a connection's sign-in was revoked, so a chat cannot use it until it is reconnected. */
 function needsReconnect(connection) {
   return connection.status === 'needs_reconnect';
@@ -89,8 +98,29 @@ function useToolContext(disabledConnections, enabled) {
   return state;
 }
 
-/** One MCP connection's tool count and size, opening to its tools as sent. */
-function ToolContextLine({ name, row, loading }) {
+/** One tool as sent: its registered name, opening to its description. */
+function ToolItem({ tool }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="flex flex-col">
+      <button
+        type="button"
+        className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs font-mono text-ink-2 break-all cursor-pointer hover:underline"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {tool.name}
+      </button>
+      {open && <span className="text-xs text-ink-3 whitespace-pre-wrap break-words">{tool.description}</span>}
+    </li>
+  );
+}
+
+/**
+ * One MCP connection's tool count and size, opening to a short scrolling list
+ * of its tools as sent and, with `onManageTools`, a link to switch them.
+ */
+function ToolContextLine({ name, row, loading, onManageTools }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
   if (!row) {
@@ -101,7 +131,7 @@ function ToolContextLine({ name, row, loading }) {
     <span className="flex flex-col gap-1">
       <button
         type="button"
-        className="self-start m-0 p-0 border-0 bg-transparent text-xs text-ink-3 [font:inherit] cursor-pointer underline-offset-2 hover:underline"
+        className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs text-ink-3 [font-family:inherit] cursor-pointer underline-offset-2 hover:underline"
         aria-expanded={open}
         aria-label={open ? t('rail.context.hideTools', { name }) : t('rail.context.showTools', { name })}
         onClick={() => setOpen((v) => !v)}
@@ -109,14 +139,18 @@ function ToolContextLine({ name, row, loading }) {
         {t('rail.context.toolsSummary', { count: row.tools.length, tokens: row.est_tokens })}
       </button>
       {open && (
-        <ul className="m-0 p-0 list-none flex flex-col gap-1">
-          {row.tools.map((tool) => (
-            <li key={tool.name} className="flex flex-col">
-              <span className="text-xs font-mono text-ink-2 break-all">{tool.name}</span>
-              <span className="text-xs text-ink-3 whitespace-pre-wrap break-words">{tool.description}</span>
-            </li>
-          ))}
+        <ul className="m-0 p-0 list-none flex flex-col gap-1 max-h-40 overflow-y-auto">
+          {row.tools.map((tool) => <ToolItem key={tool.name} tool={tool} />)}
         </ul>
+      )}
+      {open && typeof onManageTools === 'function' && (
+        <button
+          type="button"
+          className="self-start m-0 p-0 border-0 bg-transparent text-left text-xs text-accent [font-family:inherit] cursor-pointer hover:underline"
+          onClick={() => onManageTools()}
+        >
+          {t('rail.context.manageTools')}
+        </button>
       )}
     </span>
   );
@@ -131,8 +165,9 @@ function ToolContextLine({ name, row, loading }) {
  * @param {{ engine: string, name: string }[]} [props.disabledConnections] The chat's turned-off connections.
  * @param {(connection: object, useInChat: boolean) => void} [props.onToggleConnection]
  *   Turns a connection on (`true`) or off (`false`) for this chat.
+ * @param {() => void} [props.onManageTools] Opens Connect Apps and Data, where tools are switched.
  */
-export function ActiveConnectionsSection({ connections, disabledConnections = [], onToggleConnection }) {
+export function ActiveConnectionsSection({ connections, disabledConnections = [], onToggleConnection, onManageTools }) {
   const { t } = useTranslation('shell');
   const hasMcp = Array.isArray(connections) && connections.some((c) => isMcpConnection(c) && !needsReconnect(c));
   const context = useToolContext(disabledConnections, hasMcp);
@@ -156,9 +191,9 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
           <div key={`${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
             <span className="flex-1 min-w-0 flex flex-col">
               <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
-              <span className="text-xs text-ink-3 truncate">{connection.display_name || connection.engine}</span>
+              <span className="text-xs text-ink-3 truncate">{connectionKind(connection, t)}</span>
               {!muted && !revoked && isMcpConnection(connection) && (
-                <ToolContextLine name={name} row={rows.get(key)} loading={context.loading} />
+                <ToolContextLine name={name} row={rows.get(key)} loading={context.loading} onManageTools={onManageTools} />
               )}
             </span>
             {revoked ? (

@@ -223,9 +223,9 @@ describe("the side panel's MCP tool sizes", () => {
     await openChat(user, 'Alpha task');
 
     const summary = await within(panel()).findByRole('button', { name: 'Show the tools crm sends' });
-    expect(summary).toHaveTextContent('2 tools · about 1,234 tokens per message');
+    expect(summary).toHaveTextContent('2 tools on · about 1,234 tokens per message');
     await user.click(summary);
-    expect(within(panel()).getByText('hubspot__search')).toBeInTheDocument();
+    await user.click(within(panel()).getByRole('button', { name: 'hubspot__search' }));
     expect(within(panel()).getByText('Find CRM records.')).toBeInTheDocument();
 
     await user.click(within(panel()).getByRole('switch', { name: 'Disable Work mail for this chat' }));
@@ -237,6 +237,17 @@ describe("the side panel's MCP tool sizes", () => {
     await openChat(user, 'Alpha task');
 
     await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Show the tools crm sends' }))
-      .toHaveTextContent('1 tool · about 700 tokens per message'));
+      .toHaveTextContent('1 tool on · about 700 tokens per message'));
+  });
+
+  it('open Connect Apps and Data from Manage tools', async () => {
+    serveTurns();
+    const user = userEvent.setup();
+    render(<App />);
+    await openChat(user, 'Alpha task');
+
+    await user.click(await within(panel()).findByRole('button', { name: 'Show the tools crm sends' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Manage tools' }));
+    expect(await screen.findByRole('heading', { name: 'Connect Apps and Data' })).toBeInTheDocument();
   });
 });

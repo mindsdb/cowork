@@ -4793,6 +4793,7 @@ export default function ChatView({
           connections={connectors || []}
           disabledConnections={disabledConnections}
           onToggleConnection={onUpdateConnectorMute}
+          onManageTools={onNavigateToConnectors}
         />
       </aside>
       </>)}

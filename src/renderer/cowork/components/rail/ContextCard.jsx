@@ -350,7 +350,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   projects = [],
   // A chat's connections and its turned-off list: passed only by a chat, so a
   // project page shows no connection switches.
-  connections, disabledConnections, onToggleConnection,
+  connections, disabledConnections, onToggleConnection, onManageTools,
 }) {
   const { t } = useTranslation('shell');
   const [sections, setSections] = useState([]);
@@ -1064,6 +1064,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           connections={connections}
           disabledConnections={disabledConnections}
           onToggleConnection={onToggleConnection}
+          onManageTools={onManageTools}
         />
       )}
 

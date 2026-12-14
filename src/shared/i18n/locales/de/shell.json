@@ -96,12 +96,13 @@
       "connectionsHint": "Das Ausschalten gilt ab Ihrer nächsten Nachricht in diesem Chat.",
       "disableConnection": "{name} für diesen Chat deaktivieren",
       "enableConnection": "{name} für diesen Chat aktivieren",
-      "toolsSummary": "{count, plural, one {# Tool} other {# Tools}} · etwa {tokens, number} Tokens pro Nachricht",
+      "toolsSummary": "{count, plural, one {# Tool aktiv} other {# Tools aktiv}} · etwa {tokens, number} Tokens pro Nachricht",
       "toolsLoading": "Tools werden aufgelistet…",
       "toolsUnavailable": "Tools konnten nicht aufgelistet werden",
       "reconnectNeeded": "Erneute Verbindung erforderlich",
       "showTools": "Tools anzeigen, die {name} sendet",
-      "hideTools": "Tools ausblenden, die {name} sendet"
+      "hideTools": "Tools ausblenden, die {name} sendet",
+      "manageTools": "Tools verwalten"
     },
     "progress": {
       "title": "Fortschritt"
