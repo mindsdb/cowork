@@ -43,7 +43,7 @@ const note: PageSummary = {
   page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
-  updated_at: CREATED, trashed_at: null, purge_at: null, file_missing: false,
+  updated_at: CREATED, trashed_at: null, file_missing: false,
 };
 /* A findings page Build wrote, for the page's own switch. */
 const findings: PageSummary = {
@@ -87,7 +87,7 @@ const revisited = shownTwice('p18');
 const imaged = shownTwice('p19');
 /* A findings page whose tab hides while its draft waits for the idle save. */
 const hiddenTyped = shownTwice('p20');
-/* Findings pages for the tests of Move to Trash in Edit, Cmd-S with focus
+/* Findings pages for the tests of Archive in Edit, Cmd-S with focus
    outside the page, a click on the save text, the page showing again, Edit
    at the reader's place, a closing save that fails, the bar's order, and
    leaving the page by its tab's close button or by Back. */
@@ -350,6 +350,12 @@ const option = (name: 'Read' | 'Edit') => within(screen.getByRole('group', { nam
 
 const bar = () => screen.getByTestId('bar');
 
+/* Shows the page's Activity view, which lists its versions. */
+async function showActivity(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await user.click(screen.getByRole('tab', { name: 'Activity' }));
+  return screen.getByRole('tabpanel', { name: 'Activity' });
+}
+
 it('offers Read and Edit, with Edit held back until the page loads and while its file is read-only', async () => {
   const state = sidecar(findings, [PAGE_1]);
   state.fileState = 'not_text';
@@ -381,11 +387,14 @@ it('swaps the reader and its header for the editor on the page\'s text, under a 
   expect(afterBodyRegion()).toBeEmptyDOMElement();
   /* Nothing changed yet, so the bar has no save text. */
   expect(screen.queryByText('Unsaved changes')).toBeNull();
-  /* Edit draws no page header and no Mark unread. The bar keeps Versions and More. */
-  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Mark unread' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Versions' })).toBeInTheDocument();
+  /* Edit keeps the title row, with Mark unread and More, and the Page and
+     Activity pills. The versions live under Activity, not behind a button. */
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clock test');
+  expect(screen.getByRole('button', { name: 'Mark unread' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Activity' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
 });
 
 it('keeps the watcher-stopped notice in Edit, among the page\'s lines between the bar and the edit\'s status region', async () => {
@@ -409,6 +418,30 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   expect(follows(screen.getByRole('group', { name: 'View' }), notice)).toBe(true);
   expect(follows(notice, notices)).toBe(true);
   expect(follows(notices, textbox)).toBe(true);
+});
+
+/* Mark unread's and Archive's failures come in through markError, and show
+   once, in one line under the title row that Read and Edit share. */
+it('shows the page\'s Mark unread and Archive failures once, under the title row, in Read and in Edit', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1]);
+  const markError = <><div role="alert">Couldn’t mark Clock test unread.</div><div role="alert">Couldn’t archive Clock test.</div></>;
+  render(<LibraryPage {...pageProps} summary={findings} markError={markError} />);
+  await screen.findByText('Version 1 of the page.');
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const expectUnderTitleRow = () => {
+    const lines = screen.getAllByText(/^Couldn’t (mark|archive) Clock test/);
+    expect(lines.map(line => line.textContent)).toEqual(['Couldn’t mark Clock test unread.', 'Couldn’t archive Clock test.']);
+    for (const line of lines) {
+      expect(follows(screen.getByRole('group', { name: 'View' }), line)).toBe(true);
+      expect(follows(line, screen.getByRole('tablist', { name: 'Page views' }))).toBe(true);
+    }
+  };
+  expectUnderTitleRow();
+
+  await user.click(option('Edit'));
+  await openEditor();
+  expectUnderTitleRow();
 });
 
 it('marks a change unsaved, and says Saved only after the save returns', async () => {
@@ -1234,42 +1267,47 @@ it('takes in an agent\'s version on Merge with nothing unsaved, and leaves nothi
   expect(localStorage.getItem('cowork:library-page-draft:note-1:6')).toBeNull();
 });
 
-it('closes the Versions panel\'s diff when the newer-version line shows its diff or merges, and gives the editor focus back', async () => {
+it('compares a version in Activity\'s place in Edit, and gives the Activity view focus when the diff closes', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  await user.click(option('Edit'));
+  await openEditor();
+  const versions = await showActivity(user);
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 2' })).toBeInTheDocument();
+  expect(within(versions).queryByRole('button', { name: /^Version 1/ })).toBeNull();
+  await user.click(within(versions).getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(versions).toHaveFocus());
+  expect(await within(versions).findByRole('button', { name: /^Version 1/ })).toBeInTheDocument();
+});
+
+it('closes Activity\'s diff on the Page pill, where Merge takes in the newer version and gives the editor focus back', async () => {
   const user = userEvent.setup();
   const state = sidecar(compared, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
-  render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
+  const page = render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
-  /* Build saves version 3 after the page read version 2, so the edit starts on 2. */
+  /* Build saves version 3 after the page read version 2, so the edit starts
+     on 2. The list's stream then names the new head, so Activity lists it. */
   agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   await user.click(option('Edit'));
   const view = await openEditor();
   replace(view, 'Version 2', 'Version two');
   expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 3 }} />);
 
-  async function compareVersionOne() {
-    await user.click(screen.getByRole('button', { name: 'Versions' }));
-    const versions = screen.getByRole('complementary', { name: 'Versions' });
-    await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
-    await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-    await user.click(screen.getByRole('button', { name: 'Versions' }));
-    expect(await screen.findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
-  }
-
-  await compareVersionOne();
-  await user.click(screen.getByRole('button', { name: 'Close the diff' }));
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-
-  await compareVersionOne();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  const versions = await showActivity(user);
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+  await user.click(screen.getByRole('tab', { name: 'Page' }));
   expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
 
-  await compareVersionOne();
   await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe('Version two of the page.\n\nA second paragraph, by Build.\n'));
-  expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).toBeNull();
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
 });
@@ -1456,15 +1494,14 @@ it('gives the editor its place and focus back when a save from the clash view mo
   await waitFor(() => expect(editor).toHaveFocus());
 });
 
-it('marks the version the edit starts from in the Versions panel', async () => {
+it('marks the version the edit starts from in the Activity view', async () => {
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
   render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   await openEditor();
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = await showActivity(user);
   expect(await within(versions).findByText('You · your edit starts here')).toBeInTheDocument();
   expect(within(versions).getAllByText('You · your edit starts here')).toHaveLength(1);
 });
@@ -1561,7 +1598,7 @@ it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there save
 
 for (const [where, target] of [
   ['another pane', () => screen.getByRole('textbox', { name: 'Other pane' })],
-  ['Versions', () => screen.getByRole('button', { name: 'Versions' })],
+  ['the right panel\'s toggle', () => screen.getByRole('button', { name: 'Right panel' })],
 ] as const) {
   it(`leaves focus on ${where}, which the user clicked while Merge loaded its versions, as Merge stops on a clash`, async () => {
     const user = userEvent.setup();
@@ -1599,16 +1636,16 @@ it('keeps focus on a button a mouse clicks in Edit, which the shell drops in Rea
     const state = sidecar(findings, [PAGE_1]);
     render(<LibraryPage {...pageProps} summary={findings} />);
     await screen.findByText('Version 1 of the page.');
-    const versions = () => screen.getByRole('button', { name: 'Versions' });
-    await user.click(versions());
+    const toggle = () => screen.getByRole('button', { name: 'Right panel' });
+    await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
     expect(document.activeElement).toBe(document.body);
-    await user.click(versions());
+    await user.click(toggle());
     await user.click(option('Edit'));
     append(await openEditor(), 'More.\n');
-    await user.click(versions());
+    await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
-    expect(versions()).toHaveFocus();
+    expect(toggle()).toHaveFocus();
     pressSaveWhereFocused();
     await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'More.\n' }]));
   } finally {
@@ -1661,25 +1698,27 @@ it('gives the editor its place and focus back when a save takes away the line wh
   await waitFor(() => expect(editor).toHaveFocus());
 });
 
-it('focuses the pressed Show diff when the page\'s own diff closes over a diff in the editor\'s place', async () => {
+it('keeps the newer version\'s diff in the editor\'s place while Activity compares versions, and shows it again on the Page pill', async () => {
   const user = userEvent.setup();
   const state = sidecar(diffOverDiff, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
-  render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
+  const page = render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
   agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   await user.click(option('Edit'));
   replace(await openEditor(), 'Version 2', 'Version two');
   expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 3 }} />);
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  await user.click(await screen.findByRole('button', { name: 'Close the diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Show diff' })).toHaveFocus());
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+  await user.click(within(versions).getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(versions).toHaveFocus());
+  await user.click(screen.getByRole('tab', { name: 'Page' }));
+  expect(screen.getByRole('region', { name: 'Version 2 and version 3' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 it.each([
@@ -1862,10 +1901,9 @@ it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on t
   await screen.findByText('Version 2 of the page.');
   await user.click(option('Edit'));
   append(await openEditor(), 'Draft line.\n');
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  pressSave(screen.getByRole('button', { name: 'Versions' }), true);
+  const versions = await showActivity(user);
+  pressSave(screen.getByRole('tab', { name: 'Activity' }), true);
 
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Restore version 1' }));
   const dialog = await screen.findByRole('dialog', { name: 'Restore version 1?' });
@@ -2088,7 +2126,7 @@ it('keeps the bar\'s live save text in the page from the start, so a screen read
   changes.stop();
 });
 
-it('orders the Edit bar as the eye reads it: the switch, the save text and its Retry, then Versions and More', async () => {
+it('orders Edit as the eye reads it: the title row\'s switch and More, then the save text and its Retry over the editor', async () => {
   const user = userEvent.setup();
   const state = sidecar(ordered, [PAGE_1]);
   state.failures = [500];
@@ -2099,15 +2137,15 @@ it('orders the Edit bar as the eye reads it: the switch, the save text and its R
   pressSave();
   const text = await screen.findByText('Not saved: something went wrong');
   const shown = [
-    option('Read'), option('Edit'), text, screen.getByRole('button', { name: 'Retry' }),
-    screen.getByRole('button', { name: 'Versions' }), screen.getByRole('button', { name: 'More actions' }),
+    option('Read'), option('Edit'), screen.getByRole('button', { name: 'More actions' }),
+    text, screen.getByRole('button', { name: 'Retry' }), screen.getByRole('textbox', { name: 'Markdown' }),
   ];
   for (const [at, element] of shown.entries()) {
     if (at > 0) expect(shown[at - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
 });
 
-it('saves the draft before Move to Trash moves the page in Edit, since the Library refuses a save of a page in the Trash', async () => {
+it('saves the draft before Archive moves the page in Edit, since the Library refuses a save of an archived page', async () => {
   const user = userEvent.setup();
   const state = sidecar(trashed, [PAGE_1]);
   const onMoveToTrash = vi.fn();
@@ -2118,7 +2156,7 @@ it('saves the draft before Move to Trash moves the page in Edit, since the Libra
   const save = hold();
   state.saveWait = save.wait;
   await user.click(screen.getByRole('button', { name: 'More actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
   await waitFor(() => expect(state.saves).toHaveLength(1));
   expect(onMoveToTrash).not.toHaveBeenCalled();
   await save.release();

@@ -1,16 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent,
+  type ReactElement, type ReactNode, type Ref,
+} from 'react';
+import { Archive, Check, Folder, ListTodo } from 'lucide-react';
+import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
-import { CollectionState, FilterRow, ListItem, PageHeader, SearchInput } from '../../components/collection';
+import { CollectionState } from '../../components/collection';
+import { ItemActivator } from '../../components/collection/itemParts';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
-import Badge from '../../components/ui/Badge';
+import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
-import type { MenuItem } from '../../components/ui/Menu';
+import { Checkbox } from '../../components/ui/Checkbox';
+import { Icon } from '../../components/ui/Icon';
+import Menu, { type MenuItem } from '../../components/ui/Menu';
+import Modal, { ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import Select from '../../components/ui/Select';
-import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { useToastManager } from '../../components/ui/Toast';
-import { useNow } from '../inbox/useNow';
+import { cn } from '../../lib/cn';
+import { useInboxEntries } from '../inbox/inboxSnapshot';
+import { useWorkItemOpener } from '../inbox/workItemOpener';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import {
+  DenseRow, FilterBar, FilterMenu, GroupBar, LibraryKindChip, PillsRow, ViewPill, standingDot, useFilterMenu, useGroupFolds,
+  type FilterSet, type GroupBarProps, type GroupFolds,
+} from '../parts';
+import { BookGlyph, SlidersGlyph } from '../parts/glyphs';
 import { libraryRemindTimes, RemindLaterMenu } from '../RemindLaterMenu';
 import { useLibraryActions } from './useLibraryActions';
 import { usePageSelection } from './usePageSelection';
@@ -18,9 +33,11 @@ import { projectLabel } from '../projects/typedShell';
 import type { PaneProject } from '../projects/FactoryProjectsPane';
 import { AddToLibrary } from './AddToLibrary';
 import {
-  defaultPreferences, groups, isDeletable, LibraryHttpError, pageGroup, pageWorkItemLabel, readPage, restoreFromTrash, TRASH_RETENTION_DAYS, type LibraryGroup,
+  defaultPreferences, deleteArchivedPage, groups, isDeletable, LibraryHttpError, pageGroup, readPage, restoreFromTrash, type LibraryGroup,
   type PageDetail, type PageSummary, workItemOptionLabels,
 } from './pages';
+import { ARCHIVED_ORDER, groupLibraryPages, LISTED_ORDER, REMINDED_ORDER, type LibraryPageGroup } from './libraryGroups';
+import './library-list.css';
 import { focusLibraryHeading, LibraryPage, type OpenLibraryTab } from './LibraryPage';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { copyText } from '../../lib/clipboard';
@@ -33,10 +50,10 @@ import {
 } from './PageFileLines';
 import { pruneDrafts } from './pageDraft';
 import { updatePageItems } from './updatePageAction';
-import { useLibraryMarks, useLibraryPreferences, useLibrarySearch } from './useLibraryView';
+import { useLibraryMarks, useLibraryPreferences } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
 import { useLibraryPages, type Placement } from './useLibraryPages';
-import { LibraryRows, type LibraryRowsHandle } from './LibraryRows';
+import { DRAW_EVERY_ROW_UP_TO, LibraryRows, type LibraryRowsHandle, type RowProps } from './LibraryRows';
 
 interface LibraryProps {
   projects: PaneProject[];
@@ -47,6 +64,8 @@ interface LibraryProps {
   /** Opens the list filtered to this work item's pages, as the side bar's "Show all" does. */
   initialWorkItemId?: string;
   serverOnline: boolean;
+  /** Opens Factory's search, which "/" on the list opens. */
+  onOpenSearch?: () => void;
 }
 
 interface WindowProps extends Omit<LibraryProps, 'projects'> {
@@ -74,25 +93,25 @@ export function FactoryLibraryWindow({ loadProjects, ...props }: WindowProps) {
   }, [loadProjects, props.serverOnline, attempt]);
 
   if (projects === null) {
-    return <section><PageHeader title={t('title')} /><div className="px-8">
+    return <section><h1 className="sr-only">{t('title')}</h1><div className="px-[22px] pt-3">
       {error || !props.serverOnline ? <LoadError retry={props.serverOnline ? retry : undefined} /> : <span role="status">{t('loading')}</span>}
     </div></section>;
   }
   return <>
-    {error && props.serverOnline && <div className="px-8 pt-4"><LoadError retry={retry} /></div>}
+    {error && props.serverOnline && <div className="px-[22px] pt-3"><LoadError retry={retry} /></div>}
     <FactoryLibrary {...props} projects={projects} />
   </>;
 }
 
 /** The parent keys each Library to the active account and organization. */
-export function FactoryLibrary({ projects, initialProjectId, initialWorkItemId, serverOnline, onOpenPage, onRemoved, requests: supplied }: LibraryProps) {
+export function FactoryLibrary({ projects, initialProjectId, initialWorkItemId, serverOnline, onOpenPage, onRemoved, onOpenSearch, requests: supplied }: LibraryProps) {
   const { t } = useTranslation('factoryLibrary');
   const requests = useLibraryRequests('standalone', supplied);
   const [selection, setSelection] = useState(initialProjectId);
   const project = projects.find(row => row.id && row.id === selection) ?? projects.find(row => row.id);
   const options = projects.flatMap(row => row.id ? [{ value: row.id, label: projectLabel(row) || row.name }] : []);
   return <ProjectLibrary key={project?.id ?? ''} projectId={project?.id ?? null}
-    onOpenPage={onOpenPage} onRemoved={onRemoved} projectName={projectLabel(project) ?? ''} serverOnline={serverOnline} requests={requests}
+    onOpenPage={onOpenPage} onRemoved={onRemoved} onOpenSearch={onOpenSearch} projectName={projectLabel(project) ?? ''} serverOnline={serverOnline} requests={requests}
     workItemId={project?.id === initialProjectId ? initialWorkItemId : undefined}
     projectSelector={options.length > 1 && <Select ariaLabel={t('project')} variant="quiet"
       value={project?.id ?? ''} options={options} onValueChange={setSelection} />}
@@ -102,6 +121,8 @@ export function FactoryLibrary({ projects, initialProjectId, initialWorkItemId, 
 interface ProjectLibraryProps {
   onOpenPage?: OpenLibraryTab;
   onRemoved?: (id: string) => void;
+  /* Opens Factory's search, which "/" on the list opens. */
+  onOpenSearch?: () => void;
   workspacePage?: {
     detail: PageDetail;
     line?: number;
@@ -127,8 +148,6 @@ interface ProjectLibraryProps {
   addToLibrary: ReactNode;
 }
 
-const allWorkItems = '__all_work_items__';
-
 function dayLabel(timestamp: string): string {
   const date = new Date(timestamp);
   if (!Number.isFinite(date.getTime())) return '';
@@ -140,17 +159,17 @@ function dayLabel(timestamp: string): string {
 }
 
 /* A page the listing found in the project's Library folder names its file
-   where a row names its work item. */
+   on its row's gray second line, under its title. */
 function folderPath(page: PageSummary): string | null {
   return page.file_origin === 'folder' ? page.path : null;
 }
 
-/* A tab's count in the locale's digits and grouping: "4,507". */
+/* A pill's count in the locale's digits and grouping: "4,507". */
 function countLabel(count: number): string {
   return count.toLocaleString(currentLocale());
 }
 
-/* How many of the pages each kind tab holds, in one pass. */
+/* How many of the pages each kind pill holds, in one pass. */
 function countByGroup(pages: readonly PageSummary[]): Record<LibraryGroup, number> {
   const counts: Record<LibraryGroup, number> = { findings: 0, plans: 0, answers: 0, projectNotes: 0, sources: 0 };
   for (const page of pages) {
@@ -170,8 +189,9 @@ function workItemTitles(pages: readonly PageSummary[]): ReadonlyMap<string, stri
   return titles;
 }
 
-/* No rows to select, the same array on every render. */
+/* No rows to select, and no rows to draw, the same array on every render. */
 const NO_PAGE_IDS: string[] = [];
+const NO_PAGES: PageSummary[] = [];
 
 /* Focuses a listed page's row, drawing it first when the list has scrolled it
    away, or the heading when the list doesn't show the page. */
@@ -193,34 +213,9 @@ function currentReminderTargets(original: readonly PageSummary[], candidates: re
   });
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/* How long the Undo of a move to the Trash stays: twice a toast's default,
+/* How long the Undo of an archive stays: twice a toast's default,
    so a keyboard or screen reader user can reach it. */
 const UNDO_TIMEOUT_MS = 10_000;
-
-/* Whole days until the sidecar removes a page in the Trash for good. A part
-   of a day counts as a day, so the last day reads "1 day left". A page past
-   its purge time waits for the sidecar's next purge (`purge_trash_hourly` in
-   cowork-server's cowork/factory/library_purge.py), so it reads as its
-   last day too. A page whose move the sidecar's list doesn't show yet has no
-   purge time, and has the whole stay left. `now` can be up to 30 seconds old
-   (useNow's refresh), so a page moved since then reads the whole stay, not
-   one day more. */
-function trashDaysLeft(purgeAt: string | null, now: number): number | null {
-  if (purgeAt === null) return TRASH_RETENTION_DAYS;
-  const at = Date.parse(purgeAt);
-  if (!Number.isFinite(at)) return null;
-  return Math.min(TRASH_RETENTION_DAYS, Math.max(1, Math.ceil((at - now) / DAY_MS)));
-}
-
-/* When a page moved to the Trash, for the Trash's order. A move the
-   sidecar's list doesn't show yet is the newest. */
-function trashedTime(page: PageSummary): number {
-  if (page.trashed_at === null) return Number.MAX_SAFE_INTEGER;
-  const at = Date.parse(page.trashed_at);
-  return Number.isFinite(at) ? at : 0;
-}
 
 /* Where focus goes once a move changes the list. A move takes away the row,
    line or toast whose button started it: focus moves to the heading, or
@@ -237,10 +232,10 @@ interface MoveErrorLineProps {
   onRetry: (page: PageSummary, to: Placement) => void;
 }
 
-/* A move to or from the Trash that failed, with Retry while it can run. */
+/* An archive or a restore that failed, with Retry while it can run. */
 function MoveErrorLine({ page, to, canRetry, onRetry }: MoveErrorLineProps) {
   const { t } = useTranslation('factoryLibrary');
-  return <LoadError message={t(to === 'trashed' ? 'trash.moveFailed' : 'trash.restoreFailed', { title: page.title })}
+  return <LoadError message={t(to === 'trashed' ? 'archived.moveFailed' : 'archived.restoreFailed', { title: page.title })}
     retryLabel={t('retry') + ' · ' + page.title} retry={canRetry ? () => onRetry(page, to) : undefined} />;
 }
 
@@ -260,45 +255,151 @@ function ListedFileRestoreLine({ page, outcome, canRetry, onRetry, onDismiss }: 
     retry={canRetry ? () => onRetry(page) : undefined} onDismiss={onDismiss} />;
 }
 
-/* A row's kind, in the singular, as a muted badge after its title. It doesn't
-   shrink, so a long title truncates before it. */
-function KindBadge({ group }: { group: LibraryGroup }) {
-  const { t } = useTranslation('factoryLibrary');
-  return <Badge variant="muted" size="sm" className="shrink-0">{t('kind.' + group)}</Badge>;
+/* How a Delete for good failed. A 404 isn't one: the sidecar no longer holds
+   the page, as after a Delete whose answer was lost, so the page counts as
+   deleted. `failed`: a failure a later try can fix, such as a request that
+   timed out or a sidecar that was away. `file_unwritable`: the sidecar
+   couldn't remove the page's file, as when it is a link or its folder
+   refuses writes, and kept the page archived (409 `page_file_unwritable`);
+   a later try can succeed. `not_archived`: the page is listed again, as
+   after a Restore in another window (409 `not_archived`). `refused`: any
+   other 409, which the sidecar would answer again. */
+type DeleteFailureKind = 'failed' | 'file_unwritable' | 'not_archived' | 'refused';
+
+interface DeleteFailure {
+  page: PageSummary;
+  kind: DeleteFailureKind;
 }
 
-interface TrashListProps {
-  pages: PageSummary[];
-  loading: boolean;
-  serverOnline: boolean;
-  moving: ReadonlySet<string>;
-  onRestore: (page: PageSummary) => void;
+/* Each failure's words, and whether Retry can fix it. */
+const DELETE_FAILURE_LINES: Readonly<Record<DeleteFailureKind, { message: string; retryable: boolean }>> = {
+  failed: { message: 'archived.deleteFailed', retryable: true },
+  file_unwritable: { message: 'archived.deleteFileFailed', retryable: true },
+  not_archived: { message: 'archived.deleteFailed', retryable: false },
+  refused: { message: 'archived.deleteFailed', retryable: false },
+};
+
+function deleteFailureKind(error: unknown): DeleteFailureKind {
+  if (!(error instanceof LibraryHttpError)) return 'failed';
+  if (error.code === 'page_file_unwritable') return 'file_unwritable';
+  if (error.code === 'not_archived') return 'not_archived';
+  return error.status === 409 ? 'refused' : 'failed';
+}
+
+interface DeleteFailureLineProps {
+  failure: DeleteFailure;
+  /* False while the sidecar is unreachable or a Delete of the page runs. */
+  canRetry: boolean;
+  onRetry: (page: PageSummary) => void;
+  onDismiss: (page: PageSummary) => void;
+}
+
+/* A Delete that failed, named for its page, with Retry while a later try can
+   fix it and can run, and Dismiss. */
+function DeleteFailureLine({ failure: { page, kind }, canRetry, onRetry, onDismiss }: DeleteFailureLineProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const { message, retryable } = DELETE_FAILURE_LINES[kind];
+  const dismiss = t('shell:ui.toast.dismiss');
+  return <Alert role="alert" variant="danger" actions={<>
+    {retryable && canRetry && <Button size="sm" variant="subtle" aria-label={t('retry') + ' · ' + page.title}
+      onClick={() => onRetry(page)}>{t('retry')}</Button>}
+    <Button size="sm" variant="subtle" aria-label={dismiss + ' · ' + page.title} onClick={() => onDismiss(page)}>{dismiss}</Button>
+  </>}>{t(message, { title: page.title })}</Alert>;
+}
+
+/* What Delete for good removes, which the dialog's body says: the page, its
+   versions and its file, or only the page and its versions while the user
+   owns the file, which then stays in the folder. No page names its file's
+   owner yet, so every Delete takes `page_and_file`. */
+type DeleteScope = 'page_and_file' | 'page_keeps_file';
+
+const DELETE_BODIES: Readonly<Record<DeleteScope, string>> = {
+  page_and_file: 'archived.deleteBody',
+  page_keeps_file: 'archived.deleteKeepsFile',
+};
+
+const DELETE_SCOPE: DeleteScope = 'page_and_file';
+
+interface DeleteConfirmProps {
+  page: PageSummary;
+  onCancel: () => void;
+  onDelete: (page: PageSummary) => void;
+}
+
+/* Asks before Delete removes an archived page for good. */
+function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const titleId = useId();
+  return <Modal open onClose={onCancel} size="sm" width="min(480px, 92vw)" labelledBy={titleId}>
+    <ModalHeader id={titleId} title={t('archived.deleteTitle')} onClose={onCancel} />
+    <ModalBody>
+      <div className="grid gap-[10px]">
+        <p className="m-0 truncate font-body font-semibold text-ink">{page.title}</p>
+        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[DELETE_SCOPE])}</p>
+      </div>
+    </ModalBody>
+    <ModalFooter>
+      <Button variant="subtle" onClick={onCancel}>{t('archived.cancel')}</Button>
+      <Button variant="danger-solid" onClick={() => onDelete(page)}>{t('archived.delete')}</Button>
+    </ModalFooter>
+  </Modal>;
+}
+
+/* A check mark for the display menu's picked choice, and an empty slot of
+   the same width for the others. */
+const PICKED = <Icon of={Check} size={14} />;
+const NOT_PICKED = <span aria-hidden="true" className="inline-block w-3.5" />;
+
+/* What a group's bar shows: a work item's name, its state dot and its link,
+   or the project's name and folder with no link. */
+type GroupBarLook = Pick<GroupBarProps, 'name' | 'state' | 'icon' | 'link'>;
+
+interface LibraryGroupsProps {
+  groups: readonly LibraryPageGroup[];
+  /* Which groups are folded. The list keeps them, so a folded group's rows
+     leave its selection. */
+  folds: GroupFolds<string>;
+  bar: (group: LibraryPageGroup) => GroupBarLook;
+  row: (page: PageSummary, row: RowProps) => ReactElement;
+  onMouseDownCapture: (event: MouseEvent<HTMLElement>) => void;
+  /* The element that scrolls the list, which each group's rows window in. */
   scroller: HTMLElement | null;
+  ref?: Ref<LibraryRowsHandle>;
 }
 
-/* The pages in the Trash, the newest move first, each with its days left and
-   Restore. A row doesn't open its page: the sidecar answers 404 for a page in
-   the Trash. */
-function TrashList({ pages, loading, serverOnline, moving, onRestore, scroller }: TrashListProps) {
-  const { t } = useTranslation('factoryLibrary');
-  const now = useNow();
-  const newestFirst = useMemo(() => [...pages].sort((a, b) => trashedTime(b) - trashedTime(a)), [pages]);
-  return <CollectionState loading={loading} skeleton="group" total={pages.length} shown={pages.length}
-    empty={{ title: t('trash.emptyTitle'), description: t('trash.emptyDescription'), icon: Ico.trash(20) }}>
-    <LibraryRows aria-label={t('trash.tab')} pages={newestFirst} scroller={scroller} renderRow={(page, row) => {
-      const days = trashDaysLeft(page.purge_at, now);
-      const group = pageGroup(page.kind);
-      return <ListItem key={page.page_id} {...row} leading={Ico.doc(16)} title={page.title}
-        badges={group && <KindBadge group={group} />} description={folderPath(page) ?? pageWorkItemLabel(page)}
-        meta={days !== null && <span>{t('trash.daysLeft', { count: days })}</span>}
-        actions={<Button variant="subtle" size="sm" disabled={!serverOnline || moving.has(page.page_id)}
-          aria-label={t('trash.restore') + ' · ' + page.title} onClick={() => onRestore(page)}>
-          {t('trash.restore')}</Button>} />;
-    }} />
-  </CollectionState>;
+/* The list's groups, each under a bar that folds it. Each group's rows are a
+   LibraryRows, so once the unfolded groups hold more than
+   DRAW_EVERY_ROW_UP_TO rows, each group draws only its rows in view.
+   Revealing a page asks the group that draws it; a folded group draws no
+   row, so it reveals none. */
+function LibraryGroups({ groups: shown, folds, bar, row, onMouseDownCapture, scroller, ref }: LibraryGroupsProps) {
+  const ids = useId();
+  const groupRows = useRef(new Map<string, LibraryRowsHandle>());
+  const rowCount = shown.reduce((count, group) => count + (folds.isFolded(group.key) ? 0 : group.pages.length), 0);
+  const windowed = rowCount > DRAW_EVERY_ROW_UP_TO;
+  useImperativeHandle(ref, () => ({
+    reveal: (pageId, then) => [...groupRows.current.values()].some(rows => rows.reveal(pageId, then)),
+  }), []);
+  return <div role="presentation" className="factory-library__groups flex min-w-0 flex-col" onMouseDownCapture={onMouseDownCapture}>
+    {shown.map(group => {
+      const folded = folds.isFolded(group.key);
+      const region = `${ids}-${group.key}`;
+      const look = bar(group);
+      return <section key={group.key} aria-label={look.name}>
+        <GroupBar {...look} shown={group.pages.length} total={group.total} folded={folded}
+          onToggle={() => folds.toggle(group.key)} controls={region} />
+        <LibraryRows id={region} hidden={folded} pages={folded ? NO_PAGES : group.pages} windowed={windowed} scroller={scroller}
+          renderRow={row}
+          ref={(rows: LibraryRowsHandle | null) => {
+            if (rows) groupRows.current.set(group.key, rows);
+            else groupRows.current.delete(group.key);
+          }} />
+      </section>;
+    })}
+  </div>;
 }
 
-export function ProjectLibrary({ projectId, projectName, workItemId, serverOnline, projectSelector, requests, addToLibrary, onOpenPage, onRemoved, workspacePage }: ProjectLibraryProps) {
+export function ProjectLibrary({ projectId, projectName, workItemId, serverOnline, projectSelector, requests, addToLibrary, onOpenPage, onRemoved, onOpenSearch, workspacePage }: ProjectLibraryProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
   const listen = serverOnline && (workspacePage?.active ?? true);
@@ -314,8 +415,6 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   if (serverOnline && showCachedPages) setShowCachedPages(false);
   const picks = !serverOnline && showCachedPages ? defaultPreferences : prefs.picks;
   const { kind_tab: filter, work_item_id: itemId, unread_only: unreadOnly } = picks;
-  const [query, setQuery] = useState('');
-  const searchText = query.trim();
   const pendingOpen = useRef<{ id: string; epoch: number | undefined } | null>(null);
   const [history, setHistory] = useState<{
     id: string; openedVersion: number; unlisted?: PageSummary; epoch?: number; scrollTop?: number;
@@ -326,15 +425,14 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      in the same frame as the element mounts. */
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const rows = useRef<LibraryRowsHandle>(null);
-  const searchField = useRef<HTMLInputElement>(null);
   const focusedRow = useFocusFallback(() => focusLibraryHeading(list.current));
   const returnFocusId = useRef<string | null>(null);
   const location = history.at(-1);
   const { pages, listing, trash, waiting, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id);
-  /* Each read of the project's whole list, the Trash and the reminded pages
-     included, proves gone a page it no longer holds, and that page's stored
-     draft goes. The tabs, the search and the filters never narrow it. */
+  /* Each read of the project's whole list, the archived and the reminded
+     pages included, proves gone a page it no longer holds, and that page's
+     stored draft goes. The pills and the filters never narrow it. */
   useEffect(() => {
     if (projectId === null || listRead === undefined) return;
     pruneDrafts(projectId, new Set([...pages, ...trash, ...waiting].map(page => page.page_id)));
@@ -342,8 +440,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const waitingView = waitingOpen && !trashOpen;
-  const searchPicks = waitingView ? { ...picks, unread_only: false } : picks;
-  const search = useLibrarySearch(projectId, searchText, listing, serverOnline, searchPicks, waitingView);
+  /* The reminders view lists every waiting page, read or not. */
+  const showsUnreadOnly = unreadOnly && !waitingView;
   const moveFocus = useRef<MoveFocus | null>(null);
   const actions = useLibraryActions(requests, projectId, epoch, invalidate, ([pageId]) => {
     moveFocus.current = pageId ? { to: 'row', pageId } : { to: 'heading' };
@@ -352,25 +450,69 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     pages: readonly PageSummary[]; anchor: HTMLElement | null; epoch?: number; source: 'page' | 'selection' | 'retry';
   } | null>(null);
   const listPages = waitingView ? waiting : pages;
-  const unreadShown = searchPicks.unread_only;
-  const searchIds = search.ids;
-  /* The kind tabs count what the read-state pick lets into the list; the
-     Trash tab counts the whole Trash. Each list below changes only with its
-     inputs, so a tab switch filters the pages once and counts nothing again. */
-  const countedPages = useMemo(() => unreadShown ? listPages.filter(page => !page.read_at) : listPages, [listPages, unreadShown]);
-  const tabCounts = useMemo(() => countByGroup(countedPages), [countedPages]);
-  const visible = useMemo(() => listPages.filter(page =>
-    (filter === 'all' || pageGroup(page.kind) === filter)
-    && (!itemId || page.work_item_id === itemId)
-    && (!unreadShown || !page.read_at)
-    && (!searchText || searchIds?.has(page.page_id))
-  ).sort((a, b) => waitingView
-    ? Date.parse(a.remind_later!.until) - Date.parse(b.remind_later!.until)
-    : Number(Boolean(a.read_at)) - Number(Boolean(b.read_at))), [listPages, filter, itemId, unreadShown, searchText, searchIds, waitingView]);
-  const visibleIds = useMemo(() => visible.map(page => page.page_id), [visible]);
-  const listedItemTitles = useMemo(() => workItemTitles(listPages), [listPages]);
-  const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : visibleIds, epoch);
-  const selectedPages = useMemo(() => visible.filter(page => selection.selected.has(page.page_id)), [visible, selection.selected]);
+  /* A page Delete removed leaves the list at once, before the list read that drops it. */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
+  const archived = useMemo(() => trash.filter(page => !deleted.has(page.page_id)), [trash, deleted]);
+  /* The work item filter, which the groups and every pill's count follow,
+     Archived's too. */
+  const inFilter = useCallback((page: PageSummary) => !itemId || page.work_item_id === itemId, [itemId]);
+  /* The read-state pick, which the listed pages follow. Archived pages have no read state. */
+  const inReadState = useCallback((page: PageSummary) => !showsUnreadOnly || !page.read_at, [showsUnreadOnly]);
+  /* The kind pills count what the filter and the read-state pick let into the
+     list. Each list below changes only with its inputs, so a pill switch
+     filters the pages once and counts nothing again. */
+  const countedPages = useMemo(() => listPages.filter(page => inFilter(page) && inReadState(page)), [listPages, inFilter, inReadState]);
+  const pillCounts = useMemo(() => countByGroup(countedPages), [countedPages]);
+  const archivedCount = useMemo(() => archived.filter(inFilter).length, [archived, inFilter]);
+  const inPill = useMemo(() => trashOpen ? archived : listPages.filter(page => filter === 'all' || pageGroup(page.kind) === filter),
+    [trashOpen, archived, listPages, filter]);
+  const pageGroups = useMemo(() => groupLibraryPages(inPill, page => inFilter(page) && (trashOpen || inReadState(page)),
+    trashOpen ? ARCHIVED_ORDER : waitingView ? REMINDED_ORDER : LISTED_ORDER), [inPill, inFilter, inReadState, trashOpen, waitingView]);
+  /* Every page the groups hold, folded or not, which the list counts as shown. */
+  const visible = useMemo(() => pageGroups.flatMap(group => group.pages), [pageGroups]);
+  const listedItemTitles = useMemo(() => workItemTitles([...listPages, ...trash]), [listPages, trash]);
+  const shownTab = trashOpen ? 'archived' : filter;
+  /* A fold lasts until the pill or the view changes. */
+  const folds = useGroupFolds<string>(shownTab + (waitingView ? ':reminders' : ''));
+  /* The rows on screen. A folded group's rows leave the selection, and a
+     Shift-click range, Z and the bulk actions never reach them. */
+  const onScreen = pageGroups.some(group => folds.isFolded(group.key))
+    ? pageGroups.flatMap(group => (folds.isFolded(group.key) ? [] : group.pages)) : visible;
+  const onScreenIds = useMemo(() => onScreen.map(page => page.page_id), [onScreen]);
+  const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : onScreenIds, epoch);
+  const selectedPages = useMemo(() => onScreen.filter(page => selection.selected.has(page.page_id)), [onScreen, selection.selected]);
+  const filterMenu = useFilterMenu();
+  /* The archived page whose Delete dialog is open, the deletes still
+     running, and the deletes that failed. */
+  const [confirmDelete, setConfirmDelete] = useState<PageSummary | null>(null);
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
+  const [deleteErrors, setDeleteErrors] = useState<ReadonlyMap<string, DeleteFailure>>(() => new Map());
+  /* A Delete's failure line goes once its page leaves Archived: restored,
+     as after a Delete refused with `not_archived`, or gone. */
+  const archivedIds = new Set(trash.map(page => page.page_id));
+  const settledFailures = [...deleteErrors.keys()].filter(id => !archivedIds.has(id));
+  if (settledFailures.length) {
+    setDeleteErrors(rows => {
+      const next = new Map(rows);
+      for (const id of settledFailures) next.delete(id);
+      return next;
+    });
+  }
+  /* The removed row took away the button focus returned to. */
+  useLayoutEffect(() => {
+    if (deleted.size && document.activeElement === document.body) focusLibraryHeading(list.current);
+  }, [deleted]);
+  /* A failed Delete closed its dialog while the row's Delete, where focus
+     returns, was off. Focus moves to the heading when it fell to the body. */
+  const headingIfLost = useRef(false);
+  useLayoutEffect(() => {
+    if (!headingIfLost.current) return;
+    headingIfLost.current = false;
+    if (document.activeElement === document.body) focusLibraryHeading(list.current);
+  }, [deleteErrors]);
+  const entries = useInboxEntries();
+  const standings = useMemo(() => new Map(entries.map(entry => [entry.item.id, entry.standing])), [entries]);
+  const openWorkItem = useWorkItemOpener();
   function triggerFor(page: PageSummary) {
     return list.current?.querySelector<HTMLButtonElement>(`[data-page-id="${CSS.escape(page.page_id)}"] [data-page-menu] button`) ?? null;
   }
@@ -478,9 +620,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     setHistory([]);
     setLinked(null);
   }
-  /* Moves a page to or from the Trash. A move to the Trash offers Undo, named
-     for its page as the row buttons are. A failed move puts the page back and
-     leaves a line with Retry. */
+  /* Archives or restores a page. An archive offers Undo, named for its page
+     as the row buttons are. A failed move puts the page back and leaves a
+     line with Retry. */
   async function movePage(page: PageSummary, to: Placement) {
     const scope = requests.signal;
     setMoveErrors(rows => {
@@ -507,7 +649,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       } catch (error) {
         if (scope.aborted || (error instanceof LibraryHttpError && error.status === 404)) return;
         const failed = toasts.add({
-          title: t('trash.restoreFailed', { title: page.title }), type: 'danger', timeout: 0,
+          title: t('archived.restoreFailed', { title: page.title }), type: 'danger', timeout: 0,
           actionProps: { children: t('retry'), 'aria-label': t('retry') + ' · ' + page.title, onClick: () => {
             toasts.close(failed);
             void restoreClosedPage();
@@ -516,10 +658,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
     }
     const toast = toasts.add({
-      title: t('trash.moved'),
+      title: t('archived.moved'),
       timeout: UNDO_TIMEOUT_MS,
       actionProps: {
-        children: t('trash.undo'), 'aria-label': t('trash.undo') + ' · ' + page.title,
+        children: t('archived.undo'), 'aria-label': t('archived.undo') + ' · ' + page.title,
         onClick: () => {
           toasts.close(toast);
           if (scope.aborted) return;
@@ -601,7 +743,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
-      refreshRead={refreshRead} onList={showList}
+      refreshRead={refreshRead} onList={workspacePage ? undefined : showList}
       watcherStopped={selected.project_id === projectId && epoch !== undefined ? watcherStopped : undefined}
       onBack={history.length > 1 ? goBack : undefined} onLinkedPage={showLinkedPage}
       onDisplayed={onDisplayed} markDisabled={!serverOnline || busy.has(selected.page_id)}
@@ -636,55 +778,260 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       onRestoreFile={() => restoreListedFile(page)}
       onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
       removeDisabled={!serverOnline || moving.has(page.page_id)} />);
+  /* Every work item a page names, archived pages too (listedItemTitles), so a
+     work item keeps one name on its bar, in the filter and in its chip, in
+     every pill. */
   let itemTitles = listedItemTitles;
-  /* The saved pick is always an option, so the closed selector names it by its
-     short ID while no loaded page gives it a title, never by its full ID. */
+  /* The saved pick is always an option, so its chip names it by its short ID
+     while no loaded page gives it a title, never by its full ID. */
   if (itemId && !itemTitles.has(itemId)) {
-    const picked = listing.find(page => page.work_item_id === itemId) ?? trash.find(page => page.work_item_id === itemId);
+    const picked = listing.find(page => page.work_item_id === itemId);
     itemTitles = new Map(itemTitles).set(itemId, picked?.work_item_title ?? null);
   }
   const items = workItemOptionLabels(itemTitles);
-  const options = [{ value: allWorkItems, label: t('allWorkItems') },
-    ...Array.from(items, ([value, label]) => ({ value, label }))];
-  const tab = t('kinds.' + filter);
+  const itemName = (id: string) => items.get(id) || shortWorkItemId(id);
+  /* The filter's options: the work items in the shown pill, each with the
+     count of its pages there that the read-state pick lets in, and the saved
+     pick. */
+  const itemCounts = new Map<string, number>();
+  for (const page of inPill) {
+    if (!page.work_item_id) continue;
+    const counted = trashOpen || inReadState(page) ? 1 : 0;
+    itemCounts.set(page.work_item_id, (itemCounts.get(page.work_item_id) ?? 0) + counted);
+  }
+  if (itemId && !itemCounts.has(itemId)) itemCounts.set(itemId, 0);
+  const disableFilters = !serverOnline || !prefs.ready;
+  /* While picks can't save, only the saved kind pill opens: it is the one
+     shown, or the one Archived goes back to, which saves nothing. */
+  const kindPillDisabled = (value: LibraryGroup | 'all') => disableFilters && value !== filter;
+  function pickWorkItem(value: string | null) {
+    if (disableFilters) return;
+    selection.clear();
+    prefs.change({ work_item_id: value });
+  }
+  /* The one filter holds one work item: a check replaces the saved pick, and
+     a check of the picked one clears it. */
+  const filters: FilterSet = {
+    properties: [{
+      id: 'workItem', label: t('workItem'), icon: ListTodo, kind: 'values', selected: itemId ? [itemId] : [],
+      options: Array.from(itemCounts, ([value, count]) => ({ value, label: itemName(value), count })),
+    }],
+    onToggleValue: (_property, value) => pickWorkItem(value === itemId ? null : value),
+    onSetFlag: () => {},
+    onRemove: () => pickWorkItem(null),
+    onClear: () => pickWorkItem(null),
+  };
+  const tab = trashOpen ? t('archived.tab') : t('kinds.' + filter);
   let noMatch = t('noTabMatch', { tab });
-  if (search.offline) noMatch = t('searchOffline');
-  else if (searchPicks.unread_only && listPages.every(page => page.read_at)) noMatch = t('noUnread');
-  else if (searchText && (itemId || searchPicks.unread_only)) {
-    const filters = [tab, itemId && (items.get(itemId) || shortWorkItemId(itemId)), searchPicks.unread_only && t('unread')].filter(Boolean).join(' · ');
-    noMatch = t('noFilteredSearchMatch', { query: searchText, filters });
-  } else if (searchText) noMatch = t('noSearchMatch', { tab, query: searchText });
-  else if (itemId) noMatch = t(searchPicks.unread_only ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: items.get(itemId) || shortWorkItemId(itemId) });
-  else if (searchPicks.unread_only) noMatch = t('noUnreadInTab', { tab });
+  if (!trashOpen && showsUnreadOnly && listPages.every(page => page.read_at)) noMatch = t('noUnread');
+  else if (itemId) noMatch = t(!trashOpen && showsUnreadOnly ? 'noUnreadWorkItemMatch' : 'noWorkItemMatch', { tab, item: itemName(itemId) });
+  else if (!trashOpen && showsUnreadOnly) noMatch = t('noUnreadInTab', { tab });
   function showAllPages() {
     selection.clear();
-    setQuery('');
     setWaitingOpen(false);
     if (serverOnline) prefs.change(defaultPreferences);
     else setShowCachedPages(true);
   }
-  const disableFilters = !serverOnline || !prefs.ready;
-  const shownTab = trashOpen ? 'trash' : filter;
-  // From the Trash, the saved tab stays open to a click, since going back saves nothing.
-  const kindTabDisabled = (value: LibraryGroup | 'all') => disableFilters && !(trashOpen && value === filter);
   function showTab(value: string) {
+    // From Archived, the saved pill opens even while picks can't save, since going back saves nothing.
+    if (value !== 'archived' && value !== filter && disableFilters) return;
     selection.clear();
-    setTrashOpen(value === 'trash');
-    if (value !== 'trash' && value !== filter) prefs.change({ kind_tab: value as LibraryGroup | 'all' });
+    setTrashOpen(value === 'archived');
+    if (value !== 'archived' && value !== filter) prefs.change({ kind_tab: value as LibraryGroup | 'all' });
   }
-  /* The Trash lists every page in it, so search and the filters, which
-     change nothing there, are off while it shows. */
-  const filtersOff = disableFilters || trashOpen;
+  const readState = waitingOpen ? 'reminders' : unreadOnly ? 'only' : 'first';
+  function pickReadState(value: 'first' | 'only' | 'reminders') {
+    selection.clear();
+    setWaitingOpen(value === 'reminders');
+    if (value !== 'reminders' && (value === 'only') !== unreadOnly) prefs.change({ unread_only: value === 'only' });
+  }
+  const readStates = [
+    { value: 'first', label: t('unreadFirst'), disabled: disableFilters && unreadOnly },
+    { value: 'only', label: t('unreadOnly'), disabled: disableFilters && !unreadOnly },
+    { value: 'reminders', label: t('reminders.action'), disabled: false },
+  ] as const;
+  const displayItems: MenuItem[] = readStates.flatMap(choice => [
+    ...choice.value === 'reminders' ? [{ id: 'reminders-separator', separator: true }] : [],
+    {
+      id: choice.value, label: choice.label, disabled: choice.disabled,
+      icon: readState === choice.value ? PICKED : NOT_PICKED,
+      aria: { role: 'menuitemradio', 'aria-checked': readState === choice.value },
+      onClick: () => pickReadState(choice.value),
+    },
+  ]);
+  const readStateLabel = readStates.find(choice => choice.value === readState)!.label;
+  /* Archived pages have no read state, so the display choices are off there. */
+  const displayDisabled = trashOpen || (disableFilters && epoch === undefined);
+  const displayButton = <Menu ariaLabel={t('display')} items={displayItems} align="end" trigger={
+    <button type="button" className="factory-filter-button" aria-label={t('displayLabel', { value: readStateLabel })}
+      data-active={!trashOpen && readState !== 'first' ? '' : undefined} disabled={displayDisabled}>
+      <Icon of={SlidersGlyph} size={16} className="factory-filter-button__icon" />
+    </button>} />;
+
+  function dropDeleteFailure(id: string) {
+    setDeleteErrors(rows => {
+      const next = new Map(rows);
+      next.delete(id);
+      return next;
+    });
+  }
+  /* Deletes an archived page for good, once its dialog is confirmed. The row
+     leaves the list once the sidecar answers, or answers 404 for a page it
+     no longer holds; a failure leaves a line. */
+  async function deletePage(page: PageSummary) {
+    const scope = requests.signal;
+    const id = page.page_id;
+    setConfirmDelete(null);
+    dropDeleteFailure(id);
+    setDeleting(rows => new Set(rows).add(id));
+    try {
+      await deleteArchivedPage(id, scope);
+    } catch (error) {
+      if (scope.aborted) return;
+      if (!(error instanceof LibraryHttpError && error.status === 404)) {
+        headingIfLost.current = true;
+        setDeleteErrors(rows => new Map(rows).set(id, { page, kind: deleteFailureKind(error) }));
+        invalidate();
+        return;
+      }
+    } finally {
+      setDeleting(rows => { const next = new Set(rows); next.delete(id); return next; });
+    }
+    setDeleted(rows => new Set(rows).add(id));
+    invalidate();
+  }
+  const deleteLines = [...deleteErrors.values()].map(failure => <DeleteFailureLine key={failure.page.page_id}
+    failure={failure} canRetry={serverOnline && !deleting.has(failure.page.page_id)} onRetry={page => void deletePage(page)}
+    onDismiss={page => { focusLibraryHeading(list.current); dropDeleteFailure(page.page_id); }} />);
+
+  /* A work item's bar carries its state dot from the Inbox and opens its
+     page; the project's bar carries a folder and opens nothing. */
+  function groupBar(group: LibraryPageGroup): GroupBarLook {
+    const id = group.workItemId;
+    if (id === null) return { name: group.pages[0].project_name || projectName, icon: Folder };
+    const name = itemName(id);
+    const standing = standings.get(id);
+    return {
+      name, state: standing && standingDot(standing),
+      link: openWorkItem ? { onOpen: () => openWorkItem(id), label: t('groups.openWorkItem', { title: name }) } : undefined,
+    };
+  }
+
+  /* A row's gray second line: an answer's question, or the path of a page the
+     listing found in the project's Library folder, where the row would
+     otherwise name nothing past its title. */
+  function secondLine(page: PageSummary): string | null {
+    return page.asked ? t('asked', { request: page.asked }) : folderPath(page);
+  }
+
+  function listedRow(page: PageSummary, row: RowProps) {
+    const group = pageGroup(page.kind)!;
+    const unread = !page.read_at;
+    const deletable = isDeletable(page.kind);
+    const updates = updatePageItems(page, t);
+    const writeDisabled = !serverOnline || moving.has(page.page_id) || actions.busy;
+    const selected = selection.selected.has(page.page_id);
+    // In E-Actions' order: Remind, the updates, Mark unread, Copy address, then Archive.
+    const rowActions: MenuItem[] = [
+      { id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: writeDisabled,
+        onClick: () => remind([page], triggerFor(page)) },
+      ...updates,
+      ...page.read_at ? [{ id: 'mark-unread', label: t('markUnread'),
+        disabled: !serverOnline || busy.has(page.page_id), onClick: () => markUnread(page) }] : [],
+      { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: () => void copyAddress(page) },
+      ...deletable ? [{ id: 'archive-separator', separator: true }, {
+        id: 'archive', label: t('archived.move'), danger: true, disabled: writeDisabled,
+        onClick: () => movePageFromList(page, 'trashed'),
+      }] : [],
+    ];
+    const second = secondLine(page);
+    return <DenseRow key={page.page_id} role="listitem" {...row} tabIndex={-1}
+      className={cn('factory-library-row', second && 'factory-library-row--two', waitingView && 'factory-library-row--reminder')}
+      data-unread={unread || undefined} data-selected={selected || undefined}
+      onClickCapture={event => selection.click(event, page.page_id)}
+      lead={<>
+        <span className="factory-library-row__select">
+          <Checkbox size="sm" checked={selected} onCheckedChange={() => selection.toggle(page.page_id)}
+            aria-label={t('bulk.select', { title: page.title })} />
+        </span>
+        <span className="factory-library-row__unread">
+          {unread && <span role="img" aria-label={t('unread')} className="factory-library-row__dot" />}
+        </span>
+        <Icon of={BookGlyph} size={14} className="factory-library-row__book" />
+      </>}
+      name={<span className="factory-library-row__text">
+        <ItemActivator onActivate={() => openPage(page)} className="factory-library-row__title">{page.title}</ItemActivator>
+        {second && <span className="factory-library-row__second">{second}</span>}
+      </span>}
+      context={<span className="factory-library-row__actions">
+        {waitingView && <Button size="xs" variant="subtle" disabled={!serverOnline || actions.busy}
+          aria-label={t('reminders.now') + ' · ' + page.title}
+          onClick={() => { moveFocus.current = { to: 'heading' }; actions.run('remind_now', [page]); }}>{t('reminders.now')}</Button>}
+        <span data-page-menu=""><OverflowMenu size="sm" label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
+      </span>}
+      chips={[<LibraryKindChip key="kind" group={group} />]}
+      time={waitingView && page.remind_later
+        ? <time dateTime={page.remind_later.until}>{t('reminders.until', { time: new Date(page.remind_later.until)
+            .toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</time>
+        : <time dateTime={page.updated_at}>{dayLabel(page.updated_at)}</time>} />;
+  }
+
+  /* An archived row doesn't open its page, since the sidecar answers 404 for
+     an archived page. It offers Restore and Delete before its kind. */
+  function archivedRow(page: PageSummary, row: RowProps) {
+    const group = pageGroup(page.kind)!;
+    const busyRow = !serverOnline || moving.has(page.page_id) || deleting.has(page.page_id);
+    const archivedAt = page.trashed_at ?? new Date().toISOString();
+    const second = secondLine(page);
+    return <DenseRow key={page.page_id} role="listitem" {...row}
+      className={cn('factory-library-row', second && 'factory-library-row--two')}
+      lead={<>
+        <span className="factory-library-row__unread" />
+        <Icon of={BookGlyph} size={14} className="factory-library-row__book" />
+      </>}
+      name={<span className="factory-library-row__text">
+        <span className="factory-library-row__title">{page.title}</span>
+        {second && <span className="factory-library-row__second">{second}</span>}
+      </span>}
+      context={<span className="factory-library-row__actions">
+        <Button size="xs" disabled={busyRow} aria-label={t('archived.restore') + ' · ' + page.title}
+          onClick={() => movePageFromList(page, 'listed')}>{t('archived.restore')}</Button>
+        <Button size="xs" variant="danger" disabled={busyRow} aria-label={t('archived.delete') + ' · ' + page.title}
+          onClick={() => setConfirmDelete(page)}>{t('archived.delete')}</Button>
+      </span>}
+      chips={[<LibraryKindChip key="kind" group={group} />]}
+      time={<time dateTime={archivedAt}>{dayLabel(archivedAt)}</time>} />;
+  }
+
+  const emptyState = trashOpen ? { title: t('archived.emptyTitle'), description: t('archived.emptyDescription'), icon: <Icon of={Archive} size={20} /> }
+    : waitingView ? { title: t('reminders.empty'), icon: Ico.doc(20) }
+    : waiting.length ? { title: t('reminders.allWaiting'), icon: Ico.doc(20),
+      action: { label: t('reminders.view'), onClick: () => setWaitingOpen(true) } }
+    : { title: t('emptyTitle'), description: t('emptyDescription'), icon: Ico.doc(20) };
+  const notices = <>
+    {watcherStopped && <WatcherStoppedNotice stopped={watcherStopped} />}
+    {markErrors}
+    {actionError}
+    {moveLines}
+    {deleteLines}
+    {fileLines}
+    {prefs.error && <LoadError message={t('preferencesError')} retry={serverOnline ? prefs.retry : undefined} />}
+    {stale && loadedAt !== null && <StaleBar>{t('staleAsOf', {
+      time: new Date(loadedAt).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' }) })}</StaleBar>}
+    {/* As the canvas draws it: under the pills, right above the list it names a page of. */}
+    {!trashOpen && !waitingView && missingFiles}
+  </>;
   // The page's shortcuts bubble here from the rows and controls; the section has no name, so it adds no landmark.
-  return <section ref={list} role="presentation" className="relative mx-auto flex h-full min-h-0 w-full min-w-0 max-w-6xl flex-1 flex-col"
+  return <section ref={list} role="presentation" className="factory-library relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
+    data-selecting={selectedPages.length > 0 || undefined}
     onFocusCapture={event => {
       focusedRow.current = event.target.closest('[data-page-id]');
     }}
     onKeyDown={event => {
       if (picker || event.metaKey || event.ctrlKey || event.altKey || !acceptsFactoryShortcut(event.nativeEvent)) return;
-      if (event.key === '/' && !trashOpen) {
+      if (event.key === '/' && onOpenSearch) {
         event.preventDefault();
-        searchField.current?.focus();
+        onOpenSearch();
         return;
       }
       if (event.shiftKey) return;
@@ -695,7 +1042,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
       if (event.key.toLowerCase() === 'z' && serverOnline && !actions.busy && event.target instanceof HTMLElement) {
         const id = event.target.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
-        const targets = selectedPages.length ? selectedPages : visible.filter(page => page.page_id === id);
+        const targets = selectedPages.length ? selectedPages : onScreen.filter(page => page.page_id === id);
         if (!targets.length || trashOpen) return;
         event.preventDefault();
         event.stopPropagation();
@@ -703,120 +1050,43 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       }
     }}>
     {pickerMenu}
-    <div ref={setScroller} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
-    <PageHeader title={t('title')} actions={<div className="flex items-center gap-2">{projectSelector}{addToLibrary}</div>} />
-    <FilterRow
-      search={<SearchInput value={query} onChange={value => { selection.clear(); setQuery(value); }} placeholder={t('search')} inputRef={searchField} shortcut={trashOpen ? null : '/'}
-        disabled={trashOpen} />}
-      filter={<Select ariaLabel={t('workItem')} variant="quiet" disabled={filtersOff}
-        value={itemId ?? allWorkItems} options={options}
-        onValueChange={(value: string) => { selection.clear(); prefs.change({ work_item_id: value === allWorkItems ? null : value }); }} />}
-      sort={<Select ariaLabel={t('readState')} variant="quiet" disabled={trashOpen || (disableFilters && epoch === undefined)}
-        value={waitingOpen ? 'reminders' : unreadOnly ? 'only' : 'first'}
-        options={[{ value: 'first', label: t('unreadFirst'), disabled: disableFilters && unreadOnly },
-          { value: 'only', label: t('unreadOnly'), disabled: disableFilters && !unreadOnly },
-          { value: 'reminders', label: t('reminders.action') }]}
-        onValueChange={(value: string) => {
-          selection.clear();
-          setWaitingOpen(value === 'reminders');
-          if (value !== 'reminders' && (value === 'only') !== unreadOnly) prefs.change({ unread_only: value === 'only' });
-        }} />} />
-    <div className="px-8 grid gap-3">
-      {watcherStopped && <WatcherStoppedNotice stopped={watcherStopped} />}
-      {markErrors}
-      {actionError}
-      {moveLines}
-      {fileLines}
-      {prefs.error && <LoadError message={t('preferencesError')} retry={serverOnline ? prefs.retry : undefined} />}
-      {stale && loadedAt !== null && <StaleBar>{t('staleAsOf', {
-        time: new Date(loadedAt).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' }) })}</StaleBar>}
-      <Tabs value={shownTab} onValueChange={showTab}>
-        <TabList aria-label={t('title')} className="overflow-x-auto">
-          <Tab value="all" disabled={kindTabDisabled('all')}>{t('kinds.all')} {countLabel(countedPages.length)}</Tab>
-          {groups.map(group => <Tab key={group} value={group} disabled={kindTabDisabled(group)}>
-            {t('kinds.' + group)} {countLabel(tabCounts[group])}
-          </Tab>)}
-          <Tab value="trash">{t('trash.tab')} {countLabel(trash.length)}</Tab>
-        </TabList>
-        <TabPanel key={shownTab} value={shownTab}>
-          {/* As the canvas draws it: under the tabs, right above the list it names a page of. */}
-          {!trashOpen && !waitingView && missingFiles.length > 0 && <div className="mb-3 grid gap-2">{missingFiles}</div>}
-          {/* ST-Lists fades the rows under the stale bar until Cowork reconnects. */}
-          <div className={stale ? 'opacity-[.55]' : undefined}>
-          {trashOpen ? (error ? <LoadError retry={serverOnline ? retry : undefined} />
-            : <TrashList pages={trash} loading={loading} serverOnline={serverOnline} moving={moving} scroller={scroller}
-              onRestore={page => movePageFromList(page, 'listed')} />)
-          : error || search.error ? <LoadError retry={serverOnline ? (error ? retry : search.retry) : undefined} /> : <CollectionState
-            loading={loading || search.loading || Boolean(projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
-            total={listPages.length} shown={visible.length}
-            empty={waitingView ? { title: t('reminders.empty'), icon: Ico.doc(20) }
-              : waiting.length ? { title: t('reminders.allWaiting'), icon: Ico.doc(20),
-                action: { label: t('reminders.view'), onClick: () => setWaitingOpen(true) } }
-              : { title: t('emptyTitle'), description: t('emptyDescription'), icon: Ico.doc(20) }}
+    {confirmDelete && <DeleteConfirm page={confirmDelete} onCancel={() => setConfirmDelete(null)} onDelete={page => void deletePage(page)} />}
+    <h1 className="sr-only">{t('title')}</h1>
+    <BaseTabs.Root value={shownTab} onValueChange={value => showTab(String(value))} className="flex min-h-0 flex-1 flex-col">
+      <PillsRow label={t('title')} actions={<>
+        <FilterMenu menu={filterMenu} disabled={disableFilters} {...filters} />
+        {displayButton}
+        <span className="factory-library__divider" aria-hidden="true" />
+        {projectSelector}
+        {addToLibrary}
+      </>}>
+        <ViewPill value="all" count={countLabel(countedPages.length)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
+        {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
+          count={countLabel(pillCounts[group])}>{t('kinds.' + group)}</ViewPill>)}
+        <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>
+      </PillsRow>
+      {itemId && <FilterBar menu={filterMenu} disabled={disableFilters} {...filters} />}
+      <BaseTabs.Panel ref={setScroller} value={shownTab} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
+        <div className="factory-library__notices">{notices}</div>
+        {/* ST-Lists fades the rows under the stale bar until Cowork reconnects. */}
+        <div className={stale ? 'opacity-[.55]' : undefined}>
+          {error ? <div className="px-[22px]"><LoadError retry={serverOnline ? retry : undefined} /></div> : <CollectionState
+            loading={loading || Boolean(!trashOpen && projectId && serverOnline && !prefs.ready && !prefs.error)} skeleton="group"
+            total={trashOpen ? archived.length : listPages.length} shown={visible.length} empty={emptyState}
             noMatchTitle={noMatch} onClear={showAllPages} clearLabel={t('showAll')}>
-            <LibraryRows ref={rows} aria-label={t('title')} onMouseDownCapture={selection.rememberAnchor} pages={visible}
-              scroller={scroller} renderRow={(page, row) => {
-              const group = pageGroup(page.kind)!;
-              const role = page.writer_flow_agent && t('writers.' + page.writer_flow_agent);
-              const answerer = role || page.writer_name || page.writer_session_id;
-              const projectContext = group === 'projectNotes' ? page.project_name || projectName : null;
-              const item = pageWorkItemLabel(page);
-              const answeredAt = page.answered_at === undefined ? page.updated_at : page.answered_at;
-              const day = answeredAt && new Date(answeredAt).toLocaleDateString(currentLocale(), { weekday: 'short' });
-              const metadata = folderPath(page) ?? [projectContext, item].filter(Boolean).join(' · ');
-              const deletable = isDeletable(page.kind);
-              const updates = updatePageItems(page, t);
-              const writeDisabled = !serverOnline || moving.has(page.page_id) || actions.busy;
-              // In E-Actions' order: Remind, the updates, Mark unread, Copy address, then Trash.
-              const rowActions: MenuItem[] = [
-                { id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: writeDisabled,
-                  onClick: () => remind([page], triggerFor(page)) },
-                ...updates,
-                ...page.read_at ? [{ id: 'mark-unread', label: t('markUnread'),
-                  disabled: !serverOnline || busy.has(page.page_id), onClick: () => markUnread(page) }] : [],
-                { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: () => void copyAddress(page) },
-                ...deletable ? [{ id: 'trash-separator', separator: true }, {
-                  id: 'move-to-trash', label: t('trash.move'), danger: true, disabled: writeDisabled,
-                  onClick: () => movePageFromList(page, 'trashed'),
-                }] : [],
-              ];
-              return <ListItem key={page.page_id} {...row} tabIndex={-1}
-                select={{ checked: selection.selected.has(page.page_id), label: t('bulk.select', { title: page.title }),
-                  onChange: () => selection.toggle(page.page_id) }}
-                selected={selection.selected.has(page.page_id)} onClickCapture={event => selection.click(event, page.page_id)}
-                leading={page.read_at ? <span aria-hidden="true" /> :
-                <span role="img" aria-label={t('unread')} className="h-2 w-2 rounded-full bg-accent" />}
-                title={page.read_at ? <span className="text-ink-2">{page.title}</span> : page.title}
-                badges={<KindBadge group={group} />}
-                actions={<>
-                  {waitingView && <Button size="sm" variant="subtle" disabled={!serverOnline || actions.busy}
-                    aria-label={t('reminders.now') + ' · ' + page.title}
-                    onClick={() => { moveFocus.current = { to: 'heading' }; actions.run('remind_now', [page]); }}>{t('reminders.now')}</Button>}
-                  <span data-page-menu=""><OverflowMenu size="sm" label={t('pageActions') + ' · ' + page.title}
-                    items={rowActions} /></span>
-                </>}
-                description={page.asked
-                  ? <>{t('asked', { request: page.asked })}{answerer && day && <> · {t('answeredOn', { writer: answerer, day })}</>}</>
-                  : metadata}
-                meta={waitingView && page.remind_later
-                  ? <time dateTime={page.remind_later.until}>{t('reminders.until', { time: new Date(page.remind_later.until)
-                      .toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</time>
-                  : <time dateTime={page.updated_at}>{dayLabel(page.updated_at)}</time>}
-                onActivate={() => openPage(page)} />;
-            }} />
+            <LibraryGroups ref={rows} groups={pageGroups} folds={folds} bar={groupBar} scroller={scroller}
+              row={trashOpen ? archivedRow : listedRow} onMouseDownCapture={selection.rememberAnchor} />
           </CollectionState>}
-          </div>
-        </TabPanel>
-      </Tabs>
-    </div>
-    </div>
+        </div>
+      </BaseTabs.Panel>
+    </BaseTabs.Root>
     {selectedPages.length > 0 && <div role="toolbar" aria-label={t('bulk.selected', { count: selectedPages.length })}
       className="absolute bottom-[26px] left-1/2 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-xl border border-solid border-line bg-surface py-2 pl-3.5 pr-2 shadow-sh-popup">
       <span aria-live="polite" className="mr-1.5 text-[13px] text-ink">{t('bulk.selected', { count: selectedPages.length })}</span>
       <Button size="sm" disabled={!serverOnline || actions.busy} onClick={() => applySelection('mark_read')}>{t('bulk.markRead')}</Button>
       <Button size="sm" disabled={!serverOnline || actions.busy}
         onClick={event => remind(selectedPages, event.currentTarget, 'selection')}>{t('reminders.action')}</Button>
-      <Button size="sm" variant="danger" disabled={!serverOnline || actions.busy} onClick={() => applySelection('trash')}>{t('trash.move')}</Button>
+      <Button size="sm" variant="danger" disabled={!serverOnline || actions.busy} onClick={() => applySelection('trash')}>{t('archived.move')}</Button>
     </div>}
   </section>;
 }

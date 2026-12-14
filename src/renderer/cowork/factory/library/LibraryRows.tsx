@@ -2,17 +2,17 @@ import {
   useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type Ref,
 } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import { ListGroup } from '../../components/collection';
 import type { PageSummary } from './pages';
 
-/* Up to this many rows, the list draws every row. Above it, the list draws
-   the rows in view and OVERSCAN rows past each edge. A short list costs
-   little to draw whole, and a document with no layout, such as happy-dom's,
-   gives the virtualizer no height to fill. */
+/* Up to this many rows in the whole Library list, each group draws every row.
+   Above it, each group draws its rows in view and OVERSCAN rows past each
+   edge. A short list costs little to draw whole, and a document with no
+   layout, such as happy-dom's, gives the virtualizer no height to fill. */
 export const DRAW_EVERY_ROW_UP_TO = 100;
 const OVERSCAN = 8;
-/* A row with a title line and a gray line, until the row is measured. */
-export const ESTIMATED_ROW_PX = 64;
+/* A dense row's one 40px line, until the row is measured. A row with a gray
+   second line measures taller. */
+export const ESTIMATED_ROW_PX = 40;
 const estimateRow = () => ESTIMATED_ROW_PX;
 
 /* What a row spreads onto its element: the id of the page it shows, and in a
@@ -31,8 +31,11 @@ export interface LibraryRowsHandle {
   reveal: (pageId: string, then: (row: HTMLElement | null) => void) => boolean;
 }
 
-interface LibraryRowsProps extends Omit<ComponentProps<typeof ListGroup>, 'children'> {
+interface LibraryRowsProps extends Omit<ComponentProps<'div'>, 'children' | 'ref'> {
   pages: readonly PageSummary[];
+  /* Draws only the rows in view, as the whole list holds more than
+     DRAW_EVERY_ROW_UP_TO rows. */
+  windowed: boolean;
   renderRow: (page: PageSummary, row: RowProps) => ReactElement;
   /* The element that scrolls the list. The parent holds it as state, not a
      ref: a parent's ref attaches after this list's first layout effects, so
@@ -57,23 +60,22 @@ function rowsToDraw(range: Range, kept: readonly number[]): number[] {
   return missing.length ? [...drawn, ...missing].sort((a, b) => a - b) : drawn;
 }
 
-/* Holds the height of the rows the list doesn't draw. It takes no hairline:
-   each row's own hairline is part of its measured height. */
+/* Holds the height of the rows the list doesn't draw. Each row's own hairline
+   is part of its measured height. */
 function Gap({ height }: { height: number }) {
-  return <div aria-hidden="true" style={{ height, borderTopWidth: 0 }} />;
+  return <div aria-hidden="true" style={{ height }} />;
 }
 
-/* The Library's rows in a ListGroup. A long list draws only the rows in view,
-   measured, so a row that grows (a "You asked" line, a meta that wraps under a
-   narrow title) moves the rows below it. Gaps stand in for the rows it skips,
-   so the rows it draws stay the group's own children and keep its hairlines
-   and corners. The row that holds focus stays drawn while it scrolls away, and
-   while the list grows into windowing, so focus isn't lost with it. */
-export function LibraryRows({ pages, renderRow, scroller, ref, ...list }: LibraryRowsProps) {
-  const windowed = pages.length > DRAW_EVERY_ROW_UP_TO;
+/* A group's rows in the Library list, as a list. A long list draws only the
+   rows in view, measured, so a row that grows (a "You asked" line, a folder
+   page's path) moves the rows below it. Gaps stand in for the rows it skips,
+   so the rows it draws stay the list's own children. The row that holds focus
+   stays drawn while it scrolls away, and while the list grows into windowing,
+   so focus isn't lost with it. */
+export function LibraryRows({ pages, windowed, renderRow, scroller, ref, ...list }: LibraryRowsProps) {
   const box = useRef<HTMLDivElement>(null);
-  /* Where the list starts in the scroll element's content, under the header,
-     the filters and the tabs. */
+  /* Where the list starts in the scroll element's content, under the
+     notices, the groups above it and its own group's bar. */
   const [scrollMargin, setScrollMargin] = useState(0);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [revealing, setRevealing] = useState<Reveal | null>(null);
@@ -94,8 +96,8 @@ export function LibraryRows({ pages, renderRow, scroller, ref, ...list }: Librar
     /* The virtualizer scrolls its element to this offset when it takes it,
        so the render that turns windowing on, as a list grows past
        DRAW_EVERY_ROW_UP_TO, keeps the view where the user had scrolled it. A
-       tab switch starts at the top: the scroll element is back at 0 by the
-       time the new tab's list takes it. */
+       pill switch keeps the scroll element where it was, so the new pill's
+       list takes that place too. */
     initialOffset: () => scroller?.scrollTop ?? 0,
     /* The scroll element's size as the virtualizer reads it, until it
        measures the element in a layout effect. Without it, the render that
@@ -164,6 +166,6 @@ export function LibraryRows({ pages, renderRow, scroller, ref, ...list }: Librar
     const id = event.target.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
     if (id && id !== focusedId) setFocusedId(id);
   }}>
-    <ListGroup {...list}>{rows}</ListGroup>
+    <div role="list" {...list}>{rows}</div>
   </div>;
 }

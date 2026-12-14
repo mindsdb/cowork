@@ -79,6 +79,13 @@ describe('DenseRow', () => {
     expect(container.querySelector('.factory-row__chips')).toBeNull();
   });
 
+  it('draws no state dot for a row with no state', () => {
+    const { container } = render(<DenseRow name="The retry race" time="today" />);
+    const row = container.firstElementChild as HTMLElement;
+    expect(row.querySelector('.factory-dot')).toBeNull();
+    expect(within(row).getByText('The retry race')).toHaveClass('factory-row__name');
+  });
+
   it('takes at most four chips', () => {
     const fiveChips = () => (
       // @ts-expect-error a row holds at most four chips

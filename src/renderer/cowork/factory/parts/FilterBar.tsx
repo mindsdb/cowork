@@ -18,7 +18,10 @@
  *
  * The bar opens the popover that FilterMenu renders, through the state of
  * useFilterMenu, so a screen places both with the same state and the same
- * FilterSet. FilterMenu.tsx shows the usage.
+ * FilterSet. FilterMenu.tsx shows the usage. While the filters can't change,
+ * as while a saved view can't be read or saved, the screen passes
+ * `disabled` to both: the bar keeps its chips and turns off "+", each chip's
+ * values and ×, and Clear.
  */
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
@@ -31,9 +34,11 @@ import './parts.css';
 
 export interface FilterBarProps extends Pick<FilterSet, 'properties' | 'onRemove' | 'onClear'> {
   menu: FilterMenuState;
+  /* The filters can't change now, as while a saved view can't be read or saved. */
+  disabled?: boolean;
 }
 
-export function FilterBar({ menu, properties, onRemove, onClear }: FilterBarProps) {
+export function FilterBar({ menu, properties, onRemove, onClear, disabled = false }: FilterBarProps) {
   const { t } = useTranslation('factory');
   const [add, setAdd] = useState<HTMLButtonElement | null>(null);
   const set = properties.filter(filterIsSet);
@@ -49,14 +54,14 @@ export function FilterBar({ menu, properties, onRemove, onClear }: FilterBarProp
   return (
     <div className="factory-filter-bar" role="group" aria-label={t('parts.filter.filters')}>
       {set.map(property => (
-        <FilterChip key={property.id} property={property} menu={menu} onRemove={remove} />
+        <FilterChip key={property.id} property={property} menu={menu} onRemove={remove} disabled={disabled} />
       ))}
       <button ref={setAdd} type="button" className="factory-filter-bar__add" aria-label={t('parts.filter.addFilter')}
-        aria-haspopup="dialog" aria-expanded={menu.open && add !== null && menu.anchor === add}
+        aria-haspopup="dialog" aria-expanded={menu.open && add !== null && menu.anchor === add} disabled={disabled}
         onClick={event => menu.show(event.currentTarget, null)}>
         <Icon of={Plus} size={14} />
       </button>
-      <button type="button" className="factory-filter-bar__clear" onClick={clear}>{t('parts.filter.clear')}</button>
+      <button type="button" className="factory-filter-bar__clear" disabled={disabled} onClick={clear}>{t('parts.filter.clear')}</button>
     </div>
   );
 }
@@ -65,9 +70,10 @@ interface FilterChipProps {
   property: FilterProperty;
   menu: FilterMenuState;
   onRemove: (propertyId: string) => void;
+  disabled: boolean;
 }
 
-function FilterChip({ property, menu, onRemove }: FilterChipProps) {
+function FilterChip({ property, menu, onRemove, disabled }: FilterChipProps) {
   const { t } = useTranslation('factory');
   return (
     <span className="factory-filter-chip">
@@ -75,9 +81,9 @@ function FilterChip({ property, menu, onRemove }: FilterChipProps) {
         <Icon of={property.icon} size={12} className="factory-filter-chip__icon" />
         {property.label}
       </span>
-      {property.kind === 'values' && <ChipValues property={property} menu={menu} />}
+      {property.kind === 'values' && <ChipValues property={property} menu={menu} disabled={disabled} />}
       <button type="button" className="factory-filter-chip__remove" aria-label={t('parts.filter.remove', { property: property.label })}
-        onClick={() => onRemove(property.id)}>
+        disabled={disabled} onClick={() => onRemove(property.id)}>
         <Icon of={X} size={12} />
       </button>
     </span>
@@ -88,7 +94,7 @@ function FilterChip({ property, menu, onRemove }: FilterChipProps) {
    them in, and a value no option names shows as itself. The values button
    carries the whole chip's words, "Kind is any of Small fix, Feature", so a
    screen reader that tabs onto it hears what it opens. */
-function ChipValues({ property, menu }: { property: ValueFilterProperty; menu: FilterMenuState }) {
+function ChipValues({ property, menu, disabled }: { property: ValueFilterProperty; menu: FilterMenuState; disabled: boolean }) {
   const { t } = useTranslation('factory');
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const open = menu.open && button !== null && menu.anchor === button;
@@ -99,7 +105,7 @@ function ChipValues({ property, menu }: { property: ValueFilterProperty; menu: F
       <span className="factory-filter-chip__segment factory-filter-chip__operator">{operator}</span>
       <button ref={setButton} type="button" className="factory-filter-chip__segment factory-filter-chip__values"
         aria-label={`${property.label} ${operator} ${values.map(value => value.label).join(', ')}`}
-        aria-haspopup="dialog" aria-expanded={open} onClick={event => menu.show(event.currentTarget, property.id)}>
+        aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={event => menu.show(event.currentTarget, property.id)}>
         <span className="factory-filter-chip__values-text">
           {values.map((value, index) => (
             <span key={value.value}>

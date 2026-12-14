@@ -35,7 +35,7 @@ vi.mock('../library/LibraryDiff', () => ({
 }));
 
 import { host } from '../../../platform/host';
-import { FactoryStandardsPane, type MemoryMode } from './FactoryStandardsPane';
+import { FactoryStandardsPane, type MemoryMode, type MemoryModeHints } from './FactoryStandardsPane';
 import {
   clearMemoryFolder, clearStandard, listStandards, readMemoryFolders, saveStandard, setMemoryFolder, StandardsRequestRefused,
 } from './standardsApi';
@@ -66,11 +66,21 @@ beforeEach(() => {
 
 type PaneInbox = Pick<FactoryInbox, 'asks' | 'answer' | 'load'>;
 
-function renderPane({ memoryMode = 'off' as MemoryMode, canEnableMemory = true, memoryStatus = undefined as ReactNode,
+/* The two hint sets Settings gives a Factory sidecar (memoryModeHints in
+   SettingsView.jsx): one that reports autopilot_saves, and one that holds
+   every proposal for review. */
+const SAVES: MemoryModeHints = {
+  autopilot: 'memory.mode.factoryAutopilotHint', copilot: 'memory.mode.factoryCopilotHint', off: 'memory.mode.factoryOffHint',
+};
+const HELD: MemoryModeHints = {
+  autopilot: 'memory.mode.factoryHeldAutopilotHint', copilot: 'memory.mode.factoryHeldCopilotHint', off: 'memory.mode.offHint',
+};
+
+function renderPane({ memoryMode = 'off' as MemoryMode, hints = HELD, canEnableMemory = true, memoryStatus = undefined as ReactNode,
   inbox = undefined as PaneInbox | undefined } = {}) {
   const onMemoryModeChange = vi.fn();
   const pane = (next: PaneInbox | undefined) => (
-    <FactoryStandardsPane memoryMode={memoryMode} canEnableMemory={canEnableMemory} onMemoryModeChange={onMemoryModeChange}
+    <FactoryStandardsPane memoryMode={memoryMode} hints={hints} canEnableMemory={canEnableMemory} onMemoryModeChange={onMemoryModeChange}
       memoryStatus={memoryStatus} inbox={next} />
   );
   const view = render(pane(inbox));
@@ -382,8 +392,28 @@ describe('What agents learn', () => {
     expect(within(control).getByRole('button', { name: 'Disable long-term memory updates.' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Disable long-term memory updates.', { selector: 'p' })).toBeVisible();
     expect(screen.getByText('Claude Code also keeps its own auto memory. Turn that off with /memory in Claude Code.')).toBeVisible();
-    await user.click(within(control).getByRole('button', { name: 'Copilot asks you to review each proposed memory change.' }));
+    await user.click(within(control).getByRole('button', { name: 'Each proposed memory change waits for your review.' }));
     expect(onMemoryModeChange).toHaveBeenCalledWith('copilot');
+  });
+
+  /* Settings picks the set by the sidecar's autopilot_saves, so the pane
+     promises Autopilot's own saves only to a sidecar that makes them. */
+  it.each([
+    ['saves under Autopilot', SAVES, [
+      'Lessons and repository facts save on their own, each with its source. Rules wait for you.',
+      'Every lesson, repository fact and rule waits on a card for you.',
+      'Agents read what is saved and save nothing new.',
+    ]],
+    ['holds every proposal for review', HELD, [
+      'Proposed rules and lessons wait for your review.',
+      'Each proposed memory change waits for your review.',
+      'Disable long-term memory updates.',
+    ]],
+  ] as const)('shows the hints Settings gives a sidecar that %s', (_label, hints, [autopilot, copilot, off]) => {
+    renderPane({ memoryMode: 'autopilot', hints });
+    const control = screen.getByRole('group', { name: 'Save what agents learn' });
+    expect(within(control).getAllByRole('button').map((button) => button.getAttribute('title'))).toEqual([autopilot, copilot, off]);
+    expect(screen.getByText(autopilot, { selector: 'p' })).toBeVisible();
   });
 
   it('shows the save status beside the control, outside the row’s heading', () => {

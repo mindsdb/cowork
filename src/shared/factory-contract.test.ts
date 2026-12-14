@@ -7,7 +7,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange,
+  type MemoryChangeScope,
 } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import packageJson from '../../package.json';
@@ -26,6 +27,7 @@ import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
+import { type LearnedRemoval, parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
 import {
   ASK_ID_MAX_CHARS,
   CODEX_HOME_MAX_CHARS,
@@ -41,6 +43,9 @@ import {
   type StartHarness,
   ENGINE_EFFORT_PATTERN,
   FACTORY_WORK_ITEMS_PATH,
+  FACTORY_REPOSITORY_FACT_REMOVE_PATH,
+  FACTORY_REPOSITORY_MEMORY_PATH,
+  FACTORY_SIGNED_IN_ACCOUNT_REQUIRED,
   FACTORY_SEARCH_PATH,
   FACTORY_SEARCH_TYPES,
   type FactorySearchHit,
@@ -254,7 +259,8 @@ import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
-import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { agent, ask, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
 import type { WorkItem } from '../renderer/cowork/factory/workItems';
@@ -1100,6 +1106,208 @@ describe('the factory launch contract with the sidecar', () => {
     expect(Number(output)).toBe(MAX_HOOK_BYTES);
   }, 30_000);
 
+  /* A repository fact rides the rule card as a RuleItem whose scope is
+     `repository`. The sidecar's model must take a rule and a fact as the card
+     reads them and give each back unchanged, leaving the repository fields
+     out of an ordinary rule. */
+  it.skipIf(!sidecar)("reads the paired sidecar's rule items, a repository fact among them", () => {
+    const rule = {
+      slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', decision: null, quote: 'cap retries at three',
+      quote_turn_id: 'turn-5', scope: 'project', replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const fact = {
+      slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, decision: null, quote: null,
+      quote_turn_id: null, scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server',
+      command: 'uv run pytest -x', evidence_seq: 41, replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import RuleItem',
+      'items = json.load(sys.stdin)',
+      'print(json.dumps([get_args(RuleItem.model_fields["scope"].annotation),',
+      '    [RuleItem.model_validate(item).model_dump(mode="json") for item in items]]))',
+    ].join('\n')], { input: JSON.stringify([rule, fact]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...RULE_SCOPES], [rule, fact]]);
+  }, 30_000);
+
+  /* The window reads a rule card's item as one of RuleItem's two branches
+     (asks/types.ts): a quoted item that names no repository, or a repository
+     fact that names its repository and the repository's name and sits in
+     lessons. The sidecar's own validator must refuse each item that fits
+     neither branch, as the window's parser does. */
+  it.skipIf(!sidecar)("refuses the rule items the paired sidecar's RuleItem refuses", () => {
+    const base = { text: 'Run make test.', rule_kind: null, quote: null, quote_turn_id: null, replaces: null, learned_by_anton: false };
+    const items = [
+      { ...base, scope: 'repository', slot: 'lessons', repo_name: 'svc' },
+      { ...base, scope: 'repository', slot: 'lessons', repo: 'github.com/example-org/svc' },
+      { ...base, scope: 'repository', slot: 'rules', repo: 'github.com/example-org/svc', repo_name: 'svc' },
+      { ...base, scope: 'project', slot: 'rules', repo: 'github.com/example-org/svc' },
+      { ...base, scope: 'global', slot: 'lessons', repo_name: 'svc' },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_records import RuleItem',
+      'def refused(item):',
+      '    try:',
+      '        RuleItem.model_validate(item)',
+      '    except ValidationError:',
+      '        return True',
+      '    return False',
+      'print(json.dumps([refused(item) for item in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(items), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(items.map(() => true));
+    for (const item of items) {
+      const card = ask('rule-1', { kind: 'rule_proposal', rules: [item as unknown as RuleItem] });
+      expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [card] })).toThrow(MalformedBody);
+    }
+  }, 30_000);
+
+  /* The Inbox parses the whole snapshot at once, so one card it refuses hides
+     every card. The sidecar's own snapshot model must give a repository fact
+     on a rule card, open and recently saved, and an outside edit of a
+     repository's facts in a form the Inbox reads. */
+  it.skipIf(!sidecar)("parses the paired sidecar's snapshot with a repository fact and a repository outside edit", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.ask_records import MemoryChange, OpenAsk, RuleItem',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'common = dict(project_id="p1", source="mcp", agent_name="Build", repeatedly_asking=False,',
+      '    repeatedly_asking_until=None, queue_blocked=False, answerable_in=["inbox"], opened_at="2026-12-11T00:00:00Z")',
+      'fact = RuleItem(slot="lessons", text="Run the tests with make test.", scope="repository",',
+      '    repo="github.com/example-org/svc", repo_name="svc", command="make test", evidence_seq=56)',
+      'card = OpenAsk(ask_id="rule-1", kind="rule_proposal", summary="Build wants to remember 1 fact", rules=[fact], **common)',
+      'change = OpenAsk(ask_id="memory-change-1", kind="memory_change", summary="Facts about svc changed outside Cowork",',
+      '    memory_change=MemoryChange(slot="lessons", scope="repository", repo="github.com/example-org/svc",',
+      '        external_version_id="3", diff="+a line"), **{**common, "source": "sidecar"})',
+      'print(FactoryState(as_of_seq=90, epoch=1, open_asks=[card, change], recent_rule_saves=[card],',
+      '    today=TodayTotals(since="2026-12-11T00:00:00Z")).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const snapshot = parseInboxSnapshot(JSON.parse(output));
+    expect(snapshot.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'memory-change-1']);
+    expect(snapshot.open_asks[0].rules?.[0]).toMatchObject({ scope: 'repository', repo_name: 'svc', command: 'make test', evidence_seq: 56 });
+    expect(snapshot.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
+    expect(snapshot.recent_rule_saves).toHaveLength(1);
+  }, 30_000);
+
+  /* The Inbox shows a repository's outside-edit card on each work item whose
+     checkout carries the card's tier key (outsideEditBelongsTo in
+     inboxModel.ts), so the snapshot's checkout row must carry that key, as
+     text or null. */
+  it.skipIf(!sidecar)("reads the tier key the paired sidecar puts on a work item's checkout", () => {
+    expectTypeOf<WorkItemRepository['tier_key']>().toEqualTypeOf<string | null>();
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.schemas import FactoryState',
+      'schema = FactoryState.model_json_schema(mode="serialization")',
+      'def rows(field): return schema["$defs"][field["items"]["$ref"].removeprefix("#/$defs/")]',
+      'checkout = rows(rows(schema["properties"]["work_items"])["properties"]["repositories"])',
+      'print(json.dumps(checkout["properties"].get("tier_key")))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toMatchObject({ anyOf: [{ type: 'string' }, { type: 'null' }] });
+  }, 30_000);
+
+  /* Memories reads the whole repository list at once, so one fact it refuses
+     hides every repository. A line written into a facts file outside Cowork
+     has no record behind it. The sidecar sends the time of the first version
+     in the newest unbroken run of versions that reached the file and hold the
+     line, and no time while the newest such version lacks it, as for the line
+     here. A project's lessons that Cowork saved ride the same answer, each
+     with its source, whether saved on a card or by Autopilot. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts and saved project lessons, a line added outside Cowork among them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.repository_facts import ProjectLessons, RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'saved = RepositoryFactSource(agent="build-1", work_item_id="00000001-0000-4000-8000-000000000001", work_item_title="Fix the parser", session_id="s-1",',
+      '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
+      'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
+      '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
+      'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
+      '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[]),',
+      '    RepositoryFacts(key="github.com/example-org/docs", name="docs", version=None, facts=[], unreadable=True)],',
+      '    projects=[ProjectLessons(project_id="6f1c2e3a-0000-4000-8000-000000000001", version=4, lessons=[RepositoryFact(',
+      '        id="c" * 64, text="The retry tests need the fake clock.",',
+      '        source=saved.model_copy(update={"command": None, "saved_by": "automatically"}))])]).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const { repositories: [svc, billing, docs], projects } = parseRepositoryMemory(JSON.parse(output));
+    expect(projects).toEqual([{ project_id: '6f1c2e3a-0000-4000-8000-000000000001', version: 4, lessons: [{
+      id: 'c'.repeat(64), text: 'The retry tests need the fake clock.', source: { agent: 'build-1',
+        work_item_id: '00000001-0000-4000-8000-000000000001', work_item_title: 'Fix the parser', session_id: 's-1',
+        at: '2026-12-11T00:00:00Z', command: null, saved_by: 'automatically' },
+    }] }]);
+    expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
+    expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
+      at: null, command: null, saved_by: 'outside' });
+    expect(billing).toEqual({ key: 'github.com/example-org/billing', name: 'billing', version: null, facts: [], unreadable: false });
+    expect(docs).toEqual({ key: 'github.com/example-org/docs', name: 'docs', version: null, facts: [], unreadable: true });
+  }, 30_000);
+
+  /* Memories reads the facts and the project lessons with GET and removes one
+     with POST, which names a fact by its repository's key, or a lesson by its
+     project's id, and its id. A route moved or a method changed on one side
+     reads as no facts or fails every Remove, and a body field renamed fails
+     every Remove with 422, since the sidecar's RepositoryFactRemoval forbids
+     fields it doesn't declare. */
+  it.skipIf(!sidecar)("matches the paired sidecar's repository facts routes and Remove body fields", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.repository_facts import RepositoryFactRemoval',
+      'from cowork.factory.repository_memory_routes import read_repository_facts, remove_fact',
+      'from cowork.factory.router import router',
+      'def served(endpoint):',
+      '    route = next(r for r in router.routes if r.endpoint is endpoint)',
+      '    return [FACTORY_PREFIX + route.path, sorted(route.methods)]',
+      'print(json.dumps([served(read_repository_facts), served(remove_fact), sorted(RepositoryFactRemoval.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      [FACTORY_REPOSITORY_MEMORY_PATH, ['GET']], [FACTORY_REPOSITORY_FACT_REMOVE_PATH, ['POST']], ['fact_id', 'key', 'project_id'],
+    ]);
+  }, 30_000);
+
+  /* Remove sends one of LearnedRemoval's two bodies (repositoryMemory.ts),
+     whose exact JSON repositoryMemory.test.ts pins: a repository fact by its
+     repository's key, or a project lesson by its project's id. The sidecar's
+     strict RepositoryFactRemoval must take each one, or that Remove fails
+     with 422. */
+  it.skipIf(!sidecar)("sends Remove bodies the paired sidecar's RepositoryFactRemoval takes", () => {
+    const bodies: LearnedRemoval[] = [
+      { key: 'github.com/example-org/svc', fact_id: 'a'.repeat(64) },
+      { project_id: '6f1c2e3a-0000-4000-8000-000000000001', fact_id: 'c'.repeat(64) },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.repository_facts import RepositoryFactRemoval',
+      'print(json.dumps([RepositoryFactRemoval.model_validate_json(body).model_dump(exclude_none=True)',
+      '    for body in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(bodies.map(body => JSON.stringify(body))), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(bodies);
+  }, 30_000);
+
+  /* Memories takes this refusal of the facts read as nobody signed in, which
+     draws no alert (fetchRepositoryMemory). Any other refusal reads as a
+     failed read. The sidecar, not the desktop's token, says who is signed in. */
+  it.skipIf(!sidecar)("matches the paired sidecar's refusal of the repository facts read with nobody signed in", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from unittest import mock',
+      'from fastapi import HTTPException, Response',
+      'from starlette.requests import Request',
+      'from cowork.factory import repository_memory_routes, start_routes',
+      '# A verified window with an owner, but no signed-in header from desktop main.',
+      'request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})',
+      'with (mock.patch.object(start_routes.app_secret, "held_handoff", return_value=object()),',
+      '        mock.patch.object(start_routes, "require_single_user"),',
+      '        mock.patch.object(start_routes, "factory_owner_user_id", return_value="user-1")):',
+      '    try:',
+      '        repository_memory_routes.read_repository_facts(request=request, response=Response())',
+      '    except HTTPException as refusal:',
+      '        print(json.dumps([refusal.status_code, refusal.detail]))',
+      '    else:',
+      '        print(json.dumps(None))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([401, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED]);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
     const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS, WRAP_UP_TEXT };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
@@ -1700,8 +1908,8 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
-    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
-      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    const change = { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
+      diff: '+outside', initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
     } satisfies Required<MemoryChange>;
     const answers = (['keep', 'revert'] as const).map(decision =>
       ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
@@ -1734,7 +1942,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.ask_records import MemoryChange, MemoryChangeScope',
       'change = json.load(sys.stdin)',
       'MemoryChange.model_validate(change)',
-      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}]:',
+      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}, {**change, "scope": "repository"}]:',
       '    try:',
       '        MemoryChange.model_validate(bad)',
       '    except ValidationError:',
@@ -1742,7 +1950,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    raise AssertionError(("took a mixed scope", bad))',
       'print(json.dumps(get_args(MemoryChangeScope)))',
     ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
-    const scopes: MemoryChangeScope[] = ['global', 'project', 'managed', 'standards'];
+    const scopes: MemoryChangeScope[] = [...MEMORY_CHANGE_SCOPES];
     expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
 
@@ -1865,7 +2073,8 @@ describe('the factory launch contract with the sidecar', () => {
     sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' },
       { provider: 'github', ref: 'example/auth#7', url: 'https://github.com/example/auth/pull/7', kind: 'pull_request' }],
     origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
-    repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z' }],
+    repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z',
+      tier_key: 'github.com/example/auth' }],
     work_kind: 'small_fix', owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
     parts: [{ label: 'Login', behavior: 'The test passes', repository_ids: ['r1'], low_hours: 1, high_hours: 2, session_id: 's1',
       branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', ticket_ref: null, state: 'running', agent_step: 'code' }],
@@ -1901,7 +2110,7 @@ describe('the factory launch contract with the sidecar', () => {
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
-    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
+    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {

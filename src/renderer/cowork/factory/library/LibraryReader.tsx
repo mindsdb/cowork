@@ -470,17 +470,10 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
      page whose sections start at h2 lists them flush. */
   const topLevel = Math.min(...headings.map(entry => Number(entry.tagName[1])));
 
+  /* The contents list follows the text in the page's order, as it sits to
+     the text's right, so Tab goes from the title row into the text. */
   return (
     <div className="library-reader-layout">
-      {headings.length > 0 && <nav ref={contentsRef} className="library-contents" aria-label={t('reader.contents')}>
-        <p>{t('reader.contents')}</p>
-        <ul>{headings.map(entry => <li key={entry.id} data-level={Number(entry.tagName[1]) - topLevel + 1}>
-          <button type="button" aria-current={active === entry.id ? 'location' : undefined}
-            onClick={() => openLink(`library:${page.pageId}#${entry.id}`)}>
-            {entry.dataset.headingLabel || t('reader.untitledHeading')}
-          </button>
-        </li>)}</ul>
-      </nav>}
       <div className="library-reader-main">
         {notice && (
           <div role="alert" className="library-reader-notice">
@@ -508,6 +501,15 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
           {readerTray.overlay}
         </div>
       </div>
+      {headings.length > 0 && <nav ref={contentsRef} className="library-contents" aria-label={t('reader.contents')}>
+        <p>{t('reader.contents')}</p>
+        <ul>{headings.map(entry => <li key={entry.id} data-level={Number(entry.tagName[1]) - topLevel + 1}>
+          <button type="button" aria-current={active === entry.id ? 'location' : undefined}
+            onClick={() => openLink(`library:${page.pageId}#${entry.id}`)}>
+            {entry.dataset.headingLabel || t('reader.untitledHeading')}
+          </button>
+        </li>)}</ul>
+      </nav>}
     </div>
   );
 }

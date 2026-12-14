@@ -4399,7 +4399,7 @@ export const MOCK_DATA = {
     codingProvider: 'minds-cloud',
     codingModel: 'latest:haiku',
     memoryEnabled: true,
-    memoryMode: 'off',
+    memoryMode: 'autopilot',
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,

@@ -185,9 +185,13 @@ test('the bar puts Back on the 22px edge, then the 220 by 28 search field, 10px 
   expect((await box(field)).x).toBeGreaterThan((await box(forward)).x + (await box(forward)).width);
   await expect(field).toContainText('Search: sync');
   await expect(field).toContainText(/⌘K|Ctrl\+K/);
+  /* The breadcrumb starts with the work item's icon, 10px after the field,
+     and the work item's link follows the icon 6px on. */
   const crumb = page.getByRole('navigation', { name: 'Where you are' });
+  const icon = await box(crumb.locator('svg.factory-workspace__crumb-icon').first());
   const link = crumb.getByRole('button', { name: /Fix the flaky login test/ });
-  expect((await box(link)).x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
+  expect(icon.x - ((await box(field)).x + (await box(field)).width)).toBeCloseTo(10, 0);
+  expect((await box(link)).x - (icon.x + icon.width)).toBeCloseTo(6, 0);
 });
 
 test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox options" button, as InboxA3-Linear-v4 draws them', async ({ page }) => {

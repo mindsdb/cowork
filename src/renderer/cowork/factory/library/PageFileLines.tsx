@@ -105,7 +105,7 @@ interface MissingFileLineProps {
   named?: boolean;
   restoreDisabled: boolean;
   onRestoreFile: () => void;
-  /* Moves the page to the Trash. Absent for a kind the Library keeps. */
+  /* Archives the page. Absent for a kind the Library keeps. */
   onRemove?: () => void;
   removeDisabled?: boolean;
 }
@@ -165,8 +165,8 @@ interface PageFileLinesOptions {
   connected: boolean;
   /* Reads the page again after a Restore file request the sidecar answered. */
   onRestored: () => void;
-  /* Moves the page to the Trash. Absent for a kind the Library keeps and for
-     a work item's note, whose missing-file line shows Restore file alone. */
+  /* Archives the page. Absent for a kind the Library keeps and for a work
+     item's note, whose missing-file line shows Restore file alone. */
   onRemove?: () => void;
   removeDisabled?: boolean;
   /* Moves focus to the heading above the lines. */

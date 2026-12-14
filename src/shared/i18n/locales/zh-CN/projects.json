@@ -587,6 +587,7 @@
     },
     "time": {
       "justNow": "刚刚",
+      "todayAt": "今天 {time}",
       "ago": {
         "s": "{value} 秒前",
         "m": "{value} 分钟前",
