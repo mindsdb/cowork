@@ -195,8 +195,14 @@ test('a folder page names its file on the gray line, cut at its end on one line,
   }));
   expect(line).toMatchObject({ clipped: true, ellipsis: 'ellipsis' });
   expect(line.height, 'the path keeps one line').toBe(line.lineHeight);
-  const [shortRow, longRow] = await Promise.all([flake.boundingBox(), row('Note 9').boundingBox()]);
-  expect(longRow!.height).toBe(shortRow!.height);
+  /* The long path leaves its row as tall as a short path's. Note 9 is its
+     group's last row, which alone also draws the group's bottom border, so
+     each row is measured inside its borders. */
+  const inside = (title: string) => row(title).evaluate(el => {
+    const style = getComputedStyle(el);
+    return el.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+  });
+  expect(await inside('Note 9')).toBe(await inside('Login flake: the cookie parser throws'));
   await page.getByRole('tab', { name: /^Project notes/ }).click();
   await expect(row('README').getByText('README.md', { exact: true })).toBeVisible();
   await expect(row('README').locator('time')).toHaveText('Dec 3');
