@@ -671,6 +671,7 @@
     "exited": "코드 {code}(으)로 종료됨",
     "ended": "종료됨",
     "resume": "재개",
+    "resumeAgent": "{agent} 다시 시작",
     "resumeFailed": "이 에이전트를 재개하지 못했습니다.",
     "trustHooks": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. Codex가 시작 줄 없이 열렸습니다.",
     "trustHooksResume": "Codex는 Cowork의 후크를 신뢰한 뒤에만 git push와 GitHub 쓰기 전에 매번 묻습니다. Codex에서 ‘Trust all and continue’를 선택하거나 /hooks에서 신뢰한 다음 다시 시작하세요. 다시 시작하면 그 대화를 재개합니다.",
@@ -698,7 +699,12 @@
       "dontAsk": "묻지 않음 모드",
       "bypassPermissions": "권한 우회"
     },
-    "resumeExtraFolder": "재개하지 못했습니다: {folder}이(가) 없거나 사용할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 빼세요."
+    "resumeExtraFolder": "재개하지 못했습니다: {folder}이(가) 없거나 사용할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 빼세요.",
+    "resumeSkillUnavailable": "재개하지 못했습니다: 이 에이전트가 스킬 라이브러리, 코드 모드 스킬 라이브러리의 팀 소스 또는 내 조직의 관리 스킬에서 사용하는 스킬이 8 MB를 넘거나 읽을 수 없습니다. 해당 스킬을 수정하거나 끈 다음 재개하세요.",
+    "resumeSkillUnavailableYours": "재개하지 못했습니다: 스킬 라이브러리의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 스킬 라이브러리에서 수정하거나 끈 다음 재개하세요.",
+    "resumeSkillUnavailableTeam": "재개하지 못했습니다: 팀 소스 {source}의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 해당 소스에서 수정하거나 코드 모드 스킬 라이브러리에서 이 프로젝트에서 뺀 다음 재개하세요.",
+    "resumeSkillUnavailableManaged": "재개하지 못했습니다: 내 조직의 관리 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없거나, 관리 스킬 폴더를 읽을 수 없습니다. 관리자에게 수정을 요청하거나 스킬 라이브러리에서 이 스킬을 나에게만 끈 다음 재개하세요.",
+    "resumeTeamSourcesUnreadable": "재개하지 못했습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 재개하세요."
   },
   "quitDialog": {
     "title": "Cowork를 종료하시겠습니까?",
@@ -777,6 +783,11 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
+      "skill_unavailable": "{agent}을(를) 시작할 수 없습니다: 스킬 라이브러리, 코드 모드 스킬 라이브러리의 팀 소스 또는 내 조직의 관리 스킬에서 사용하는 스킬이 8 MB를 넘거나 읽을 수 없습니다. 해당 스킬을 수정하거나 끈 다음 다시 시도하세요.",
+      "skillUnavailableYours": "{agent}을(를) 시작할 수 없습니다: 스킬 라이브러리의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 스킬 라이브러리에서 수정하거나 끈 다음 다시 시도하세요.",
+      "skillUnavailableTeam": "{agent}을(를) 시작할 수 없습니다: 팀 소스 {source}의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 해당 소스에서 수정하거나 코드 모드 스킬 라이브러리에서 이 프로젝트에서 뺀 다음 다시 시도하세요.",
+      "skillUnavailableManaged": "{agent}을(를) 시작할 수 없습니다: 내 조직의 관리 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없거나, 관리 스킬 폴더를 읽을 수 없습니다. 관리자에게 수정을 요청하거나 스킬 라이브러리에서 이 스킬을 나에게만 끈 다음 다시 시도하세요.",
+      "team_sources_unreadable": "{agent}을(를) 시작할 수 없습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 다시 시도하세요.",
       "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요.",
       "extra_folder_unavailable": "이 프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없어 {agent}이(가) 시작되지 않았습니다.",
       "extraFolderTitle": "추가 폴더를 사용할 수 없습니다: {folder}",
@@ -1122,8 +1133,6 @@
     "itemNotes": "{count, plural, other {메모 #개}}"
   },
   "coordinator": {
-    "openSession": "세션 열기",
-    "close": "패널 닫기",
     "loading": "불러오는 중…",
     "loadFailed": "코디네이터를 불러올 수 없습니다.",
     "retry": "다시 시도",
@@ -1141,7 +1150,7 @@
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Cowork 창에서 코디네이터 패널을 다시 열고 시도하세요."
+    "reopen": "Cowork 창에서 코디네이터 페이지를 다시 열고 다시 시도하세요."
   },
   "userTerminal": {
     "title": "터미널",
@@ -1370,6 +1379,34 @@
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
     "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
     "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+  },
+  "coordinatorPage": {
+    "views": "코디네이터 보기",
+    "details": "세부 정보",
+    "showDetails": "세부 정보 보기",
+    "hideDetails": "세부 정보 숨기기",
+    "load": {
+      "title": "부하",
+      "headline": "{count, plural, other {에이전트 #개 실행 중}}",
+      "waiting": "{count}개가 응답을 기다림",
+      "none": "실행 중 없음",
+      "running": "{count, plural, other {#개 실행 중}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting}개가 응답을 기다림",
+      "waitingOne": "응답을 기다림",
+      "waitingBoth": "둘 다 응답을 기다림",
+      "waitingAll": "모두 응답을 기다림",
+      "openHarness": "{harness}: {line}. 에이전트 목록에서 이 에이전트 보기",
+      "memory": "메모리 압력: {level}",
+      "note": "작업 중이거나 응답을 기다리는 에이전트를 셉니다. 대기 중이거나 중지된 에이전트와 코디네이터는 세지 않습니다."
+    },
+    "properties": {
+      "title": "속성",
+      "project": "프로젝트",
+      "harness": "하네스",
+      "effort": "노력 수준",
+      "openFor": "열린 시간"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub를 시작할 수 없습니다",

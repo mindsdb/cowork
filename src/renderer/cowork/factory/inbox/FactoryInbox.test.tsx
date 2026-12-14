@@ -602,23 +602,30 @@ describe('the side bar', () => {
     expect(within(group('Needs you')).getByText('B runs')).toBeVisible();
   });
 
-  it('shows the coordinator card and session for the target project and leaves it on an epoch change', async () => {
+  it("hands a coordinator's notification to its coordinator page, and opens the list for a store that has moved on", async () => {
     state.sessions.push(agent('planner', null, { project_id: 'p1', name: 'Planning session', flow_agent: 'coordinator' }));
     state.open_asks.push(ask('change', { kind: 'work_item_change', session_id: 'planner', opened_seq: 35, summary: 'Move this task?' }));
     const target = { kind: 'coordinator' as const, projectId: 'p1', sessionId: 'planner', askId: 'change', openedSeq: 35, storeEpoch: 1 };
-    render(<Window target={target} />);
+    const onOpen = vi.fn();
+    const view = render(<Window target={target} onOpen={onOpen} />);
     await openStream();
+    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Coordinator · Engineering' })).toBeVisible();
-    expect(screen.getByText(/Planning session ·/)).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Move this task?' })).toBeVisible();
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: target });
+    /* The Inbox's own view stays on its list. */
+    expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
+    view.unmount();
+
     const restored = structuredClone(state);
     restored.epoch = 2;
-    restored.open_asks[1].summary = 'Replacement proposal';
     state = restored;
-    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    const later = vi.fn();
+    render(<Window target={target} onOpen={later} />);
     expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Replacement proposal' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Notification' })).toBeVisible());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(later).toHaveBeenLastCalledWith({ kind: 'list', tab: 'open' });
   });
 
   /* A question on a coordinator's page belongs to no work item: the list

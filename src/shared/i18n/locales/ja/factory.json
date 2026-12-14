@@ -671,6 +671,7 @@
     "exited": "コード{code}で終了しました",
     "ended": "終了しました",
     "resume": "再開",
+    "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
     "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。もう一度開始すると、その会話を再開します。",
@@ -698,7 +699,12 @@
       "dontAsk": "確認しないモード",
       "bypassPermissions": "権限をバイパス"
     },
-    "resumeExtraFolder": "再開できませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか、プロジェクト設定で一覧から外してください。"
+    "resumeExtraFolder": "再開できませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか、プロジェクト設定で一覧から外してください。",
+    "resumeSkillUnavailable": "再開できませんでした: このエージェントがスキルライブラリ、コードモードのスキルライブラリにあるチームのソース、または所属組織の管理スキルから使用するスキルが8 MBを超えているか、読み取れません。そのスキルを修正するかオフにしてから、再開してください。",
+    "resumeSkillUnavailableYours": "再開できませんでした: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再開してください。",
+    "resumeSkillUnavailableTeam": "再開できませんでした: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再開してください。",
+    "resumeSkillUnavailableManaged": "再開できませんでした: 所属組織の管理スキル「{skill}」が8 MBを超えているか読み取れない、または管理スキルのフォルダーを読み取れません。管理者に修正を依頼するか、スキルライブラリでそのスキルを自分だけオフにしてから、再開してください。",
+    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。"
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -777,6 +783,11 @@
       "launch_failed": "{agent}は開始しませんでした: {reason}。",
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
       "coordinator_running": "このプロジェクトでは{agent}がすでに実行中です。",
+      "skill_unavailable": "{agent}を開始できません: スキルライブラリ、コードモードのスキルライブラリにあるチームのソース、または所属組織の管理スキルから使用するスキルが8 MBを超えているか、読み取れません。そのスキルを修正するかオフにしてから、再試行してください。",
+      "skillUnavailableYours": "{agent}を開始できません: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再試行してください。",
+      "skillUnavailableTeam": "{agent}を開始できません: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再試行してください。",
+      "skillUnavailableManaged": "{agent}を開始できません: 所属組織の管理スキル「{skill}」が8 MBを超えているか読み取れない、または管理スキルのフォルダーを読み取れません。管理者に修正を依頼するか、スキルライブラリでそのスキルを自分だけオフにしてから、再試行してください。",
+      "team_sources_unreadable": "{agent}を開始できません: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再試行してください。",
       "worktree_busy": "別のエージェントがこのブランチのフォルダーで作業中です。待機状態になってから開始してください。",
       "extra_folder_unavailable": "このプロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れないため、{agent}は開始しませんでした。",
       "extraFolderTitle": "追加フォルダを利用できません: {folder}",
@@ -1122,8 +1133,6 @@
     "itemNotes": "{count, plural, other {メモ # 件}}"
   },
   "coordinator": {
-    "openSession": "セッションを開く",
-    "close": "パネルを閉じる",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1141,7 +1150,7 @@
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Coworkのウィンドウでコーディネーターのパネルを開き直して、もう一度お試しください。"
+    "reopen": "Coworkのウィンドウでコーディネーターのページを開き直して、もう一度お試しください。"
   },
   "userTerminal": {
     "title": "ターミナル",
@@ -1370,6 +1379,34 @@
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
     "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
     "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+  },
+  "coordinatorPage": {
+    "views": "コーディネーターの表示",
+    "details": "詳細",
+    "showDetails": "詳細を表示",
+    "hideDetails": "詳細を隠す",
+    "load": {
+      "title": "負荷",
+      "headline": "{count, plural, other {# 個のエージェントが実行中}}",
+      "waiting": "{count} 件があなたを待っています",
+      "none": "実行中なし",
+      "running": "{count, plural, other {# 個が実行中}}",
+      "withWaiting": "{running}、{waiting}",
+      "waitingSome": "{waiting} 個があなたを待っています",
+      "waitingOne": "あなたを待っています",
+      "waitingBoth": "どちらもあなたを待っています",
+      "waitingAll": "すべてあなたを待っています",
+      "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
+      "memory": "メモリプレッシャー: {level}",
+      "note": "作業中またはあなたを待っているエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+    },
+    "properties": {
+      "title": "プロパティ",
+      "project": "プロジェクト",
+      "harness": "ハーネス",
+      "effort": "エフォート",
+      "openFor": "開いている時間"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",

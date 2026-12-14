@@ -606,6 +606,7 @@
     "exited": "Encerrado com o código {code}",
     "ended": "Encerrado",
     "resume": "Retomar",
+    "resumeAgent": "Retomar {agent}",
     "resumeFailed": "Não foi possível retomar este agente.",
     "trustHooks": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. O Codex abriu sem linha inicial.",
     "trustHooksResume": "O Codex só pergunta a você antes de cada git push e cada gravação no GitHub depois que confia nos hooks do Cowork. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e inicie de novo. Iniciar de novo retoma a conversa.",
@@ -633,7 +634,12 @@
       "dontAsk": "modo sem perguntas",
       "bypassPermissions": "ignorar permissões"
     },
-    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto."
+    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto.",
+    "resumeSkillUnavailable": "Não foi possível retomar: uma habilidade que este agente usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e retome o agente.",
+    "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
+    "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
+    "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -712,6 +718,11 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
+      "skillUnavailableYours": "{agent} não pode iniciar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e tente novamente.",
+      "skillUnavailableTeam": "{agent} não pode iniciar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e tente novamente.",
+      "skillUnavailableManaged": "{agent} não pode iniciar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e tente novamente.",
+      "team_sources_unreadable": "{agent} não pode iniciar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e tente novamente.",
       "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
       "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
       "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
@@ -1057,8 +1068,6 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
-    "openSession": "Abrir a sessão dele",
-    "close": "Fechar o painel",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",
@@ -1076,7 +1085,7 @@
     "started": "{agent} iniciado em {title}, após a sua aprovação",
     "messages": "Mensagens",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Abra novamente o painel do coordenador na janela do Cowork e tente de novo."
+    "reopen": "Abra de novo a página do coordenador na janela do Cowork e tente outra vez."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1370,6 +1379,34 @@
     "pasteConfigReplace": "Substitua {keys} em {file} por estas linhas.",
     "pasteRules": "Cole isto em {file} para que o Codex pare de perguntar antes destes comandos do Git.",
     "runConfig": "Execute isto no Claude Code para definir apenas o modo padrão."
+  },
+  "coordinatorPage": {
+    "views": "Visualizações do coordenador",
+    "details": "Detalhes",
+    "showDetails": "Mostrar detalhes",
+    "hideDetails": "Ocultar detalhes",
+    "load": {
+      "title": "Carga",
+      "headline": "{count, plural, one {# agente em execução} other {# agentes em execução}}",
+      "waiting": "{count} esperando por você",
+      "none": "nenhum em execução",
+      "running": "{count, plural, other {# em execução}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} esperando por você",
+      "waitingOne": "esperando por você",
+      "waitingBoth": "ambos esperando por você",
+      "waitingAll": "todos esperando por você",
+      "openHarness": "{harness}: {line}. Mostrar esses agentes na lista de agentes",
+      "memory": "Pressão de memória: {level}",
+      "note": "Conta os agentes que trabalham ou esperam por você. Agentes inativos e parados e o coordenador não contam."
+    },
+    "properties": {
+      "title": "Propriedades",
+      "project": "Projeto",
+      "harness": "Harness",
+      "effort": "Esforço",
+      "openFor": "Aberto há"
+    }
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",

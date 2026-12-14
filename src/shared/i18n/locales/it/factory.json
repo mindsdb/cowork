@@ -606,6 +606,7 @@
     "exited": "Terminato con codice {code}",
     "ended": "Terminato",
     "resume": "Riprendi",
+    "resumeAgent": "Riprendi {agent}",
     "resumeFailed": "Impossibile riprendere questo agente.",
     "trustHooks": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Codex si è aperto senza riga iniziale.",
     "trustHooksResume": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi riavvialo. Riavvia riprende la sua conversazione.",
@@ -633,7 +634,12 @@
       "dontAsk": "modalità senza domande",
       "bypassPermissions": "ignora autorizzazioni"
     },
-    "resumeExtraFolder": "Impossibile riprendere: {folder} manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
+    "resumeExtraFolder": "Impossibile riprendere: {folder} manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto.",
+    "resumeSkillUnavailable": "Impossibile riprendere: una competenza che questo agente usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprendi l’agente.",
+    "resumeSkillUnavailableYours": "Impossibile riprendere: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprendi l’agente.",
+    "resumeSkillUnavailableTeam": "Impossibile riprendere: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
+    "resumeSkillUnavailableManaged": "Impossibile riprendere: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprendi l’agente.",
+    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente."
   },
   "quitDialog": {
     "title": "Uscire da Cowork?",
@@ -712,6 +718,11 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
+      "skillUnavailableYours": "{agent} non può avviarsi: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprova.",
+      "skillUnavailableTeam": "{agent} non può avviarsi: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprova.",
+      "skillUnavailableManaged": "{agent} non può avviarsi: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprova.",
+      "team_sources_unreadable": "{agent} non può avviarsi: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprova.",
       "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo.",
       "extra_folder_unavailable": "Una delle cartelle aggiuntive di questo progetto manca, è stata spostata o non è leggibile, quindi {agent} non si è avviato.",
       "extraFolderTitle": "Una cartella aggiuntiva non è disponibile: {folder}",
@@ -1057,8 +1068,6 @@
     "itemNotes": "{count, plural, one {# nota} other {# note}}"
   },
   "coordinator": {
-    "openSession": "Apri la sua sessione",
-    "close": "Chiudi il pannello",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1076,7 +1085,7 @@
     "started": "{agent} avviato su {title}, dopo il tuo via libera",
     "messages": "Messaggi",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Riapri il pannello del coordinatore nella finestra di Cowork e riprova."
+    "reopen": "Riapri la pagina del coordinatore nella finestra di Cowork e riprova."
   },
   "userTerminal": {
     "title": "Terminale",
@@ -1370,6 +1379,34 @@
     "pasteConfigReplace": "Sostituisci {keys} in {file} con queste righe.",
     "pasteRules": "Incolla questo in {file} così Codex non chiede più prima di questi comandi Git.",
     "runConfig": "Esegui questo in Claude Code per impostare solo la modalità predefinita."
+  },
+  "coordinatorPage": {
+    "views": "Viste del coordinatore",
+    "details": "Dettagli",
+    "showDetails": "Mostra dettagli",
+    "hideDetails": "Nascondi dettagli",
+    "load": {
+      "title": "Carico",
+      "headline": "{count, plural, one {# agente in esecuzione} other {# agenti in esecuzione}}",
+      "waiting": "{count} ti aspettano",
+      "none": "nessuno in esecuzione",
+      "running": "{count, plural, other {# in esecuzione}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} ti aspettano",
+      "waitingOne": "ti aspetta",
+      "waitingBoth": "entrambi ti aspettano",
+      "waitingAll": "tutti ti aspettano",
+      "openHarness": "{harness}: {line}. Mostra questi agenti nell’elenco degli agenti",
+      "memory": "Pressione della memoria: {level}",
+      "note": "Conta gli agenti che lavorano o ti aspettano. Gli agenti inattivi o arrestati e il coordinatore non contano."
+    },
+    "properties": {
+      "title": "Proprietà",
+      "project": "Progetto",
+      "harness": "Harness",
+      "effort": "Impegno",
+      "openFor": "Aperto da"
+    }
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",

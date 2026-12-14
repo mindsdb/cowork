@@ -606,6 +606,7 @@
     "exited": "Mit Code {code} beendet",
     "ended": "Beendet",
     "resume": "Fortsetzen",
+    "resumeAgent": "{agent} fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
     "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
     "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
@@ -633,7 +634,12 @@
       "dontAsk": "Nicht-fragen-Modus",
       "bypassPermissions": "Berechtigungen umgehen"
     },
-    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste."
+    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn in den Projekteinstellungen von der Liste.",
+    "resumeSkillUnavailable": "Fortsetzen nicht möglich: Ein Skill, den dieser Agent aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableYours": "Fortsetzen nicht möglich: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableTeam": "Fortsetzen nicht möglich: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und setzen Sie den Agenten dann fort.",
+    "resumeSkillUnavailableManaged": "Fortsetzen nicht möglich: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und setzen Sie den Agenten dann fort.",
+    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort."
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -712,6 +718,11 @@
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
+      "skill_unavailable": "{agent} kann nicht starten: Ein Skill, den er aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und versuchen Sie es dann erneut.",
+      "skillUnavailableYours": "{agent} kann nicht starten: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und versuchen Sie es dann erneut.",
+      "skillUnavailableTeam": "{agent} kann nicht starten: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und versuchen Sie es dann erneut.",
+      "skillUnavailableManaged": "{agent} kann nicht starten: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und versuchen Sie es dann erneut.",
+      "team_sources_unreadable": "{agent} kann nicht starten: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und versuchen Sie es dann erneut.",
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist.",
       "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
       "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",
@@ -1057,8 +1068,6 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
-    "openSession": "Seine Sitzung öffnen",
-    "close": "Bereich schließen",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1076,7 +1085,7 @@
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
-    "reopen": "Öffnen Sie das Koordinator-Panel erneut im Cowork-Fenster und versuchen Sie es noch einmal."
+    "reopen": "Öffnen Sie die Seite des Koordinators erneut im Cowork-Fenster und versuchen Sie es noch einmal."
   },
   "userTerminal": {
     "title": "Terminal",
@@ -1370,6 +1379,34 @@
     "pasteConfigReplace": "Ersetzen Sie {keys} in {file} durch diese Zeilen.",
     "pasteRules": "Fügen Sie dies in {file} ein, damit Codex vor diesen Git-Befehlen nicht mehr fragt.",
     "runConfig": "Führen Sie dies in Claude Code aus, um nur den Standardmodus festzulegen."
+  },
+  "coordinatorPage": {
+    "views": "Koordinator-Ansichten",
+    "details": "Details",
+    "showDetails": "Details einblenden",
+    "hideDetails": "Details ausblenden",
+    "load": {
+      "title": "Auslastung",
+      "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
+      "waiting": "{count} warten auf Sie",
+      "none": "keiner läuft",
+      "running": "{count, plural, one {# läuft} other {# laufen}}",
+      "withWaiting": "{running}, {waiting}",
+      "waitingSome": "{waiting} warten auf Sie",
+      "waitingOne": "wartet auf Sie",
+      "waitingBoth": "beide warten auf Sie",
+      "waitingAll": "alle warten auf Sie",
+      "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
+      "memory": "Speicherdruck: {level}",
+      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+    },
+    "properties": {
+      "title": "Eigenschaften",
+      "project": "Projekt",
+      "harness": "Harness",
+      "effort": "Aufwand",
+      "openFor": "Offen seit"
+    }
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",

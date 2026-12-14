@@ -11,7 +11,6 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
-import { PageHeader } from '../../components/collection';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
@@ -21,9 +20,7 @@ import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
-import { NotificationAsk } from './NotificationAsk';
 import { RestoreCard } from './RestoreCard';
-import { agentLine } from './inboxLabels';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
@@ -103,19 +100,6 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         </section>;
       })}
     </WorkItemsList>;
-  }
-  if (inbox.view.kind === 'coordinator') {
-    const target = inbox.view.notification;
-    const session = inbox.load.snapshot?.sessions.find(agent => agent.project_id === target.projectId && agent.session_id === target.sessionId);
-    return <article className="max-w-4xl mx-auto w-full">
-      <PageHeader crumbs={[{ label: t('inbox'), onClick: inbox.showList }]}
-        title={t('notifications.banner.coordinator', { ns: 'factory', project: projectName?.(target.projectId) ?? target.projectId })} />
-      <div className="px-8 flex flex-col gap-4">
-        {target.sessionId && <p>{session ? agentLine(t, session, models) : target.sessionId}</p>}
-        {target.askId && storeKey !== undefined && <NotificationAsk target={target} asks={asks} answer={answer}
-          agentRow={() => session} onOpenPage={onOpenPage} />}
-      </div>
-    </article>;
   }
   const { id, notification: target } = inbox.view;
   /* The page reads the latest entry, held lists or not: a held row keeps its
