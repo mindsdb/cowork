@@ -5,7 +5,7 @@ vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 
 import { CODEX_START_LINE_SHELL } from '../../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
-import { BRANCH_CHECK_PATH, BRANCH_PATH, NO_REPOSITORY_REASONS, type BranchCheck, type BranchRefusal, type BranchResult, type BranchTarget } from '../../shared/factory-branch';
+import { BRANCH_CHECK_PATH, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, BRANCH_PATH, NO_REPOSITORY_REASONS, type BranchCheck, type BranchRefusal, type BranchResult, type BranchTarget } from '../../shared/factory-branch';
 import {
   BRANCH_CHECK_MS_PER_REPOSITORY,
   BRANCH_CREATE_MS_PER_REPOSITORY,
@@ -286,8 +286,8 @@ describe('the branch routes with the paired sidecar', () => {
     const [paths, checkStates, createStates, noRepository, shellDetail] = JSON.parse(output) as [string[], string[], string[], string[], unknown];
     expect(parseBranchRefusal(422, { detail: shellDetail })).toEqual({ error: CODEX_START_LINE_SHELL });
     expect(paths).toEqual([BRANCH_PATH, BRANCH_CHECK_PATH].sort());
-    expect(checkStates).toEqual(['free', 'missing', 'own', 'taken', 'unreachable']);
-    expect(createStates).toEqual(['created', 'own']);
+    expect(checkStates).toEqual([...BRANCH_CHECK_STATES].sort());
+    expect(createStates).toEqual([...BRANCH_CREATE_STATES].sort());
     expect(noRepository).toEqual([...NO_REPOSITORY_REASONS].sort());
   }, 30_000);
 });
