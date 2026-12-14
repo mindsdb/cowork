@@ -76,6 +76,8 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
   /* An agent's or the coordinator's view reports its outcome and its title. */
   const report = (outcome: Outcome, title?: string) => onOutcome(route, { outcome, title });
+  /* A Library page reports its own outcome, its project included. */
+  const reportPage = (next: Report) => onOutcome(route, next);
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
@@ -116,7 +118,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
-          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={next => onOutcome(route, next)} />
+          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'start':
       return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>
