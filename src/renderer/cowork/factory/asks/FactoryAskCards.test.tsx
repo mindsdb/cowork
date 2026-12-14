@@ -1375,6 +1375,35 @@ describe('a History row', () => {
     expect(answer).toHaveClass('factory-answer__chip--' + tone);
   });
 
+  const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
+    summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
+  it.each([
+    ['plan_accepted', 'Plan approved', 'go'],
+    ['send_back', 'Sent back', 'held'],
+  ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
+    const answer = chip({ ...hookPlan, decision });
+    expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(answer).toHaveClass('factory-answer__chip--' + tone);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Retry the sync job on network errors');
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('ExitPlanMode');
+  });
+
+  it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
+    chip({ ...hookPlan, decision: 'plan_accepted' });
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
+  });
+
+  it("names a Claude Code agent's own question by its text, or its count, never the tool", () => {
+    const hookQuestion = { ...question, source: 'hook', summary: 'AskUserQuestion', decision: 'Three' } satisfies FactoryAsk;
+    chip(hookQuestion);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Which retry limit?');
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('AskUserQuestion');
+    cleanup();
+    chip({ ...hookQuestion, questions: [...hookQuestion.questions, { ...hookQuestion.questions[0], text: 'Which backoff?' }] });
+    expect(screen.getByRole('listitem')).toHaveTextContent('2 questions');
+  });
+
   it.each([
     [{ harness: 'claude_code', launch_mode: 'own_login' }, 'Claude · Medium'],
     [{ harness: 'claude_code', launch_mode: 'mindshub' }, 'Claude · Medium'],

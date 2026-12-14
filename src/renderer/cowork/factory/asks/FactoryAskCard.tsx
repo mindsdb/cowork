@@ -258,6 +258,7 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
    holds or redoes the work, and red for a refusal. */
 const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   allow_once: 'go', allow_rule: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
+  plan_accepted: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
 };
@@ -1012,7 +1013,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const answer = historyAnswer(ask, t, models);
     const sentBackNote = ask.handoff?.note?.trim();
     const at = closedAt(ask);
-    const shownText = handoff && !planShown ? summary : null;
+    /* A Claude Code agent's own plan shows in Details as it was approved or
+       sent back, and its row, like a question's, reads the plan's first line
+       or the question, never the tool. */
+    const shownText = handoff && !planShown ? summary : hookPlan ? ask.plan || null : null;
+    const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
@@ -1025,8 +1030,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
         <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={oneLineText(asked ?? summary) || undefined}>
-            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
+          <p className="factory-answer__question" title={oneLineText(hookAsked ?? asked ?? summary) || undefined}>
+            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
           {note}
         </div>

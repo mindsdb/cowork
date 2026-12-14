@@ -126445,6 +126445,40 @@
       "text": "6dd82a867a4c"
     }
   },
+  "factory:history.answers.plan_accepted": {
+    "de": {
+      "from": "18cf28eab4c4",
+      "text": "101586238249"
+    },
+    "es": {
+      "from": "18cf28eab4c4",
+      "text": "65f8733708c2"
+    },
+    "fr": {
+      "from": "18cf28eab4c4",
+      "text": "2978cda1e1bc"
+    },
+    "it": {
+      "from": "18cf28eab4c4",
+      "text": "3dce2b80102c"
+    },
+    "ja": {
+      "from": "18cf28eab4c4",
+      "text": "604dd3b9f586"
+    },
+    "ko": {
+      "from": "18cf28eab4c4",
+      "text": "51e947f9a386"
+    },
+    "pt-BR": {
+      "from": "18cf28eab4c4",
+      "text": "d005d6276d70"
+    },
+    "zh-CN": {
+      "from": "18cf28eab4c4",
+      "text": "fa9be2fd6886"
+    }
+  },
   "factory:history.answers.rerun": {
     "de": {
       "from": "3e310b75051c",

@@ -209,6 +209,6 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
   return <>
     <AskRows count={listed.length}>{listed}</AskRows>
-    {untyped.length > 0 && <div className="flex flex-col gap-2">{untyped}</div>}
+    {untyped.length > 0 && <div className={'flex flex-col gap-2' + (listed.length > 0 ? ' mt-2' : '')}>{untyped}</div>}
   </>;
 }
