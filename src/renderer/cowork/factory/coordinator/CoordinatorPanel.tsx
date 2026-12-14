@@ -10,7 +10,11 @@
  * send queue, which types it at once or queues it until the coordinator can
  * take it. The panel lists what waits, and text that comes back from the
  * queue, as by Remove, a restart or the coordinator's end, goes back into
- * its box with a line that says why.
+ * its box with a line that says why. Once typed, each message shows what
+ * became of it until it is answered or resolved (SendRecordList): Working
+ * while the coordinator's turn reads it, and Needs attention or Finished
+ * without answering, with Retry or Ask again and Resolve. Its answer, a
+ * message to the user, shows as a reply.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CirclePlay } from 'lucide-react';
@@ -32,6 +36,7 @@ import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
+import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
@@ -352,6 +357,7 @@ function CoordinatorChat({ storeKey, projectId, projectName, serverOnline, model
       </>}
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
+      <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
       <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey}

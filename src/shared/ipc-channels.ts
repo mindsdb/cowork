@@ -99,6 +99,8 @@ export const IPC = {
   FACTORY_TERMINAL_EXIT: 'factory:terminal-exit',
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
+  /* A Sent row's Retry or Ask again (src/shared/factory-tray.ts's TrayRetryIpcRequest). */
+  FACTORY_TRAY_RETRY: 'factory:tray-retry',
   /* The send queue (src/shared/factory-send-queue.ts): the window's text
      send, its action on a queued item and its snapshot read, and the
      snapshot main pushes to the window at each change (CHANGED). */

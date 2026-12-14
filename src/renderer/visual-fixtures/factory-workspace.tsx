@@ -41,7 +41,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    Details open, ?board=WI-Linear-a4 the page in Linear's layout,
    ?board=WI-Linear-a-Activity the same page on its Activity view,
    ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
-   Build's page on its History tab.
+   Build's page on its History tab. Add ?picked to a Linear board to show
+   the sync job's kind as Start work's pick.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -89,6 +90,11 @@ if (params.has('draft')) {
 }
 
 const board = params.get('board');
+/* ?picked with a Linear board leaves the sync job's kind as Start work's
+   pick, so its Kind row is the editor that changes it. */
+function pickedSample(sample: typeof linearSample): typeof linearSample {
+  return { ...sample, work_items: sample.work_items.map(item => ({ ...item, work_kind_fixed: false })) };
+}
 const linear = board !== null && LINEAR_BOARDS.includes(board);
 // The preview Project has three configured kind rows and uses the harness
 // default for the rest. The Linear boards name it "general", as they draw it.
@@ -105,7 +111,7 @@ const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
 // The Linear boards draw in the Normal style.
 if (linear) document.body.dataset.skin = 'normal';
 const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
-  : linear ? linearSample
+  : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {

@@ -138,6 +138,13 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
+    "noKind": "„Arbeit starten“ wählt",
+    "noKindName": "Art: „Arbeit starten“ wählt",
+    "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
+    "offReasons": {
+      "project": "Wählen Sie ein Projekt",
+      "text": "Beschreiben Sie die Arbeit"
+    },
     "model": "Modell",
     "effort": "Aufwand",
     "defaultModel": "Standardmodell",
@@ -1448,5 +1455,12 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "sendRecord": {
+    "list": "Ihre Nachrichten an {agent}",
+    "working": "{agent} arbeitet an Ihrer Nachricht · {time}",
+    "retryClosed": "Diese Nachricht kann nicht erneut gesendet werden. Markieren Sie sie als erledigt.",
+    "resolveFailed": "Die Nachricht konnte nicht als erledigt markiert werden. Versuchen Sie es gleich noch einmal.",
+    "reconnecting": "Verbindung wird wiederhergestellt… Ihre Nachrichten mit Stand {time}"
   }
 }

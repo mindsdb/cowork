@@ -4,6 +4,7 @@ import { WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { startFactoryNotifierStream } from './notifier-stream';
 import type { FactoryNotificationEvent, FactoryNotificationSnapshot, FactoryNotificationTarget } from '../../shared/factory-notifications';
 import { FactoryActivityNotifier, isActivityFailureCandidate, refreshForActivity } from './activity-notifier';
+import { FactoryAskNotifier, type FactoryAskNotifierOptions } from './ask-notifier';
 
 function state(as_of_seq = 10): FactoryNotificationSnapshot {
   return {
@@ -282,21 +283,78 @@ describe('Factory activity notifications', () => {
     expect(second.history).toHaveBeenCalledOnce();
   });
 
-  it('keeps notes quiet without the Library trigger, consumes a disabled send, and uses the destination supplied for each new send', async () => {
+  it('posts once for a send whose reading turn both saved a version and replied, at its Library thread', async () => {
     const h = harness();
     h.notifier.onSnapshot(state(), 10);
-    await h.emit(event('tray_send.changed', 11, { send_id: 'send', state: 'answered' }));
-    const target: FactoryNotificationTarget = { kind: 'work-item', workItemId: 'wi' };
-    h.enabled.mockReturnValue(false);
-    const send = { sendId: 'one', agentName: 'Build', workItemId: 'wi' };
-    h.notifier.answeredNotes(send, target);
-    h.enabled.mockReturnValue(true);
-    h.notifier.answeredNotes(send, target);
-    h.notifier.answeredNotes({ ...send, sendId: 'two' }, target);
-    h.notifier.answeredNotes({ ...send, sendId: 'two' }, target);
-    expect(h.post).toHaveBeenCalledOnce();
-    expect(h.post).toHaveBeenCalledWith({ body: 'answeredNotes Build', title: 'Fix login' }, target);
+    const sendId = 'snd_' + 'a'.repeat(32);
+    const answered = (seq: number, data: Record<string, unknown> = {}) =>
+      event('tray_send.changed', seq, { send_id: sendId, page_id: 'pg_one', state: 'answered', note_count: 2, ...data });
+    // The sidecar's version join answers the send, then the turn end's reply answers it again.
+    await h.emit(answered(11));
+    await h.emit(answered(12));
+    const target: FactoryNotificationTarget = { kind: 'library-thread', pageId: 'pg_one', sendId, storeEpoch: 1 };
+    expect(h.post).toHaveBeenCalledExactlyOnceWith({ title: 'Fix login', body: 'answeredNotes Build' }, target);
     expect(h.enabled).toHaveBeenCalledWith('notes');
+  });
+
+  it('posts nothing for a send that needs attention, finished without answering or names no page', async () => {
+    const h = harness();
+    h.notifier.onSnapshot(state(), 10);
+    const sendId = 'snd_' + 'b'.repeat(32);
+    await h.emit(event('tray_send.changed', 11, { send_id: sendId, page_id: 'pg', state: 'needs_attention', reason: 'writer_failed' }));
+    await h.emit(event('tray_send.changed', 12, { send_id: sendId, page_id: 'pg', state: 'finished_unanswered', reason: null }));
+    await h.emit(event('tray_send.changed', 13, { send_id: 'snd_other', state: 'answered' }));
+    expect(h.post).not.toHaveBeenCalled();
+  });
+
+  it('consumes a send while its switch is off, so turning the switch on posts only for a new send', async () => {
+    const h = harness();
+    h.notifier.onSnapshot(state(), 10);
+    h.enabled.mockImplementation(kind => kind !== 'notes');
+    await h.emit(event('tray_send.changed', 11, { send_id: 'snd_one', page_id: 'pg', state: 'answered' }));
+    expect(h.post).not.toHaveBeenCalled();
+    h.enabled.mockReturnValue(true);
+    await h.emit(event('tray_send.changed', 12, { send_id: 'snd_one', page_id: 'pg', state: 'answered' }));
+    await h.emit(event('tray_send.changed', 13, { send_id: 'snd_two', page_id: 'pg', state: 'answered' }));
+    expect(h.post).toHaveBeenCalledExactlyOnceWith({ title: 'Fix login', body: 'answeredNotes Build' },
+      { kind: 'library-thread', pageId: 'pg', sendId: 'snd_two', storeEpoch: 1 });
+  });
+
+  it('titles an answer on the coordinator’s own page with its project', async () => {
+    const h = harness();
+    const snapshot = state();
+    snapshot.sessions.push({ session_id: 'coord', name: 'Coordinator', flow_agent: 'coordinator', work_item_id: null });
+    h.notifier.onSnapshot(snapshot, 10);
+    await h.emit({ ...event('tray_send.changed', 11, { send_id: 'snd_c', page_id: 'pg', state: 'answered' }),
+      session_id: 'coord', work_item_id: null });
+    expect(h.post).toHaveBeenCalledExactlyOnceWith({ title: 'coordinator project', body: 'answeredNotes Coordinator' },
+      { kind: 'library-thread', pageId: 'pg', sendId: 'snd_c', storeEpoch: 1 });
+  });
+
+  it('posts no answered notes while the window is focused, through the ask notifier’s focus gate', async () => {
+    let focused = true;
+    const shown = vi.fn<FactoryAskNotifierOptions['post']>(() => ({ close() {} }));
+    const policy = new FactoryAskNotifier({
+      isFocused: () => focused, asksEnabled: () => true, badgeEnabled: () => false, setBadge: vi.fn(), onFailed: vi.fn(),
+      post: shown, open: vi.fn(), translate: key => key,
+    });
+    const notifier = new FactoryActivityNotifier({
+      enabled: () => true, isFocused: () => focused, translate: key => key,
+      post: (banner, target) => { policy.post(banner, target); },
+    });
+    notifier.onSnapshot(state(), 10);
+    policy.onSnapshot(state());
+    const answered = (seq: number, sendId: string) =>
+      notifier.onEvent(event('tray_send.changed', seq, { send_id: sendId, page_id: 'pg', state: 'answered' }), async () => {});
+    await answered(11, 'snd_seen');
+    expect(shown).not.toHaveBeenCalled();
+    focused = false;
+    // The send answered while the user watched stays quiet when a later event repeats it.
+    await answered(12, 'snd_seen');
+    expect(shown).not.toHaveBeenCalled();
+    await answered(13, 'snd_away');
+    expect(shown).toHaveBeenCalledOnce();
+    expect(shown.mock.calls[0][0]).toEqual({ title: 'Fix login', body: 'notifications.banner.answeredNotes' });
   });
 
   it('refreshes missing scope, work item renames and historical failure-state timestamps', () => {

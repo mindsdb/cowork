@@ -43,6 +43,11 @@ export interface WorkItem {
   origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
+  /* True once the kind can no longer change: a kind the user picked, from the
+     moment Start work starts, or with Change on a started work item. An
+     agent's pick stays open until the agent after Start work starts. A
+     sidecar that predates the field sends none. */
+  work_kind_fixed?: boolean;
   owner_user_id: string;
   session_ids: string[];
   parts_requested: number | null;

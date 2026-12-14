@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
@@ -113,8 +113,7 @@ function storeDraft(key: string, draft: StartDraft): boolean {
  * holds a request, or a receipt whose first agent holds no setup, is replaced:
  * a work item its request created stays in the Inbox. A draft whose first
  * agent holds a setup stays as it is, as Start another keeps it, and the
- * answer is null. Nothing is sent: the user still picks a kind and clicks
- * Start.
+ * answer is null. Nothing is sent: the user still clicks Start.
  */
 export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
   const key = draftStorageKey(storeKey, true);
@@ -205,6 +204,9 @@ export interface FactoryStartBoxProps extends StartCatalog {
 
 export type StartFocusRequest = object;
 
+/* The kind menu's value for no kind: Start work picks one as it hands off. */
+const NO_KIND = 'no-kind';
+
 export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
 }
@@ -268,6 +270,7 @@ function StartDraftForm({
   const interaction = useRef(0);
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
+  const offReasonId = useId();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -291,7 +294,7 @@ function StartDraftForm({
   const [refresh, setRefresh] = useState(0);
   const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
   const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
-  const shownKind = opening?.work_kind ?? draft.kind;
+  const shownKind = opening ? opening.work_kind : draft.kind;
   const flow = shownKind ? flowFor(shownKind) : [];
   const firstAgent = flow[0] ?? 'start_work';
   /* Fix my PR's first agent, Review, takes the PR's branch at its launch
@@ -302,7 +305,7 @@ function StartDraftForm({
   const [branchRefused, setBranchRefused] = useState(false);
   /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
      the line shows, and Start stays off, until the text, kind or Project changes. */
-  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind; projectId: string } | null>(null);
+  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind | null; projectId: string } | null>(null);
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
@@ -320,7 +323,7 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
@@ -423,7 +426,7 @@ function StartDraftForm({
     branch.clearRefusal();
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
-    if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
+    if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
     /* A first click brings the coordinator the line under Start names, once:
        a retry of the same request leaves it as it is. A step that changed
@@ -530,18 +533,15 @@ function StartDraftForm({
   const coordinatorLine = coordinator.step && !draft.request
     ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
     : null;
-  const flowLine = shownKind && <div className="factory-start__flow">
-    {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
-    {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
-      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
-    <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
-    <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
-      {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
-      <span className="factory-start__chip">{writer('writers.' + agent)}</span>
-    </span>)}</div>
-  </div>;
+  /* Why Start is off, when the user can fix it here. The box never asks for
+     a kind: Start work picks one. A disabled Start takes no focus, so the
+     text names the line as its description. */
+  let offReason: string | null = null;
+  if (!draft.request && !project) offReason = t('startBox.offReasons.project');
+  else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
   /* The coordinator's line sits right under the box, as its board draws
-     it; a refused Fix my PR follows, above the flow line, as its board does. */
+     it. Why Start is off follows, then a refused Fix my PR, above the flow
+     line, as their boards draw them. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -550,10 +550,22 @@ function StartDraftForm({
           {t('startBox.coordinator.openPanel')}</button>
         : t('startBox.coordinator.openPanel')}</p>}
     {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
+    {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
-    {flowLine}
+    {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
+      {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
+      {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
+        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
+      {shownKind && <>
+        <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
+        <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
+          {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
+          <span className="factory-start__chip">{writer('writers.' + agent)}</span>
+        </span>)}</div>
+      </>}
+    </div>}
   </>;
 
   const Frame = embedded ? 'div' : 'main';
@@ -562,10 +574,11 @@ function StartDraftForm({
     {/* Outside the composer, which a launch remounts with a new draft: the
         toast shows once per failure. */}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
+    {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
       startOff={branch.startOff || Boolean(prRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
-      ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
+      ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
@@ -577,13 +590,18 @@ function StartDraftForm({
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
-        <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
-        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? ''} placeholder={t('startBox.kind')}
-          ariaLabel={t('startBox.kind')} menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
+        <span className="factory-start__project">
+          <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+        </span>
+        <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
+          ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
+          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuFitsWindow menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
+            if (value === NO_KIND) return edit({ kind: null });
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
+            { value: NO_KIND, label: t('startBox.noKind') },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
             ...(onOpenSkills ? [
               { separator: true },
@@ -597,7 +615,7 @@ function StartDraftForm({
           ]} />
       </>}>
       <textarea ref={description} className="factory-start__text"
-        aria-label={t('startBox.description')} placeholder={t('startBox.placeholder')} value={draft.text}
+        aria-label={t('startBox.description')} aria-describedby={offReason ? offReasonId : undefined} placeholder={t('startBox.placeholder')} value={draft.text}
         onChange={event => edit({ text: event.target.value })} />
     </HostedStartComposer>
     {branchRefused && branch.active && project

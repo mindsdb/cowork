@@ -312,5 +312,26 @@
     "edit": "Zum Bearbeiten klicken",
     "done": "Fertig",
     "versions": "Versionen"
+  },
+  "traySent": {
+    "needsAttention": "Braucht Aufmerksamkeit: {reason}",
+    "needsAttentionPlain": "Braucht Aufmerksamkeit",
+    "finishedUnanswered": "{agent} hat ohne Antwort aufgehört",
+    "attention": {
+      "typed_not_sent": "eingegeben, nicht gesendet",
+      "queued_too_long": "seit 10 Minuten in der Warteschlange",
+      "tab_gone": "sein Terminal ist weg",
+      "writer_stopped": "{agent} wurde gestoppt",
+      "writer_interrupted": "{agent} wurde unterbrochen",
+      "writer_failed": "{agent} ist fehlgeschlagen",
+      "writer_limited": "{agent} hat ein Nutzungslimit erreicht",
+      "turn_error": "Der Durchlauf von {agent} endete mit einem Fehler",
+      "writer_ended": "{agent} wurde beendet"
+    },
+    "retry": "Erneut versuchen",
+    "askAgain": "Erneut fragen",
+    "resolvedCount": "Erledigt ({count})",
+    "retryFailed": "Konnte nicht erneut gesendet werden. Versuche es gleich noch einmal.",
+    "retryRefused": "Diese Sendung kann nicht erneut gesendet werden. Markiere sie als erledigt oder hole ihre Notizen zurück in die Ablage."
   }
 }
