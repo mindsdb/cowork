@@ -10,6 +10,7 @@
 // that renders the whole App — because `handleSsoSignIn` is an inner closure,
 // not an exported helper.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -42,17 +43,16 @@ vi.mock('./api', async (importOriginal) => ({
 // Spread the real host and override only what this path needs. `isElectron`
 // must be true — every SSO affordance is gated on it — but the real host
 // methods stay web-safe under happy-dom, so nothing reaches for a bridge.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isElectron: true,
-      mindshubLogin: (...args) => spies.mindshubLogin(...args),
-      mindshubFinalize: (...args) => spies.mindshubFinalize(...args),
-    },
-    // Signed out: keeps the sidebar on its "Settings" footer button and the
-    // settings header on its "Sign in" affordance.
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
     isElectron: true,
-  }));
+    mindshubLogin: (...args) => spies.mindshubLogin(...args),
+    mindshubFinalize: (...args) => spies.mindshubFinalize(...args),
+  },
+  // Signed out: keeps the sidebar on its "Settings" footer button and the
+  // settings header on its "Sign in" affordance.
+  isElectron: true,
+}));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

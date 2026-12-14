@@ -4,9 +4,10 @@ type HostModule = { host: Record<string, unknown> } & Record<string, unknown>;
 
 // The platform/host module as a signed-out web shell that mounts the whole
 // app sees it: the real module, with every call the app makes on boot
-// stubbed. Load it inside the vi.mock factory, which runs before imports:
-//   vi.mock('../platform/host', async (importOriginal) =>
-//     (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, { host: { isWeb: true } }));
+// stubbed. vi.mock is hoisted, but its factory runs only when the host module
+// is first imported, so import this helper ahead of anything that loads host:
+//   import { mockAppHost } from '../../../tests/helpers/mockHost';
+//   vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
 // `host` entries change or add host methods, getters included; other entries
 // change module exports.
 export async function mockAppHost(

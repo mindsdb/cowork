@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -27,15 +28,14 @@ vi.mock('./api', async (importOriginal) => ({
 }));
 
 // Exercise App and useAppUpdates with the real update subscription boundary.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: false,
-      watchUpdateState: (cb) => { updates.push = cb; return () => { updates.push = null; }; },
-      applyUpdates: apply,
-      getKeychainPref: vi.fn(async () => false),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: false,
+    watchUpdateState: (cb) => { updates.push = cb; return () => { updates.push = null; }; },
+    applyUpdates: apply,
+    getKeychainPref: vi.fn(async () => false),
+  },
+}));
 
 // Keep the bridge-dependent coding workspace inactive in this App wiring test.
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({

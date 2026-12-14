@@ -5,6 +5,7 @@
  * curtain while an update downloads and the UI reloads.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -32,16 +33,15 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: true,
-      watchUpdateState: (cb) => {
-        updates.push = cb;
-        return () => { updates.push = null; };
-      },
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: true,
+    watchUpdateState: (cb) => {
+      updates.push = cb;
+      return () => { updates.push = null; };
     },
-  }));
+  },
+}));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),

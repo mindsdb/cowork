@@ -3,6 +3,7 @@
  * flips light and dark instead of opening Display settings.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -34,10 +35,7 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: { isWeb: true },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),

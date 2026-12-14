@@ -3,6 +3,7 @@
 // is still there and the next step is to try again or cancel.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -52,13 +53,12 @@ vi.mock('./views/ChatView', () => ({
   ),
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: true,
-      customMcpDisconnect: (...args) => spies.customMcpDisconnect(...args),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: true,
+    customMcpDisconnect: (...args) => spies.customMcpDisconnect(...args),
+  },
+}));
 
 import App from './App';
 

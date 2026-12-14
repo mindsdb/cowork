@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -51,13 +52,12 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: true,
-      getKeychainPref: vi.fn(async () => false),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: true,
+    getKeychainPref: vi.fn(async () => false),
+  },
+}));
 
 import App from './App';
 import { setOrgMode } from '../lib/orgMode';

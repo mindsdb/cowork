@@ -2,6 +2,7 @@
 // custom API connections, and pick up one connected or removed later.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({ customs: [], databases: [], connections: [] }));
@@ -34,13 +35,12 @@ vi.mock('./views/HomeView', () => ({
   ),
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: true,
-      getKeychainPref: vi.fn(async () => false),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: true,
+    getKeychainPref: vi.fn(async () => false),
+  },
+}));
 
 import App from './App';
 import { listCustomConnections, listDatasourceConnections } from './api';

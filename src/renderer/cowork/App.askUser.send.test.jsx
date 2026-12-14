@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor, act, fireEvent, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -185,10 +186,7 @@ vi.mock('./components/artifact', () => ({
 // module is what makes it stop being a tripwire. Safe because every real host
 // method is web-aware: `isElectron` is false under jsdom, so each one returns
 // its no-Electron default instead of reaching for a bridge.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: { getAccessToken: vi.fn(async () => null) },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { getAccessToken: vi.fn(async () => null) } }));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

@@ -2,6 +2,7 @@
 // when the user moves between Home and chats, and never shows in another one.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -41,13 +42,12 @@ const composerStub = (label) => ({ attachments, onAttachFiles, onSend }) => (
 vi.mock('./views/HomeView', () => ({ default: (props) => composerStub('home')(props) }));
 vi.mock('./views/ChatView', () => ({ default: (props) => composerStub(props.task?.id || 'none')(props) }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      isWeb: true,
-      getKeychainPref: vi.fn(async () => false),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    isWeb: true,
+    getKeychainPref: vi.fn(async () => false),
+  },
+}));
 
 import App from './App';
 import { fetchHealth } from './api';

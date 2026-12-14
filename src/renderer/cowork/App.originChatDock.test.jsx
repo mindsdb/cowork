@@ -3,6 +3,7 @@
 // Open chat only shows the chat. Stubbed views stand in for the preview's rail
 // (calling the app's OriginChatContext) and the chat (showing what it docks).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -80,10 +81,7 @@ vi.mock('./views/ArtifactsView', async () => {
   return { default: Page };
 });
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: { isWeb: true },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: true } }));
 
 import App from './App';
 import { fetchSessionResult } from './api';

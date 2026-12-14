@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -107,13 +108,12 @@ vi.mock('./api', async (importOriginal) => {
 // Same host mock as App.askUser.send.test.jsx: the real host spread, with
 // only what these tests control overridden, so a new mount-time host call
 // does not break them.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: {
-      getAccessToken: vi.fn(async () => null),
-      getKeychainPref: vi.fn(async () => false),
-    },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, {
+  host: {
+    getAccessToken: vi.fn(async () => null),
+    getKeychainPref: vi.fn(async () => false),
+  },
+}));
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),

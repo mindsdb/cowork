@@ -5,6 +5,7 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -35,10 +36,7 @@ vi.mock('./api', async (importOriginal) => ({
 }));
 
 // The workspace switch only renders off the web, so isWeb is false here.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal, {
-    host: { isWeb: false },
-  }));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal, { host: { isWeb: false } }));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),

@@ -5,6 +5,7 @@
 //
 // Mounting pattern copied from App.incompleteReason.test.jsx.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -41,8 +42,7 @@ vi.mock('./api', async (importOriginal) => ({
   allocateConversationId: vi.fn(() => 'conv-new'),
 }));
 
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
 
 // Counts renders of the answer while it is still streaming; the real
 // component still renders, so what ends on screen is unchanged.

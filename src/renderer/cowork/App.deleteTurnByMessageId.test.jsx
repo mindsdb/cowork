@@ -14,6 +14,7 @@
 // helpers) and App.deleteTask.test.jsx (the mock/host boilerplate) — see
 // that file's header note about a shared fixture being worth doing.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAppHost } from '../../../tests/helpers/mockHost';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -74,8 +75,7 @@ vi.mock('./api', async (importOriginal) => ({
 // Spread the real host and override only what a mount needs — see
 // App.deleteTask.test.jsx for why spreading (not hand-listing) is what keeps
 // this file from breaking on every unrelated host addition.
-vi.mock('../platform/host', async (importOriginal) =>
-  (await import('../../../tests/helpers/mockHost')).mockAppHost(importOriginal));
+vi.mock('../platform/host', (importOriginal) => mockAppHost(importOriginal));
 
 import App from './App';
 import { cancelResponse } from './api';
