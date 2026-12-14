@@ -1441,5 +1441,23 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integriert",
+      "managed": "Verwaltet",
+      "yours": "Eigene",
+      "yoursReplacesBuiltIn": "Eigene · ersetzt die integrierte Version",
+      "team": "Team · {source}",
+      "teamReplacesBuiltIn": "Team · {source} · ersetzt die integrierte Version",
+      "unavailable": "{layer, select, managed {Verwaltet · kann nicht gelesen werden} yours {Eigene · kann nicht gelesen werden} team {Team · {source} · kann nicht gelesen werden} other {Integriert · kann nicht gelesen werden}}"
+    },
+    "library": {
+      "yoursInProjects": "Eigene · {projects}",
+      "replacedByYours": "Durch Ihre Version ersetzt",
+      "openYours": "Ihre Version öffnen"
+    },
+    "startLine": "{layer, select, yours {{agent} führt Ihren Skill {skill} aus (ersetzt die integrierte Version).} team {{agent} führt den Skill {skill} des Teams aus (ersetzt die integrierte Version).} other {{agent} führt den Skill {skill} Ihrer Organisation aus (ersetzt die integrierte Version).}}",
+    "readerSource": "{skill} · {label}"
   }
 }

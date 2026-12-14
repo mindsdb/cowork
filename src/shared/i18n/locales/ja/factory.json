@@ -1441,5 +1441,23 @@
       "edit": "編集して保存",
       "drop": "破棄"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "組み込み",
+      "managed": "管理",
+      "yours": "自分",
+      "yoursReplacesBuiltIn": "自分 · 組み込み版を置き換え",
+      "team": "チーム · {source}",
+      "teamReplacesBuiltIn": "チーム · {source} · 組み込み版を置き換え",
+      "unavailable": "{layer, select, managed {管理 · 読み取れません} yours {自分 · 読み取れません} team {チーム · {source} · 読み取れません} other {組み込み · 読み取れません}}"
+    },
+    "library": {
+      "yoursInProjects": "自分 · {projects}",
+      "replacedByYours": "自分の版に置き換え済み",
+      "openYours": "自分の版を開く"
+    },
+    "startLine": "{layer, select, yours {{agent}はあなたのスキル「{skill}」を実行します（組み込み版を置き換えます）。} team {{agent}はチームのスキル「{skill}」を実行します（組み込み版を置き換えます）。} other {{agent}は所属組織のスキル「{skill}」を実行します（組み込み版を置き換えます）。}}",
+    "readerSource": "{skill} · {label}"
   }
 }

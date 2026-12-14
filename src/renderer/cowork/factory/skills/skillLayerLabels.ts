@@ -1,0 +1,134 @@
+/*
+ * What the skill layer read (useSkillLayers) says about a Factory skill, in
+ * words: a list's or a cell's label for the skill an agent gets, the Skills
+ * library's label for the user's own copy, the packaged row's "Replaced by
+ * yours", the Start box's and the next-agent ask's lines, and the reader's
+ * source line. Every message is a whole label or sentence in the factory
+ * namespace's skillLayers group, and the agent's name is the one the Start
+ * box and the asks show (factoryLibrary's writers map).
+ */
+import type {
+  FactorySkillLayers, FlowAgent, SkillLayer, SkillLayerAnswer, SkillLayerState, StartHarness, WorkKind,
+} from '../../../../shared/factory-contract';
+import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+
+const t = sharedTranslator('factory');
+const writers = sharedTranslator('factoryLibrary');
+
+/* The answer for `projectId`, or the default a new Project gets when
+   `projectId` is null. Null when the read holds no answer for the Project. */
+export function answerFor(layers: FactorySkillLayers, projectId: string | null): SkillLayerAnswer | null {
+  if (projectId === null) return layers.default;
+  return layers.projects.find((answer) => answer.project_id === projectId) ?? null;
+}
+
+/* The state of `slug` in `answer`, or null when the answer doesn't name it,
+   as for a skill that isn't a Factory skill or an answer whose team sources
+   can't be read. */
+export function skillState(answer: SkillLayerAnswer, slug: string): SkillLayerState | null {
+  return Object.hasOwn(answer.skills, slug) ? answer.skills[slug] : null;
+}
+
+function resolvedYours(state: SkillLayerState | null): boolean {
+  return state?.state === 'resolved' && state.layer === 'yours';
+}
+
+/* The label of the skill an agent gets for a Factory name, in a list or a
+   cell: "Built-in", "Managed", "Yours · replaces the built-in", "Team ·
+   factory-skills · replaces the built-in", or for a skill that can't be read
+   "Yours · can't be read". */
+export function layerBadge(state: SkillLayerState): string {
+  if (state.state === 'unavailable') {
+    return t('skillLayers.badge.unavailable', { layer: state.layer, source: state.layer === 'team' ? state.source_name : '' });
+  }
+  const replacesBuiltIn = state.replaced.includes('built_in');
+  switch (state.layer) {
+    case 'built_in':
+      return t('skillLayers.badge.builtIn');
+    case 'managed':
+      return t('skillLayers.badge.managed');
+    case 'yours':
+      return t(replacesBuiltIn ? 'skillLayers.badge.yoursReplacesBuiltIn' : 'skillLayers.badge.yours');
+    case 'team':
+      return t(replacesBuiltIn ? 'skillLayers.badge.teamReplacesBuiltIn' : 'skillLayers.badge.team', { source: state.source_name });
+  }
+}
+
+/* The Skills library's label for the user's own copy of a Factory skill.
+   When a new Project gets the copy, it wins everywhere: "Yours · replaces
+   the built-in", or "Yours · can't be read" when the copy can't be read,
+   since every launch that needs it is refused. Otherwise, when the copy wins
+   only in the Projects its `projects` field names, those Projects' names,
+   joined in the active locale: "Yours · auth and billing". Null when no
+   answer resolves the slug to the copy. */
+export function libraryLabel(slug: string, layers: FactorySkillLayers): string | null {
+  const own = skillState(layers.default, slug);
+  if (own?.layer === 'yours') return layerBadge(own);
+  const projects = layers.projects.flatMap((answer) => (
+    answer.project_name !== null && resolvedYours(skillState(answer, slug)) ? [answer.project_name] : []
+  ));
+  if (projects.length === 0) return null;
+  const joined = new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(projects);
+  return t('skillLayers.library.yoursInProjects', { projects: joined });
+}
+
+/* True only when the user's own copy of `slug` wins for a new Project, so it
+   wins everywhere, and the packaged row reads replacedByYoursLabels()'s. */
+export function builtInReplacedByYours(slug: string, layers: FactorySkillLayers): boolean {
+  return resolvedYours(skillState(layers.default, slug));
+}
+
+/* The packaged row's words when builtInReplacedByYours holds: its line and
+   the action that opens the user's copy. */
+export function replacedByYoursLabels(): { readonly row: string; readonly action: string } {
+  return { row: t('skillLayers.library.replacedByYours'), action: t('skillLayers.library.openYours') };
+}
+
+/* The role skills a start line names, kind's skill first and then the
+   agent's, without a repeat. Mirrors role_skill_names in cowork-server's
+   cowork/factory/starter_skills.py. */
+export function roleSkillNames(layers: FactorySkillLayers, agent: FlowAgent, workKind: WorkKind | null): readonly string[] {
+  const names = workKind === null ? [] : [layers.kinds[workKind]];
+  return [...new Set([...names, layers.agents[agent]])];
+}
+
+/* Whether an agent's Factory skills reach `harness`: none reaches a Codex
+   tab. Mirrors factory_skills_reach in cowork-server's
+   cowork/factory/starter_skills.py. */
+export function factorySkillsReach(harness: StartHarness | 'anton'): boolean {
+  return harness !== 'codex_tab';
+}
+
+/* A Start box or next-agent ask line about one role skill an agent runs. */
+export interface SkillLine {
+  readonly skill: string;
+  readonly layer: Exclude<SkillLayer, 'built_in'>;
+  /* "Build runs the team's kickoff-ticket (replaces the built-in)." */
+  readonly text: string;
+}
+
+/* One line for each of the agent's role skills whose winner isn't the
+   built-in, in roleSkillNames' order. None on a harness the skills don't
+   reach, and none for a skill that can't be read: the go check refuses that
+   launch with skill_unavailable, which names the skill in
+   ERROR_SKILL_HEADER. */
+export function skillLines(
+  layers: FactorySkillLayers, projectId: string | null, agent: FlowAgent, workKind: WorkKind | null,
+  harness: StartHarness | 'anton',
+): readonly SkillLine[] {
+  const answer = answerFor(layers, projectId);
+  if (!factorySkillsReach(harness) || answer === null) return [];
+  const agentName = writers('writers.' + agent);
+  return roleSkillNames(layers, agent, workKind).flatMap((skill) => {
+    const state = skillState(answer, skill);
+    if (state?.state !== 'resolved' || state.layer === 'built_in') return [];
+    return [{ skill, layer: state.layer, text: t('skillLayers.startLine', { layer: state.layer, agent: agentName, skill }) }];
+  });
+}
+
+/* The reader's source line for a Factory skill, in the shape of the line it
+   shows today: "kickoff-ticket · Team · factory-skills · replaces the
+   built-in", or "start-work · Built-in". */
+export function readerSourceLine(slug: string, state: SkillLayerState): string {
+  return t('skillLayers.readerSource', { skill: slug, label: layerBadge(state) });
+}

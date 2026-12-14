@@ -1441,5 +1441,23 @@
       "edit": "Editado y guardado",
       "drop": "Descartado"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integrada",
+      "managed": "Administrada",
+      "yours": "Tuya",
+      "yoursReplacesBuiltIn": "Tuya · reemplaza la integrada",
+      "team": "Equipo · {source}",
+      "teamReplacesBuiltIn": "Equipo · {source} · reemplaza la integrada",
+      "unavailable": "{layer, select, managed {Administrada · no se puede leer} yours {Tuya · no se puede leer} team {Equipo · {source} · no se puede leer} other {Integrada · no se puede leer}}"
+    },
+    "library": {
+      "yoursInProjects": "Tuya · {projects}",
+      "replacedByYours": "Reemplazada por la tuya",
+      "openYours": "Abrir la tuya"
+    },
+    "startLine": "{layer, select, yours {{agent} ejecuta tu habilidad {skill} (reemplaza la integrada).} team {{agent} ejecuta la habilidad {skill} del equipo (reemplaza la integrada).} other {{agent} ejecuta la habilidad {skill} de tu organización (reemplaza la integrada).}}",
+    "readerSource": "{skill} · {label}"
   }
 }

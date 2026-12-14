@@ -1040,10 +1040,17 @@ export const ERROR_SKILL_HEADER = 'X-MindsHub-Error-Skill';
 export const ERROR_SKILL_LAYER_HEADER = 'X-MindsHub-Error-Skill-Layer';
 export const ERROR_SKILL_SOURCE_HEADER = 'X-MindsHub-Error-Skill-Source';
 
+/* Mirrored as SkillLayer in cowork-server's cowork/coding/skill_layers.py:
+   the layers a Factory skill name resolves through, highest first. An agent
+   gets the skill of the highest layer that holds the name, and the
+   built-in holds every Factory name. */
+export const SKILL_LAYERS = ['managed', 'yours', 'team', 'built_in'] as const;
+export type SkillLayer = (typeof SKILL_LAYERS)[number];
+
 /* Mirrored as SkillLayer, less built_in, in cowork-server's
    cowork/coding/skill_layers.py: the layers above the built-in whose skill
    a go check or a relaunch can refuse. */
-export const REFUSED_SKILL_LAYERS = ['managed', 'yours', 'team'] as const;
+export const REFUSED_SKILL_LAYERS = ['managed', 'yours', 'team'] as const satisfies readonly SkillLayer[];
 export type RefusedSkillLayer = (typeof REFUSED_SKILL_LAYERS)[number];
 
 /* The skill a 409 skill_unavailable names in its headers. A team skill
@@ -1052,6 +1059,136 @@ export type RefusedSkillLayer = (typeof REFUSED_SKILL_LAYERS)[number];
 export type RefusedSkill =
   | { readonly name: string; readonly layer: Exclude<RefusedSkillLayer, 'team'> }
   | { readonly name: string; readonly layer: 'team'; readonly source: string };
+
+/* Mirrored in cowork-server's cowork/factory/skill_layer_contract.py. GET
+   answers FactorySkillLayers: which layer each Factory skill comes from, for
+   a new Project and for each Project the person sees, or with
+   `?project_id=<uuid>` for that Project alone. It resolves each name as a
+   launch does (cowork/factory/skill_layer_reads.py), so a label agrees with
+   the skills an agent gets. It answers 404 project_not_found for a Project
+   the person doesn't see, and 403 in org mode (require_single_user in
+   cowork/api/v1/endpoints/guards.py). */
+export const FACTORY_SKILL_LAYERS_PATH = '/api/v1/factory/skill-layers';
+
+/* The contract marker the sidecar lists once it serves the skill layer
+   reads: a file of this name sits in the window's
+   src/renderer/cowork/factory/api-markers and in cowork-server's
+   cowork/factory/api_markers. */
+export const SKILL_LAYERS_MARKER = 'skill-layers';
+
+/* Mirrored in cowork-server's cowork/factory/skill_layer_contract.py. GET
+   answers SkillSourceUpdate: what a team Git skill source's fetched revision
+   changes from the one its Projects read. `{source_id}` is the source's id,
+   a team winner's `source_id`. It refuses with one of
+   SKILL_SOURCE_UPDATE_REFUSALS. */
+const FACTORY_SKILL_SOURCES_PATH = '/api/v1/factory/skill-sources';
+export const FACTORY_SKILL_SOURCE_UPDATE_PATH = `${FACTORY_SKILL_SOURCES_PATH}/{source_id}/update` as const;
+
+/* FACTORY_SKILL_SOURCE_UPDATE_PATH for one source, its id encoded as one path segment. */
+export function skillSourceUpdatePath(sourceId: string): `${typeof FACTORY_SKILL_SOURCES_PATH}/${string}/update` {
+  return `${FACTORY_SKILL_SOURCES_PATH}/${encodeURIComponent(sourceId)}/update`;
+}
+
+/* The `detail` of the update read's refusals, as cowork-server's
+   cowork/factory/skill_layer_routes.py answers them. skill_source_not_found
+   (404): no team source has that id. skill_source_unavailable (409): the
+   source's clone is gone, which reconnecting the source in Code's Skills
+   Library fixes. team_sources_unreadable (409): the catalog of team sources
+   can't be read, as a go check refuses it. */
+export const SKILL_SOURCE_UPDATE_REFUSALS = ['skill_source_not_found', 'skill_source_unavailable', 'team_sources_unreadable'] as const;
+export type SkillSourceUpdateRefusal = (typeof SKILL_SOURCE_UPDATE_REFUSALS)[number];
+
+/* Mirrored as SkillLayerAnswer's error in cowork-server's
+   cowork/factory/skill_layer_contract.py: a Project's answer when the catalog
+   of team skill sources can't be read, so none of its names resolves and a
+   go there is refused with the same code. */
+export const TEAM_SOURCES_UNREADABLE = 'team_sources_unreadable' satisfies GoRefusal & SkillSourceUpdateRefusal;
+
+/* Mirrored as SkillLayerWinner's and SkillLayerUnavailable's `state` in
+   cowork-server's cowork/factory/skill_layer_contract.py. */
+export const SKILL_LAYER_STATES = ['resolved', 'unavailable'] as const;
+
+interface SkillLayerWinnerFields {
+  readonly state: 'resolved';
+  /* A team skill's applied revision, the user's own skill's last save, or a
+     managed or built-in skill's `metadata.version`; null when it carries none. */
+  readonly version: string | null;
+  /* The lower layers that also hold the name, highest first. The built-in
+     is always last. */
+  readonly replaced: readonly SkillLayer[];
+}
+
+/* Mirrored as SkillLayerWinner in cowork-server's
+   cowork/factory/skill_layer_contract.py: the skill an agent of the Project
+   gets for a name. A team winner names its team source's id and display
+   name, and a winner of any other layer names neither, as the sidecar's
+   LayerCandidate (cowork/coding/skill_layers.py) requires. */
+export type SkillLayerWinner =
+  | SkillLayerWinnerFields & { readonly layer: 'team'; readonly source_id: string; readonly source_name: string }
+  | SkillLayerWinnerFields & { readonly layer: Exclude<SkillLayer, 'team'>; readonly source_id: null; readonly source_name: null };
+
+/* Mirrored as SkillLayerUnavailable in cowork-server's
+   cowork/factory/skill_layer_contract.py: a skill above the built-in holds the
+   name but can't be read, so a launch that needs it is refused. A team skill
+   names its source's display name, and a skill of any other layer names
+   none, as the sidecar's SkillUnavailable requires. */
+export type SkillLayerUnavailable =
+  | { readonly state: 'unavailable'; readonly layer: 'team'; readonly source_name: string }
+  | { readonly state: 'unavailable'; readonly layer: Exclude<SkillLayer, 'team'>; readonly source_name: null };
+
+export type SkillLayerState = SkillLayerWinner | SkillLayerUnavailable;
+
+/* Mirrored as SkillLayerAnswer in cowork-server's
+   cowork/factory/skill_layer_contract.py: each Factory skill's layer, for one
+   Project or for a new one. */
+export interface SkillLayerAnswer {
+  /* Null for the answer a new Project gets. */
+  readonly project_id: string | null;
+  /* The Project's name; null for a new Project. */
+  readonly project_name: string | null;
+  /* TEAM_SOURCES_UNREADABLE when the catalog of team skill sources can't be
+     read; `skills` is then empty. */
+  readonly error: typeof TEAM_SOURCES_UNREADABLE | null;
+  /* Every Factory skill by its slug, such as `kickoff-ticket`. */
+  readonly skills: Readonly<Record<string, SkillLayerState>>;
+}
+
+/* Mirrored as FactorySkillLayers in cowork-server's
+   cowork/factory/skill_layer_contract.py: the answer of
+   FACTORY_SKILL_LAYERS_PATH. */
+export interface FactorySkillLayers {
+  /* Each kind of work's skill slug (KIND_SKILLS in cowork-server's
+     cowork/factory/starter_skills.py). */
+  readonly kinds: Readonly<Record<WorkKind, string>>;
+  /* Each agent's skill slug (AGENT_SKILLS there). */
+  readonly agents: Readonly<Record<FlowAgent, string>>;
+  /* What a new Project gets: the managed skills, the user's own skills that
+     no `projects` field limits, and the built-ins. */
+  readonly default: SkillLayerAnswer;
+  /* One answer for each Project the person sees, or only the Project the
+     read asked for. */
+  readonly projects: readonly SkillLayerAnswer[];
+}
+
+/* Mirrored as SkillSourceUpdate in cowork-server's
+   cowork/factory/skill_layer_contract.py: the answer of
+   FACTORY_SKILL_SOURCE_UPDATE_PATH. */
+export interface SkillSourceUpdate {
+  readonly source_id: string;
+  /* The source's display name. */
+  readonly name: string;
+  /* The revision the source's Projects read. */
+  readonly applied_revision: string;
+  /* The revision the source's last refresh fetched; it equals
+     `applied_revision` when there is no update. */
+  readonly available_revision: string;
+  /* The unified diff of the source's files from `applied_revision` to
+     `available_revision`, empty when they match, cut at the sidecar's
+     DIFF_MAX_CHARS (cowork/coding/skill_library.py). */
+  readonly patch: string;
+  /* True when `patch` was cut. */
+  readonly truncated: boolean;
+}
 
 /* Mirrored as RecordsDeleteRefusal in cowork-server's
    cowork/factory/contract.py: the `detail` of the records routes' refusals. */
