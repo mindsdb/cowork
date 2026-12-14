@@ -187,7 +187,9 @@
     "extraFolder": "No pudo volver: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista y luego elige Reintentar.",
     "retry": "Reintentar",
     "projectSettings": "Configuración del proyecto",
-    "notBack": "{count, plural, one {Un agente no pudo volver} other {# agentes no pudieron volver}}"
+    "notBack": "{count, plural, one {Un agente no pudo volver} other {# agentes no pudieron volver}}",
+    "interrupted": "Estaba a mitad de un paso. ¿Quieres continuar?",
+    "continue": "Continuar"
   },
   "page": {
     "details": "Detalles",
@@ -252,6 +254,7 @@
     "small_fix": "Corrección menor",
     "debug": "Depuración",
     "pr_review": "Revisión de PR",
+    "pr_fix": "Corregir mi PR",
     "refactor": "Refactorización",
     "tests": "Pruebas",
     "docs": "Documentación",

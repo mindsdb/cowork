@@ -187,7 +187,9 @@
     "extraFolder": "戻れませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか一覧から外してから、再試行を選んでください。",
     "retry": "再試行",
     "projectSettings": "プロジェクト設定",
-    "notBack": "{count, plural, other {#個のエージェントが戻れませんでした}}"
+    "notBack": "{count, plural, other {#個のエージェントが戻れませんでした}}",
+    "interrupted": "ステップの途中で中断されました。続行しますか？",
+    "continue": "続行"
   },
   "page": {
     "details": "詳細",
@@ -252,6 +254,7 @@
     "small_fix": "小規模な修正",
     "debug": "デバッグ",
     "pr_review": "PRレビュー",
+    "pr_fix": "自分のPRを修正",
     "refactor": "リファクタリング",
     "tests": "テスト",
     "docs": "ドキュメント",

@@ -1,23 +1,30 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
- * count and its state once. Under it, the Overview and Activity view pills,
- * with the right panel's toggle at the row's end, and a stale load's line,
- * which both views show. Overview's main column
+ * count and its state once. Under it, the Overview, Activity and History view
+ * pills, with the right panel's toggle at the row's end, and a stale load's
+ * line, which every view shows. Overview's main column
  * shows the open asks first, then the agents under a group bar per state,
  * each with the findings it wrote, then Details, folded, with the fields the
  * panel doesn't show. Activity's main column shows the timeline, with the
- * work item's history (useWorkItemHistory). The right panel holds
- * Description, with a label over each block an agent added, Properties,
+ * work item's past events and comments (useWorkItemHistory). The right panel
+ * holds Description, with a label over each block an agent added, Properties,
  * Steps, Time and cost, and, on Overview, Activity. P and D open Priority
  * and Due, showing the panel and the Properties card first when either is
  * hidden. Overview stays mounted on Activity, so an answer typed in an ask's
- * card survives the switch.
+ * card survives the switch. History lists the work item's closed asks and
+ * your answers, from every agent, newest first, as the agent page's History
+ * tab does.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import { AnswerHistoryList } from '../asks/AnswerHistory';
+import type { FactoryAsk } from '../asks/types';
+import { useAnswerHistory } from '../asks/useAnswerHistory';
+import { agentTitle } from '../agents/agentsLabels';
+import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
 import Alert from '../../components/ui/Alert';
@@ -70,7 +77,7 @@ const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
 export interface WorkItemPageProps {
   entry: InboxEntry | undefined;
   /* The Inbox's load, for a page opened before the Inbox has loaded, and the
-     stream's state the page's history follows. */
+     stream's state that the timeline's reads follow. */
   load?: Pick<InboxLoad, 'loading' | 'failed' | 'snapshot' | 'fileRead' | 'retry'> & Partial<Pick<InboxLoad, 'live' | 'workItemChanges'>>;
   /* Titles of other work items, for Combined from. */
   titleOf: (id: string) => string | undefined;
@@ -93,7 +100,16 @@ export interface WorkItemPageProps {
   notice?: ReactNode;
   /* The rest of the cards the Inbox shows on Overview, under the asks. */
   children?: ReactNode;
+  /* The work item's asks in this window, open and closed. History lists the
+     ones that closed before the sidecar's page has them, and leaves out an
+     ask that opened again. */
+  windowAsks?: readonly FactoryAsk[];
+  /* The model catalog that names a Start's pick in History. */
+  modelMeta?: StartCatalog['modelMeta'];
 }
+
+const NO_ASKS: readonly FactoryAsk[] = [];
+type View = 'overview' | 'activity' | 'history';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid grid-cols-[10rem_1fr] gap-3 py-1.5">
@@ -182,10 +198,18 @@ function LabeledDescription({ changes, agents, ...props }: Parameters<typeof Wor
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
-  notice, children }: WorkItemPageProps & { entry: InboxEntry }) {
+  notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
-  const [view, setView] = useState<'overview' | 'activity'>('overview');
+  const [view, setView] = useState<View>('overview');
+  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks);
+  const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
+  /* Each History row names the agent that asked, as its row in Agents does,
+     or by the ask's own agent name once the agent left the work item's list. */
+  const historyAgent = (ask: FactoryAsk) => {
+    const agent = entry.agents.find(candidate => candidate.session_id === ask.session_id);
+    return agent ? agentTitle(t, agent) : ask.agent_name || undefined;
+  };
   const [panel, setPanel] = useState(true);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [request, setRequest] = useState<PropertyRequest | null>(null);
@@ -204,14 +228,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const pages = useWorkItemPages(item.project_id, item.id, load?.fileRead);
   const description = useDescriptionChanges(item.notes_page_id, load?.fileRead);
   const change = useWorkItemChange(load?.workItemChanges, item.id);
-  const history = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
+  const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
   const groups = useMemo(() => agentGroups(entry, snapshot?.open_asks ?? [], findings), [entry, snapshot?.open_asks, findings]);
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
   const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
-  const { events, sends } = history;
+  const { events, sends } = timeline;
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends }),
     [entry, findings, description.value, creator, events, sends]);
   const openAgent = openAgentFrom(onOpenAgent);
@@ -240,7 +264,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   ];
   const panelLabel = t('workItemPage.panelToggle');
   return <article className="factory-wi" aria-label={item.title}>
-    <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as 'overview' | 'activity')}>
+    <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-wi-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
@@ -248,6 +272,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </button>}>
         <ViewPill value="overview">{t('workItemPage.overview')}</ViewPill>
         <ViewPill value="activity">{t('workItemPage.activity.title')}</ViewPill>
+        <ViewPill value="history" count={historyCount}>{t('history.tab', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       {notice}
       <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
@@ -266,9 +291,13 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
         {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
         {description.failed && <FailedRead text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
-        {history.failed && <FailedRead text={t('workItemPage.activityFailed')} retry={history.retry} />}
+        {timeline.failed && <FailedRead text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
           onOpenFinding={openFinding} asks={asks} />
+      </BaseTabs.Panel>
+      <BaseTabs.Panel value="history" className="factory-wi__main select-text">
+        <AnswerHistoryList history={history} title={t('history.titleWorkItem', { ns: 'factory' })} agentName={historyAgent}
+          onOpenPage={onOpenPage} models={models && [...models]} modelMeta={modelMeta} />
       </BaseTabs.Panel>
     </BaseTabs.Root>
     {panel && <aside className="factory-wi__panel" aria-label={t('workItemPage.panel')}>

@@ -396,6 +396,7 @@ describe('Claude Code on MindsHub', () => {
       const [{ args, env }] = h.hosts[0].started;
       expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, projectId: 'project-1', cwd: WORKTREE }));
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+      expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
       expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
@@ -557,7 +558,21 @@ describe('Claude Code on MindsHub', () => {
       expect(flagValue(args, '--model')).toBe(model ?? undefined);
       expect(flagValue(args, '--resume')).toBe(answer.harness_session_id);
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
+      expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
     });
+
+  it('restores a personal conversation under the profile recorded at its original spawn', async () => {
+    const profile = process.cwd();
+    const answer = relaunched({ launch_mode: 'own_login', claude_config_dir: profile });
+    const h = harness({ preflight: MOVED_CONFIG, relaunch: () => ({ ok: true, answer }) });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false }))
+      .toEqual({ ok: true });
+    expect(h.hosts[0].started[0].env.CLAUDE_CONFIG_DIR).toBe(profile);
+    expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({
+      env: expect.objectContaining({ CLAUDE_CONFIG_DIR: profile }),
+    }));
+    expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(profile);
+  });
 
   it('settles the previous process before retrying on personal sign-in and sends the explicit one-way choice', async () => {
     const { prepare, lease } = hosted();
@@ -868,11 +883,13 @@ describe('a launch on a yes', () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, {
       harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000002',
       pid: 4242,
+      claude_config_dir: '/Users/me/.claude',
       cwd: WORKTREE,
       worktree: 'wt_1',
       extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high',
       permission_pick: null,
+      bypass_available: false,
       cowork_tools: 'flags',
     }, 41);
     const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: '2.1.335',
@@ -960,6 +977,14 @@ describe('a launch on a yes', () => {
       expect(await shown([file('local', 'auto'), file('project', 'plan'), file('user', 'acceptEdits')])).toBe('plan');
       expect(await shown([file('project', 'auto')])).toBeNull();
       expect(await shown([file('managed', 'default'), file('local', 'plan')])).toBe('default');
+    });
+
+    it('persists whether the settings make bypass available to the launched tab', async () => {
+      for (const [scope, expected] of [['user', true], ['project', false]] as const) {
+        const h = harness({ keys: { ...NO_KEYS, settings: [file(scope, 'bypassPermissions')] } });
+        await createFactoryLauncher(h.deps).launch('ask_1');
+        expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ bypass_available: expected }), 41);
+      }
     });
 
     it('shows default for a lone project bypassPermissions, which Claude Code starts in', async () => {
@@ -1437,6 +1462,35 @@ describe('the work item\u2019s branch before the go check', () => {
   it.each(['start_work', 'pr_review', 'review', 'answer', 'coordinator'] as const)('makes no branch for %s', async (flowAgent) => {
     const h = harness();
     await createFactoryLauncher(h.deps).launch('ask_1', undefined, { branch: { ...BUILD, flowAgent } });
+    expect(h.deps.branch.create).not.toHaveBeenCalled();
+    expect(h.order[0]).toBe('goCheck');
+  });
+
+  /* Fix my PR's first agent takes the PR's branch at its first Start. The
+     sidecar binds that branch to the click the first start recorded, so the
+     launch needs no hand-off approval. */
+  const PR_FIX: BranchTarget = { ...BUILD, flowAgent: 'review', workKind: 'pr_fix', name: null };
+
+  it("takes the PR's branch for a Fix my PR Review's first Start, before the go check", async () => {
+    const h = harness({ answer: { flow_agent: 'review' } });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: PR_FIX });
+    expect(result.ok).toBe(true);
+    expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(PR_FIX, 'ask_1', expect.any(Function));
+    expect(h.order.slice(0, 2)).toEqual(['makeBranch', 'goCheck']);
+  });
+
+  it.each(['branch_checked_out', 'branch_diverged'] as const)("holds a Fix my PR branch the route refuses with %s, and uses no go", async (error) => {
+    const repositories = [{ ...TAKEN, state: error === 'branch_checked_out' ? 'checked_out' as const : 'diverged' as const }];
+    const h = harness({ answer: { flow_agent: 'review' }, made: () => ({ ok: false, refusal: { error, repositories } }) });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, { expectedOpenedSeq: 7, branch: PR_FIX });
+    expect(result).toEqual({ ok: false, refusal: { code: 'branch_refused', refusal: { error, repositories } } });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.hosts).toHaveLength(0);
+  });
+
+  it('makes no branch for a Review on any other kind', async () => {
+    const h = harness({ answer: { flow_agent: 'review' } });
+    await createFactoryLauncher(h.deps).launch('ask_1', undefined, { branch: { ...PR_FIX, workKind: 'feature' } });
     expect(h.deps.branch.create).not.toHaveBeenCalled();
     expect(h.order[0]).toBe('goCheck');
   });
@@ -2492,6 +2546,16 @@ describe("a running agent's typing terminal", () => {
     expect(host.restoreUpdates).toHaveLength(2);
   });
 
+  it('drops an already queued resume Enter if the confirming document changed before the host write', async () => {
+    let current = true;
+    const { launcher, host } = await running();
+    const terminal = launcher.typingTerminal(SESSION, () => current)!;
+    const queued = terminal.write('\r');
+    current = false;
+    await expect(queued).resolves.toBe(false);
+    expect(host.receipted).toEqual([]);
+  });
+
   it('writes nothing to a launch the session no longer runs', async () => {
     let seq = 40;
     const { h, launcher } = await running({ overrides: { newUuid: () => SESSION },
@@ -2543,7 +2607,8 @@ describe('a relaunch', () => {
     for (const absent of ['--model', '--session-id', '--', 'Start work item 00000012.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
-      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
+      resume_effort: 'high', permission_pick: null, bypass_available: false, cowork_tools: 'flags',
+      claude_config_dir: '/Users/me/.claude',
     }, 42);
     /* No turn starts on its own: nothing is typed into the resumed Terminal. */
     expect(h.hosts[1].written).toEqual([]);
@@ -2566,6 +2631,16 @@ describe('a relaunch', () => {
      environment's config folders, as a go does. */
   describe("against the tab environment's config folders", () => {
     afterEach(() => { vi.unstubAllEnvs(); });
+
+    it.each([[MOVED_CONFIG, TAB_CLAUDE_CONFIG], [READY, '/Users/me/.claude']] as const)(
+      'records the final PTY profile at go and resume, independently of the desktop profile', async (preflight, profile) => {
+        vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/me/sidecar-profile');
+        const { h, launcher } = await exitedAlone({ preflight });
+        expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(h.client.putHostedTab.mock.calls.map(([, row]) => row.claude_config_dir)).toEqual([profile, profile]);
+        expect(launcher.agents()[0]).not.toHaveProperty('claude_config_dir');
+      },
+    );
 
     it.each((['resume', 'restore'] as const).flatMap((intent) => MEMORY_FOLDER_CASES.map((entry) => ({ ...entry, intent }))))(
       'the $intent $verdict $name', async ({ intent, folder, verdict }) => {
@@ -3085,6 +3160,15 @@ describe('a relaunch', () => {
     expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual({ ok: true });
     expect(h.client.relaunch.mock.calls.map(([, body, seq]) => [(body as { intent: string }).intent, seq])).toEqual([['resume', 41], ['resume', 42]]);
     expect(launcher.agents()).toMatchObject([{ launchSeq: 43, running: true }]);
+  });
+
+  it('an explicit note confirmation cannot relaunch a newer generation', async () => {
+    const { h, launcher } = await exitedAlone();
+    h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'stale_launch', status: 412, newestSeq: 42 } });
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41, confirmationCurrent: () => true }))
+      .toEqual({ ok: false, reason: 'stale_launch' });
+    expect(h.client.relaunch).toHaveBeenCalledOnce();
+    expect(h.hosts).toHaveLength(1);
   });
 
   it('asks only once more when the second answer names a newer launch again', async () => {
@@ -3953,6 +4037,21 @@ describe('hosted launch reconciliation', () => {
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: expect.stringContaining('127.0.0.1:47312/'),
     } });
     expect(h.client.registerTokens).toHaveBeenCalledTimes(2);
+  });
+
+  it('rolls a confirmed continuation back if its approving document changes before spawn', async () => {
+    let current = true;
+    const h = harness();
+    vi.mocked(h.deps.writeFolder).mockImplementationOnce(async () => {
+      current = false;
+      return { ok: true };
+    });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {}, () => current);
+    expect(result).toMatchObject({ ok: false, refusal: { reason: 'spawn_failed' } });
+    expect(h.hosts).toEqual([]);
+    expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
+    expect(h.deps.removeFolder).toHaveBeenCalledOnce();
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41);
   });
 
   it('rolls back before forking if the telemetry port changes while writing the session files', async () => {
@@ -4964,6 +5063,7 @@ describe('a Codex tab', () => {
     const go = codexHarness();
     expect((await go.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(go.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
+    expect(go.h.client.putHostedTab.mock.calls[0][1]).not.toHaveProperty('claude_config_dir');
     const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(trust.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Users/me/.codex' }), 41);
@@ -4973,6 +5073,7 @@ describe('a Codex tab', () => {
     } }));
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     expect(restore.h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ codex_home: '/Volumes/data/codex' }), 42);
+    expect(restore.h.client.putHostedTab.mock.calls[0][1]).not.toHaveProperty('claude_config_dir');
   });
 
   it.each([

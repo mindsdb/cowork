@@ -478,25 +478,21 @@ describe('an agent in the workspace', () => {
   });
 
   /* A Terminal drawn again from desktop main's buffer at another size loses
-     lines (ENG-5311), so a switch away and back keeps the one it drew. A
-     hosted Claude Code agent shows Terminal alone, so a Codex tab, which still
-     shows Chat, takes the section switch. */
+     lines (ENG-5311), so a switch away and back keeps the one it drew. */
   it.each([
-    ['a Codex tab', 'codex_tab', true],
-    ['a hosted Claude Code agent', 'claude_code', false],
-  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, sections) => {
+    ['a Codex tab', 'codex_tab', 'Chat'],
+    ['a hosted Claude Code agent', 'claude_code', 'Messages'],
+  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, otherSection) => {
     const receipt = { ...AGENT, harness };
     const inbox = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness }] }));
     const view = render(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
-    if (sections) {
-      await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
-      expect(screen.getByTestId('terminal')).not.toBeVisible();
-      await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-      expect(screen.getByTestId('terminal')).toBeVisible();
-    } else {
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal']);
-    }
+    const otherTab = screen.getByRole('tab', { name: otherSection });
+    await userEvent.click(otherTab);
+    expect(otherTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('terminal')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} active={false} />);
     view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
@@ -527,7 +523,7 @@ describe('an agent in the workspace', () => {
     const row = { ...agentRow, harness };
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} />);
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+\+?$/, ''))).toEqual(['Chat', 'Messages', 'History']);
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     if (harness === 'codex_engine') expect(await screen.findByTestId('chat')).toHaveTextContent(row.name);
   });
@@ -562,14 +558,17 @@ describe("an Anton agent's tab", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('anton-1', { answers: [{ index: 0, values: ['pg'], text: null }] });
   });
 
-  it('says the question it answered was answered in the chat once the sidecar closes it as answered in the tab', () => {
+  it('moves the question it answered to History, as answered in the chat, once the sidecar closes it as answered in the tab', async () => {
     launch.agents.mockResolvedValue([]);
     const inbox = (asks: FactoryAsk[]) => ({ ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks });
     const view = render(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, sent_at: '2026-12-01T10:00:00Z' }])} />);
     expect(screen.getByRole('button', { name: /· Sent$/ })).toBeVisible();
     /* The tab sends no source, so the sidecar's ask.answered says answered_in "tab". */
     view.rerender(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, state: 'answered_in_tab', closed_at: '2026-12-01T10:00:01Z' }])} />);
-    expect(screen.getByRole('button', { name: /· Answered in the agent’s chat$/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /· Sent$/ })).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: /^History/ }));
+    expect(within(screen.getByRole('region', { name: /^Your answers to / })).getByRole('listitem'))
+      .toHaveTextContent('Answered in the agent’s chat');
     expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
   });
 
@@ -910,18 +909,33 @@ describe("a hosted Claude Code agent's page", () => {
   /* An open ask's row, found by the command in its line. */
   const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 
-  it('shows its Terminal as its only section, with no Chat or Messages, wherever the link points', async () => {
+  it('keeps the embedded Terminal across section and visibility changes', async () => {
+    const view = render(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="messages" />);
+    const pane = await screen.findByTestId('terminal');
+    expect(pane).toBeVisible();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Messages between/ })).toBeNull();
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" active={false} />);
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone section="chat" />);
+    expect(screen.getByTestId('terminal')).toBe(pane);
+    expect(pane).toBeVisible();
+    expect(terminal.mounts).toBe(1);
+  });
+
+  it('defaults to Terminal while Chat is unavailable, and honors a link to Messages', async () => {
     for (const section of [undefined, 'chat', 'messages'] as const) {
       const view = render(<FactoryAgentTab {...props} receipt={AGENT} section={section} />);
-      expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal']);
-      expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+      const selected = section === 'messages' ? 'Messages' : 'Terminal';
+      await waitFor(() => expect(screen.getByRole('tab', { name: selected })).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal', 'Messages', 'History']);
+      if (selected === 'Terminal') expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
+      else expect(await screen.findByRole('heading', { name: /Messages between/ })).toBeVisible();
       expect(screen.queryByText(/not on this build yet/)).toBeNull();
       view.unmount();
     }
   });
 
-  it('shows Terminal alone from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
+  it('opens on Terminal from a receipt before its row loads, since only Claude Code launched receipts with no harness', async () => {
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={AGENT} />);
     expect(await screen.findByTestId('terminal')).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
@@ -964,6 +978,10 @@ describe("a hosted Claude Code agent's page", () => {
     const other = permission('other', 'rm -rf build', { session_id: OTHER.sessionId });
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [own, other], answer }} receipt={AGENT} />);
+    await card('touch factory-check.txt');
+    await userEvent.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(await card('touch factory-check.txt')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
     const ownCard = await card('touch factory-check.txt');
     expect(screen.queryByText('rm -rf build')).toBeNull();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1337,5 +1355,196 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     expect(band()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
     expect(unavailable()).toBeVisible();
+  });
+});
+
+describe("an agent's History", () => {
+  const closedAt = (minutes: number) => minutesAgo(minutes);
+  const permission = ask('allowed', { opened_seq: 3, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, state: 'answered',
+    decision: 'allow_once', answered_at: closedAt(30), closed_at: closedAt(30), summary: 'Write probe2.txt?',
+    grant: { type: 'file_write', command: null, paths: ['probe2.txt'], hosts: [], remember: null } });
+  const sentBack = ask('sent-back', { kind: 'sign_off', opened_seq: 5, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+    state: 'answered', decision: 'send_back', answered_at: closedAt(10), closed_at: closedAt(10), summary: 'Sign off the ticket draft?',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Name the resume card in the hand-off.' } });
+  const started = ask('started', { kind: 'next_agent', opened_seq: 2, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+    state: 'answered', decision: 'start', answered_at: closedAt(40), closed_at: closedAt(40), summary: 'Start work runs on?',
+    go_pick: { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: 'medium' } });
+
+  /* The sidecar's cursor for the page after the first, which the desktop sends back as it came. */
+  const CURSOR = '1797159389123456_5';
+  const history = () => screen.getByRole('region', { name: /^Your answers to / });
+  const listed = () => within(history()).queryAllByRole('listitem').map(row => row.getAttribute('data-factory-ask'));
+
+  /* Serves each page by its `before`, or `first`; a page that is an Error fails its read. */
+  function serveAnswers(pages: Record<string, { asks: FactoryAsk[]; next_before: string | null } | Error>) {
+    const reads: string[] = [];
+    vi.mocked(readFactoryRoute).mockImplementation(async (path: string) => {
+      if (!path.startsWith('/factory/answers?')) return { kind: 'body', body: { epoch: 1, as_of_seq: 0 } };
+      reads.push(path);
+      const page = pages[new URLSearchParams(path.split('?')[1]).get('before') ?? 'first'];
+      if (page instanceof Error) throw page;
+      return { kind: 'body', body: page };
+    });
+    return reads;
+  }
+
+  it('lists each closed ask beside Terminal, newest first, with its answer, a Send back note and a Start pick', async () => {
+    const reads = serveAnswers({ first: { asks: [sentBack, permission, started], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);
+    const tab = await screen.findByRole('tab', { name: 'History 3' });
+    expect(reads).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
+    await userEvent.click(tab);
+    const rows = within(await screen.findByRole('region', { name: /^Your answers to / })).getAllByRole('listitem');
+    expect(rows.map(row => row.getAttribute('data-factory-ask'))).toEqual(['sent-back', 'allowed', 'started']);
+    expect(rows[0]).toHaveTextContent('Sent back');
+    expect(rows[0]).toHaveTextContent('Your note: “Name the resume card in the hand-off.”');
+    expect(rows[1]).toHaveTextContent('Allowed once');
+    expect(rows[2]).toHaveTextContent('Claude · Medium');
+    expect(rows[2]).toHaveTextContent('Picks');
+    expect(within(rows[0]).getByRole('button', { name: 'Details' })).toBeVisible();
+    expect(within(rows[1]).queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(within(rows[2]).queryByRole('button', { name: 'Details' })).toBeNull();
+  });
+
+  it('shows a question answered in your own words as "Your own answer", with no text of it', async () => {
+    const own = ask('own', { kind: 'question', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      state: 'answered', decision: null, answer_chars: 42, answered_at: closedAt(5), closed_at: closedAt(5), summary: 'Which retry limit?',
+      questions: [{ text: 'Which retry limit?', options: [{ label: 'Three', description: '' }], multi_select: false, is_other: true }] });
+    serveAnswers({ first: { asks: [own], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    const row = await within(await screen.findByRole('region', { name: /^Your answers to / })).findByRole('listitem');
+    expect(row).toHaveTextContent('Which retry limit?');
+    expect(row).toHaveTextContent('Your own answer');
+    expect(row).not.toHaveTextContent('Three');
+  });
+
+  it("opens Details read-only, with no button that answers, and keeps nothing of it while closed", async () => {
+    serveAnswers({ first: { asks: [sentBack], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    const history = await screen.findByRole('region', { name: /^Your answers to / });
+    const row = await within(history).findByRole('listitem');
+    expect(document.querySelector('.factory-ask--history')).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: 'Details' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Sign off' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(dialog).toHaveTextContent('Sent back');
+    await closeDetails();
+    expect(document.querySelector('.factory-ask--history')).toBeNull();
+  });
+
+  it('shows in Details the hand-off the sidecar stored with the answer, not a newer draft the agent sent since', async () => {
+    const answered = { ...sentBack, summary: 'Draft one names the audience.' };
+    const newer = ask('redraft', { kind: 'sign_off', opened_seq: 11, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      summary: 'Draft two names the resume card.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    serveAnswers({ first: { asks: [answered], next_before: null } });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [newer] }} receipt={AGENT} section="history" />);
+    const row = await within(history()).findByRole('listitem');
+    await userEvent.click(within(row).getByRole('button', { name: 'Details' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Draft one names the audience.');
+    expect(dialog).not.toHaveTextContent('Draft two');
+  });
+
+  it("never lists the agent's open ask", async () => {
+    serveAnswers({ first: { asks: [permission], next_before: null } });
+    const waiting = ask('waiting', { opened_seq: 8, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, summary: 'Run npm test?',
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [waiting] }} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('tab', { name: 'History 1' })).toBeVisible();
+    expect(listed()).toEqual(['allowed']);
+  });
+
+  it('leaves out a Start that reopened after a failed launch for as long as it is open again', async () => {
+    serveAnswers({ first: { asks: [permission, started], next_before: null } });
+    const { rerender } = render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [started] }} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('tab', { name: 'History 2' })).toBeVisible();
+    /* The sidecar opens the same ask again under a newer opening; the window keeps the closed one it saw. */
+    const reopened: FactoryAsk = { ...started, state: 'open', opened_seq: 9, decision: null, answered_at: null, closed_at: null, go_pick: null,
+      launch_failure_reason: 'go_check_unanswered' };
+    rerender(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [started, reopened] }} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('tab', { name: 'History 1' })).toBeVisible();
+    expect(listed()).toEqual(['allowed']);
+  });
+
+  it('keeps the asks this window saw close listed when the first page could not load', async () => {
+    serveAnswers({ first: new Error('offline') });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [sentBack] }} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load your answers.');
+    expect(listed()).toEqual(['sent-back']);
+  });
+
+  it("lists the window's closed copy and then the sidecar's copy of one ask as one row, with the sidecar's Send back note", async () => {
+    serveAnswers({ first: { asks: [], next_before: null } });
+    const { rerender } = render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('tab', { name: 'History 0' })).toBeVisible();
+    const reread = serveAnswers({ first: { asks: [sentBack], next_before: null } });
+    /* The stream's copy closes the ask with no note; the sidecar keeps the note on the answered ask. */
+    const live = { ...sentBack, handoff: { ...sentBack.handoff!, note: null } };
+    rerender(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [live] }} receipt={AGENT} section="history" />);
+    await waitFor(() => expect(within(history()).getByRole('listitem')).toHaveTextContent('Your note: “Name the resume card in the hand-off.”'));
+    expect(listed()).toEqual(['sent-back']);
+    expect(screen.getByRole('tab', { name: 'History 1' })).toBeVisible();
+    expect(reread).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
+  });
+
+  it("reads no answers for the coordinator page's Terminal alone", async () => {
+    const reads = serveAnswers({ first: { asks: [permission], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    await act(async () => {});
+    expect(reads).toEqual([]);
+  });
+
+  it('adds an ask that closes in this window, and reads the first page again for its stored answer', async () => {
+    const reads = serveAnswers({ first: { asks: [permission], next_before: null } });
+    const { rerender } = render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    await screen.findByRole('tab', { name: 'History 1' });
+    const closed = { ...sentBack, handoff: { ...sentBack.handoff!, note: null } };
+    rerender(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [closed] }} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('tab', { name: 'History 2' })).toBeVisible();
+    await waitFor(() => expect(reads).toHaveLength(2));
+  });
+
+  it('pages older answers with Show more and counts N+ while more remain', async () => {
+    const reads = serveAnswers({ first: { asks: [sentBack], next_before: CURSOR }, [CURSOR]: { asks: [permission], next_before: null } });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    await screen.findByRole('tab', { name: 'History 1+' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByRole('tab', { name: 'History 2' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(reads[1]).toBe(`/factory/answers?session_id=${AGENT.sessionId}&before=${encodeURIComponent(CURSOR)}`);
+  });
+
+  it('says when Show more could not load its page, and Try again loads it', async () => {
+    const older = { asks: [permission], next_before: null };
+    const pages: Record<string, { asks: FactoryAsk[]; next_before: string | null } | Error> = {
+      first: { asks: [sentBack], next_before: CURSOR }, [CURSOR]: new Error('offline') };
+    serveAnswers(pages);
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    await screen.findByRole('tab', { name: 'History 1+' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    const alert = await within(history()).findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t load your answers.');
+    expect(listed()).toEqual(['sent-back']);
+    pages[CURSOR] = older;
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('tab', { name: 'History 2' })).toBeVisible();
+    expect(within(history()).queryByRole('alert')).toBeNull();
+    expect(listed()).toEqual(['sent-back', 'allowed']);
+  });
+
+  it('says when the answers could not load, and Try again reads them again', async () => {
+    let fail = true;
+    vi.mocked(readFactoryRoute).mockImplementation(async (path: string) => {
+      if (!path.startsWith('/factory/answers?')) return { kind: 'body', body: { epoch: 1, as_of_seq: 0 } };
+      if (fail) throw new Error('offline');
+      return { kind: 'body', body: { asks: [permission], next_before: null } };
+    });
+    render(<FactoryAgentTab {...props} receipt={AGENT} section="history" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load your answers.');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await within(screen.getByRole('region', { name: /^Your answers to / })).findByRole('listitem')).toHaveTextContent('Allowed once');
   });
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { SessionSettings } from './session-settings';
 
 import {
   MEMORY_FOLDER, MEMORY_FOLDER_STATES, SETTINGS_SHAPES, captureStandardsSettings, type CapturedFolderWrite, type MemoryFolderState,
@@ -12,8 +13,8 @@ import {
    module's run at e45d2fda7, the cowork commit this branch builds on, in the
    fixture below. That commit's parsers drop the sidecar's
    auto_memory_directory, so its two columns match. The head must write the
-   base's settings.json byte for byte when no folder is in effect, and add
-   only autoMemoryDirectory, last, to a Claude Code agent's when one is. */
+   base's settings.json plus the Stop mail wait on Claude, and add only
+   autoMemoryDirectory, last, when a folder is in effect. */
 const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'standards-settings-e45d2fda7.json'), 'utf8'),
 ) as StandardsSettingsCapture;
@@ -26,6 +27,23 @@ function settingsText(settings: object): string {
 /* Each write of the session folder, as its kind and its settings.json text. */
 function texts(writes: readonly CapturedFolderWrite[]): [string, string][] {
   return writes.map((write) => [write.kind, settingsText(write.settings)]);
+}
+
+function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings is SessionSettings {
+  return Boolean(settings.hooks);
+}
+
+/* The recorded base predates the mail wait. Pin the single added command on
+   every Claude launch and resume while retaining the original settings comparison. */
+function withMailWait(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
+  return writes.map((write) => {
+    const settings = write.settings;
+    if (!isClaudeSettings(settings)) return write; // Codex writes an empty settings file.
+    const stop = settings.hooks.Stop!;
+    const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
+      args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
+    return { ...write, settings: { ...settings, hooks: { ...settings.hooks, Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
+  });
 }
 
 function find(capture: StandardsSettingsCapture, shape: SettingsShape, memoryFolder: MemoryFolderState): SettingsCase {
@@ -50,16 +68,16 @@ describe('Claude Code’s memory folder in settings.json, both ways', () => {
     }
   });
 
-  it('writes the base’s settings.json byte for byte when no folder is in effect', () => {
+  it('adds the mail wait to the recorded Claude settings when no folder is in effect', () => {
     for (const shape of SETTINGS_SHAPES) {
       expect(find(head, shape, 'none').result).toBe('launched');
-      expect(texts(find(head, shape, 'none').writes)).toEqual(texts(find(base, shape, 'none').writes));
+      expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withMailWait(find(base, shape, 'none').writes)));
     }
   });
 
   it('adds only autoMemoryDirectory, last, to a Claude Code agent’s settings.json when a folder is in effect, and keeps a Codex tab’s empty', () => {
     for (const shape of SETTINGS_SHAPES) {
-      const before = find(base, shape, 'folder').writes;
+      const before = withMailWait(find(base, shape, 'folder').writes);
       const after = find(head, shape, 'folder');
       const codex = shape.startsWith('codex_');
       expect(after.result).toBe('launched');

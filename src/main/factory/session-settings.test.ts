@@ -54,7 +54,8 @@ describe('buildSessionSettings', () => {
       const hook = event === 'PermissionRequest'
         ? { type: 'command', command, timeout, statusMessage: PERMISSION_REQUEST_STATUS }
         : { type: 'command', command, timeout };
-      expect(settings.hooks[event]).toEqual([{ hooks: [hook] }]);
+      const mail = { type: 'command', command: join(HOME, 'bin', 'cowork-mail'), args: ['wait', FOLDER], asyncRewake: true, timeout: 86_400 };
+      expect(settings.hooks[event]).toEqual([{ hooks: event === 'Stop' ? [hook, mail] : [hook] }]);
     }
     expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS, TOOL_GATE_HOOK_TIMEOUT_SECONDS])
       .toEqual([86_400, 1.5, 3, 2]);
@@ -108,8 +109,7 @@ describe('buildSessionSettings', () => {
   it('runs no other hook command', () => {
     const settings = buildSessionSettings(input());
     const commands = Object.values(settings.hooks).flatMap((matchers) => matchers!.flatMap((matcher) => matcher.hooks.map((hook) => hook.command)));
-    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER)]));
-    expect(JSON.stringify(settings)).not.toContain('cowork-mail');
+    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail')]));
   });
 
   it('allows Cowork tools, asks with the given rules, and denies nothing', () => {

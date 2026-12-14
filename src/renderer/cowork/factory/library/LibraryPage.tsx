@@ -27,6 +27,7 @@ import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
 import { LoadError } from './LoadError';
 import { TrayButton, TrayPanel } from './TrayPanel';
+import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
@@ -312,7 +313,7 @@ function Description({
   }
   const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
-  const [history, setHistory] = useState(false);
+  const [versions, setVersions] = useState(false);
   const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -382,11 +383,11 @@ function Description({
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={history} onClick={() => setHistory(!history)}>
-            {t('descriptionEdit.history')}</button>
+          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
+            {t('descriptionEdit.versions')}</button>
         </div>}
       </div>
-      {history && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
+      {versions && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
         readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
         onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
     </div>;
@@ -563,7 +564,9 @@ export function LibraryPage({
   const group = pageGroup(summary.kind);
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
   const inbox = useInboxSnapshot();
+  const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
+    requestResume,
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null, workItemTitle: summary.work_item_title },
   });
@@ -867,6 +870,7 @@ export function LibraryPage({
     {!edit && history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
         version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
+    {popover}
     {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
       onOpenThread={sendId => {
         setDiff(null);

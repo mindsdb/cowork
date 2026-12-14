@@ -213,7 +213,8 @@ describe('the side bar', () => {
     expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
     await userEvent.click(within(group('Needs you')).getByRole('button', { name: /A asks/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
-    expect(await screen.findByText(/· Answered$/)).toBeVisible();
+    /* The answered sign-off leaves the page for its History. */
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: /^Inbox$/ }));
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
@@ -397,7 +398,7 @@ describe('the side bar', () => {
     } finally { unsubscribe(); }
   });
 
-  it('recovers a question that expired before the first visit and drops it on account change', async () => {
+  it('keeps a question that expired before the first visit off the work item page, and drops it on account change', async () => {
     const expired = ask('ended', {
       kind: 'question', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), state: 'expired',
       summary: 'Which commit?', opened_seq: 20, source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(12),
@@ -406,9 +407,9 @@ describe('the side bar', () => {
     const view = render(<Window storeKey="account-1" />);
     await openStream();
     await userEvent.click(within(screen.getByRole('list', { name: 'Needs you' })).getByRole('button', { name: /A asks/ }));
-    expect(await screen.findByText('Which commit?')).toBeVisible();
-    expect(screen.getByText(/^Expired at /)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Open the agent' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'A asks' })).toBeVisible();
+    /* An expired ask is closed, so the page's History holds it. */
+    expect(screen.queryByText('Which commit?')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
     state = fourGroups();
     view.rerender(<Window storeKey="account-2" />);
@@ -418,7 +419,7 @@ describe('the side bar', () => {
   });
 
   it.each(['work item page', 'agent tab'])(
-    'shows an Anton ask that a quit withdrew as Cowork restarted on the %s, from the snapshot alone',
+    'keeps an Anton ask that a quit withdrew off the %s, and the agent tab lists it in History as Cowork restarted, from the snapshot alone',
     async surface => {
       /* A window that loads after a quit and relaunch never hears the
          ask.withdrawn, so only the snapshot names the close: its
@@ -446,8 +447,12 @@ describe('the side bar', () => {
         const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
         await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
       }
-      expect(await screen.findByText(/· Cowork restarted$/)).toBeVisible();
-      expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+      if (surface === 'agent tab') {
+        await userEvent.click(await screen.findByRole('tab', { name: /^History/ }));
+        expect(await within(screen.getByRole('region', { name: /^Your answers to / })).findByRole('listitem'))
+          .toHaveTextContent('Cowork restarted');
+      } else expect(await screen.findByRole('heading', { name: 'A asks' })).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'Anton asked: Which database?' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
       expect(screen.queryByText(/Anton waits/)).toBeNull();
@@ -499,8 +504,7 @@ describe('the side bar', () => {
     const choice = screen.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
-    expect(await screen.findByText(/· Answered$/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'part b' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'part b' })).toBeNull());
     const posts = calls.mock.calls.filter(([, options]) => options?.method === 'POST');
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: ['part b'], text: null }] });
@@ -1204,9 +1208,9 @@ describe('Work items and the work item page', () => {
   }
 
   it.each([
-    ['Allow once', 'allow_once', 'Allowed once by you'],
-    ['Deny', 'deny', 'Denied by you'],
-  ])('answers %s on the work item and keeps the outcome after the ask leaves Needs you', async (label, decision, outcome) => {
+    ['Allow once', 'allow_once', 'Allowed once by you', 'Allowed once'],
+    ['Deny', 'deny', 'Denied by you', 'Denied'],
+  ])('answers %s on the work item, and the answered ask leaves the page for its History', async (label, decision, outcome, answered) => {
     state.open_asks = [commandAsk(), ask('ask-b', {
       work_item_id: workItemUuid(2), session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
     }), ask('wrong-project', {
@@ -1234,8 +1238,12 @@ describe('Work items and the work item page', () => {
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
     });
-    expect(await page.findByText(new RegExp(`· ${outcome}$`))).toBeVisible();
-    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    /* The answered ask leaves the work item page for its History. */
+    await waitFor(() => expect(page.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull());
+    expect(page.queryByText(new RegExp(`· ${outcome}$`))).toBeNull();
+    await userEvent.click(page.getByRole('tab', { name: /^History/ }));
+    const history = page.getByRole('region', { name: 'Your answers on this work item' });
+    expect(await within(history).findByRole('listitem')).toHaveTextContent(answered);
   });
 
   it('keeps the Start proposal, agent question and incoming Claude permission on the same work item', async () => {
@@ -1279,7 +1287,7 @@ describe('Work items and the work item page', () => {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
     });
     view.rerender(<Window />);
-    expect(await screen.findByText(/· Agent reports it moved on$/)).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull());
     expect(reads()).toBe(before + 1);
     expect(Stream.instances).toHaveLength(1);
   });
@@ -1295,7 +1303,7 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
-  it('opens the requesting agent’s Terminal and keeps its tab answer on the work-item card', async () => {
+  it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
     state.open_asks = [commandAsk()];
     const agent = {
       sessionId: 'b1', name: 'build-2', workItemId: workItemUuid(2), flowAgent: 'build', cliVersion: '2.1.322',
@@ -1320,7 +1328,8 @@ describe('Work items and the work item page', () => {
     });
     await userEvent.click(sidebar.getByRole('button', { name: /A asks/ }));
     expect(screen.queryByTestId('terminal')).toBeNull();
-    expect(await page.findByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(await page.findByRole('heading', { name: 'A asks' })).toBeVisible();
+    expect(page.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });

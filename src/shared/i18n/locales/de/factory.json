@@ -160,6 +160,7 @@
       "small_fix": "Drei Agenten für eine kleine Korrektur",
       "debug": "Drei Agenten für die Fehlersuche",
       "pr_review": "Ein Agent für ein PR-Review",
+      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
       "refactor": "Drei Agenten für ein Refactoring",
       "tests": "Drei Agenten für Tests",
       "docs": "Drei Agenten für Dokumentation",
@@ -176,6 +177,7 @@
       "small_fix": "Kleine Korrektur",
       "debug": "Fehlersuche",
       "pr_review": "PR-Review",
+      "pr_fix": "Meinen PR korrigieren",
       "refactor": "Refactoring",
       "tests": "Tests",
       "docs": "Dokumentation",
@@ -193,6 +195,14 @@
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
+    },
+    "prFixRefusals": {
+      "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
+      "pr_out_of_project": "Dieser PR liegt in keinem der Repositorys von {project}.",
+      "pr_unreadable": "Cowork konnte diesen PR nicht von GitHub lesen. Prüfen Sie die GitHub-Verbindung von {project} in den Projekteinstellungen.",
+      "pr_not_open": "Dieser PR ist geschlossen. „Meinen PR korrigieren“ arbeitet mit einem offenen PR.",
+      "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
+      "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt"
@@ -500,7 +510,11 @@
       "unreadable": "nicht lesbar",
       "updateToRecord": "aktualisieren, um diesen Tab vollständig aufzuzeichnen",
       "current": "aktuell",
-      "apiMismatch": "API {actual}, erwartet {expected}",
+      "apiDiffers": "API weicht ab",
+      "sidecarLacks": "Dienst fehlt {markers}",
+      "desktopLacks": "dieser App fehlt {markers}",
+      "bothLack": "Dienst fehlt {sidecarMarkers}; dieser App fehlt {desktopMarkers}",
+      "predatesMarkers": "API {version}, vor API-Markern",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -751,6 +765,7 @@
   },
   "workspace": {
     "splitRight": "Nach rechts teilen",
+    "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
     "resizeTerminal": "Terminalgröße ändern",
@@ -914,7 +929,11 @@
       "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
       "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
       "none": "kein Verfasser: Sie haben diese Seite geschrieben",
-      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
+      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version",
+      "resume": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
+      "resumeWithCoordinator": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen.",
+      "resumeWithCoordinatorNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen."
     },
     "reasons": {
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
@@ -1150,6 +1169,8 @@
     "taken": "In {repo} belegt schon ein Branch den Namen {name}. Ändern Sie den Namen, um „Starten“ einzuschalten.",
     "unreachable": "Cowork konnte das Remote von {repo} nicht erreichen, um den Namen zu prüfen. „Starten“ prüft ihn erneut.",
     "missing": "{repo} gehört nicht mehr zu diesem Projekt oder hat auf diesem Computer keinen Checkout. Beheben Sie das in den Projekteinstellungen, um „Starten“ einzuschalten.",
+    "checkedOut": "Wechseln Sie {repo} zuerst von {branch} weg: „Meinen PR korrigieren“ arbeitet auf diesem Branch in einem eigenen Ordner.",
+    "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
     "gitFailed": "Cowork konnte den Branch in {repo} nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
     "gitFailedAnywhere": "Cowork konnte den Branch nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
@@ -1414,5 +1435,42 @@
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"
+  },
+  "history": {
+    "tab": "Verlauf",
+    "title": "Ihre Antworten an {agent}",
+    "titleWorkItem": "Ihre Antworten zu diesem Arbeitselement",
+    "order": "· neueste zuerst",
+    "empty": "Noch keine Antworten. Jede Anfrage, die Sie beantworten, landet hier.",
+    "loading": "Ihre Antworten werden geladen…",
+    "failed": "Ihre Antworten konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "showMore": "Mehr anzeigen",
+    "note": "Ihre Notiz: „{note}“",
+    "byAuto": "{answer} · durch Auto",
+    "kinds": {
+      "sign_off": "Freigabe",
+      "picks": "Auswahl"
+    },
+    "answers": {
+      "allow": "Erlaubt",
+      "own": "Ihre eigene Antwort",
+      "allow_once": "Einmal erlaubt",
+      "allow_rule": "Immer erlaubt",
+      "deny": "Abgelehnt",
+      "start": "Gestartet",
+      "not_now": "Nicht jetzt",
+      "sign_off": "Freigegeben",
+      "send_back": "Zurückgeschickt",
+      "rerun": "Erneut ausgeführt",
+      "approve_review_edits": "Änderungen genehmigt",
+      "keep": "Behalten",
+      "revert": "Zurückgesetzt",
+      "end_agent": "Agent beendet",
+      "keep_running": "Läuft weiter",
+      "save": "Gespeichert",
+      "edit": "Bearbeitet und gespeichert",
+      "drop": "Verworfen"
+    }
   }
 }
