@@ -20,7 +20,10 @@ vi.mock('../api', () => ({
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const version = () => json({ factory_api_version: 1, branch: 'factory-m0', commit: SHA });
+const MARKERS = ['api-markers', 'factory-api-110'];
+const version = (digest = '0123456789ab', markers = MARKERS) => json({
+  factory_api_version: digest, factory_api_markers: markers, branch: 'factory-m0', commit: SHA,
+});
 const notFound = () => json({ detail: 'Not Found' }, 404);
 const serverError = () => json({ detail: 'starting' }, 503);
 
@@ -79,7 +82,7 @@ describe('useFactoryVersion', () => {
     const view = renderHook(() => useFactoryVersion());
     expect(view.result.current.result).toBeNull();
     await waitFor(() => expect(view.result.current.result)
-      .toEqual({ kind: 'version', version: '1', branch: 'factory-m0', commit: SHA }));
+      .toEqual({ kind: 'version', version: '0123456789ab', markers: MARKERS, branch: 'factory-m0', commit: SHA }));
   });
 
   it('shares one read between two readers mounted together', async () => {
@@ -159,9 +162,9 @@ describe('useFactoryVersion', () => {
     const view = renderHook(() => useFactoryVersion());
     await waitFor(() => expect(view.result.current.result?.kind).toBe('version'));
 
-    vi.mocked(authFetch).mockImplementation(async () => json({ factory_api_version: 2, branch: 'factory-m0', commit: SHA }));
+    vi.mocked(authFetch).mockImplementation(async () => version('ba9876543210', [...MARKERS, 'newer-marker']));
     act(() => { rereadFactoryVersion(); });
-    await waitFor(() => expect(view.result.current.result).toMatchObject({ kind: 'version', version: '2' }));
+    await waitFor(() => expect(view.result.current.result).toMatchObject({ kind: 'version', version: 'ba9876543210' }));
     expect(authFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -174,7 +177,7 @@ describe('useFactoryVersion', () => {
     act(() => { rereadFactoryVersion(); });
     await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
     await act(async () => {});
-    expect(view.result.current.result).toMatchObject({ kind: 'version', version: '1' });
+    expect(view.result.current.result).toMatchObject({ kind: 'version', version: '0123456789ab' });
   });
 
   it('reads a rejected transport as failed and can read again after it', async () => {
