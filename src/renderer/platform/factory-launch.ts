@@ -34,6 +34,8 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   onOpened: () => () => {},
   /* A shell without restore relaunches nothing, shows no restore card or
      extra folder notice, never asks before a quit and pushes no relaunch. */
+  previewStoppedAgent: async () => null,
+  continueStoppedAgent: async () => ({ ok: false, reason: 'unavailable' }),
   resumeAgent: async () => ({ ok: false, reason: 'unavailable' }),
   restoreCard: async () => null,
   dismissRestoreCard: async () => {},

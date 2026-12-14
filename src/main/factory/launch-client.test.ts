@@ -10,7 +10,7 @@ import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/serv
 import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
-  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, sidecarTakesConfigDir, type SidecarTarget,
+  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript, sidecarTakesConfigDir, type SidecarTarget,
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -740,6 +740,22 @@ describe('the restorable list', () => {
     expect(init.headers).toEqual(TARGET.headers);
   });
 
+  it('opts into stopped transcript inspection only for the startup pass', async () => {
+    const row = restorable({ inspect_only: true, state: 'stopped' });
+    const fetch = vi.fn(async () => json(200, { tabs: [row] }));
+    expect(await client(fetch).restorableTabs(true)).toEqual({ ok: true, tabs: [row] });
+    expect(fetch).toHaveBeenCalledWith(TARGET.origin + '/api/v1/factory/hosted-tabs/restorable?include_stopped=true', expect.anything());
+  });
+
+  it('records a missing transcript against the recorded launch and conversation', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const row = restorable();
+    expect(await reportMissingTranscript({ sidecar: () => TARGET, fetch }, row)).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(TARGET.origin + '/api/v1/factory/sessions/' + row.session_id + '/resume/missing-transcript',
+      expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ [FACTORY_SIGNED_IN_HEADER]: '1' }),
+        body: JSON.stringify({ launch_seq: row.launch_seq, harness_session_id: row.harness_session_id }) }));
+  });
+
   it('reads an empty list', async () => {
     expect(await client(vi.fn(async () => json(200, { tabs: [] }))).restorableTabs()).toEqual({ ok: true, tabs: [] });
   });
@@ -755,6 +771,7 @@ describe('the restorable list', () => {
     ['flow_agent', { flow_agent: 'planner' }],
     ['work_item_title', { work_item_title: 7 }],
     ['state', { state: 'asleep' }],
+    ['interrupted_step', { interrupted_step: 'yes' }],
     ['tab_open', { tab_open: 'yes' }],
     ['pid', { pid: -1 }],
     ['harness_session_id', { harness_session_id: 'not-a-uuid' }],

@@ -144,7 +144,8 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
         : t('stop.lines.stop_wrap_up_unfinished', { ns: 'factory' });
     case 'stopped_wrote_note':
       return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: clockTime(agent.state_since, locale) });
-    case 'interrupted': return t('line.interrupted');
+    case 'transcript_missing': return t('resumeNote.replacement');
+    case 'interrupted': case 'interrupted_step': return t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');
     case 'failed_exit': return args.exit_code === null ? t('line.failed') : t('line.failedExit', { code: args.exit_code });

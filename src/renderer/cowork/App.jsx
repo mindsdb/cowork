@@ -73,6 +73,7 @@ import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
 import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
+import { AgentResumeProvider } from './factory/resume/AgentResume';
 import { FactoryProjectSettingsProvider } from './factory/projectSettings/FactoryProjectSettings';
 import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
@@ -9247,7 +9248,9 @@ function AppCore() {
                   onOpenSkills={openFactorySkills}
                   onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
                 >
-                  <CoworkRouterProvider router={routerRef.current} />
+                  <AgentResumeProvider scope={codeSkillScopeKey}>
+                    <CoworkRouterProvider router={routerRef.current} />
+                  </AgentResumeProvider>
                 </FactoryProjectSettingsProvider>
               </CoworkProvider>
             </UnifiedProjectsContext.Provider>

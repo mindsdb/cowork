@@ -794,8 +794,17 @@ export interface RestorableTab {
   readonly work_item_title: string | null;
   /* The coordinator's Cowork project label; null for every other agent. */
   readonly project_label: string | null;
-  /* The agent's state before Cowork closed. */
+  /* The agent's state before Cowork closed. An older sidecar omits the
+     interrupted-step check, so its restore card offers no automatic input. */
   readonly state: SessionState;
+  readonly interrupted_step?: boolean;
+  /* A retained Stopped conversation is checked on startup but never relaunched. */
+  readonly inspect_only?: boolean;
+  readonly claude_config_dir?: string | null;
+  /* Older sidecars omit the metadata used to check for a missing transcript. */
+  readonly project_id?: string;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly conversation_empty?: boolean;
   readonly tab_open: boolean;
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
@@ -865,6 +874,7 @@ interface RelaunchAnswerFields {
    --resume` on its recorded session. It names a Codex tab's fields too,
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
   /** Older Claude sessions use their personal login. */
   readonly launch_mode?: 'own_login' | 'mindshub';
