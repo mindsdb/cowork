@@ -217,6 +217,11 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-byline__add:hover, .doc-byline__add:focus-visible { background: var(--doc-hover); color: var(--ink-2); }
 
+/* The editable root over the blocks: the caret shows, not a focus ring. */
+.doc-blocks { outline: none; }
+/* A block that is not text, where the root's editing stops; no box of its own. */
+.doc-island { display: contents; }
+
 /* A block: the gutter (handle + add) floats in the page's left padding. */
 .doc-block {
   position: relative;
@@ -226,6 +231,9 @@ body[data-theme="dark"] .doc-root {
 /* A block an open comment is on, while the comments panel is open; an agent's
    write still flashes over it. */
 .doc-block--commented { background: color-mix(in srgb, var(--warning-border) 30%, transparent); }
+/* A block the agent is editing on the person's request: read-only until its write lands. */
+.doc-block--locked { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.doc-block--locked .doc-editable { cursor: default; }
 .doc-block--flash { background: var(--doc-flash); transition: none; }
 .doc-block--selected { background: var(--doc-select); }
 /* Comment mode: the block under the pointer is what a click comments on. */
@@ -257,6 +265,7 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-gutter__btn:hover { background: var(--doc-hover); color: var(--ink-2); }
 .doc-block--heading > .doc-gutter { top: calc(0.4em); }
+.doc-gutter--locked { opacity: 1; align-items: center; height: 24px; padding-right: 4px; color: var(--accent); }
 
 /* Editable text */
 .doc-editable { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.65em; }

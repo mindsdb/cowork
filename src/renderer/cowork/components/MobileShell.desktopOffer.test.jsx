@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 // A phone's browser renders MobileShell instead of the sidebar, so Code mode
 // needs its own row in the drawer. The native mobile app and a self-hosted
@@ -27,7 +27,7 @@ const analytics = vi.hoisted(() => ({
 }));
 vi.mock('../lib/analytics', () => analytics);
 
-import MobileShell from './MobileShell';
+import MobileShell, { isTextEntry } from './MobileShell';
 
 const baseProps = { route: 'home', tasks: [], projects: [], scheduled: [], artifacts: [] };
 
@@ -112,6 +112,30 @@ describe('the round button (ENG-4923)', () => {
     expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
   });
 
+  // ENG-5288: with the keyboard up, the button sat on the composer's Send.
+  it('tucks away while a text field has focus, with the call in the top bar meanwhile', () => {
+    render(
+      <MobileShell {...baseProps} callShortcut={call} callPays>
+        <textarea aria-label="Message" />
+      </MobileShell>,
+    );
+    const box = screen.getByRole('textbox', { name: 'Message' });
+
+    act(() => box.focus());
+    expect(document.querySelector('.mshell__fab')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Call Anton' })).toHaveClass('mshell__call');
+
+    act(() => box.blur());
+    expect(screen.getByRole('button', { name: 'Call Anton' })).toHaveClass('mshell__fab--call');
+  });
+
+  it('tucks away the New task button while typing too', () => {
+    render(<MobileShell {...baseProps}><input aria-label="Search" /></MobileShell>);
+    expect(document.querySelector('.mshell__fab')).not.toBeNull();
+    act(() => screen.getByRole('textbox', { name: 'Search' }).focus());
+    expect(document.querySelector('.mshell__fab')).toBeNull();
+  });
+
   it('stays New task without credits for voice', () => {
     render(<MobileShell {...baseProps} callShortcut={call}>content</MobileShell>);
     expect(screen.getByRole('button', { name: 'Call Anton' })).not.toHaveClass('mshell__fab--call');
@@ -120,3 +144,20 @@ describe('the round button (ENG-4923)', () => {
   });
 });
 
+
+describe('isTextEntry', () => {
+  const el = (html) => { const host = document.createElement('div'); host.innerHTML = html; return host.firstElementChild; };
+  it('is a field that brings up the keyboard', () => {
+    expect(isTextEntry(el('<textarea></textarea>'))).toBe(true);
+    expect(isTextEntry(el('<input>'))).toBe(true);
+    expect(isTextEntry(el('<input type="search">'))).toBe(true);
+  });
+  it('is not a button, a checkbox, a read-only field or nothing', () => {
+    expect(isTextEntry(el('<input type="checkbox">'))).toBe(false);
+    expect(isTextEntry(el('<input type="submit">'))).toBe(false);
+    expect(isTextEntry(el('<textarea readonly></textarea>'))).toBe(false);
+    expect(isTextEntry(el('<button>Go</button>'))).toBe(false);
+    expect(isTextEntry(null)).toBe(false);
+    expect(isTextEntry(document.body)).toBe(false);
+  });
+});

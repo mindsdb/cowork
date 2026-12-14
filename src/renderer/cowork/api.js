@@ -15,7 +15,7 @@ import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
@@ -250,6 +250,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  * @property {string|null} [retry_at] When that wait ends, as an offset-bearing
  *   ISO 8601 instant.
  * @property {string} [reset_at] When a spent allowance refills.
+ * @property {string} [balance_use] 'off' on a plan stop whose subscriber has not turned on balance use.
  * @property {string} [budget_scope] Whose budget a budget_exceeded stop spent.
  * @property {string} [budget_period] That budget's period: day, month or year.
  * @property {string} [budget_model] The model a per-model budget caps (its alias).
@@ -431,6 +432,10 @@ function _hydrateAssistantEvents(messages) {
           providerLabel: failed?.providerLabel ?? null,
           retryAfter: failed?.retryAfter ?? null,
           resetAt: failed?.resetAt ?? null,
+          // Plan stop fields, so a reloaded stop renders the live card.
+          allowanceWindow: failed?.allowanceWindow ?? null,
+          requiredTier: failed?.requiredTier ?? null,
+          balanceUse: failed?.balanceUse ?? null,
           budgetScope: failed?.budgetScope ?? null,
           budgetPeriod: failed?.budgetPeriod ?? null,
           budgetModel: failed?.budgetModel ?? null,
@@ -2612,6 +2617,20 @@ export async function deleteSkillDraft(projectName, slug) {
   return req(`/projects/${enc(projectName)}/skill_drafts/${enc(slug)}`, { method: 'DELETE' });
 }
 
+// Microsoft Teams (Bot): the signed-in person's opt-in to asking from Teams.
+// The self-hosted recording proxy answers this route, never Cowork.
+export async function fetchTeamsBotConnection() {
+  return req('/teams-connection');
+}
+
+export async function connectTeamsBot() {
+  return req('/teams-connection', { method: 'POST' });
+}
+
+export async function disconnectTeamsBot() {
+  return req('/teams-connection', { method: 'DELETE' });
+}
+
 export async function fetchDatasources() {
   const data = await req('/connectors/connections/');
   return { connections: Array.isArray(data) ? data : [] };
@@ -2685,7 +2704,8 @@ async function mainBridgeResult(result, path) {
       headers: { get: (h) => (h.toLowerCase() === 'retry-after' ? result.retryAfter : null) },
     }, `API ${path} returned ${result.status}`);
   }
-  throw new Error(result.reason);
+  // Main answers without a status only when it never reached the server.
+  throw Object.assign(new Error(result.reason), { code: NO_SERVER_ANSWER_CODE });
 }
 
 // Pages and databases matching `query` in one Notion connection's workspace,
@@ -4291,6 +4311,7 @@ export const MOCK_DATA = {
     proactiveDashboards: false,
     actFirst: true,
     inlineVisuals: true,
+    proactiveMode: true,
     anthropicApiKey: '',
     openaiApiKey: '',
     providers: [],

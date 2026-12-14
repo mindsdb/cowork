@@ -97,6 +97,14 @@
 }
 .doc-banner--info { background: var(--accent-bg); color: var(--info-text); border-color: var(--info-border); }
 .doc-banner__spacer { flex: 1; }
+/* Above chart tooltips and the tab rail's resizer, under the floating toolbars.
+   The dark theme's tints are translucent: the page would show through. */
+.doc-banner--float {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+  box-shadow: var(--shadow-sm);
+  background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface);
+}
+.doc-banner--float.doc-banner--info { background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--surface); }
 
 /* A narrow pane gives the page a narrower gutter. */
 .doc-root--narrow .doc-page { --doc-gutter: 48px; padding-top: 24px; }

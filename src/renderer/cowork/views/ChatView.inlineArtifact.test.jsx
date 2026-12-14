@@ -63,6 +63,13 @@ const step = (overrides = {}) => ({
 
 const card = (overrides) => artifactStepToCard(step(overrides), '/proj');
 
+async function renderWithLiveFrame(ui) {
+  await act(async () => { render(ui); });
+  const frame = screen.getByTestId('artifact-inline-preview').querySelector('iframe');
+  expect(frame?.contentWindow).toBeTruthy();
+  return frame;
+}
+
 // Every observed card is in view at once: the lazy mount is tested with
 // the preview itself.
 class InViewObserver {
@@ -102,8 +109,7 @@ describe('ArtifactCard inline mode', () => {
 
   it('opens the viewer on the place the live page is at', async () => {
     const onOpen = vi.fn();
-    render(<ArtifactCard artifact={card({ display: 'inline' })} onOpen={onOpen} />);
-    const frame = await screen.findByTitle('Revenue by month');
+    const frame = await renderWithLiveFrame(<ArtifactCard artifact={card({ display: 'inline' })} onOpen={onOpen} />);
     // The preview shim's view report, from the card's own frame.
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
@@ -238,8 +244,7 @@ describe('ArtifactCard superseded inline card', () => {
 describe('ArtifactCard inline Submit', () => {
   it("sends the page's submit to the card's handler with the artifact", async () => {
     const onInlineSubmit = vi.fn();
-    render(<ArtifactCard artifact={card({ display: 'inline' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />);
-    const frame = await screen.findByTitle('Revenue by month');
+    const frame = await renderWithLiveFrame(<ArtifactCard artifact={card({ display: 'inline' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />);
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
         source: frame.contentWindow,

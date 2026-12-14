@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { usePublish } from './usePublish';
+import { notifiedFromAnswer, usePublish } from './usePublish';
 import { OWNED_BY_OTHER_USER_MESSAGE } from './publishErrors';
 import { accessSummaryLabel } from './AccessChooser';
 
@@ -448,5 +448,24 @@ describe('usePublish: a share with everyone refused', () => {
 
     expect(result.current.error).toBe(REASON);
     expect(result.current.modified).toBe(true);
+  });
+});
+
+describe('notifiedFromAnswer: whether a save says the people it asked to email were emailed', () => {
+  const asked = { notify: { user_ids: ['u1'], emails: [] } };
+
+  it('takes the answer at its word when people were to be emailed', () => {
+    expect(notifiedFromAnswer({ notified: true }, asked)).toBe(true);
+    expect(notifiedFromAnswer({ notified: false }, asked)).toBe(false);
+  });
+
+  it('does not know when the server does not say', () => {
+    expect(notifiedFromAnswer({}, asked)).toBeNull();
+    expect(notifiedFromAnswer(null, asked)).toBeNull();
+  });
+
+  it('is null when nobody was to be emailed, whatever the answer says', () => {
+    expect(notifiedFromAnswer({ notified: true }, { mode: 'public' })).toBeNull();
+    expect(notifiedFromAnswer({ notified: true }, { notify: { user_ids: [], emails: [] } })).toBeNull();
   });
 });

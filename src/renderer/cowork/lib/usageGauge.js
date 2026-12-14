@@ -107,11 +107,17 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const plan = planOf(usage);
   const paid = isPaidPlan(plan);
   const noAllowance = !paid && usage.freeTokens?.limit === 0;
-  const limits = noAllowance ? [] : limitsOf(usage, plan).sort((a, b) => ORDER.indexOf(a.window) - ORDER.indexOf(b.window));
-  const tightest = tightestOf(limits);
-  const canPay = walletCanPay(usage);
+  const windows = noAllowance ? [] : limitsOf(usage, plan).sort((a, b) => ORDER.indexOf(a.window) - ORDER.indexOf(b.window));
+  const tightest = tightestOf(windows);
+  // Balance use off (ENG-4707): past the plan, the balance never pays.
+  const balanceUseOff = paid && plan.useBalanceBeyondPlan === false;
+  const canPay = !balanceUseOff && walletCanPay(usage);
   const covered = !noAllowance && allowanceCovers(model, coveredByTier, plan);
   const spent = !!tightest && tightest.fractionLeft <= 0;
+  // A task needs room in every limit, so one with room waits on a used-up one.
+  const limits = spent
+    ? windows.map((limit) => (limit.fractionLeft > 0 ? { ...limit, waitingOn: tightest.window } : limit))
+    : windows;
 
   let reason = null;
   if (noAllowance) reason = 'no_allowance';
@@ -123,14 +129,14 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   // Running out only stops a task when the balance can't take over.
   // A member who may not read the wallet gets auth's yes or no without a
   // figure: a yes means the balance takes over, the same as a figure would.
-  const carried = covered && (balanceCarriesNextTask(usage.balance, usage.autoTopUp)
+  const carried = covered && !balanceUseOff && (balanceCarriesNextTask(usage.balance, usage.autoTopUp)
     || (!usage.balance && usage.walletCanConsume === true));
   // A limit the next task does not draw on (a model outside the plan) is never
   // the warning, and nor is a used-up one the balance carries on past.
   const limitTone = !tightest ? 'ok'
     : reason === 'outside_plan' || (balancePays && spent) ? 'quiet'
       : limitToneOf(tightest.fractionLeft, { carried });
-  const tone = reason !== null ? balanceToneOf(usage) : limitTone;
+  const tone = reason !== null ? (balanceUseOff ? 'danger' : balanceToneOf(usage)) : limitTone;
   const time = tightest && tightest.fractionLeft <= GAUGE_LOW_FRACTION ? formatResetTime(tightest.resetsAt, now) : null;
 
   return {
@@ -145,6 +151,7 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     reason,
     balancePays,
     willStop,
+    balanceUseOff,
     tone,
     limitTone,
     showTime: !!time,

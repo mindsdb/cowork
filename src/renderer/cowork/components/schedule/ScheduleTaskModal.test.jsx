@@ -29,12 +29,28 @@ const pick = async (select, name) => {
 };
 
 describe('ScheduleTaskModal — what, then when', () => {
-  it('asks for the prompt first, and requires it', async () => {
-    const { onSubmit } = renderModal();
-    expect(screen.getByLabelText(/What should Anton do/)).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
-    expect(await screen.findByText(/Tell Anton what to do/)).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+  it('focuses the prompt and brings its error into view on every rejected attempt', async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const { onSubmit } = renderModal();
+      expect(screen.getByLabelText(/What should Anton do/)).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+      const message = await screen.findByText(/Tell Anton what to do/);
+      expect(onSubmit).not.toHaveBeenCalled();
+      // The message ends a body that scrolls, so it is brought into view.
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+
+      scrollIntoView.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it('reads the schedule back with its time zone and next runs, and sends the first of them', async () => {

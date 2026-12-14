@@ -204,6 +204,27 @@ describe('deriveUsageGauge: the balance paying', () => {
   });
 });
 
+describe('deriveUsageGauge: a limit with room waits on a used-up one', () => {
+  const waiting = (g) => Object.fromEntries(g.limits.map((l) => [l.window, l.waitingOn ?? null]));
+
+  it('pauses the 5-hour limit while the weekly one is used up', () => {
+    const g = gauge(read({ plan: plan('plus', 4, 100), balance: balance(247.94) }));
+    expect(waiting(g)).toEqual({ '5h': '7d', '7d': null });
+    // The panel finds the used-up row by identity, for its tone and time.
+    expect(g.limits).toContain(g.tightest);
+  });
+
+  it('pauses the weekly limit while the 5-hour one is used up, whether or not anything can pay', () => {
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 40), balance: balance(18.6) })))).toEqual({ '5h': null, '7d': '5h' });
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 40), balance: balance(0) })))).toEqual({ '5h': null, '7d': '5h' });
+  });
+
+  it('pauses nothing while every limit has room, or when every limit is used up', () => {
+    expect(waiting(gauge(read({ plan: plan('plus', 90, 95), balance: balance(0) })))).toEqual({ '5h': null, '7d': null });
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 100), balance: balance(0) })))).toEqual({ '5h': null, '7d': null });
+  });
+});
+
 describe('gaugeModelId: the model the screen on show will send with', () => {
   const base = { codeDefaultModel: 'gpt-terra', route: 'home', taskModel: { id: 'opus' }, composerModel: { id: 'mindshub_air' } };
 
@@ -219,5 +240,24 @@ describe('gaugeModelId: the model the screen on show will send with', () => {
     expect(gaugeModelId({ ...base, code: false, route: 'task' })).toBe('opus');
     expect(gaugeModelId({ ...base, code: false, route: 'home' })).toBe('mindshub_air');
     expect(gaugeModelId({ ...base, code: false, route: 'projects' })).toBe('mindshub_air');
+  });
+});
+
+describe('deriveUsageGauge: balance use off (ENG-4707)', () => {
+  const off = (p) => ({ ...p, useBalanceBeyondPlan: false });
+
+  it('stops, not pays, past a used-up limit even with money in the balance', () => {
+    const g = gauge(read({ plan: off(plan('plus', 100, 40)), balance: balance(9.8) }));
+    expect(g).toMatchObject({ reason: 'limit_spent', balancePays: false, willStop: true, balanceUseOff: true, source: 'plan', tone: 'danger' });
+  });
+
+  it('stops on a model outside the plan', () => {
+    const g = gauge(read({ plan: off(plan('plus', 10, 10)), balance: balance(9.8) }), { model: 'opus', coveredByTier: 'pro' });
+    expect(g).toMatchObject({ reason: 'outside_plan', balancePays: false, willStop: true });
+  });
+
+  it('lets the balance pay as before once the setting is on', () => {
+    const g = gauge(read({ plan: { ...plan('plus', 100, 40), useBalanceBeyondPlan: true }, balance: balance(9.8) }));
+    expect(g).toMatchObject({ balancePays: true, willStop: false, balanceUseOff: false });
   });
 });

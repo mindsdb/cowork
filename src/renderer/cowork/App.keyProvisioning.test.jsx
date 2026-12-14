@@ -91,6 +91,7 @@ vi.mock('./lib/analytics', () => ({
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
 /** Mounts App and runs the SSO sign-in from the settings header. */
 async function signIn(user) {
@@ -100,6 +101,8 @@ async function signIn(user) {
 }
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();
   spies.trackKeyProvisioningRefused.mockClear();
   spies.mindshubLogin.mockReset().mockResolvedValue({ ok: true });

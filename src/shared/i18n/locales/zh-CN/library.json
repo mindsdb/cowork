@@ -64,9 +64,8 @@
     },
     "team": "团队",
     "teams": "团队",
-    "invite": "邀请 {email}",
     "add": "添加 {email}",
-    "outside": "（{org} 外部）",
+    "outsideAccess": "仅获得访问权限，不会加入{org}",
     "peopleIn": "{org} 的成员",
     "noOneElse": "{org} 中还没有其他成员。",
     "invitePeople": "邀请成员 ↗",
@@ -499,7 +498,8 @@
     "cloudAvailable": "可在此使用（MindsHub Cloud）",
     "available": "可用的连接器",
     "featured": "精选",
-    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器"
+    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器",
+    "bot": "机器人"
   },
   "sharepoint": {
     "folderListFailed": "无法列出此文件夹的内容。",
@@ -546,6 +546,18 @@
       "skipped": "已跳过 {count, plural, other {# 项}}：",
       "done": "完成"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams（机器人）",
+    "about": "在 Teams 聊天和频道中向 {name} 提问。这是一个机器人，不是数据连接器：{name} 无法读取你的 Teams 消息。",
+    "notConnected": "先连接，然后在 Teams 中给 {name} 发一条消息。你的 Teams 账户会通过 Microsoft 登录名与此账户匹配，该登录名必须是你的 {name} 邮箱。",
+    "waiting": "此处已连接。在 Teams 中给 {name} 发一条消息即可完成：这会把你的 Teams 账户与此账户关联。",
+    "connected": "已连接。在 Teams 中向 {name} 提问。",
+    "connectedAs": "已以 {teamsName} 身份连接。",
+    "connect": "连接",
+    "disconnect": "断开连接",
+    "close": "关闭",
+    "unavailable": "Teams 连接暂不可用，请稍后再试。"
   },
   "dataVault": {
     "howTo": "操作指南",
@@ -723,6 +735,7 @@
       "notHandedOver": "应用尚未将设置交给此服务器。请重启应用后重试。",
       "missing": "此连接已不存在。",
       "unreadable": "暂时无法读取此连接的记录。请稍后重试。",
+      "notMcp": "该地址没有以 MCP 服务器的方式响应。请确认它是服务器的 MCP 地址。",
       "port": "Anton 云端只通过标准 https 端口连接。请从 URL 中删除端口。",
       "listingTooLarge": "此服务器的工具列表太大，无法读取。",
       "unreadableResponse": "服务器返回了 Anton 无法读取的响应。请重试。",

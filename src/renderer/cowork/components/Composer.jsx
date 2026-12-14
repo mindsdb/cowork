@@ -15,9 +15,9 @@ import { HighlightOverlay } from './composerHighlight';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
-import ModelSelect from './ModelSelect.jsx';
+import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
 import Select from './ui/Select.jsx';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
@@ -41,6 +41,8 @@ import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
+import { plainEnterSends } from '../lib/enterKey';
+import StartAttach from './taskmodes/StartAttach';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -228,6 +230,12 @@ export default function Composer({
   // (and the matching placeholder); `onClearTaskMode` removes it.
   taskMode = null,
   onClearTaskMode,
+  // A use case start that begins from the person's file (one with `attach`):
+  // its attach area is drawn inside the box above the text and attaches
+  // through the box's own attach.
+  startAttach = null,
+  // A count that changes when the caller wants the text box focused.
+  focusRequest = 0,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
@@ -461,15 +469,19 @@ export default function Composer({
   // pill always shows the level the task will run at: the explicit pick,
   // else the effort saved beside the planning model in Settings, else the
   // model's own default. The middle step mirrors the server: an empty pick
-  // sends no effort, and providers.build_llm_client then applies the saved
-  // planning effort to the turn, whichever model was picked here. Without it
-  // a saved High would run while the pill said Medium.
+  // sends no effort, and the server then applies the saved planning effort
+  // only when the picked model is the saved planning model; any other model
+  // runs at its own default.
   const effortLevels = useMemo(
     () => effortLevelsFor(model?.id, modelMeta?.modelEfforts),
     [model?.id, modelMeta?.modelEfforts],
   );
+  const savedEffortApplies = Boolean(model?.id)
+    && modelMeta?.planningModelStored !== false
+    && model.id === modelMeta?.planningModel;
   const resolvedEffort = effortLevels
-    ? (resolveEffort(effort, modelMeta?.planningReasoningEffort, effortLevels) ?? effortLevels.levels[0])
+    ? (resolveEffort(effort, savedEffortApplies ? modelMeta?.planningReasoningEffort : null, effortLevels)
+      ?? effortLevels.levels[0])
     : '';
 
   // With platform UI off, the operator's picker (lib/modelPicker) also sets
@@ -572,6 +584,8 @@ export default function Composer({
         label: modelRouterLabel(),
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
+        // What it will run: the pill's one line, and the row's note.
+        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening
@@ -599,7 +613,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this
@@ -812,6 +826,10 @@ export default function Composer({
     prevTaskModeRef.current = taskMode;
     taRef.current?.focus();
   }, [taskMode]);
+
+  useEffect(() => {
+    if (focusRequest) taRef.current?.focus();
+  }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
   const [sendTick, setSendTick] = useState(0);
@@ -1163,6 +1181,9 @@ export default function Composer({
               })}
             </div>
           )}
+          {startAttach && (
+            <StartAttach start={startAttach} onAttachFiles={handleAttachFiles} disabled={disabled || busy || !onAttachFiles} />
+          )}
           {attachments.length > 0 && (
             <div className="attachment-strip">
               {attachments.map((attachment) => (
@@ -1182,6 +1203,8 @@ export default function Composer({
             <textarea
             ref={taRef}
             className="composer-textarea"
+            // The touch keyboard's key reads "return", not "send" (ENG-5266).
+            enterKeyHint={plainEnterSends() ? 'send' : 'enter'}
             placeholder={placeholder}
             disabled={disabled}
             value={value}
@@ -1218,8 +1241,9 @@ export default function Composer({
                   handleSend();
                   return;
                 }
-                // Shift+Enter: default browser newline.
-                if (e.shiftKey) return;
+                // Shift+Enter: default browser newline. So is a plain Enter
+                // on a touch keyboard, where the send button sends (ENG-5266).
+                if (e.shiftKey || !plainEnterSends()) return;
 
                 // Inside a fenced block — Enter inserts a newline, never sends.
                 const ctx = fenceCtxAtParsed(fences, pos);

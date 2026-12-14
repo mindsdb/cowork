@@ -93,6 +93,7 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 
 import App from './App';
 import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
 const project = {
   id: 'project-1',
@@ -120,11 +121,13 @@ function deferred() {
 }
 
 async function expectCount(count) {
-  const nav = await screen.findByRole('button', { name: 'Live Artifacts' });
-  await waitFor(() => expect(nav).toHaveTextContent(new RegExp(`Live Artifacts\\s*${count}$`)));
+  const nav = await screen.findByRole('button', { name: 'Artifacts' });
+  await waitFor(() => expect(nav).toHaveTextContent(new RegExp(`Artifacts\\s*${count}$`)));
 }
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetForTests();
   spies.fetchArtifacts.mockReset().mockResolvedValue([]);
   spies.fetchArtifactsStrict.mockReset().mockResolvedValue([alpha, beta, gamma]);
@@ -160,7 +163,7 @@ describe('Live Artifacts sidebar count', () => {
     spies.fetchArtifactsStrict.mockResolvedValue([{ ...gamma, title: 'Plan', format: 'doc' }]);
     render(<App />);
     await expectCount(1);
-    await user.click(screen.getByRole('button', { name: 'Live Artifacts' }));
+    await user.click(screen.getByRole('button', { name: 'Artifacts' }));
     expect(await screen.findByText('Plan')).toBeInTheDocument();
 
     act(() => noteArtifactRenamed(gamma.id, 'Hiring plan'));

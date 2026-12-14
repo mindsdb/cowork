@@ -93,6 +93,10 @@ export function ArtifactHtmlVisualEditor({
   // into the source, and parse5 never parses the inlined document.
   const inlined = useInlinedFrameDocument(frame.content, documentUrl);
   const elementRangesRef = useRef(frame.elements);
+  // An edit to text a script writes is waiting for the canvas to run it.
+  const scriptEditedRef = useRef(false);
+  const scriptRebuildTimerRef = useRef(0);
+  useEffect(() => () => clearTimeout(scriptRebuildTimerRef.current), []);
   const cancelSnapshotRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [editableCount, setEditableCount] = useState(frame.editableCount);
@@ -262,6 +266,19 @@ export function ArtifactHtmlVisualEditor({
         postMode(editModeRef.current);
       } else if (message.type === 'selection') {
         setSelection(message.elementId ? { id: message.elementId, label: message.label } : null);
+        // Text a script wrote was edited in its literal, but the running
+        // script still holds the old text and draws it again when the page
+        // moves: once editing is done, the canvas runs the new source, in the
+        // same place. Moving to other text clears the selection for a moment
+        // on the way, so only a selection that stays clear counts.
+        clearTimeout(scriptRebuildTimerRef.current);
+        if (!message.elementId && scriptEditedRef.current) {
+          scriptRebuildTimerRef.current = setTimeout(() => {
+            if (!scriptEditedRef.current || selectionRef.current) return;
+            scriptEditedRef.current = false;
+            rebuildFrame(visualValueRef.current, { keepPlace: true });
+          }, 200);
+        }
         if (message.elementId) {
           // Escape returns the source to this point. The DOM can't serve as the
           // original: artifact scripts may have rewritten the element's text.
@@ -293,6 +310,7 @@ export function ArtifactHtmlVisualEditor({
             message.html,
           );
           recordChange(message.elementId, next.content, next.elements, previous);
+          if (previous.elements.find((element) => element.id === message.elementId)?.kind) scriptEditedRef.current = true;
           visualValueRef.current = next.content;
           frameValueRef.current = next.content;
           elementRangesRef.current = next.elements;

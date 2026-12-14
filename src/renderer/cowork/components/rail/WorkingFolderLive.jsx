@@ -20,7 +20,6 @@ import {
   fetchActiveProject,
   fetchArtifacts,
   fetchProjects,
-  unpublishArtifact,
 } from '../../api';
 import { ArtifactViewer } from '../artifact';
 import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
@@ -30,7 +29,8 @@ import { ConfirmModal } from '../ConfirmModal';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
-import { noPreviewDownloadedNote, artifactOpenTarget, needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
+import { noPreviewDownloadedNote, artifactOpenTarget } from '../../lib/artifactActions';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../../lib/liveAppSharing';
 import { liveAppLines, liveAppOpenAddress } from '../../lib/liveAppState';
 import { useLiveAppStates } from '../../hooks/useLiveAppStates';
@@ -48,12 +48,10 @@ import {
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { deleteArtifactAndSync, noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import { noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
 import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
-import { reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
-import { stopSharingNotice } from '../artifact/publish/linkLeftLive';
 
 // Map a file extension to a glyph from `Icons.jsx`. Buckets group
 // extensions that read the same at glance — code files all get the
@@ -443,21 +441,7 @@ export function WorkingFolderLive({
     const previous = a;
     setArtifacts((prev) => prev.filter((r) => r.path !== a.path));
     try {
-      // Unpublish first so deletion never leaves an orphaned public copy.
-      // The server enforces the same rule as a backstop. Skipped in org mode —
-      // see needsClientUnpublishBeforeDelete.
-      let leftLive = '';
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: a.publishedUrl });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(a.path));
-        reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a), leftLive: !!leftLive });
-      }
-      // Deletion is centralized through cowork-server (not shell.trashItem),
-      // so it works in every shell and the server's unpublish-before-delete
-      // guard always runs.
-      await deleteArtifactAndSync(a);
-      // On Web that guard is the takedown, and the delete fails without it.
-      if (!clientUnpublishes && a.publishedUrl) reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a) });
+      const { leftLive } = await deleteArtifactWithPage(a, { orgMode, entry: 'rail_delete' });
       // The page itself is still open to anyone with its link.
       if (leftLive) setRowNote(leftLive);
     } catch (e) {

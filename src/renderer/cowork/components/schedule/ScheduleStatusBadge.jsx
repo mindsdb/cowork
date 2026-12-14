@@ -19,6 +19,7 @@ export function scheduleStatusBadge(task, failedLabel = label('lastFailed')) {
   // A one-off whose time passed while the app was closed; Run now runs it.
   if (state === 'missed') return { label: label('missed'), variant: 'warning' };
   if (lastEnding === 'limit') return { label: label('stoppedAtLimit'), variant: 'warning' };
+  if (lastEnding === 'waiting') return { label: label('waitingForUser'), variant: 'warning' };
   if (lastEnding === 'approval') return { label: label('writesRefused'), variant: 'warning' };
   if (lastEnding) return { label: failedLabel, variant: 'danger' };
   if (state === 'done') return { label: label('done'), variant: 'muted' };

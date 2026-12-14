@@ -208,15 +208,17 @@ describe('PublishMenu — owner-only summary (ENG-1769)', () => {
 });
 
 describe('PublishMenu — a first share with the platform UI on', () => {
-  it('starts on Only me, with Public described as reaching the internet', () => {
+  it('lists every choice open with nothing picked, Only me last, and Public described as reaching the internet', () => {
     render(<PublishMenu controller={makeController()} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(screen.getByTestId('access-dropdown')).toHaveAccessibleName('Who can access your app: Only me');
-    fireEvent.click(screen.getByTestId('access-dropdown'));
-    expect(screen.getByRole('radio', { name: /Only me/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /Public/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Who should see it?')).toBeInTheDocument();
+    expect(screen.queryByTestId('access-dropdown')).toBeNull();
+    const radios = screen.getAllByRole('radio');
+    expect(radios.at(-1)).toHaveAccessibleName(/^Only me/);
+    for (const radio of radios) expect(radio).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Anyone on the internet with the URL')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Share' }).at(-1)).toBeDisabled();
   });
 });
 
@@ -314,9 +316,8 @@ describe('PublishMenu — password share', () => {
     const ctrl = makeController({ publish: vi.fn(async () => true) });
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
-    fireEvent.click(screen.getByTestId('access-dropdown'));
     fireEvent.click(screen.getByRole('radio', { name: /^Password protected/ }));
-    await userEvent.type(within(screen.getByTestId('access-editor')).getByPlaceholderText('Add a password'), 'hunter2');
+    await userEvent.type(screen.getByPlaceholderText('Add a password'), 'hunter2');
     const buttons = screen.getAllByRole('button').filter((b) => /publish|share|save/i.test(b.textContent) && !b.disabled);
     fireEvent.click(buttons.at(-1));
     expect(ctrl.publish).toHaveBeenCalledWith(expect.objectContaining({ mode: 'password', password: 'hunter2' }), expect.anything());
