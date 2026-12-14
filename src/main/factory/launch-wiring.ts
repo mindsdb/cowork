@@ -91,7 +91,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
-import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
+import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
@@ -492,6 +492,10 @@ function record(value: unknown): value is Record<string, unknown> {
 /* The longest project id the window's checks may name. */
 const PROJECT_ID_MAX_CHARS = 255;
 
+function validProjectId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= PROJECT_ID_MAX_CHARS;
+}
+
 /* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
 function isAskId(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && value.length <= ASK_ID_MAX_CHARS;
@@ -552,7 +556,7 @@ function expandCheckouts(checkouts: readonly CodexCheckout[], home: string): Cod
 /* The project and agent the window's checks run for, or null when either is
    malformed. */
 export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
-  if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
+  if (!record(value) || !validProjectId(value.projectId)) return null;
   if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
   return { projectId: value.projectId, flowAgent: value.flowAgent };
 }
@@ -564,6 +568,7 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
   return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.hostedProjectId === undefined || validProjectId(value.hostedProjectId))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
@@ -591,7 +596,8 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
 
 /* The window's StoppedLaunch: a launch seq and a hosted harness. */
 function isStoppedLaunch(value: unknown): value is StoppedLaunch {
-  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness);
+  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness)
+    && (value.hostedProjectId === undefined || (value.harness === 'claude_code' && validProjectId(value.hostedProjectId)));
 }
 
 /* An optional private config directory as the sidecar's HostedTabSpawned takes it:
@@ -789,12 +795,18 @@ export function createAppFactoryLauncher(
       mainCheckoutRoot: root,
       managedDir: managedSettingsDir(),
     }),
-    telemetryChoice: async (env) => {
-      const read = await readTelemetryChoice({
-        tabEnv: env,
-        configDir: claudeConfigLocations(env, homedir()).configDir,
-        managedDir: managedSettingsDir(),
-      });
+    telemetryChoice: async (env, projectId) => {
+      const sources = { tabEnv: env, configDir: claudeConfigLocations(env, homedir()).configDir, managedDir: managedSettingsDir() };
+      if (projectId) {
+        try {
+          const home = activeAccountDataRoot();
+          const dir = home && hostedClaudeConfigDir(home, projectId);
+          return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
+        } catch {
+          return TELEMETRY_WHEN_UNREADABLE;
+        }
+      }
+      const read = await readTelemetryChoice(sources);
       return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
     },
     writeFolder: writeSessionFolder,
@@ -822,11 +834,14 @@ export function createAppFactoryLauncher(
       if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir, proxyPort);
+      const personalDir = claudeConfigLocations(env, homedir()).configDir;
+      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
+        tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
+      }, configDir);
       const lease = await hosted.mint(sessionId, sessionId, proxyPort);
-      const hostedEnv = { ...env };
       applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
-      return { lease, env: hostedEnv };
+      return { lease, env: hostedEnv, telemetryChoice };
     },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
@@ -1115,7 +1130,9 @@ export function registerFactoryLaunchHandlers(
     if (!isStoppedLaunch(launch)) return { ok: false, reason: 'not_found' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.resumeStopped(sessionId, { launchSeq: launch.launchSeq, harness: launch.harness });
+    const result = await launcher.resumeStopped(sessionId, {
+      launchSeq: launch.launchSeq, harness: launch.harness, ...(launch.hostedProjectId && { hostedProjectId: launch.hostedProjectId }),
+    });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {

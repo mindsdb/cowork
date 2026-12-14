@@ -30,6 +30,8 @@ export type LaunchAnswer = FactoryProposalStart & {
 };
 
 export interface LaunchOptions {
+  /** Project profile for the telemetry choice sent with a Claude · MindsHub go. */
+  readonly hostedProjectId?: string;
   /** The exact click to record after Git succeeds, or a read-only resume of its recorded branch. */
   readonly branchApproval?: LaunchAnswer | 'approved';
   /** Main re-reads the approved opening for this work item before preparing its worktrees. */
@@ -373,6 +375,8 @@ export interface StartAgainRow {
 export interface StoppedLaunch {
   readonly launchSeq: number;
   readonly harness: HostedHarness;
+  /* The project profile to read for a MindsHub-funded Claude conversation. */
+  readonly hostedProjectId?: string;
 }
 
 /* A terminal's size in cells. */
