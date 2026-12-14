@@ -1,10 +1,15 @@
 import './coordinator-panel-bridge';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
+import { MarkdownContent } from '../cowork/components/markdown/MarkdownContent';
+import Button from '../cowork/components/ui/Button';
+import { useTranslation } from '../lib/i18n';
+import { readCoordinator } from '../cowork/factory/coordinator/coordinatorApi';
+import type { OpenLibraryTab } from '../cowork/factory/library/LibraryPage';
 import { CoordinatorPanel } from '../cowork/factory/coordinator/CoordinatorPanel';
 
 /* The coordinator's panel at the canvas's width, with the sidecar's answers
@@ -25,9 +30,20 @@ document.body.style.height = 'auto';
 const fixtureCase = params.get('case');
 
 function Panel({ projectId, height = 920, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
+  const { t } = useTranslation('factory');
+  const [note, setNote] = useState<{ title: string; markdown: string } | null>(null);
+  const openNote: OpenLibraryTab = async page => {
+    const coordinator = await readCoordinator(page.projectId, new AbortController().signal);
+    const stopNote = coordinator.lifecycle?.note;
+    if (stopNote?.page_id === page.id) setNote({ title: page.title, markdown: stopNote.markdown });
+  };
   return <div style={{ width: 440, height, display: 'flex', flexDirection: 'column' }}>
-    <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general"
-      serverOnline={serverOnline} />
+    {note ? <article className="space-y-3 p-4 text-ink">
+      <Button size="sm" variant="subtle" onClick={() => setNote(null)}>{t('workspace.back')}</Button>
+      <h2>{note.title}</h2>
+      <MarkdownContent text={note.markdown} reader />
+    </article> : <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general"
+      serverOnline={serverOnline} onOpenPage={openNote} />}
   </div>;
 }
 

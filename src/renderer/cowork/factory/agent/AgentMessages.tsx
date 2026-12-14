@@ -20,6 +20,7 @@ interface Message {
   created_at: string;
   read_at: string | null;
   announced_at: string | null;
+  wake_recipient: { session_id: string; name: string } | null;
   wake_blocked_reason: string | null;
 }
 
@@ -53,7 +54,9 @@ async function readPage(session: string, before: string | null, cached: HistoryP
   const messages = body.messages.map((value: unknown) => {
     const row = record(value);
     if (typeof row.subject !== 'string' || typeof row.body !== 'string') throw new MalformedBody();
+    const wake = row.wake_recipient == null ? null : record(row.wake_recipient);
     return {
+      wake_recipient: wake && { session_id: text(wake.session_id), name: text(wake.name) },
       id: text(row.id), from_session: nullableText(row.from_session),
       from_name: row.from_fallback === 'claude_session' || row.from_session === null ? null : nullableText(row.from_name),
       to_session: text(row.to_session), to_name: text(row.to_name), subject: row.subject, body: row.body,
@@ -130,9 +133,10 @@ export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, 
       {agent && loop && <div className="factory-mail__loop"><AgentMailBadge agent={agent} loopSender={loop.name ?? t('mail.claude_session')} /></div>}
       <ul>
         {messages.map(message => {
-          const incoming = message.to_session === sessionId;
+          // A successor can receive a peer's message addressed to its predecessor.
+          const incoming = message.to_session === sessionId || message.from_session !== sessionId;
           const other = incoming ? fromName(message) : message.to_name;
-          const status = message.announced_at ? t('mail.woke', { agent: message.to_name })
+          const status = message.announced_at ? t('mail.woke', { agent: message.wake_recipient?.name ?? message.to_name })
             : message.read_at ? (incoming ? t('mail.read') : t('mail.readBy', { agent: other })) : null;
           return <li key={message.id}><button type="button" aria-pressed={message.id === selected?.id} onClick={() => setSelection(message.id)}>
             <span className="factory-mail__meta"><span className="factory-mail__direction">{t(incoming ? 'mail.from' : 'mail.to')}</span> {other}
@@ -154,7 +158,7 @@ export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, 
           <time dateTime={selected.created_at}>{clockTime(selected.created_at, i18n.language)}</time></p>
         <h3>{selected.subject}</h3><p className="factory-mail__body">{selected.body}</p>
         <div className="factory-mail__wake">
-          {selected.announced_at && selected.to_session === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: name })}</p>}
+          {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: name })}</p>}
           <Button size="sm" onClick={openConversation}>{t(chatIsTerminal ? 'mail.openTerminal' : 'mail.openChat', { agent: name })}</Button>
         </div>
       </article>}

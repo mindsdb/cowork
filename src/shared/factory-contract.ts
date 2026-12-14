@@ -1163,6 +1163,11 @@ export const PROCESS_QUARANTINE_BUCKET_ENV = 'COWORK_PROCESS_QUARANTINE_BUCKET';
    file over it. */
 export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   The most bytes one file in a project's Library folder holds: the sidecar
+   reads no larger page image, and refuses a larger pasted image with 413. */
+export const LIBRARY_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 /* Maximum direct entries in a project's watched Library folders, mirrored
    by cowork-server in cowork/factory/contract.py. */
 export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
@@ -2676,6 +2681,28 @@ export interface FactoryLaunchOpening extends Omit<FactoryFirstStart, 'flow_agen
    answer names the ask desktop main launches. GET, with `?project_id=`, reads
    the project's coordinator. */
 export const FACTORY_COORDINATOR_PATH = '/api/v1/factory/coordinator';
+export const REPLACED_SESSION_HEADER = 'X-Factory-Replaced-Session';
+/* Carries HostedTabExit on a registration retry when the process already exited. */
+export const KNOWN_EXIT_HEADER = 'X-Cowork-Known-Exit';
+export const FACTORY_COORDINATOR_LIFECYCLE_PATH = FACTORY_COORDINATOR_PATH + '/lifecycle';
+export const COORDINATOR_LIFECYCLE_KINDS = ['coordinator_replace', 'coordinator_restart'] as const;
+export type CoordinatorLifecycleKind = typeof COORDINATOR_LIFECYCLE_KINDS[number];
+
+export interface CoordinatorLifecycleAction {
+  readonly project_id: string;
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly action: 'replace' | 'cancel';
+}
+
+export interface CoordinatorLifecycle {
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly kind: CoordinatorLifecycleKind;
+  readonly stage: 'offer' | 'writing' | 'review';
+  readonly stopped_at: string | null;
+  readonly note: import('./factory-resume').ResumeNote | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
    of a coordinator start, and the go check's refusal, while the project's
@@ -2742,6 +2769,7 @@ export interface FactoryCoordinatorStart {
    started from its proposals. Each list holds at most the newest
    PANEL_LIST_LIMIT (cowork/factory/coordinator.py), oldest first. */
 export interface FactoryCoordinator {
+  readonly lifecycle?: CoordinatorLifecycle | null;
   readonly project_id: string;
   readonly name: string;
   readonly coordinator: FactoryCoordinatorSession | null;

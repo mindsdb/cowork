@@ -590,6 +590,20 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.typePrompt).not.toHaveBeenCalled();
   });
 
+  it('Replace delivers only the named coordinator’s wrap-up and Cancel cannot type anything', async () => {
+    const action = { project_id: 'project', session_id: id, ask_id: 'ask-1', action: 'replace' as const };
+    const h = harness([wrapUp]);
+    h.read('idle');
+    expect(await h.stops.coordinatorLifecycle(action)).toBe(true);
+    expect(h.typePrompt).toHaveBeenCalledExactlyOnceWith(WRAP_UP_TEXT, NO_PROMPT);
+    expect(h.calls[0]).toMatchObject({ path: '/api/v1/factory/coordinator/lifecycle', body: action });
+    for (const change of [{ session_id: 'someone-else' }, { action: 'cancel' as const }]) {
+      const other = harness([wrapUp]);
+      other.read('idle');
+      expect(await other.stops.coordinatorLifecycle({ ...action, ...change })).toBe(false);
+      expect(other.typePrompt).not.toHaveBeenCalled();
+    }
+  });
   it('types the text into an idle Claude Code agent from a ready poll, reports its delivery and watches nothing', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
