@@ -787,7 +787,7 @@ describe('Factory Start', () => {
     expect(createStartWorkItem).toHaveBeenCalledTimes(2);
   });
 
-  it('reads the metering refusal on remount and reuses the created item for the explicit switch', async () => {
+  it.each(['mindshub', 'own_login'])('reuses the held work item on remount to start with %s', async payer => {
     host.launch.mockImplementationOnce(async () => {
       status = { ...status, original_opening: false, opened_seq: 4, state: 'open', launch_failure_reason: 'mindshub_cost_records_pending' };
       return { ok: false, refusal: { code: 'go_refused', go: 'mindshub_cost_records_pending' } };
@@ -807,11 +807,15 @@ describe('Factory Start', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(start()).toBeDisabled();
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
-    await userEvent.click(switchPayer);
-    await waitFor(() => expect(start()).toBeEnabled());
-    await userEvent.click(start());
+    if (payer === 'mindshub') {
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    } else {
+      await userEvent.click(switchPayer);
+      await waitFor(() => expect(start()).toBeEnabled());
+      await userEvent.click(start());
+    }
     await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledOnce());
-    expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({ opened_seq: 4, pick: { launch_mode: 'own_login' } });
+    expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({ opened_seq: 4, pick: { launch_mode: payer } });
     expect(createStartWorkItem).toHaveBeenCalledOnce();
     expect(host.launch).toHaveBeenCalledTimes(2);
   });

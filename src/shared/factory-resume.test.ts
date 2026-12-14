@@ -12,7 +12,7 @@ const signal = { launch_seq: 7, turn_seq: 11, hook_ready: true, harness_session_
 const agent = {
   ...signal, session_id: id, project_id: '81f989b8-03e1-4577-a3bf-6282bf80acf6', work_item_id: 'item',
   name: 'build agent', flow_agent: 'build', harness: 'claude_code', stopped_at: '2026-12-13T11:00:00Z',
-  pid: null, launch_mode: 'own_login', conversation_empty: false, input: 'Continue from your resume card.',
+  pid: null, claude_config_dir: null, launch_mode: 'own_login', conversation_empty: false, input: 'Continue from your resume card.',
   note: { page_id: 'note', version: 1, markdown: '# Resume', written_at: '2026-12-13T10:59:00Z',
     writer_kind: 'external', writer_name: null, changed_since_stop: true },
 } as const;
