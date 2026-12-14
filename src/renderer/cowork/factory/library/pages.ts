@@ -89,6 +89,13 @@ export interface PageSummary {
   /* Absent on a sidecar without the project-library-folder marker, which
      predates a Project's own Library folder and lists only Cowork's pages. */
   file_origin?: PageFileOrigin;
+  /* For an archived page in a list read: whether Delete for good leaves a
+     file at the page's path, as it does for a page listed from the project's
+     own Library folder and for a page Cowork made there whose file the
+     person changed. The Delete dialog says so, and the delete sends it back
+     as `keep_file` (ArchivedPageDelete). A page the window hasn't read
+     archived yet doesn't have it. */
+  delete_keeps_file?: boolean;
 }
 
 /* How the Library names one page's work item, on the page's row and on the
@@ -557,11 +564,13 @@ export type PageImageUpload =
    the upload's own name. Any refusal but the two PageImageUpload names
    throws LibraryHttpError, as the page's other writes do: 404 for a page
    gone or in the Trash, 403 `window_proof_required`, 409 with the code
-   `images_folder_link`, `images_folder_read_only` or
-   `images_folder_not_a_folder`, and 507 `disk_full`. A 404's string
-   `detail` is the error's reason: the sidecar's own is `not_found`, and a
-   sidecar older than the route answers the router's `Not Found`. A 10 MiB
-   body takes longer to send than a save, so the upload waits 30 seconds. */
+   `images_folder_link`, `images_folder_read_only`,
+   `images_folder_not_a_folder` or `images_folder_missing`, the last while
+   the project's own Library folder, which holds its images, isn't there,
+   and 507 `disk_full`. A 404's string `detail` is the error's reason: the
+   sidecar's own is `not_found`, and a sidecar older than the route answers
+   the router's `Not Found`. A 10 MiB body takes longer to send than a save,
+   so the upload waits 30 seconds. */
 export async function uploadPageImage(pageId: string, file: Blob): Promise<PageImageUpload> {
   const form = new FormData();
   form.append('file', file);
@@ -580,15 +589,25 @@ export async function uploadPageImage(pageId: string, file: Blob): Promise<PageI
   return { ok: true, image };
 }
 
-/* Deletes an archived page for good: the page, every version and its file.
-   The sidecar answers 204 once it is gone and 404 for a page it doesn't hold.
-   It answers 409 `not_archived` for a page that is listed, and 409
-   `page_file_unwritable` when it can't remove the page's file, which keeps
-   the page archived with every version. A desktop launch answers 403 to a
-   request without the window's proof. Each refusal throws LibraryHttpError,
-   whose code names a 409's reason. */
-export async function deleteArchivedPage(pageId: string, signal?: AbortSignal): Promise<void> {
-  const response = await send('POST', pagePath(pageId) + '/delete', undefined, signal);
+/* Delete for good's body, the sidecar's `ArchivedPageDelete`: what the
+   Delete dialog said about the page's file, true when it said the file stays
+   (PageSummary.delete_keeps_file). */
+export interface ArchivedPageDelete {
+  keep_file: boolean;
+}
+
+/* Deletes an archived page for good: the page and every version, and its
+   file unless the request keeps it. The sidecar answers 204 once it is gone
+   and 404 for a page it doesn't hold. It answers 409 `not_archived` for a
+   page that is listed, 409 `page_file_unwritable` when it can't remove or
+   settle the page's file, and 409 `page_file_kept` when the request doesn't
+   keep a file the delete would keep, as one the person changed after the
+   list was read. Each 409 leaves the page archived with every version and
+   its file. A desktop launch answers 403 to a request without the window's
+   proof. Each refusal throws LibraryHttpError, whose code names a 409's
+   reason. */
+export async function deleteArchivedPage(pageId: string, request: ArchivedPageDelete, signal?: AbortSignal): Promise<void> {
+  const response = await send('POST', pagePath(pageId) + '/delete', request, signal);
   if (!response.ok) throw await refusal(response);
 }
 

@@ -100,6 +100,7 @@
     "deleteKeepsFile": "Cowork entfernt die Seite und jede Version. Ihre Datei bleibt im Ordner. Das lässt sich nicht rückgängig machen.",
     "deleteFailed": "„{title}“ konnte nicht gelöscht werden.",
     "deleteFileFailed": "„{title}“ konnte nicht gelöscht werden, weil Cowork die Datei nicht entfernen konnte. Die Seite bleibt unter Archiviert.",
+    "deleteFileKept": "„{title}“ konnte nicht gelöscht werden, weil sich die Datei geändert hat und nun im Ordner bleibt. Die Seite bleibt unter Archiviert. Löschen Sie sie erneut, um nur die Seite zu entfernen.",
     "emptyTitle": "Keine archivierten Seiten.",
     "emptyDescription": "Eine Seite, die Sie archivieren, bleibt hier, bis Sie sie löschen."
   },
@@ -176,6 +177,7 @@
       "folderLink": "der Bilderordner des Projekts ist ein symbolischer Link",
       "folderReadOnly": "der Bilderordner des Projekts ist schreibgeschützt",
       "folderNotAFolder": "der Bilderordner des Projekts ist eine Datei, kein Ordner",
+      "folderMissing": "der Bibliotheksordner des Projekts ist nicht vorhanden",
       "inCode": "Bilder lassen sich nur außerhalb von Code einfügen.",
       "pasted": "{name} · eingefügt · {size}",
       "kilobytes": "{size} KB",

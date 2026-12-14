@@ -100,6 +100,7 @@
     "deleteKeepsFile": "Cowork elimina la página y todas sus versiones. Tu archivo se queda en la carpeta. No se puede deshacer.",
     "deleteFailed": "No se ha podido eliminar «{title}».",
     "deleteFileFailed": "No se ha podido eliminar «{title}» porque Cowork no ha podido quitar su archivo. La página sigue en Archivadas.",
+    "deleteFileKept": "No se ha podido eliminar «{title}» porque su archivo cambió y ahora se queda en la carpeta. La página sigue en Archivadas. Vuelve a eliminarla para quitar solo la página.",
     "emptyTitle": "No hay páginas archivadas.",
     "emptyDescription": "Una página que archives se queda aquí hasta que la elimines."
   },
@@ -176,6 +177,7 @@
       "folderLink": "la carpeta de imágenes del proyecto es un enlace simbólico",
       "folderReadOnly": "la carpeta de imágenes del proyecto es de solo lectura",
       "folderNotAFolder": "la carpeta de imágenes del proyecto es un archivo, no una carpeta",
+      "folderMissing": "la carpeta de la biblioteca del proyecto no está",
       "inCode": "Las imágenes solo se pueden pegar fuera del código.",
       "pasted": "{name} · pegada · {size}",
       "kilobytes": "{size} KB",

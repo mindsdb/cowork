@@ -100,6 +100,7 @@
     "deleteKeepsFile": "Cowork removes the page and every version. Your file stays in the folder. You can’t undo this.",
     "deleteFailed": "Couldn’t delete “{title}”.",
     "deleteFileFailed": "Couldn’t delete “{title}”, because Cowork couldn’t remove its file. The page stays in Archived.",
+    "deleteFileKept": "Couldn’t delete “{title}”, because its file changed and now stays in the folder. The page stays in Archived. Delete it again to remove only the page.",
     "emptyTitle": "No archived pages.",
     "emptyDescription": "A page you archive stays here until you delete it."
   },
@@ -176,6 +177,7 @@
       "folderLink": "the project’s images folder is a link",
       "folderReadOnly": "the project’s images folder is read-only",
       "folderNotAFolder": "the project’s images folder is a file, not a folder",
+      "folderMissing": "the project’s Library folder isn’t there",
       "inCode": "Images paste outside code, not inside it.",
       "pasted": "{name} · pasted · {size}",
       "kilobytes": "{size} KB",

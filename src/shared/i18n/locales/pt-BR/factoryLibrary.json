@@ -100,6 +100,7 @@
     "deleteKeepsFile": "O Cowork remove a página e todas as versões. Seu arquivo fica na pasta. Não é possível desfazer.",
     "deleteFailed": "Não foi possível excluir “{title}”.",
     "deleteFileFailed": "Não foi possível excluir “{title}”, porque o Cowork não conseguiu remover o arquivo. A página continua em Arquivadas.",
+    "deleteFileKept": "Não foi possível excluir “{title}”, porque o arquivo mudou e agora fica na pasta. A página continua em Arquivadas. Exclua de novo para remover só a página.",
     "emptyTitle": "Nenhuma página arquivada.",
     "emptyDescription": "Uma página que você arquiva fica aqui até você excluí-la."
   },
@@ -176,6 +177,7 @@
       "folderLink": "a pasta de imagens do projeto é um link simbólico",
       "folderReadOnly": "a pasta de imagens do projeto é somente leitura",
       "folderNotAFolder": "a pasta de imagens do projeto é um arquivo, não uma pasta",
+      "folderMissing": "a pasta da biblioteca do projeto não está lá",
       "inCode": "Só é possível colar imagens fora do código.",
       "pasted": "{name} · colada · {size}",
       "kilobytes": "{size} KB",

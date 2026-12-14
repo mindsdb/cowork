@@ -15,7 +15,7 @@ import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import {
-  defaultPreferences, isDeletable, libraryKinds, readCursor, type FileRestore, type PageActionRequest,
+  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type PageActionRequest,
   type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -120,18 +120,24 @@ function fixture(pages: PageSummary[]) {
     if (options.method === 'DELETE') {
       if (page.trashed_at) return json({}, 404);
       if (state.trashStatus !== 204) return json({ detail: { error: 'kind_not_deletable' } }, state.trashStatus);
-      update(id, { trashed_at: new Date().toISOString() });
+      /* The list says Delete for good keeps the file of a page listed from the project's own Library folder. */
+      update(id, { trashed_at: new Date().toISOString(), delete_keeps_file: page.file_origin === 'folder' });
       return new Response(null, { status: 204 });
     }
     if (action === 'restore') {
       if (!page.trashed_at) return json({}, 404);
       if (state.restoreStatus !== 204) return json({}, state.restoreStatus);
-      update(id, { trashed_at: null });
+      update(id, { trashed_at: null, delete_keeps_file: false });
       return new Response(null, { status: 204 });
     }
     if (action === 'delete') {
+      /* Delete for good takes the dialog's word on the file, and the sidecar answers 422 without it. */
+      if (typeof options.body !== 'string') return json({ detail: [{ type: 'missing', loc: ['body'] }] }, 422);
+      const { keep_file } = JSON.parse(options.body) as ArchivedPageDelete;
       if (!page.trashed_at) return json({ detail: { error: 'not_archived' } }, 409);
       if (state.deleteStatus !== 204) return json({}, state.deleteStatus);
+      /* A file the delete keeps, as one the person changed after the list was read, stays unless the dialog said so. */
+      if (page.delete_keeps_file && !keep_file) return json({ detail: { error: 'page_file_kept' } }, 409);
       state.pages = state.pages.filter(row => row.page_id !== id);
       return new Response(null, { status: 204 });
     }
@@ -1607,6 +1613,11 @@ const pageReads = (id: string) => vi.mocked(authFetch).mock.calls.filter(([url, 
 /* The body of each Restore file request the window sent. */
 const fileRestores = () => vi.mocked(authFetch).mock.calls.flatMap(([url, options]) =>
   new URL(url).pathname.endsWith('/file') ? [JSON.parse(String(options?.body)) as FileRestore] : []);
+/* Each Delete for good the window sent: its page and its body. */
+const deleteRequests = () => vi.mocked(authFetch).mock.calls.flatMap(([url, options]) => {
+  const id = new URL(url).pathname.match(/\/pages\/([^/]+)\/delete$/)?.[1];
+  return id ? [[id, JSON.parse(String(options?.body)) as ArchivedPageDelete]] : [];
+});
 /* A page archived `archivedAgo` milliseconds ago. */
 function trashed(id: string, title: string, kind: PageKind, archivedAgo = DAY): PageSummary {
   return { ...summary, page_id: id, title, kind, trashed_at: new Date(Date.now() - archivedAgo).toISOString() };
@@ -1942,6 +1953,126 @@ it("says when Cowork couldn't remove a page's file, keeps the page archived with
   expect(screen.queryByText(unwritableLine)).toBeNull();
   expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
   expect(pageWrites()).toEqual([['POST', '/pages/old/delete'], ['POST', '/pages/old/delete'], ['POST', '/pages/old/delete']]);
+});
+
+/* What the dialogs say about a page's file. */
+const DELETE_KEEPS_FILE = 'Cowork removes the page and every version. Your file stays in the folder. You can’t undo this.';
+const DELETE_REMOVES_FILE = 'Cowork removes the page, every version and its file. You can’t undo this.';
+
+/* Deletes the archived page titled `title` from its row and its dialog,
+   which says `body` about the page's file and not the other. */
+async function deleteFromDialog(user: ReturnType<typeof userEvent.setup>, title: string, body: string) {
+  await user.click(screen.getByRole('button', { name: 'Delete · ' + title }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete this page for good?' });
+  expect(within(dialog).getByText(body)).toBeInTheDocument();
+  expect(within(dialog).queryByText(body === DELETE_KEEPS_FILE ? DELETE_REMOVES_FILE : DELETE_KEEPS_FILE)).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+}
+
+/* The list says for each archived page whether Delete for good leaves its
+   file (delete_keeps_file): a page listed from the project's own Library
+   folder always does, and a page Cowork made there does once the person
+   changed its file. The dialog says which, and Delete sends back what it
+   said, so the sidecar never removes a file the dialog said stays. */
+it('archives pages of the project’s own Library folder, says on Delete for good whether each file stays, and sends what it said', async () => {
+  const user = userEvent.setup();
+  const state = fixture([
+    summary,
+    folderPage('listed', 'source', 'Session store', 'design/Session store.md'),
+    { ...summary, page_id: 'made', kind: 'plan', title: 'Login plan', file_origin: 'cowork' },
+    { ...trashed('edited', 'Cookie notes', 'findings'), file_origin: 'cowork', delete_keeps_file: true },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'Archived 1' });
+  /* Archive sends the same request for a listed page as for any other. */
+  for (const title of ['Session store', 'Login plan']) {
+    await user.click(screen.getByRole('button', { name: 'Page actions · ' + title }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: title })).toBeNull());
+  }
+  expect(pageWrites()).toEqual([['DELETE', '/pages/listed'], ['DELETE', '/pages/made']]);
+  await user.click(screen.getByRole('tab', { name: 'Archived 3' }));
+  /* Archived names the listed page's file on its gray line, as the list does. */
+  await waitFor(() => expect(within(pageRow('listed')!).getByText('design/Session store.md'))
+    .toHaveClass('factory-library-row__second'));
+  expect(pageRow('made')!.querySelector('.factory-library-row__second')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  await deleteFromDialog(user, 'Login plan', DELETE_REMOVES_FILE);
+  await waitFor(() => expect(pageRow('made')).toBeNull());
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('edited')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }], ['made', { keep_file: false }], ['edited', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* An archived page stays in Archived while its archive runs and until a list
+   read shows it archived: only that read carries the sidecar's word on its
+   file, so Delete waits for it. */
+it('turns Delete on for a page just archived once a list read carries the sidecar’s word on its file', async () => {
+  const user = userEvent.setup();
+  fixture([summary, folderPage('listed', 'source', 'Session store', 'design/Session store.md')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: 'Page actions · Session store' }));
+  const listRead = holdListReads();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeDisabled();
+  await act(async () => listRead.resolve());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }]]);
+});
+
+/* The person changed a file Cowork made after the list was read, so the
+   sidecar now keeps it, and refuses the delete the dialog described with
+   409 `page_file_kept`. Nothing changed: the line says so, with no Retry,
+   which would send the same word again, and the list read that follows has
+   the next dialog say the file stays. */
+it('says a Delete found the file changed and kept, and the next Delete says the file stays', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, { ...trashed('edited', 'Cookie notes', 'findings'), file_origin: 'cowork', delete_keeps_file: false }]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  state.pages = state.pages.map(page => page.page_id === 'edited' ? { ...page, delete_keeps_file: true } : page);
+  await deleteFromDialog(user, 'Cookie notes', DELETE_REMOVES_FILE);
+  const kept = 'Couldn’t delete “Cookie notes”, because its file changed and now stays in the folder. '
+    + 'The page stays in Archived. Delete it again to remove only the page.';
+  expect(await screen.findByText(kept)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retry · Cookie notes' })).toBeNull();
+  expect(screen.getByText('Cookie notes')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  await settle();
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('edited')).toBeNull());
+  expect(screen.queryByText(kept)).toBeNull();
+  expect(deleteRequests()).toEqual([['edited', { keep_file: false }], ['edited', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+});
+
+/* A delete that keeps the file removes nothing of the person's, so a file
+   Cowork couldn't reach then fails the delete without naming a removal. */
+it('names no file removal when a Delete that keeps the file fails on it, and offers Retry', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, { ...trashed('listed', 'Session store', 'source'), file_origin: 'folder', delete_keeps_file: true }]);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let unwritable = true;
+  vi.mocked(authFetch).mockImplementation((url, options) => new URL(url).pathname.endsWith('/listed/delete') && unwritable
+    ? Promise.resolve(json({ detail: { error: 'page_file_unwritable' } }, 409)) : serve(url, options));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  expect(await screen.findByText('Couldn’t delete “Session store”.')).toBeInTheDocument();
+  expect(screen.queryByText(/couldn’t remove its file/)).toBeNull();
+  unwritable = false;
+  await user.click(screen.getByRole('button', { name: 'Retry · Session store' }));
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }], ['listed', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
 });
 
 it('moves focus to the heading after a Delete fails, since the dialog closed while the row\'s Delete was off', async () => {

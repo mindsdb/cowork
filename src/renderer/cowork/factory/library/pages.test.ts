@@ -27,11 +27,23 @@ const conflict = (error: string) => Response.json({ detail: { error } }, { statu
 it.each([
   ['moveToTrash', moveToTrash, 'DELETE', page],
   ['restoreFromTrash', restoreFromTrash, 'POST', page + '/restore'],
-  ['deleteArchivedPage', deleteArchivedPage, 'POST', page + '/delete'],
 ] as const)('%s sends %s %s with no body', async (_name, request, method, url) => {
   vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 204 }));
   await request('page/1');
   expect(sent()).toEqual([{ method, url, body: null }]);
+});
+
+it('sends Delete for good with what its dialog said about the page\'s file', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
+  await deleteArchivedPage('page/1', { keep_file: true });
+  await deleteArchivedPage('page/1', { keep_file: false });
+  expect(sent()).toEqual([
+    { method: 'POST', url: page + '/delete', body: '{"keep_file":true}' },
+    { method: 'POST', url: page + '/delete', body: '{"keep_file":false}' },
+  ]);
+  for (const [, init] of vi.mocked(authFetch).mock.calls) {
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' });
+  }
 });
 
 it('sends Restore file unconfirmed unless the caller says the user confirmed', async () => {
@@ -80,7 +92,7 @@ it('reads the code of Delete’s 409 from its detail, as the sidecar sends it', 
 it.each([
   ['moveToTrash', moveToTrash, 403],
   ['restoreFromTrash', restoreFromTrash, 404],
-  ['deleteArchivedPage', deleteArchivedPage, 404],
+  ['deleteArchivedPage', (pageId: string) => deleteArchivedPage(pageId, { keep_file: false }), 404],
 ] as const)('%s throws LibraryHttpError with no code for a %s', async (_name, request, status) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'window_proof_required' }, { status }));
   const error = await request('page/1').catch((thrown: unknown) => thrown);
@@ -88,11 +100,14 @@ it.each([
   expect(error).toMatchObject({ status, code: null });
 });
 
-it('reads Delete for good\'s refusal of a listed page as a 409 that names not_archived', async () => {
-  vi.mocked(authFetch).mockResolvedValue(conflict('not_archived'));
-  const error = await deleteArchivedPage('page/1').catch((thrown: unknown) => thrown);
+it.each([
+  ['a listed page', 'not_archived'],
+  ['a delete told to remove a file the sidecar keeps', 'page_file_kept'],
+])('reads Delete for good\'s refusal of %s as a 409 that names %s', async (_case, code) => {
+  vi.mocked(authFetch).mockResolvedValue(conflict(code));
+  const error = await deleteArchivedPage('page/1', { keep_file: false }).catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(LibraryHttpError);
-  expect(error).toMatchObject({ status: 409, code: 'not_archived' });
+  expect(error).toMatchObject({ status: 409, code });
 });
 
 it.each([

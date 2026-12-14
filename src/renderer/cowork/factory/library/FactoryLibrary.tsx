@@ -260,13 +260,19 @@ function ListedFileRestoreLine({ page, outcome, canRetry, onRetry, onDismiss }: 
 /* How a Delete for good failed. A 404 isn't one: the sidecar no longer holds
    the page, as after a Delete whose answer was lost, so the page counts as
    deleted. `failed`: a failure a later try can fix, such as a request that
-   timed out or a sidecar that was away. `file_unwritable`: the sidecar
-   couldn't remove the page's file, as when it is a link or its folder
-   refuses writes, and kept the page archived (409 `page_file_unwritable`);
-   a later try can succeed. `not_archived`: the page is listed again, as
-   after a Restore in another window (409 `not_archived`). `refused`: any
-   other 409, which the sidecar would answer again. */
-type DeleteFailureKind = 'failed' | 'file_unwritable' | 'not_archived' | 'refused';
+   timed out or a sidecar that was away, and a delete that kept the page's
+   file but couldn't reach it (409 `page_file_unwritable`). `file_unwritable`:
+   the sidecar couldn't remove the page's file, as when it is a link or its
+   folder refuses writes, and kept the page archived (409
+   `page_file_unwritable`); a later try can succeed. `file_kept`: the delete
+   said it removes the file, and the sidecar now keeps it, as after the
+   person changed it since the list was read, so it deleted nothing (409
+   `page_file_kept`). A Retry would say the same again, and the list read
+   that follows has the next dialog say the file stays. `not_archived`: the
+   page is listed again, as after a Restore in another window (409
+   `not_archived`). `refused`: any other 409, which the sidecar would answer
+   again. */
+type DeleteFailureKind = 'failed' | 'file_unwritable' | 'file_kept' | 'not_archived' | 'refused';
 
 interface DeleteFailure {
   page: PageSummary;
@@ -277,13 +283,16 @@ interface DeleteFailure {
 const DELETE_FAILURE_LINES: Readonly<Record<DeleteFailureKind, { message: string; retryable: boolean }>> = {
   failed: { message: 'archived.deleteFailed', retryable: true },
   file_unwritable: { message: 'archived.deleteFileFailed', retryable: true },
+  file_kept: { message: 'archived.deleteFileKept', retryable: false },
   not_archived: { message: 'archived.deleteFailed', retryable: false },
   refused: { message: 'archived.deleteFailed', retryable: false },
 };
 
-function deleteFailureKind(error: unknown): DeleteFailureKind {
+/* `scope` is what the dialog said the delete does to the page's file. */
+function deleteFailureKind(error: unknown, scope: DeleteScope): DeleteFailureKind {
   if (!(error instanceof LibraryHttpError)) return 'failed';
-  if (error.code === 'page_file_unwritable') return 'file_unwritable';
+  if (error.code === 'page_file_unwritable') return scope === 'page_keeps_file' ? 'failed' : 'file_unwritable';
+  if (error.code === 'page_file_kept') return 'file_kept';
   if (error.code === 'not_archived') return 'not_archived';
   return error.status === 409 ? 'refused' : 'failed';
 }
@@ -309,10 +318,11 @@ function DeleteFailureLine({ failure: { page, kind }, canRetry, onRetry, onDismi
   </>}>{t(message, { title: page.title })}</Alert>;
 }
 
-/* What Delete for good removes, which the dialog's body says: the page, its
-   versions and its file, or only the page and its versions while the user
-   owns the file, which then stays in the folder. No page names its file's
-   owner yet, so every Delete takes `page_and_file`. */
+/* What Delete for good removes, which the dialog's body says and the
+   delete sends back as `keep_file`: the page, its versions and its file, or
+   only the page and its versions while the file is the person's, which then
+   stays in the folder. The list read says which for each archived page
+   (`delete_keeps_file`). */
 type DeleteScope = 'page_and_file' | 'page_keeps_file';
 
 const DELETE_BODIES: Readonly<Record<DeleteScope, string>> = {
@@ -320,7 +330,9 @@ const DELETE_BODIES: Readonly<Record<DeleteScope, string>> = {
   page_keeps_file: 'archived.deleteKeepsFile',
 };
 
-const DELETE_SCOPE: DeleteScope = 'page_and_file';
+function deleteScope(page: PageSummary): DeleteScope {
+  return page.delete_keeps_file ? 'page_keeps_file' : 'page_and_file';
+}
 
 interface DeleteConfirmProps {
   page: PageSummary;
@@ -337,7 +349,7 @@ function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
     <ModalBody>
       <div className="grid gap-[10px]">
         <p className="m-0 truncate font-body font-semibold text-ink">{page.title}</p>
-        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[DELETE_SCOPE])}</p>
+        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[deleteScope(page)])}</p>
       </div>
     </ModalBody>
     <ModalFooter>
@@ -877,22 +889,24 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       return next;
     });
   }
-  /* Deletes an archived page for good, once its dialog is confirmed. The row
-     leaves the list once the sidecar answers, or answers 404 for a page it
-     no longer holds; a failure leaves a line. */
+  /* Deletes an archived page for good, once its dialog is confirmed, and
+     sends what the dialog said about the page's file. The row leaves the
+     list once the sidecar answers, or answers 404 for a page it no longer
+     holds; a failure leaves a line, whose Retry sends the same. */
   async function deletePage(page: PageSummary) {
-    const scope = requests.signal;
+    const signal = requests.signal;
     const id = page.page_id;
+    const scope = deleteScope(page);
     setConfirmDelete(null);
     dropDeleteFailure(id);
     setDeleting(rows => new Set(rows).add(id));
     try {
-      await deleteArchivedPage(id, scope);
+      await deleteArchivedPage(id, { keep_file: scope === 'page_keeps_file' }, signal);
     } catch (error) {
-      if (scope.aborted) return;
+      if (signal.aborted) return;
       if (!(error instanceof LibraryHttpError && error.status === 404)) {
         headingIfLost.current = true;
-        setDeleteErrors(rows => new Map(rows).set(id, { page, kind: deleteFailureKind(error) }));
+        setDeleteErrors(rows => new Map(rows).set(id, { page, kind: deleteFailureKind(error, scope) }));
         invalidate();
         return;
       }
@@ -979,10 +993,13 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   }
 
   /* An archived row doesn't open its page, since the sidecar answers 404 for
-     an archived page. It offers Restore and Delete before its kind. */
+     an archived page. It offers Restore and Delete before its kind. A page
+     the window shows archived before a list read does carries no word on its
+     file yet (`delete_keeps_file`), so its Delete waits for that read. */
   function archivedRow(page: PageSummary, row: RowProps) {
     const group = pageGroup(page.kind)!;
     const busyRow = !serverOnline || moving.has(page.page_id) || deleting.has(page.page_id);
+    const readArchived = page.trashed_at !== null;
     const archivedAt = page.trashed_at ?? new Date().toISOString();
     const second = secondLine(page);
     return <DenseRow key={page.page_id} role="listitem" {...row}
@@ -998,7 +1015,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       context={<span className="factory-library-row__actions">
         <Button size="xs" disabled={busyRow} aria-label={t('archived.restore') + ' · ' + page.title}
           onClick={() => movePageFromList(page, 'listed')}>{t('archived.restore')}</Button>
-        <Button size="xs" variant="danger" disabled={busyRow} aria-label={t('archived.delete') + ' · ' + page.title}
+        <Button size="xs" variant="danger" disabled={busyRow || !readArchived} aria-label={t('archived.delete') + ' · ' + page.title}
           onClick={() => setConfirmDelete(page)}>{t('archived.delete')}</Button>
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}

@@ -15,8 +15,8 @@ import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMEN
 import {
   ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS, PAGE_FILE_STATES,
   PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, savePageVersion, uploadPageImage, type FileRestore, type PastedImage, type PageActor, type PageDetail, type PageFileState,
-  type PageRestore,
+  restoreVersion, savePageVersion, uploadPageImage, type ArchivedPageDelete, type FileRestore, type PastedImage, type PageActor, type PageDetail,
+  type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
@@ -55,9 +55,12 @@ const SAVE_FIELDS = {
 const SAVE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 /* Restore file's body. */
 const FILE_RESTORE_FIELDS = { confirmed: true } satisfies Record<keyof FileRestore, true>;
-/* The fields the Library reads to place rows, show file notices and paths, and refresh the reader. */
+/* Delete for good's body. */
+const ARCHIVED_DELETE_FIELDS = { keep_file: true } satisfies Record<keyof ArchivedPageDelete, true>;
+/* The fields the Library reads to place rows, show file notices and paths,
+   say what Delete for good does to a file, and refresh the reader. */
 const LIST_ITEM_FIELDS = {
-  trashed_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true,
+  trashed_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true, delete_keeps_file: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
 /* A stored pasted image, the image upload's answer. */
@@ -100,6 +103,7 @@ interface SidecarContract {
   /* The literals a list item's `file_origin` allows, or null when it has no such field. */
   file_origins: string[] | null;
   file_restore_fields: string[];
+  archived_delete_fields: string[];
   /* Each method and path the Library pages router serves, the path under
      FACTORY_LIBRARY_PAGES_PATH with `{page_id}` for the page. */
   page_routes: [string, string][];
@@ -278,13 +282,17 @@ print(json.dumps({
     "file_states": sorted(literals(detail["file_state"].annotation)) if "file_state" in detail else None,
     "file_origins": sorted(literals(origin.annotation)) if origin else None,
     "file_restore_fields": sorted(routes.FileRestore.model_fields),
+    "archived_delete_fields": sorted(routes.ArchivedPageDelete.model_fields),
     "page_routes": sorted(
         [method, route.path.removeprefix(routes.router.prefix)]
         for route in routes.router.routes if isinstance(route, APIRoute) for method in route.methods
     ),
     "refusals": {
         "kind_not_deletable": refusal(routes.move_library_page_to_trash, "trash_page", "kind_not_deletable"),
-        **{code: refusal(routes.delete_archived_library_page, "delete_archived", code) for code in ("not_archived", "page_file_unwritable")},
+        **{
+            code: refusal(routes.delete_archived_library_page, "delete_archived", code, delete=routes.ArchivedPageDelete(keep_file=False))
+            for code in ("not_archived", "page_file_unwritable", "page_file_kept")
+        },
         "file_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_changed"),
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
@@ -322,6 +330,16 @@ print(json.dumps({
     "save": routes.PageSave.model_validate_json(sent["save"]).model_dump(mode="json", exclude_unset=True),
     "answer": contracts.PageWriteResult.model_validate_json(sent["answer"]).model_dump(mode="json"),
 }))
+`;
+
+/* Validates the JSON body of a Delete for good with the sidecar's
+   ArchivedPageDelete, which takes a strict boolean and no other field, and
+   prints what it holds. A body the model refuses fails the run. */
+const CHECK_DELETE = `
+import sys
+from cowork.factory import library_routes as routes
+
+print(routes.ArchivedPageDelete.model_validate_json(sys.stdin.read()).model_dump_json())
 `;
 
 /* What the save sent, and what the sidecar answered, each as JSON text. */
@@ -374,6 +392,7 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.file_states).toEqual([...PAGE_FILE_STATES].sort());
   expect(contract.file_origins).toEqual([...PAGE_FILE_ORIGINS].sort());
   expect(contract.file_restore_fields).toEqual(Object.keys(FILE_RESTORE_FIELDS).sort());
+  expect(contract.archived_delete_fields).toEqual(Object.keys(ARCHIVED_DELETE_FIELDS).sort());
 }, 30_000);
 
 /* The tray's writer menu reads a working writer with an open ask of these
@@ -442,7 +461,12 @@ it.skipIf(!sidecar)('sends Archive, Restore, Delete, Restore file and Save to ro
   vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
   await moveToTrash('pg_1');
   await restoreFromTrash('pg_1');
-  await deleteArchivedPage('pg_1');
+  for (const keep_file of [true, false]) {
+    await deleteArchivedPage('pg_1', { keep_file });
+    /* The sidecar's ArchivedPageDelete takes the exact body the window sent. */
+    const body = String(vi.mocked(authFetch).mock.calls.at(-1)?.[1]?.body);
+    expect(JSON.parse(sidecarPython(CHECK_DELETE, body))).toEqual({ keep_file });
+  }
   await restoreFile('pg_1');
   const written: PageWriteResult = { page_id: 'pg_1', version: 2, concurrent_with: null };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(written, { status: 201 }));
@@ -456,21 +480,21 @@ it.skipIf(!sidecar)('sends Archive, Restore, Delete, Restore file and Save to ro
     init?.method, new URL(String(url)).pathname.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}'),
   ]);
   expect(sent).toEqual([
-    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/delete'], ['POST', '/{page_id}/file'],
-    ['POST', '/{page_id}/versions'],
+    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/delete'], ['POST', '/{page_id}/delete'],
+    ['POST', '/{page_id}/file'], ['POST', '/{page_id}/versions'],
   ]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(sent));
 
-  const codes = ['kind_not_deletable', 'not_archived', 'page_file_unwritable', 'file_changed', 'file_state_changed',
+  const codes = ['kind_not_deletable', 'not_archived', 'page_file_unwritable', 'page_file_kept', 'file_changed', 'file_state_changed',
     'page_file_unreadable', 'page_file_not_text', 'page_file_too_large', 'page_file_link'];
   expect(contract.refusals).toEqual(Object.fromEntries(codes.map(code =>
     [code, { status: 409, body: { detail: { error: code } } }])));
   vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, 'kind_not_deletable'));
   await expect(moveToTrash('pg_1')).rejects.toMatchObject({ status: 409, code: 'kind_not_deletable' });
-  /* FactoryLibrary tells these two Delete refusals apart by the code. */
-  for (const code of ['not_archived', 'page_file_unwritable']) {
+  /* FactoryLibrary tells these three Delete refusals apart by the code. */
+  for (const code of ['not_archived', 'page_file_unwritable', 'page_file_kept']) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
-    await expect(deleteArchivedPage('pg_1')).rejects.toMatchObject({ status: 409, code });
+    await expect(deleteArchivedPage('pg_1', { keep_file: false })).rejects.toMatchObject({ status: 409, code });
   }
   for (const code of ['file_changed', 'file_state_changed'] as const) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
@@ -547,6 +571,7 @@ it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s image route answer
     images_folder_link: coded(409, 'images_folder_link'),
     images_folder_not_a_folder: coded(409, 'images_folder_not_a_folder'),
     images_folder_read_only: coded(409, 'images_folder_read_only'),
+    images_folder_missing: coded(409, 'images_folder_missing'),
     disk_full: coded(507, 'disk_full'),
     not_found: { status: 404, body: { detail: 'not_found' } },
   });
@@ -559,6 +584,7 @@ it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s image route answer
     ['images_folder_link', failed('the project’s images folder is a link')],
     ['images_folder_not_a_folder', failed('the project’s images folder is a file, not a folder')],
     ['images_folder_read_only', failed('the project’s images folder is read-only')],
+    ['images_folder_missing', failed('the project’s Library folder isn’t there')],
     ['disk_full', failed('the disk is full')],
     ['not_found', failed('the page no longer exists')],
   ];

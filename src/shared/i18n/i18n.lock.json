@@ -184245,6 +184245,40 @@
       "text": "8ffd8f5256ab"
     }
   },
+  "factoryLibrary:archived.deleteFileKept": {
+    "de": {
+      "from": "9e73cce28ea5",
+      "text": "97eda6527dd1"
+    },
+    "es": {
+      "from": "9e73cce28ea5",
+      "text": "6c18e315e3f6"
+    },
+    "fr": {
+      "from": "9e73cce28ea5",
+      "text": "5f79aae2d519"
+    },
+    "it": {
+      "from": "9e73cce28ea5",
+      "text": "06c709f09cab"
+    },
+    "ja": {
+      "from": "9e73cce28ea5",
+      "text": "e0d2e4432ba3"
+    },
+    "ko": {
+      "from": "9e73cce28ea5",
+      "text": "ce60ad65d660"
+    },
+    "pt-BR": {
+      "from": "9e73cce28ea5",
+      "text": "855c3e1a1026"
+    },
+    "zh-CN": {
+      "from": "9e73cce28ea5",
+      "text": "785a13a3c689"
+    }
+  },
   "factoryLibrary:archived.deleteKeepsFile": {
     "de": {
       "from": "f9a87a69f583",
@@ -186045,6 +186079,40 @@
     "zh-CN": {
       "from": "7e786ce877b5",
       "text": "26d74e0ad5e2"
+    }
+  },
+  "factoryLibrary:edit.image.folderMissing": {
+    "de": {
+      "from": "1b1a0bd9b524",
+      "text": "cf825f0de0c5"
+    },
+    "es": {
+      "from": "1b1a0bd9b524",
+      "text": "ae7d5a2174ff"
+    },
+    "fr": {
+      "from": "1b1a0bd9b524",
+      "text": "1797af3bd7c9"
+    },
+    "it": {
+      "from": "1b1a0bd9b524",
+      "text": "2add3709d3c1"
+    },
+    "ja": {
+      "from": "1b1a0bd9b524",
+      "text": "9644cd0ee4c5"
+    },
+    "ko": {
+      "from": "1b1a0bd9b524",
+      "text": "8c51dacfefb2"
+    },
+    "pt-BR": {
+      "from": "1b1a0bd9b524",
+      "text": "f15465d03a82"
+    },
+    "zh-CN": {
+      "from": "1b1a0bd9b524",
+      "text": "56e8d2ec7a9c"
     }
   },
   "factoryLibrary:edit.image.folderNotAFolder": {

@@ -307,12 +307,14 @@ export function pastedImagePhrases(): PageImagePhrases {
   };
 }
 
-/* The sidecar's 409 codes for the project's images folder, each with its
-   words under edit.image. */
+/* The sidecar's 409 codes for the project's images folder, and for its own
+   Library folder that holds that images folder, each with its words under
+   edit.image. */
 const IMAGES_FOLDER_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['images_folder_link', 'folderLink'],
   ['images_folder_read_only', 'folderReadOnly'],
   ['images_folder_not_a_folder', 'folderNotAFolder'],
+  ['images_folder_missing', 'folderMissing'],
 ]);
 
 /* Stores a pasted image in the page's project Library folder. Any other

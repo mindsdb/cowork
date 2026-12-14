@@ -85,7 +85,8 @@ const FOLDER_PAGES: PageSummary[] = [
 
 /* `count` listed pages in the shares a big notes folder has: a few of
    Cowork's own findings, plans and answers, the project notes, and Sources
-   from the folder, nested a few folders deep. Then 500 archived Sources. */
+   from the folder, nested a few folders deep. Then 500 archived Sources,
+   whose files Delete for good keeps, as the sidecar's list says of a listed page. */
 function generatedPages(count: number): PageSummary[] {
   const notes = [['README', 'readme'], ['Context', 'context'], ['State', 'state'], ['Log', 'log']] as const;
   const rows: PageSummary[] = notes.map(([title, kind]) => folderPage(title, kind, title.toLowerCase() + '.md', MONDAY));
@@ -96,7 +97,7 @@ function generatedPages(count: number): PageSummary[] {
     else rows.push(folderPage('Note ' + n, 'source', `archive/${2020 + n % 6}/q${1 + n % 4}/drafts/n${n}.md`, MONDAY));
   }
   for (let n = 0; n < 500; n += 1) {
-    rows.push(folderPage('Archived note ' + n, 'source', `old/t${n}.md`, MONDAY, { trashed_at: MONDAY }));
+    rows.push(folderPage('Archived note ' + n, 'source', `old/t${n}.md`, MONDAY, { trashed_at: MONDAY, delete_keeps_file: true }));
   }
   return rows;
 }

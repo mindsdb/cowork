@@ -100,6 +100,7 @@
     "deleteKeepsFile": "Cowork supprime la page et toutes ses versions. Votre fichier reste dans le dossier. Cette action est irréversible.",
     "deleteFailed": "Impossible de supprimer « {title} ».",
     "deleteFileFailed": "Impossible de supprimer « {title} », car Cowork n’a pas pu retirer son fichier. La page reste dans Archivées.",
+    "deleteFileKept": "Impossible de supprimer « {title} », car son fichier a changé et reste désormais dans le dossier. La page reste dans Archivées. Supprimez-la de nouveau pour retirer seulement la page.",
     "emptyTitle": "Aucune page archivée.",
     "emptyDescription": "Une page que vous archivez reste ici jusqu’à ce que vous la supprimiez."
   },
@@ -176,6 +177,7 @@
       "folderLink": "le dossier d’images du projet est un lien symbolique",
       "folderReadOnly": "le dossier d’images du projet est en lecture seule",
       "folderNotAFolder": "le dossier d’images du projet est un fichier, pas un dossier",
+      "folderMissing": "le dossier de la bibliothèque du projet est introuvable",
       "inCode": "Les images ne peuvent être collées qu’en dehors du code.",
       "pasted": "{name} · collée · {size}",
       "kilobytes": "{size} Ko",

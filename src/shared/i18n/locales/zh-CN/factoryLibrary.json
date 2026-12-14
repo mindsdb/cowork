@@ -100,6 +100,7 @@
     "deleteKeepsFile": "Cowork 会删除该页面及所有版本。你的文件会保留在文件夹中。此操作无法撤销。",
     "deleteFailed": "无法删除“{title}”。",
     "deleteFileFailed": "无法删除“{title}”，因为 Cowork 无法移除它的文件。该页面仍保留在“已归档”中。",
+    "deleteFileKept": "无法删除“{title}”，因为它的文件已更改，现在会保留在文件夹中。该页面仍保留在“已归档”中。再次删除即可只移除该页面。",
     "emptyTitle": "没有已归档的页面。",
     "emptyDescription": "你归档的页面会一直保留在这里，直到你将其删除。"
   },
@@ -176,6 +177,7 @@
       "folderLink": "项目的图片文件夹是符号链接",
       "folderReadOnly": "项目的图片文件夹为只读",
       "folderNotAFolder": "项目的图片文件夹是文件，而不是文件夹",
+      "folderMissing": "找不到项目的资料库文件夹",
       "inCode": "图片只能粘贴到代码之外。",
       "pasted": "{name} · 已粘贴 · {size}",
       "kilobytes": "{size} KB",
