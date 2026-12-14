@@ -169,9 +169,9 @@ function withoutSteps(pane: WorkspacePane, drop: (route: WorkspaceRoute) => bool
   return mapSteps(pane, route => drop(route) ? null : route);
 }
 
-/** The coordinator page an agent step of a coordinator's session shows instead: a Terminal step on its Terminal, any other on its Chat. */
+/** The coordinator page an agent step of a coordinator's session shows instead: keep the agent section on its project page. */
 export function asCoordinatorStep(route: WorkspaceRoute, projectId: string): WorkspaceRoute {
-  return { kind: 'coordinator', projectId, ...(route.section === 'terminal' && { section: 'terminal' as const }),
+  return { kind: 'coordinator', projectId, ...((route.section === 'terminal' || route.section === 'messages') && { section: route.section }),
     ...(route.notification && { notification: route.notification }) };
 }
 

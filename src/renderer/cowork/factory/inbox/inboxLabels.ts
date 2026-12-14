@@ -8,7 +8,7 @@ import { formatList } from '../../../lib/i18n';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PartTimeKind } from '../parts/PartTime';
-import type { InboxAgent, InboxEntry } from './inboxModel';
+import { retainedAgents, type InboxAgent, type InboxEntry } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -135,10 +135,17 @@ export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, lo
   }
 }
 
+export function retainedLabel(t: Translate, entry: InboxEntry): string | null {
+  const count = retainedAgents(entry).length;
+  return count ? t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count }) : null;
+}
+
 /* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
    in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
    Mon", "Done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
+  const retained = retainedLabel(t, entry);
+  if (retained) return retained;
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });

@@ -98,9 +98,10 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     endAgent: (sessionId, askIds) => ipc.invoke(IPC.FACTORY_END_AGENT, sessionId, askIds),
     setVisible: (sessionId, visible) => ipc.invoke(IPC.FACTORY_TERMINAL_VISIBILITY, sessionId, visible),
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
-    stopNow: (sessionId, force = false, interruptPending = false) => ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending),
+    stopNow: (sessionId, force = false, interruptPending = false, ...confirmation) =>
+      ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending, ...confirmation),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
-    stop: (sessionId) => ipc.invoke(IPC.FACTORY_STOP, sessionId),
+    stop: (sessionId, ...confirmation) => ipc.invoke(IPC.FACTORY_STOP, sessionId, ...confirmation),
     stopAll: () => ipc.invoke(IPC.FACTORY_STOP_ALL),
     page: (sessionId, after) => ipc.invoke(IPC.FACTORY_TERMINAL_PAGE, sessionId, after),
     write: (sessionId, data, launchSeq) => { void ipc.invoke(IPC.FACTORY_TERMINAL_INPUT, sessionId, data, ...(launchSeq === undefined ? [] : [launchSeq])); },
@@ -108,6 +109,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onData: (callback) => subscribe<[string, TerminalChunk]>(IPC.FACTORY_TERMINAL_DATA, callback),
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
+    previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
+    continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
     startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
@@ -139,6 +142,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
    snapshot, which desktop main also pushes at each change. */
 export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): FactorySendQueueBridge {
   return {
+    deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

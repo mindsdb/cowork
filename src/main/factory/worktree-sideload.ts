@@ -7,13 +7,15 @@
  * no repository gets.
  *
  * - Each skill is copied to `<folder>/.claude/skills/cowork-<4 hex of the
- *   session id>-<name>/SKILL.md`, beside a `.gitignore` holding `*`, so
- *   `git status` shows nothing. A name that `git ls-files` shows tracked gets
- *   a number after it, and nothing here removes a tracked folder. The
- *   `.gitignore` marks the folder as Cowork's: nothing here removes a folder
- *   without it. A folder holds the skills of the agent that holds it now: a
- *   writer that takes a branch's folder from another agent removes that
- *   agent's skills, and the agent gets them back with the folder.
+ *   session id>-<name>/`, its SKILL.md and each of its files at its path,
+ *   beside a `.gitignore` holding `*`, so `git status` shows nothing. A file
+ *   the sidecar marks executable gets mode 0755, and every other file 0644.
+ *   A name that `git ls-files` shows tracked gets a number after it, and
+ *   nothing here removes a tracked folder. The `.gitignore` marks the folder
+ *   as Cowork's: nothing here removes a folder without it. A folder holds the
+ *   skills of the agent that holds it now: a writer that takes a branch's
+ *   folder from another agent removes that agent's skills, and the agent
+ *   gets them back with the folder.
  * - One local-scope MCP entry named `cowork` per repository or private
  *   folder, whose command is `<cowork home>/bin/cowork-mcp` with no argument,
  *   added with `claude mcp add --scope local` in the tab's environment.
@@ -42,13 +44,24 @@ import { constants as fsConstants, type Stats } from 'fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, rmdir } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
-import { COWORK_MCP_SERVER, PLUGIN_SKILL_NAME_PATTERN, type CoworkTools, type PluginSkill } from '../../shared/factory-contract';
+import {
+  COWORK_MCP_SERVER, pluginSkillFilePathKey, pluginSkillRefusal, type CoworkTools, type PluginSkill, type PluginSkillFile,
+} from '../../shared/factory-contract';
 import { diagnostic } from '../../shared/diagnostics';
 import { claudeConfigLocations, ConfigReader, diskConfigFiles, isObject } from './permission-keys';
 
 /* Where Claude Code reads a project's skills. */
 export const CLAUDE_SKILLS_FOLDER = '.claude/skills';
 const IGNORE_ALL = '*\n';
+/* The marker's name, and `.git`, which git reads as a nested repository's
+   folder or a linked worktree's gitfile, each as pluginSkillFilePathKey()
+   folds a skill file's path. */
+const MARKER_KEY = pluginSkillFilePathKey('.gitignore');
+const GIT_KEY = pluginSkillFilePathKey('.git');
+const FILE_MODE = 0o644;
+/* A skill file the sidecar marks executable, so a script the skill runs by
+   its path runs. */
+const EXECUTABLE_FILE_MODE = 0o755;
 const CLAUDE_MCP_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 15_000;
 const OUTPUT_BYTES = 256 * 1024;
@@ -182,9 +195,10 @@ async function skillsRoot(worktree: string, make: boolean): Promise<string | nul
   return path;
 }
 
-/* A new file: O_EXCL refuses one already there and O_NOFOLLOW a link. */
-async function writeNewFile(path: string, content: string): Promise<void> {
-  const handle = await open(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o644);
+/* A new file with `mode`, less the umask: O_EXCL refuses one already there
+   and O_NOFOLLOW a link. */
+async function writeNewFile(path: string, content: string, mode: number): Promise<void> {
+  const handle = await open(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, mode);
   try {
     await handle.writeFile(content, 'utf8');
   } finally {
@@ -225,20 +239,47 @@ async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>
   }
 }
 
+/* Whether the copy leaves `file` out: the skill's own top-level .gitignore,
+   a file or a folder, whose place the marker takes, and a top-level .git, a
+   folder or a gitfile, which would make git take the copy for a nested
+   repository and ignore the marker. The sidecar leaves every hidden file out
+   of the bundle, so this is a second guard. */
+function leftOutOfCopy(file: PluginSkillFile): boolean {
+  const first = pluginSkillFilePathKey(file.path.split('/')[0]);
+  return first === MARKER_KEY || first === GIT_KEY;
+}
+
+/* Copies each skill's files beside the marker, and then its SKILL.md, so a
+   folder holds a skill only once its files are in. Every name and path is
+   checked before anything is made. Each folder on a file's path is made by
+   the first file under it, and a later file keeps it only while lstat still
+   finds a real folder, not a link. */
 async function copySkills(
   worktree: string, sessionId: string, skills: readonly PluginSkill[], tracked: ReadonlySet<string>,
 ): Promise<void> {
+  /* The name and paths become folders and files, so they are checked here as well as at the parse. */
+  const refusal = skills.map(pluginSkillRefusal).find((found) => found !== null);
+  if (refusal) throw new Error(`A plugin skill is unsafe to write: ${refusal}`);
   const root = await skillsRoot(worktree, true);
   if (!root) throw new Error('The folder\'s skills folder is not a real folder');
   const prefix = skillFolderPrefix(sessionId);
   for (const skill of skills) {
-    if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
     let name = prefix + skill.name;
     for (let n = 2; tracked.has(name); n++) name = `${prefix}${skill.name}-${n}`;
     const folder = join(root, name);
     await mkdir(folder);
-    await writeNewFile(join(folder, '.gitignore'), IGNORE_ALL);
-    await writeNewFile(join(folder, 'SKILL.md'), skill.markdown);
+    await writeNewFile(join(folder, '.gitignore'), IGNORE_ALL, FILE_MODE);
+    for (const file of skill.files) {
+      if (leftOutOfCopy(file)) continue;
+      const parts = file.path.split('/');
+      let parent = folder;
+      for (const part of parts.slice(0, -1)) {
+        parent = join(parent, part);
+        if (!await realFolder(parent, true)) throw new Error('A folder on a skill file\'s path is not a real folder');
+      }
+      await writeNewFile(join(folder, ...parts), file.text, file.executable === true ? EXECUTABLE_FILE_MODE : FILE_MODE);
+    }
+    await writeNewFile(join(folder, 'SKILL.md'), skill.markdown, FILE_MODE);
   }
 }
 
@@ -424,13 +465,22 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
   async function reclaim(sessionId: string): Promise<void> {
     const user = users.get(sessionId);
     if (!user) return;
+    let tracked: ReadonlySet<string> | null = null;
     try {
-      const tracked = await trackedIn(user.worktree, user.env);
+      tracked = await trackedIn(user.worktree, user.env);
       if (!tracked) throw new Error('git could not list the folder\'s tracked skills');
       await removeSkillFolders(user.worktree, tracked);
       await copySkills(user.worktree, sessionId, user.skills, tracked);
     } catch (error) {
       diagnostic(LOGGER, 'WARNING', 'factory_sideload_copy_failed', 'Could not copy Cowork\'s skills back into the agent\'s folder', error);
+      /* A copy that stopped partway goes too, as the end removes it, so the
+         agent finds no skill without its files. */
+      const prefix = skillFolderPrefix(sessionId);
+      try {
+        if (tracked) await removeSkillFolders(user.worktree, tracked, (name) => name.startsWith(prefix));
+      } catch (cleanupError) {
+        diagnostic(LOGGER, 'WARNING', 'factory_sideload_cleanup_failed', 'Could not remove Cowork\'s skills from the agent\'s folder', cleanupError);
+      }
     }
   }
 

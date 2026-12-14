@@ -80,7 +80,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
     session_id: SESSION, launch_seq: 41, name: build ? 'build-12' : 'start-work-12', flow_agent: build ? 'build' : 'start_work',
     work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
     ultracode: false, mode: 'manual', permission_mode: shape === 'ask_first' ? 'default' : null, start_line: 'Start work item 12.',
-    memory_md: '# Rules\n', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
+    memory_md: '# Rules\n', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false,
     extra_folders: [], library_folders: [], ...(shape === 'ask_first' && { ask_first: true }),
   };
 }
@@ -91,7 +91,7 @@ function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunch
     harness: 'claude_code', harness_session_id: HARNESS_SESSION, cwd: worktree, worktree: 'wt_1', extra_dirs: [otherWorktree],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n', auto_memory_directory: null,
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: {}, sideload_locked: false,
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], tab_open: true, ports: {}, sideload_locked: false,
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [],
   };
 }
@@ -183,6 +183,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     },
     killProcessGroup: () => {},
     signalWriter: () => true,
+    writerGroupStopped: async () => false,
     quitting: () => false,
     emit: () => {},
     startTimeoutMs: 1_000,

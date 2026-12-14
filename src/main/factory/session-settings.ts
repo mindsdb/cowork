@@ -120,6 +120,8 @@ export interface CommandHook {
   readonly command: string;
   readonly timeout: number;
   readonly statusMessage?: string;
+  readonly args?: readonly string[];
+  readonly asyncRewake?: true;
 }
 
 export interface HookMatcher {
@@ -213,7 +215,14 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
     const hook: CommandHook = event === 'PermissionRequest'
       ? { type: 'command', command, timeout: hookTimeout(event), statusMessage: PERMISSION_REQUEST_STATUS }
       : { type: 'command', command, timeout: hookTimeout(event) };
-    hooks[event] = [{ hooks: [hook] }];
+    if (event === 'Stop') {
+      hooks.Stop = [{ hooks: [hook, {
+        type: 'command', command: join(input.accountHome, 'bin', 'cowork-mail'),
+        args: ['wait', input.sessionFolder], asyncRewake: true, timeout: 86_400,
+      }] }];
+    } else {
+      hooks[event] = [{ hooks: [hook] }];
+    }
   }
   return {
     hooks,

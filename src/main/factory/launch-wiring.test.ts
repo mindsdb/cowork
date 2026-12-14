@@ -68,7 +68,7 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
@@ -229,6 +229,33 @@ describe('storeSidecarTarget', () => {
   });
 });
 
+describe('the stopped agent resume IPC', () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+
+  it('accepts a preview and confirmation from the current top frame alone', async () => {
+    let current = true;
+    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    registerFactoryResumeHandlers(resume, () => window, () => current);
+    const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
+    const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
+    for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
+      expect(await preview({ senderFrame }, 's')).toBeNull();
+      expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    }
+    current = false;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    current = true;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [{ session_id: 's', markdown: 42 }])).toMatchObject({ reason: 'stale' });
+    expect(resume.continueStoppedAgent).not.toHaveBeenCalled();
+    expect(resume.previewStoppedAgent).not.toHaveBeenCalled();
+    await preview({ senderFrame: top }, 's');
+    expect(resume.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith('s');
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: true });
+    expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', []);
+  });
+});
+
 describe('the tray send IPC', () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
@@ -364,6 +391,17 @@ describe('the send queue IPC', () => {
     expect(queue.type).not.toHaveBeenCalled();
     expect(queue.act).not.toHaveBeenCalled();
     expect(queue.snapshot).not.toHaveBeenCalled();
+  });
+
+  it('accepts a mail delivery click only from the main document and supplies its fixed words', async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    const click = { sessionId: SESSION_ID, box: 'mail_delivery', mailBatchId: 'a'.repeat(64) };
+    await expect(call(IPC.FACTORY_SEND_TYPE, { senderFrame: {} }, click)).resolves.toMatchObject({ failure: 'not_main_frame' });
+    await expect(call(IPC.FACTORY_SEND_TYPE, fromTop, { ...click, text: 'some mail body' })).resolves.toMatchObject({ failure: 'unavailable' });
+    expect(queue.type).not.toHaveBeenCalled();
+    await call(IPC.FACTORY_SEND_TYPE, fromTop, click);
+    expect(queue.type).toHaveBeenCalledExactlyOnceWith({ ...click, text: 'Read your new messages with mail_read.' });
   });
 
   it('answers unavailable for a malformed request or action, and passes nothing on', async () => {
@@ -867,7 +905,7 @@ describe('the launch IPC', () => {
       expect(await call(IPC.FACTORY_STOP_NOW, frame, 's1')).toBe(false);
       expect(await call(IPC.FACTORY_STOP_ALL_NOW, frame)).toBe(false);
     }
-    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], ['s1', 'force'], ['s1', false, 'yes']]) {
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], ['s1', 'force'], ['s1', false, 'yes'], ['s1', false, false, 0], ['s1', false, false, '7']]) {
       expect(await call(IPC.FACTORY_STOP_NOW, fromTop, ...args)).toBe(false);
     }
     access = false;
@@ -878,6 +916,13 @@ describe('the launch IPC', () => {
     access = true;
     expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true)).toBe(true);
     expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42)).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, undefined, 'item')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, true, 42, 'item')).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, true, 42, 'item', undefined);
+    expect(await call(IPC.FACTORY_STOP_NOW, fromTop, 's1', false, false, 42, 'item', 'op1')).toBe(true);
+    expect(stops.stopNow).toHaveBeenCalledWith('s1', false, false, 42, 'item', 'op1');
     expect(await call(IPC.FACTORY_STOP_ALL_NOW, fromTop)).toBe(true);
   });
 
@@ -892,7 +937,7 @@ describe('the launch IPC', () => {
       expect(await call(IPC.FACTORY_STOP, frame, 's1')).toBe(false);
       expect(await call(IPC.FACTORY_STOP_ALL, frame)).toBe(false);
     }
-    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7]]) {
+    for (const args of [[null], [''], ['..'], ['a'.repeat(256)], [7], ['s1', 1.5], ['s1', '7']]) {
       expect(await call(IPC.FACTORY_STOP, fromTop, ...args)).toBe(false);
     }
     access = false;
@@ -903,6 +948,14 @@ describe('the launch IPC', () => {
     access = true;
     expect(await call(IPC.FACTORY_STOP, fromTop, 's1')).toBe(true);
     expect(stops.stop).toHaveBeenCalledWith('s1');
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41)).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', undefined, 'wi1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, 'wi1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41, 'wi1', undefined);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, undefined, 'op1')).toBe(false);
+    expect(await call(IPC.FACTORY_STOP, fromTop, 's1', 41, 'wi1', 'op1')).toBe(true);
+    expect(stops.stop).toHaveBeenCalledWith('s1', 41, 'wi1', 'op1');
     expect(await call(IPC.FACTORY_STOP_ALL, fromTop)).toBe(true);
     expect(stops.stopAll).toHaveBeenCalledOnce();
     expect(stops.stopNow).not.toHaveBeenCalled();
@@ -1362,6 +1415,10 @@ describe('quit recovery storage', () => {
       const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
       const spawned = spawnedWith(spawn.harness_session_id);
+      const withProfile = (profile: unknown) => ({ ...spawned, operation: { ...spawned.operation,
+        spawn: { ...spawned.operation.spawn, claude_config_dir: profile } } });
+      fs.writeFileSync(journal, JSON.stringify([withProfile('/Users/me/hosted-profile'), withProfile(null), withProfile('../other')]));
+      expect(restored.load()).toEqual([withProfile('/Users/me/hosted-profile'), withProfile(null)]);
       const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
         spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
       restored.save(rows);

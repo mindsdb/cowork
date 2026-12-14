@@ -128,8 +128,12 @@ describe('factoryLaunchBridge', () => {
     await bridge.agents();
     await bridge.stopNow('s1');
     await bridge.stopNow('s1', true);
+    await bridge.stopNow('s1', false, true, 42);
+    await bridge.stopNow('s1', false, true, 42, 'item');
     await bridge.stopAllNow();
     await bridge.stop('s1');
+    await bridge.stop('s1', 41);
+    await bridge.stop('s1', 41, 'item');
     await bridge.stopAll();
     await bridge.page('s1', 7);
     bridge.write('s1', 'y\r');
@@ -154,8 +158,12 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_AGENTS],
       [IPC.FACTORY_STOP_NOW, 's1', false, false],
       [IPC.FACTORY_STOP_NOW, 's1', true, false],
+      [IPC.FACTORY_STOP_NOW, 's1', false, true, 42],
+      [IPC.FACTORY_STOP_NOW, 's1', false, true, 42, 'item'],
       [IPC.FACTORY_STOP_ALL_NOW],
       [IPC.FACTORY_STOP, 's1'],
+      [IPC.FACTORY_STOP, 's1', 41],
+      [IPC.FACTORY_STOP, 's1', 41, 'item'],
       [IPC.FACTORY_STOP_ALL],
       [IPC.FACTORY_TERMINAL_PAGE, 's1', 7],
       [IPC.FACTORY_TERMINAL_INPUT, 's1', 'y\r'],
@@ -191,6 +199,8 @@ describe('factoryLaunchBridge', () => {
     const ipc = fakeIpc();
     const bridge = factoryLaunchBridge(ipc as never);
 
+    await bridge.previewStoppedAgent?.('s1');
+    await bridge.continueStoppedAgent?.('s1', 'rev', [{ session_id: 's1', markdown: 'next' }]);
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
     await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
@@ -201,6 +211,8 @@ describe('factoryLaunchBridge', () => {
     await bridge.answerQuit?.('quit-2', false);
 
     expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_RESUME_PREVIEW, 's1'],
+      [IPC.FACTORY_RESUME_CONTINUE, 's1', 'rev', [{ session_id: 's1', markdown: 'next' }]],
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],

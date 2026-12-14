@@ -92,7 +92,8 @@ export interface PageSummary {
   /* A link can appear or disappear without changing the head version.
      Absent on sidecars that predate the Library watcher. */
   file_link?: boolean;
-  /* Absent on sidecars before Factory API 85, whose pages are all Cowork's. */
+  /* Absent on a sidecar without the project-library-folder marker, which
+     predates a Project's own Library folder and lists only Cowork's pages. */
   file_origin?: PageFileOrigin;
 }
 

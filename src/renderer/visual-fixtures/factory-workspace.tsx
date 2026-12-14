@@ -1,6 +1,10 @@
 import './factory-workspace-bridge';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
+import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/keys/workItemActions';
+import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample } from './factory-close';
+import { SYNC_JOB_ID } from './factory-sample-ids';
 import { FACTORY_START_PREFILL_PATH, type StartPrefill } from '../../shared/factory-contract';
 
 import '../cowork/styles/globals.css';
@@ -23,8 +27,8 @@ import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
-import { agentsSnapshot, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
+import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
+import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
   samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
@@ -34,8 +38,10 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
 /* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
    box, and the Inbox. ?board names a canvas board, whose panes open as the
    steps that reach it; ?board=C-Details opens the sync job's page with its
-   Details open, ?board=WI-Linear-a4 the page in Linear's layout, and
-   ?board=WI-Linear-a-Activity the same page on its Activity view.
+   Details open, ?board=WI-Linear-a4 the page in Linear's layout,
+   ?board=WI-Linear-a-Activity the same page on its Activity view,
+   ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
+   Build's page on its History tab.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -46,6 +52,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
+   add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
    PM with three agents open (add ?items for rows under it), ?quit the quit
    dialog for three running agents a moment after the page loads (add
@@ -63,7 +71,7 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
@@ -90,15 +98,21 @@ const picks = new Map([
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
 ]);
+const lifecycleBoard = board && CLOSE_BOARDS.includes(board);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
 // The Linear boards draw in the Normal style.
 if (linear) document.body.dataset.skin = 'normal';
-const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : board === 'C-Details' ? detailsSample
+const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
   : linear ? linearSample
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
+if (lifecycleBoard) {
+  plain.work_items.push(...doneSamples);
+  plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
+}
+if (board === 'R10-All') plain.work_items.push(dropSample);
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
@@ -109,9 +123,27 @@ const state = askCase === 'tab' || askCase === 'still'
   })) }
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-window.fetch = (input: RequestInfo | URL) => {
+let firstMailRead: number | null = null;
+window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  const history = /^\/api\/v1\/factory\/sessions\/([^/]+)\/messages$/.exec(path);
+  if (history && agentsCase === 'mail') {
+    firstMailRead ??= Date.now();
+    const mode = params.get('mail');
+    if (mode === 'error' || (mode === 'stale' && Date.now() - firstMailRead > 1_000)) {
+      return Promise.resolve(new Response(null, { status: 503 }));
+    }
+    const messages = mode === 'empty' ? [] : mailHistory(history[1]);
+    const loop = messages.find(message => message.to_session === history[1] && message.wake_blocked_reason === 'loop_stopped');
+    const unchanged = url.searchParams.get('revision') === 'fixture';
+    return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
+      loop_sender: loop ? { name: loop.from_name } : null });
+  }
+  if (lifecycleBoard) {
+    const response = closeResponse(path, init, state, params.has('dirty'));
+    if (response) return Promise.resolve(response);
+  }
   if (path.endsWith('/factory/library/pages')) return answer({ pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
   const page = pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
@@ -131,6 +163,12 @@ window.fetch = (input: RequestInfo | URL) => {
   }
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
   if (path.endsWith('/factory/state')) return answer(state);
+  if (path.endsWith('/factory/answers')) {
+    const sessionId = url.searchParams.get('session_id');
+    const workItemId = url.searchParams.get('work_item_id');
+    return answer({ asks: linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId)) : [],
+      next_before: null });
+  }
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
 };
@@ -171,11 +209,28 @@ if (board === 'C-Details') {
   markShot('article dl', 'details');
 }
 
-/* WI-Linear-a-Activity draws the page on its Activity view: the fixture picks
-   the pill once it renders. */
-if (board === 'WI-Linear-a-Activity') {
+/* The Close board opens the real dialog on the sync job; the All board opens
+   after dropping a clean work item, with its real toast and Undo callback. */
+function OpenLifecycleBoard({ ready }: { ready: boolean }) {
+  const actions = useWorkItemActions();
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!ready || shown.current || !actions.close || !actions.drop) return;
+    shown.current = true;
+    if (board === 'R10-Close') actions.close([SYNC_JOB_ID]);
+    if (board === 'R10-All') actions.drop([dropSample.id]);
+  }, [ready, actions]);
+  return null;
+}
+
+/* WI-Linear-a-Activity and WI-Linear-a-History draw the page on that view,
+   and RT2-History Build's page on its History tab: the fixture picks the
+   pill or the tab once it renders, with its count. */
+const pickedView = board === 'WI-Linear-a-Activity' ? 'Activity' : board === 'WI-Linear-a-History' || board === 'RT2-History' ? 'History' : null;
+if (pickedView) {
   const pick = new MutationObserver(() => {
-    const pill = Array.from(document.querySelectorAll<HTMLButtonElement>('article [role="tab"]')).find(tab => tab.textContent === 'Activity');
+    const pill = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find(tab => tab.textContent === pickedView || (pickedView === 'History' && /^History \d/.test(tab.textContent ?? '')));
     if (!pill) return;
     pick.disconnect();
     pill.click();
@@ -255,6 +310,10 @@ function Fixture() {
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
+      {lifecycleBoard && <>
+        <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
+        <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+      </>}
       {quitAsk && <QuitConfirmHost />}
     </div>
   );
@@ -268,7 +327,7 @@ createRoot(document.getElementById('root')!).render(
           skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
           <Fixture />
         </FactoryProjectSettingsProvider>
-      ) : <Fixture />}
+      ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>
   </StrictMode>,
 );

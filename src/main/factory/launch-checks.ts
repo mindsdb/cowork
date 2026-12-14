@@ -18,7 +18,7 @@
  *
  * A missing cowork-hook is reinstalled here in the form that keeps a running
  * hook relay (reinstallHookShim() in hook-relay.ts). The sidecar validates
- * and repairs cowork-mcp before this check reports whether it is available.
+ * and repairs cowork-mcp and cowork-mail at the same account-local endpoint.
  *
  * `launch` holds the user's own credentials in the tab's environment. It
  * stays in desktop main: only `checks` and `harnessVersion` reach the window,
@@ -77,7 +77,7 @@ export interface LaunchPreflightDeps {
   readonly readCodexVersion?: (codexPath: string, env: Readonly<Record<string, string>>) => Promise<TabCliVersionRead>;
   /* Whether `file` is an installed helper. */
   readonly helperInstalled?: (file: string) => boolean;
-  readonly repairMcpShim?: () => Promise<boolean>;
+  readonly repairMcpShim?: (helper: 'cowork-mcp' | 'cowork-mail') => Promise<boolean>;
   readonly reinstallHookShim?: (coworkHome: string) => void;
   /* The sidecar's answer on the sideload lock and the project's folder, or
      null when it gave none (launch-client.ts). */
@@ -137,7 +137,7 @@ function isInstalledHelper(file: string): boolean {
 /* The helpers still missing after cowork-hook's reinstall. A helper Cowork
    can't look at counts as missing, so cowork-hook is installed again, and
    installHookShim() refuses a bin folder another account owns or can write. */
-async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> {
+async function missingHelpers(deps: LaunchPreflightDeps, codex: boolean): Promise<ShimHelper[]> {
   const installed = (name: ShimHelper): boolean => {
     try {
       return (deps.helperInstalled ?? isInstalledHelper)(join(deps.coworkHome, 'bin', name));
@@ -154,10 +154,14 @@ async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> 
     }
     if (!installed('cowork-hook')) missing.push('cowork-hook');
   }
-  try {
-    if (!(await deps.repairMcpShim?.())) missing.push('cowork-mcp');
-  } catch {
-    missing.push('cowork-mcp');
+  const expected = codex ? ['cowork-mcp'] as const : ['cowork-mcp', 'cowork-mail'] as const;
+  for (const helper of expected) {
+    try {
+      if (await deps.repairMcpShim?.(helper)) continue;
+    } catch {
+      // The sidecar could not complete this helper's repair.
+    }
+    missing.push(helper);
   }
   return missing;
 }
@@ -205,7 +209,7 @@ export async function runLaunchPreflight(
   if (version) checks.push(...(codex ? codexVersionChecks(version) : versionChecks(version)));
   /* CLAUDE_CODE_EFFORT_LEVEL is Claude Code's alone. */
   if (!codex && exportsEffort(tabEnv.env)) checks.push({ code: 'effort_env_exported', level: 'warning' });
-  const helpers = await missingHelpers(deps);
+  const helpers = await missingHelpers(deps, codex);
   if (helpers.length) checks.push({ code: 'shim_missing', level: 'warning', detail: { helpers } });
   /* The project checks are about disableSideloadFlags, which binds Claude
      Code alone. */

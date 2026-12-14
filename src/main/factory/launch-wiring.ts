@@ -55,7 +55,7 @@ import { factoryInferenceIdentityReady } from '../minds-credential';
 import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
-import { isAlive, processIdentity, signalGroup } from '../server-os';
+import { isAlive, processIdentity, signalGroup, writerGroupStopped } from '../server-os';
 import {
   activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
   type FactoryEditScope,
@@ -74,7 +74,7 @@ import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type Lau
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
-import { createLaunchClient, sidecarTakesCodexHome, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { createLaunchClient, reportMissingTranscript, sidecarTakesConfigDir, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
@@ -84,13 +84,16 @@ import { parsePermissionReadRequest, readPermissionReading } from './permission-
 import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
+import { createAgentResume } from './agent-resume';
+import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
+import { isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
-import { createFactoryRestore, type FactoryRestore } from './restore';
+import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
-import { lastPermissionMode } from './transcript-mode';
+import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import { createTrayTyping, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
@@ -450,7 +453,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 function preflight(
-  repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
+  repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
   context?: LaunchCheckContext, shellRead?: ShellRead,
 ): Promise<LaunchPreflight> {
   const accountHome = activeAccountDataRoot();
@@ -587,10 +590,10 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
   return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
 }
 
-/* A spawn row's Codex home as the sidecar's HostedTabSpawned takes it:
-   absent, or one sidecarTakesCodexHome() passes. */
-function isCodexHome(value: unknown): boolean {
-  return value === undefined || (typeof value === 'string' && sidecarTakesCodexHome(value));
+/* An optional private config directory as the sidecar's HostedTabSpawned takes it:
+   absent, or one sidecarTakesConfigDir() passes. */
+function isConfigDir(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && sidecarTakesConfigDir(value));
 }
 
 function recoveryRecord(value: unknown): value is LaunchRecovery {
@@ -622,7 +625,8 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
-          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isCodexHome(spawn.codex_home) &&
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isConfigDir(spawn.codex_home) && isConfigDir(spawn.claude_config_dir ?? undefined) &&
+          (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
     }
     default: return false;
@@ -748,8 +752,9 @@ export function createAppFactoryLauncher(
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (harness, context, shellRead) => {
       const scope = currentScope();
-      const repair = async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok;
-      return preflight(repair, sideloadFor(scope), harness, context, shellRead);
+      return preflight(
+        async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context, shellRead,
+      );
     },
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
@@ -826,6 +831,8 @@ export function createAppFactoryLauncher(
     /* The group only, unlike signalGroup: a freeze that reached claude but
        not what it started would let a tool keep writing in the folder after
        the transfer, so a failed group signal fails the takeover. */
+    writerGroupStopped: pid => writerGroupStopped(pid, process.platform,
+      app.isPackaged ? path.join(process.resourcesPath, 'factory', 'writer-session') : undefined),
     signalWriter: (pid, signal) => {
       try { process.kill(-pid, signal); return true; } catch { return false; }
     },
@@ -1035,14 +1042,25 @@ export function registerFactoryLaunchHandlers(
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
     if (trusted(event) && typeof sessionId === 'string' && typeof visible === 'boolean') return launcher.setVisible(sessionId, visible);
   });
-  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false) => {
+  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false, launchSeq?: unknown, closeWorkItemId?: unknown, closeOperationId?: unknown) => {
     if (!trusted(event) || !validStopSessionId(sessionId) || typeof force !== 'boolean' || typeof interruptPending !== 'boolean') return false;
-    return stops?.stopNow(sessionId, force, interruptPending) ?? false;
+    if (launchSeq !== undefined && !positive(launchSeq)) return false;
+    if (closeOperationId !== undefined && (!validStopSessionId(closeOperationId) || closeWorkItemId === undefined)) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stopNow(sessionId, force, interruptPending, launchSeq, closeWorkItemId, closeOperationId) ?? false;
+    }
+    return stops?.stopNow(sessionId, force, interruptPending, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
-  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
-    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
-    return stops?.stop(sessionId) ?? false;
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown, launchSeq?: unknown, closeWorkItemId?: unknown, closeOperationId?: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId) || (launchSeq !== undefined && !positive(launchSeq))) return false;
+    if (closeOperationId !== undefined && (!validStopSessionId(closeOperationId) || closeWorkItemId === undefined)) return false;
+    if (closeWorkItemId !== undefined) {
+      if (!validStopSessionId(closeWorkItemId) || !positive(launchSeq)) return false;
+      return stops?.stop(sessionId, launchSeq, closeWorkItemId, closeOperationId) ?? false;
+    }
+    return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
@@ -1127,6 +1145,23 @@ export function registerFactoryLaunchHandlers(
      the list: the restore pass runs again and never rejects. */
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
     if (trusted(event)) await restoreAgain();
+  });
+}
+
+/* Both calls are restricted to the window that showed the stopped agent.
+   The preview has no typing side effects. The action reuses its bound store
+   connection through each asynchronous step, including each PTY write. */
+export function registerFactoryResumeHandlers(
+  resume: ReturnType<typeof createAgentResume>,
+  mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_RESUME_PREVIEW, (event, sessionId: unknown): Promise<ResumePreview | null> | null =>
+    trusted(event) && validStopSessionId(sessionId) ? resume.previewStoppedAgent(sessionId) : null);
+  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(sessionId, revision, edits);
   });
 }
 
@@ -1236,7 +1271,9 @@ function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient,
   return createFactoryRestore({
     generation: () => launchSidecarTarget()?.generation ?? null,
     currentScope: factoryScopeKey,
-    restorableTabs: () => client.restorableTabs(),
+    restorableTabs: () => client.restorableTabs(true),
+    missingTranscript: missingClaudeTranscript,
+    reportMissingTranscript: row => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, row),
     holdsSession: (sessionId) => running.holdsSession(sessionId),
     relaunch: (sessionId, options) => running.relaunch(sessionId, options),
     stops: () => running.stopCount(),
@@ -1272,6 +1309,19 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   agentList = wired.list;
   agentStops = wired.stops;
   registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
+  const resume = createAgentResume({
+    launcher: currentLauncher,
+    connect: () => connectFactorySidecar(mainWindow),
+    fetch: (url, init) => fetch(url, init),
+    turns: typingTurns,
+    missingTranscript: missingClaudeTranscript,
+    stopPrevious: (target, harness, current) => stopPreviousAgent({ ...target, harness }, {
+      accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
+    }, current),
+    deliverNonterminal: deliverNonterminalResume,
+    launchContinuation: (connection, target, preview, startLine) => launchNoteContinuation(connection, target, currentLauncher, preview, startLine),
+  });
+  registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,

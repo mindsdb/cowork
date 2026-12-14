@@ -3,6 +3,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { codingApi } from '../../code/api';
 import { parseCommandLine } from '../../code/commandLine';
 import { applyCommandDrafts, ProjectResourcesEditor, resourceLocation } from '../../code/ProjectResourcesEditor';
+import { servesFactoryApiVersion } from '../../factory/factoryVersion';
 import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
 import { ProjectConnections } from '../../factory/projects/ProjectConnections';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
@@ -49,13 +50,13 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const [revision, setRevision] = useState(0);
   const [resourcesRevision, setResourcesRevision] = useState(-1);
   const [connectionsSaving, setConnectionsSaving] = useState(false);
-  /* The shared read of the sidecar's Factory API version. Its refresh reads
+  /* The shared read of the sidecar's Factory API. Its refresh reads
      a failed answer again; a refusal from the Connections card's write, or
      its own Try again, reads even a kept version again, since the sidecar may
      have restarted into other code. */
   const { result: factoryVersion, refresh: retryProbe } = useFactoryVersion();
   const probeFailed = factoryVersion?.kind === 'failed';
-  const supportsConnections = factoryVersion?.kind === 'version' && Number(factoryVersion.version) >= 2;
+  const supportsConnections = servesFactoryApiVersion(factoryVersion, 2);
   const editing = draft !== null;
 
   useEffect(() => {
@@ -200,7 +201,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           <Button size="sm" onClick={retryProbe}>{t('repositoryPicker.tryAgain')}</Button>
         </div>}
         {supportsConnections && resources && <ProjectConnections projectId={project.id} inventory={connections} resources={resources}
-          revision={revision} conditionalWrites={Number(factoryVersion.version) >= 3}
+          revision={revision} conditionalWrites={servesFactoryApiVersion(factoryVersion, 3)}
           onRetryVersion={rereadFactoryVersion} onSavingChange={setConnectionsSaving} onOpenApps={onNavigateToConnectors} />}
       </RailCard>
     )}

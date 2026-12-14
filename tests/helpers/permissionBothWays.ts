@@ -402,6 +402,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     },
     killProcessGroup: () => {},
     signalWriter: () => true,
+    writerGroupStopped: async () => false,
     quitting: () => false,
     emit: () => {},
     startTimeoutMs: 1_000,
@@ -582,7 +583,7 @@ export interface SideloadOutcome {
   readonly toolsOnDisk: boolean;
 }
 
-const SIDELOAD_SKILLS = [{ name: 'findings-format', markdown: '# Save your findings\n' }];
+const SIDELOAD_SKILLS = [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }];
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -765,6 +766,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     },
     killProcessGroup: () => {},
     signalWriter: () => true,
+    writerGroupStopped: async () => false,
     quitting: () => false,
     emit: () => {},
     startTimeoutMs: 1_000,

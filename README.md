@@ -2,6 +2,8 @@
 
 New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
 
+In Factory, an idle Claude Code agent can wake when another agent sends it mail. Open **Messages** on the agent to read the exchange. When a permission rule or a message loop holds a wake, **Deliver now** sends the displayed instruction through the agent's normal input queue. A stopped agent holds its messages until it resumes.
+
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mindsdb/cowork)
 
 The Electron desktop app and web SPA for **MindsHub Cowork** — MindsDB's AI coworker platform. Cross-platform: macOS and Windows installers, and an unsigned Linux `.deb` (amd64 and arm64) built on every staging and prod run and on a PR with the `build-linux-deb` label, with no apt repository or update feed. It auto-installs the backend on first run, and provides a chat-based UI backed by a FastAPI server, with Minds integration.
@@ -17,13 +19,17 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ---
 
+In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. After Cowork closes mid-turn, **Continue** resumes the interrupted step.
+
 ## Factory Library
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
 
 In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
 
-On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. History opens its versions, including edits made outside Cowork.
+On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. Versions opens its versions, including edits made outside Cowork.
+
+Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
 ## Shared projects
 
@@ -41,7 +47,7 @@ To choose where Factory creates new worktrees on this computer, open **Settings 
 
 Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
 
-In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the twelve kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
+In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the thirteen kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
 
 Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
 
@@ -455,7 +461,7 @@ assets/
 
 ### Factory workspace
 
-In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked and expanded in the side bar, with its agents and its three newest findings, and **Show all** opens the Library list for that work item. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
+In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked and expanded in the side bar, with its agents and its three newest findings, and **Show all** opens the Library list for that work item. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. On the Inbox, the breadcrumb shows the Inbox icon and an **Inbox options** menu with Start work and Split to the right. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
 
 Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
 
@@ -481,6 +487,10 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
+
+Keep running leaves an agent and its asks accessible until it ends. When you choose graceful Stop during a Drop, answer any outstanding permission prompt on the agent so it can write its note and stop. Anton defaults to Keep running and offers Stop now. Use Undo on the Closed or Dropped toast to restore the selected items to their previous states. Reopen on a Done row returns that item to In progress.
+
 For **Codex · your sign-in**, Agents shows **Waiting on trust** while a launch waits for you at a trust prompt. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry says that Codex doesn’t trust Cowork’s hooks yet, and points you to `/hooks` in its terminal. A hook from the tab restores full coverage. A finished turn or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session, so its row reads **Ended**.
 
 When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. When the tab moves to another conversation, as after `/new`, Cowork withdraws the earlier conversation’s plan, and its Inbox card reads **Conversation changed**. Restoring a known conversation keeps the model and reasoning effort you selected in Codex.
@@ -497,7 +507,7 @@ When the user's last `managed_settings_resolved` shows `disableSideloadFlags`, C
 
 A Claude Code agent's permission ask offers "Allow once" and "Deny" in the Inbox on Claude Code 2.1.337 and later, and the first answer, from the Inbox or the terminal, wins. Below 2.1.337, Start work warns at launch, and the ask points to the agent's terminal. `CLAUDE_CODE_INBOX_ANSWERS_VERSION` in `src/shared/factory-contract.ts` holds that release, and the sidecar's `cowork/factory/contract.py` holds the same value.
 
-Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, and a PR review has one (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
+Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, a PR review has one, and a Fix my PR has one, Review (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
 
 When a memory slot changes outside Cowork, open Memories or the project’s Rules filter to review the change. Every open work item in the project shows the same card. Keep records the edit. Revert restores the previous Cowork version, or the initial snapshot before the first save. A removed file opens the same card, and its Revert writes the file back. Managed slots offer Keep only.
 

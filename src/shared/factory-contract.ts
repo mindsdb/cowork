@@ -201,11 +201,18 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    extra_folder_unavailable: one of the Project's extra folders is missing,
    can't be read, or now fails a check Save runs. Its 409 names the folder in
    ERROR_FOLDER_HEADER, and the sidecar refuses before any write, so the ask
-   stays open. */
+   stays open. skill_unavailable: a skill from a layer above the built-in that
+   holds one of the agent's skill names is over the 8 MB per skill limit or
+   can't be read, so it can't go in the agent's bundle. Its 409 names the
+   skill and its layer in ERROR_SKILL_HEADER and ERROR_SKILL_LAYER_HEADER, and
+   a team skill's source in ERROR_SKILL_SOURCE_HEADER.
+   team_sources_unreadable: the catalog of team skill sources that Code's
+   Skills Library keeps can't be read, so the team layer can't be resolved. */
 export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
+  'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -318,16 +325,32 @@ export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
-   in a Debug work item. */
+   in a Debug work item. Fix my PR's Review takes its PR's branch at its first
+   start too, which makesBranch (src/shared/factory-branch.ts) adds. */
 export const CODE_FIRST_FLOW_AGENTS = ['build', 'debug'] as const satisfies readonly FlowAgent[];
 export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    The agents a work item's first Start launches: PR review for a pr_review
-   item, and Start work for every other kind. On this build, a proposal's
-   Start launches only these and the coordinator. */
-export const FIRST_AGENTS = ['start_work', 'pr_review'] as const satisfies readonly FlowAgent[];
+   item, Review for a pr_fix item, and Start work for every other kind. On
+   this build, a proposal's Start launches only these and the coordinator. */
+export const FIRST_AGENTS = ['start_work', 'pr_review', 'review'] as const satisfies readonly FlowAgent[];
 export type FirstAgent = (typeof FIRST_AGENTS)[number];
+
+/* Mirrored as first_agent in cowork-server's cowork/factory/first_start.py.
+   The agent a work item's first Start launches, by its kind of work. */
+export function firstAgentFor(kind: WorkKind): FirstAgent {
+  if (kind === 'pr_review') return 'pr_review';
+  return kind === 'pr_fix' ? 'review' : 'start_work';
+}
+
+/* Whether a proposal no hand-off opened proposes a first agent, which its
+   card's Start launches. Review is one only on Fix my PR, whose first agent
+   it is: on every other kind it comes after Build, through a hand-off. */
+export function proposesFirstAgent(flowAgent: FlowAgent, workKind: WorkKind | null | undefined): boolean {
+  if (flowAgent === 'review') return workKind === 'pr_fix';
+  return (FIRST_AGENTS as readonly FlowAgent[]).includes(flowAgent);
+}
 
 /* Mirrored as SessionState in cowork-server's cowork/factory/contract.py.
    Where an agent is in its run, as the sidecar's state reducer names it. */
@@ -452,12 +475,108 @@ export const PLUGIN_SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
    go check answer carries; desktop main refuses an answer with more. */
 export const PLUGIN_SKILLS_MAX = 32;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most files one
+   plugin skill carries beside its SKILL.md; desktop main refuses a skill with
+   more. */
+export const PLUGIN_SKILL_FILES_MAX = 256;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest path a
+   plugin skill file may have, in code points, as Python's len() counts them. */
+export const PLUGIN_SKILL_FILE_PATH_MAX = 512;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A file of a skill's
+   folder other than its SKILL.md: desktop main writes `text` at `path`, a
+   relative POSIX path under the skill's folder that
+   pluginSkillFilesRefusal() accepts. */
+export interface PluginSkillFile {
+  readonly path: string;
+  readonly text: string;
+  /* Whether the skill's own file has an executable bit, so a script the
+     skill runs by its path runs on Claude Code as it does on Codex. Absent
+     from an older sidecar's answer, which means false; the go check's and
+     the relaunch's parse keep it only when true. */
+  readonly executable?: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. A skill the sidecar
    packages for every hosted session: desktop main writes `markdown` to
-   plugin/skills/<name>/SKILL.md. */
+   plugin/skills/<name>/SKILL.md, and each of `files` at its path beside it. */
 export interface PluginSkill {
   readonly name: string;
   readonly markdown: string;
+  readonly files: readonly PluginSkillFile[];
+}
+
+/* Why desktop main refuses a skill's files. */
+export type PluginSkillFileRefusal =
+  | 'too_many_files'
+  | 'path_length'
+  | 'absolute'
+  | 'backslash'
+  | 'nul'
+  | 'empty_segment'
+  | 'dot_segment'
+  | 'skill_md'
+  | 'duplicate';
+
+/* Mirrored as plugin_skill_file_path_key in cowork-server's
+   cowork/factory/contract.py. The key under which two skill file paths of
+   one skill count as one file, so no writer meets a second path that a
+   case-insensitive disk takes for the first: lower case, then upper, then
+   lower. The fold is at least as wide as APFS's case folding (ß and ẞ to
+   ss, the long s to s, the Kelvin sign to k), plus the dotless ı to i, and
+   applies no Unicode normalization. The sidecar's PluginSkillFile refuses a
+   path that holds a code point its Unicode tables leave unassigned, so
+   both runtimes' tables fold every path it sends alike. */
+export function pluginSkillFilePathKey(path: string): string {
+  return path.toLowerCase().toUpperCase().toLowerCase();
+}
+
+/* Why `path` can't name a skill file, or null when it can. A path is 1 to
+   PLUGIN_SKILL_FILE_PATH_MAX code points of segments joined by "/", none
+   empty, "." or "..", with no "\" or NUL, and is not the skill's own SKILL.md
+   in any letter case. */
+export function pluginSkillFilePathRefusal(path: string): PluginSkillFileRefusal | null {
+  const length = [...path].length;
+  if (length < 1 || length > PLUGIN_SKILL_FILE_PATH_MAX) return 'path_length';
+  if (path.startsWith('/')) return 'absolute';
+  if (path.includes('\\')) return 'backslash';
+  if (path.includes('\0')) return 'nul';
+  const segments = path.split('/');
+  if (segments.includes('')) return 'empty_segment';
+  if (segments.includes('.') || segments.includes('..')) return 'dot_segment';
+  if (pluginSkillFilePathKey(path) === 'skill.md') return 'skill_md';
+  return null;
+}
+
+/* Why a skill's files can't be written, or null when they can: at most
+   PLUGIN_SKILL_FILES_MAX of them, each path as pluginSkillFilePathRefusal()
+   takes it, and no two paths with one pluginSkillFilePathKey(). The go
+   check's parse and both of desktop main's writers ask this one rule. */
+export function pluginSkillFilesRefusal(files: readonly PluginSkillFile[]): PluginSkillFileRefusal | null {
+  if (files.length > PLUGIN_SKILL_FILES_MAX) return 'too_many_files';
+  const keys = new Set<string>();
+  for (const file of files) {
+    const refusal = pluginSkillFilePathRefusal(file.path);
+    if (refusal) return refusal;
+    const key = pluginSkillFilePathKey(file.path);
+    if (keys.has(key)) return 'duplicate';
+    keys.add(key);
+  }
+  return null;
+}
+
+/* Why desktop main refuses to write a skill: a name that
+   PLUGIN_SKILL_NAME_PATTERN doesn't take, or a refusal of its files. */
+export type PluginSkillRefusal = 'name_pattern' | PluginSkillFileRefusal;
+
+/* Why `skill` can't be written, or null when it can: its name becomes a
+   folder, so it must match PLUGIN_SKILL_NAME_PATTERN, and its files must pass
+   pluginSkillFilesRefusal(). Both of desktop main's writers ask this of every
+   skill before they write anything. */
+export function pluginSkillRefusal(skill: PluginSkill): PluginSkillRefusal | null {
+  if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) return 'name_pattern';
+  return pluginSkillFilesRefusal(skill.files);
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -546,12 +665,16 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  /* Claude's bypass availability at spawn, absent on older desktop receipts. */
+  readonly bypass_available?: boolean | null;
+  /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
+  readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
      the rollout under it. Absent on a Claude Code tab, and on a Codex tab
-     whose home the sidecar would refuse (sidecarTakesCodexHome() in
+     whose home the sidecar would refuse (sidecarTakesConfigDir() in
      src/main/factory/launch-client.ts). */
   readonly codex_home?: string;
   /* True when the process runs Codex's trust step: a go's, or one desktop
@@ -592,6 +715,31 @@ export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
    moves an Anton ask's deadline by MORE_TIME_SECONDS, which the waits lines
    state as "More time adds 5 minutes" (factory.json's asks.anton). */
 export const MORE_TIME_SECONDS = 300;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A work item's or
+   an agent's closed asks, newest close first, read with `work_item_id` or
+   `session_id`, and paged with `before`, the last page's `next_before`. */
+export const FACTORY_ANSWERS_PATH = '/api/v1/factory/answers';
+
+/* The query of FACTORY_ANSWERS_PATH, as cowork-server's AnswerHistoryQuery
+   (cowork/factory/schemas.py) reads it: exactly one of `work_item_id` and
+   `session_id`, and `before`, a page's opaque `next_before` sent back
+   unchanged. History sends no `limit`, so the sidecar's page size applies. */
+export interface AnswerHistoryQuery {
+  readonly work_item_id?: string;
+  readonly session_id?: string;
+  readonly before?: string;
+  readonly limit?: number;
+}
+
+/* The part of cowork-server's GoPick (cowork/factory/go_records.py) that
+   History names a Start's answer by, as "Claude · Sonnet 5.5 · Medium". */
+export interface AnsweredPick {
+  readonly harness: StartHarness | 'anton';
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
@@ -654,11 +802,13 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    mcp_shim_unavailable: the shim the session's MCP config names could not be
    put back. extra_folder_unavailable: one of the Project's extra folders is
    missing, can't be read, or now fails a check Save runs; its 409 names the
-   folder in ERROR_FOLDER_HEADER, and nothing was written. */
+   folder in ERROR_FOLDER_HEADER, and nothing was written. skill_unavailable
+   and team_sources_unreadable: as the go check's, with the same headers, for
+   a relaunch that resolves the agent's skills again. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -675,8 +825,17 @@ export interface RestorableTab {
   readonly work_item_title: string | null;
   /* The coordinator's Cowork project label; null for every other agent. */
   readonly project_label: string | null;
-  /* The agent's state before Cowork closed. */
+  /* The agent's state before Cowork closed. An older sidecar omits the
+     interrupted-step check, so its restore card offers no automatic input. */
   readonly state: SessionState;
+  readonly interrupted_step?: boolean;
+  /* A retained Stopped conversation is checked on startup but never relaunched. */
+  readonly inspect_only?: boolean;
+  readonly claude_config_dir?: string | null;
+  /* Older sidecars omit the metadata used to check for a missing transcript. */
+  readonly project_id?: string;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly conversation_empty?: boolean;
   readonly tab_open: boolean;
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
@@ -750,6 +909,7 @@ interface RelaunchAnswerFields {
    --resume` on its recorded session. It names a Codex tab's fields too,
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
   /** Older Claude sessions use their personal login. */
   readonly launch_mode?: 'own_login' | 'mindshub';
@@ -880,6 +1040,30 @@ export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
    (src/renderer/cowork/code/api.ts) reads the same header by its literal
    name. */
 export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The response
+   headers that name the skill a go check's or a relaunch's 409
+   skill_unavailable refuses: the agent's skill name, its layer (one of
+   REFUSED_SKILL_LAYERS) and, for a team skill only, its team source's
+   display name. The sidecar percent-encodes each value as it encodes
+   ERROR_FOLDER_HEADER's, with quote(value, safe=""), so a source name
+   outside Latin-1 survives. */
+export const ERROR_SKILL_HEADER = 'X-MindsHub-Error-Skill';
+export const ERROR_SKILL_LAYER_HEADER = 'X-MindsHub-Error-Skill-Layer';
+export const ERROR_SKILL_SOURCE_HEADER = 'X-MindsHub-Error-Skill-Source';
+
+/* Mirrored as SkillLayer, less built_in, in cowork-server's
+   cowork/coding/skill_layers.py: the layers above the built-in whose skill
+   a go check or a relaunch can refuse. */
+export const REFUSED_SKILL_LAYERS = ['managed', 'yours', 'team'] as const;
+export type RefusedSkillLayer = (typeof REFUSED_SKILL_LAYERS)[number];
+
+/* The skill a 409 skill_unavailable names in its headers. A team skill
+   carries its team source's display name, which tells the user where to fix
+   it. */
+export type RefusedSkill =
+  | { readonly name: string; readonly layer: Exclude<RefusedSkillLayer, 'team'> }
+  | { readonly name: string; readonly layer: 'team'; readonly source: string };
 
 /* Mirrored as RecordsDeleteRefusal in cowork-server's
    cowork/factory/contract.py: the `detail` of the records routes' refusals. */
@@ -1791,7 +1975,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
 /* The box a text send came from: Chat's own box (`chat_view`) or the
    coordinator's panel (`dock`). Its words go back there when the send
    leaves the queue unsent. */
-export const SEND_BOXES = ['chat_view', 'dock'] as const;
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
@@ -1832,6 +2016,7 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
+  readonly mail_batch_id?: string | null;
   readonly state: SendRecordState;
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;
@@ -1944,6 +2129,9 @@ export type StopObservationReason = typeof STOP_OBSERVATION_REASONS[number];
    `interrupt_pending`. */
 export interface StopRequest {
   readonly session_id: string;
+  /** A Stop chosen while closing this work item, bound to its confirmed launch. */
+  readonly close_work_item_id?: string;
+  readonly close_operation_id?: string;
   readonly how?: StopHow;
   readonly force: boolean;
   readonly interrupt_pending: boolean;
@@ -2244,11 +2432,23 @@ export interface DefaultPickRow extends DefaultPickFields {
   harness: DefaultFamily;
 }
 
+/* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [
-  'feature', 'small_fix', 'debug', 'pr_review', 'refactor', 'tests',
+  'feature', 'small_fix', 'debug', 'pr_review', 'pr_fix', 'refactor', 'tests',
   'docs', 'dependency_update', 'security', 'ops', 'architecture', 'general',
 ] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
+
+/* Mirrored as SourceLink in cowork-server's cowork/factory/work_item_contracts.py.
+   A link the Start box's text names. GitHub numbers issues and pull requests
+   from one sequence, so `kind` tells them apart. The sidecar leaves `kind`
+   out for an issue, so a missing kind reads as an issue. */
+export interface SourceLink {
+  readonly provider: 'linear' | 'github';
+  readonly ref: string;
+  readonly url: string;
+  readonly kind?: 'issue' | 'pull_request';
+}
 export const MEMORY_LEVELS = ['normal', 'warning', 'critical'] as const;
 export type MemoryLevel = (typeof MEMORY_LEVELS)[number];
 
@@ -2363,6 +2563,15 @@ export function keptUpdatePage(text: string, id: unknown): string | undefined {
    `update_page_id`. Neither refusal makes anything. */
 export const START_REFUSALS = ['update_page_not_found', 'update_page_not_in_text'] as const;
 export type StartRefusal = (typeof START_REFUSALS)[number];
+
+/* Mirrored as PrFixRefusal in cowork-server's cowork/factory/pr_fix_start.py.
+   The `reason` of a Fix my PR Start's 409: the PR the text links is missing,
+   outside the Project's repositories, unreadable from GitHub, closed, on a
+   fork's branch, or opened by someone else. None of them makes anything. */
+export const PR_FIX_REFUSALS = [
+  'pr_link_missing', 'pr_out_of_project', 'pr_unreadable', 'pr_not_open', 'pr_head_in_fork', 'pr_not_yours',
+] as const;
+export type PrFixRefusal = (typeof PR_FIX_REFUSALS)[number];
 
 export interface FactoryStartRequest {
   readonly request_id: string;

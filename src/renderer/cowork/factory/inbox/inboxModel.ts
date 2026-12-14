@@ -13,7 +13,7 @@ import {
   RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
+import { SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type SessionState } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
@@ -72,7 +72,7 @@ export const LINE_CODES = [
   'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
-  'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
+  'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed', 'interrupted_step', 'transcript_missing',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
 
@@ -105,7 +105,16 @@ export interface LineArgs {
    Inbox and the Agents list read the same row. A sidecar older than a field
    leaves it at its default, and a harness, state, watch cause, tools cause or
    line code that a newer sidecar adds reads as null. */
+export const MAIL_BADGES = ['stopped', 'loop_stopped', 'permission_class', 'no_wait'] as const;
+
 export interface InboxAgent {
+  unread_mail: number;
+  held_mail: number;
+  mail_badge: (typeof MAIL_BADGES)[number] | null;
+  mail_batch_id: string | null;
+  woken_by: string | null;
+  woken_by_fallback: 'agent' | 'claude_session' | null;
+  woken_by_others: number;
   session_id: string;
   project_id: string;
   work_item_id: string | null;
@@ -261,6 +270,21 @@ export function agentRuns(agent: InboxAgent): boolean {
   return agent.group === 'working' || agent.group === 'needs_you';
 }
 
+/* Close and Drop follow the sidecar's INACTIVE_SESSION_STATES, including an idle
+   agent that can take another turn. A missing state gives no evidence it is live. */
+export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'failed', 'interrupted', 'done']);
+
+export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
+  return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
+}
+
+export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
+  if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
+  const members = new Set(entry.item.session_ids);
+  return entry.agents.filter(agent => members.has(agent.session_id) && agent.project_id === entry.item.project_id &&
+    (agent.work_item_id === null || agent.work_item_id === entry.item.id) && agent.state !== null && !INACTIVE_SESSION_STATES.has(agent.state));
+}
+
 /* The Start again a stopped Codex tab's row offers when desktop main holds
    no tab of the agent, as after a restart, or null. A row that still owes
    its go's start line, after a trust step or a Start again that failed to
@@ -315,6 +339,7 @@ function workItem(value: unknown): InboxWorkItem {
   for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id']) {
     optionalText(row[key]);
   }
+  if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
@@ -388,12 +413,20 @@ function watchCodes(value: unknown): WatchCode[] {
 
 function agent(value: unknown): InboxAgent {
   const row = record(value);
+  const unread = row.unread_mail == null ? 0 : count(row.unread_mail);
   const pick = row.pick == null ? null : record(row.pick);
   if (pick) {
     optionalText(pick.model);
     optionalText(pick.effort);
   }
   return {
+    unread_mail: unread,
+    held_mail: row.held_mail == null ? unread : count(row.held_mail),
+    mail_badge: known(MAIL_BADGES, optionalText(row.mail_badge)),
+    mail_batch_id: optionalText(row.mail_batch_id),
+    woken_by: optionalText(row.woken_by),
+    woken_by_fallback: known(['agent', 'claude_session'] as const, optionalText(row.woken_by_fallback)),
+    woken_by_others: row.woken_by_others == null ? 0 : count(row.woken_by_others),
     session_id: text(row.session_id),
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
@@ -541,6 +574,46 @@ function ask(value: unknown): FactoryAsk {
   };
 }
 
+/** One page of the answers route: closed asks, newest close first, and
+ * the cursor for the next page, or null on the last one. The cursor is the
+ * sidecar's own string, which the next read sends back unchanged as `before`. */
+export interface AnswerHistoryPage {
+  asks: FactoryAsk[];
+  next_before: string | null;
+}
+
+/**
+ * A page of the answers route (FACTORY_ANSWERS_PATH), read as the snapshot
+ * reads its asks. An open ask, one with no close time, a note that isn't text
+ * or a pick out of shape throws MalformedBody, so History shows a load error
+ * rather than a wrong row.
+ */
+export function parseAnswerHistory(body: unknown): AnswerHistoryPage {
+  const page = record(body);
+  return {
+    asks: list(page.asks).map(answeredAsk),
+    next_before: page.next_before == null ? null : text(page.next_before),
+  };
+}
+
+function answeredAsk(value: unknown): FactoryAsk {
+  const parsed = ask(value);
+  if (parsed.state === 'open') throw new MalformedBody();
+  const row = record(value);
+  if (row.handoff != null) optionalText(record(row.handoff).note);
+  return { ...parsed, closed_at: stamp(row.closed_at), go_pick: row.go_pick == null ? null : answeredPick(row.go_pick) };
+}
+
+function answeredPick(value: unknown): AnsweredPick {
+  const pick = record(value);
+  return {
+    harness: oneOf([...START_HARNESSES, 'anton'] as const, pick.harness),
+    launch_mode: pick.launch_mode == null ? null : oneOf(['own_login', 'mindshub'] as const, pick.launch_mode),
+    model: optionalText(pick.model),
+    effort: optionalText(pick.effort),
+  };
+}
+
 /**
  * The parts of a snapshot body the Inbox and the Agents list read, from the
  * window's one read. A sidecar from before `work_items`, `session_costs` or
@@ -591,6 +664,7 @@ function waitStart(wait: EntryWait): string {
 /* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
 function sinceOf(standing: EntryStanding, item: InboxWorkItem, agents: InboxAgent[], wait: EntryWait | null): string {
   if (standing === 'needs_you' && wait) return waitStart(wait);
+  if (standing === 'in_progress' && (item.state === 'done' || item.state === 'dropped')) return item.updated_at;
   if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
   if (standing === 'idle') {
     /* The last agent to stop: an edit to the item's own fields isn't activity. */
@@ -737,7 +811,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
-    const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
+    const standing = retainedAgents({ item, agents }).length ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
     const asking = new Set(asks.map(open => open.session_id));
@@ -837,7 +911,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 

@@ -3,7 +3,7 @@
  * (WORK_KINDS) and one per Library group (libraryKinds). glyphs.ts says which
  * icons keep the board's own geometry.
  */
-import { ArrowRightLeft, Bug, ChevronsUp, GitPullRequest, Lightbulb, Lock, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Bug, ChevronsUp, GitPullRequest, GitPullRequestArrow, Lightbulb, Lock, type LucideIcon } from 'lucide-react';
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { LibraryGroup } from '../library/pages';
 import {
@@ -16,6 +16,7 @@ export const WORK_KIND_ICONS: Readonly<Record<WorkKind, LucideIcon>> = {
   small_fix: WrenchGlyph,
   debug: Bug,
   pr_review: GitPullRequest,
+  pr_fix: GitPullRequestArrow,
   refactor: ArrowRightLeft,
   tests: FlaskGlyph,
   docs: PageGlyph,

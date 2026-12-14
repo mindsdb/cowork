@@ -1,7 +1,7 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
- * count and its state once. Under it, the Overview and Activity view pills,
+ * count and its state once. Under it, the Overview, Activity and History view pills,
  * with the right panel's toggle at the row's end, and a stale load's line,
  * which both views show. Overview's main column
  * shows the open asks first, then the agents under a group bar per state,
@@ -10,12 +10,19 @@
  * panel holds Description, Properties, Steps, Time and cost, and, on
  * Overview, Activity. P and D open Priority and Due, showing the panel and
  * the Properties card first when either is hidden. Overview stays mounted on
- * Activity, so an answer typed in an ask's card survives the switch.
+ * Activity, so an answer typed in an ask's card survives the switch. History
+ * lists the work item's closed asks and your answers, from every agent, newest
+ * first, as the agent page's History tab does.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import { AnswerHistoryList } from '../asks/AnswerHistory';
+import type { FactoryAsk } from '../asks/types';
+import { useAnswerHistory } from '../asks/useAnswerHistory';
+import { agentTitle } from '../agents/agentsLabels';
+import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
 import Alert from '../../components/ui/Alert';
@@ -24,11 +31,12 @@ import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
 import { copyText } from '../../lib/clipboard';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import { usePageAction } from '../keys/workItemActions';
+import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { EntryStanding, InboxAgent, InboxEntry } from './inboxModel';
+import { retainedLabel } from './inboxLabels';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView } from './WorkItemActivity';
@@ -85,7 +93,16 @@ export interface WorkItemPageProps {
   notice?: ReactNode;
   /* The rest of the cards the Inbox shows on Overview, under the asks. */
   children?: ReactNode;
+  /* The work item's asks in this window, open and closed. History lists the
+     ones that closed before the sidecar's page has them, and leaves out an
+     ask that opened again. */
+  windowAsks?: readonly FactoryAsk[];
+  /* The model catalog that names a Start's pick in History. */
+  modelMeta?: StartCatalog['modelMeta'];
 }
+
+const NO_ASKS: readonly FactoryAsk[] = [];
+type View = 'overview' | 'activity' | 'history';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid grid-cols-[10rem_1fr] gap-3 py-1.5">
@@ -152,9 +169,18 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
-  notice, children }: WorkItemPageProps & { entry: InboxEntry }) {
+  notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
-  const [view, setView] = useState<'overview' | 'activity'>('overview');
+  const lifecycle = useWorkItemActions();
+  const [view, setView] = useState<View>('overview');
+  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks);
+  const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
+  /* Each History row names the agent that asked, as its row in Agents does,
+     or by the ask's own agent name once the agent left the work item's list. */
+  const historyAgent = (ask: FactoryAsk) => {
+    const agent = entry.agents.find(candidate => candidate.session_id === ask.session_id);
+    return agent ? agentTitle(t, agent) : ask.agent_name || undefined;
+  };
   const [panel, setPanel] = useState(true);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [request, setRequest] = useState<PropertyRequest | null>(null);
@@ -187,7 +213,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const meta = <>
     <span className="factory-wi-title__meta">{[ticket, t('workItemPage.agentCount', { count: entry.agents.length })].filter(Boolean).join(' · ')}</span>
     <span className="factory-wi-title__state" data-standing={entry.standing}>
-      <StateDot state={STANDING_DOTS[entry.standing]} />{t(STANDING_WORDS[entry.standing])}
+      <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(STANDING_WORDS[entry.standing])}
     </span>
   </>;
   const details: [string, ReactNode][] = [
@@ -206,7 +232,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   ];
   const panelLabel = t('workItemPage.panelToggle');
   return <article className="factory-wi" aria-label={item.title}>
-    <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as 'overview' | 'activity')}>
+    <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-wi-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
@@ -214,9 +240,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </button>}>
         <ViewPill value="overview">{t('workItemPage.overview')}</ViewPill>
         <ViewPill value="activity">{t('workItemPage.activity.title')}</ViewPill>
+        <ViewPill value="history" count={historyCount}>{t('history.tab', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       {notice}
       <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
+        {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
         {asks}
         {children}
         {pages.failed && <FailedRead text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
@@ -233,6 +261,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         {description.failed && <FailedRead text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
           onOpenFinding={openFinding} asks={asks} />
+      </BaseTabs.Panel>
+      <BaseTabs.Panel value="history" className="factory-wi__main select-text">
+        <AnswerHistoryList history={history} title={t('history.titleWorkItem', { ns: 'factory' })} agentName={historyAgent}
+          onOpenPage={onOpenPage} models={models && [...models]} modelMeta={modelMeta} />
       </BaseTabs.Panel>
     </BaseTabs.Root>
     {panel && <aside className="factory-wi__panel" aria-label={t('workItemPage.panel')}>

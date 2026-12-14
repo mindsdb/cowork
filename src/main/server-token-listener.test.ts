@@ -292,6 +292,8 @@ describe('the server token listener', () => {
     ['http://localhost:5173', '5173'],
   ] as const)('Factory Start requests through %s', (origin, viteDevPort) => {
     it.each([
+      ['POST', 'work-items/bulk'], ['POST', 'work-items/bulk/undo'],
+      ...['done', 'drop', 'reopen'].map(action => ['POST', 'work-items/00000001-0000-4000-8000-000000000001/' + action]),
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
       ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/00000001-0000-4000-8000-000000000001/first-start'], ['POST', 'work-items/00000001-0000-4000-8000-000000000001/gate'],
       ['GET', 'work-items/00000001-0000-4000-8000-000000000001/launch-opening?ask_id=ask-1'],

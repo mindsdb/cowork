@@ -72,6 +72,7 @@ import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
 import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
+import { AgentResumeProvider } from './factory/resume/AgentResume';
 import { FactoryProjectSettingsProvider } from './factory/projectSettings/FactoryProjectSettings';
 import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
@@ -125,6 +126,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { skillScopeKey } from './lib/accountUser';
@@ -8725,6 +8727,8 @@ function AppCore() {
         )}
         </div>
 
+        {factoryAvailable && factoryInbox.load.snapshot && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
+          storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
@@ -9281,7 +9285,9 @@ function AppCore() {
                   onOpenSkills={openFactorySkills}
                   onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
                 >
-                  <CoworkRouterProvider router={routerRef.current} />
+                  <AgentResumeProvider scope={codeSkillScopeKey}>
+                    <CoworkRouterProvider router={routerRef.current} />
+                  </AgentResumeProvider>
                 </FactoryProjectSettingsProvider>
               </CoworkProvider>
             </UnifiedProjectsContext.Provider>
