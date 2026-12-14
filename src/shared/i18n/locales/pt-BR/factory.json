@@ -712,7 +712,61 @@
     "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
     "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
     "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
-    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente.",
+    "chatView": {
+      "loading": "Carregando o chat deste agente…",
+      "loadFailed": "Não foi possível carregar o chat deste agente.",
+      "empty": "Ainda não há prompts. O que você digitar no terminal aparece aqui.",
+      "trustQuestion": "Se o Claude Code perguntar se você confia nesta pasta, a pergunta aparece no terminal.",
+      "reconnecting": "Reconectando… este chat atualizado às {time}",
+      "degraded": {
+        "agentView": "visão do chat indisponível: acompanhando pela visão de agentes do Claude Code",
+        "telemetry": "visão do chat indisponível: acompanhando pela telemetria"
+      },
+      "lines": {
+        "wrapUp": "Parar pediu a {agent} que escrevesse sua nota",
+        "unseenPrompt": "Um turno que o Cowork viu sem o prompt",
+        "mail": "Um e-mail abriu este turno",
+        "peerMessage": "A mensagem de outro agente abriu este turno",
+        "taskNotification": "Uma notificação de tarefa abriu este turno",
+        "resume": "Retomar a sessão abriu este turno"
+      },
+      "tray": "Da bandeja da Biblioteca",
+      "subagent": "subagente",
+      "searchIn": "{pattern} em {path}",
+      "terminalReply": "as respostas aparecem no terminal",
+      "compacted": "Contexto compactado",
+      "newConversation": "Nova conversa",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Resposta de {agent}",
+      "notes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal: pressione Ctrl+O lá.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal: pressione Ctrl+O lá.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal: pressione Ctrl+O lá.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
+        "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
+        "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal."
+      },
+      "composer": {
+        "placeholder": "Mensagem para {agent}",
+        "nextResume": "{agent} aplica isto na próxima retomada.",
+        "picksFailed": "Não foi possível salvar as escolhas de {agent}. Tente de novo.",
+        "picksLocked": "O Cowork não pode mudar o modelo nem o esforço de {agent}.",
+        "picksHeld": "{agent} mantém o modelo e o esforço enquanto está em execução.",
+        "picksEffortRequired": "Escolha um esforço para usar o Ultracode.",
+        "picksNotFound": "Não foi possível salvar as escolhas de {agent}: o Cowork não encontra este agente nesta conta.",
+        "picksRefused": "Não foi possível salvar as escolhas de {agent}: o Claude Code não aceita este modelo ou esforço.",
+        "draftUnread": "Não foi possível carregar seu texto não enviado para {agent}. O Cowork não vai manter o que você digitar aqui depois de reiniciar."
+      }
+    }
   },
   "quitDialog": {
     "title": "Sair do Cowork?",

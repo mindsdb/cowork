@@ -3,6 +3,7 @@ import { resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ipcRenderer } from 'electron';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryLaunchBridge } from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
@@ -132,6 +133,18 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_SEND_QUEUE_SNAPSHOT);
   });
 
+  it('exposes factoryChatDrafts, wired to its IPC channels', async () => {
+    await import('../preload');
+    const bridge = exposed.current?.factoryChatDrafts as FactoryChatDraftsBridge | undefined;
+    const sessionId = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+
+    expect(bridge).toMatchObject({ read: expect.any(Function), write: expect.any(Function) });
+    await bridge?.read(sessionId);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CHAT_DRAFT_READ, sessionId);
+    await bridge?.write(sessionId, 'Check the export.');
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CHAT_DRAFT_WRITE, sessionId, 'Check the export.');
+  });
+
   it('exposes userTerminal, wired to its IPC channels', async () => {
     await import('../preload');
     const bridge = exposed.current?.userTerminal as UserTerminalBridge | null | undefined;
@@ -204,13 +217,17 @@ describe('the factory hooks in app.ts', () => {
   });
 
   /* A row's Delete records… that the sidecar answers 204, or 500 with its
-     cleanup failure, drops the agent's kept Terminal output from the main
-     window's completed requests. */
-  it("drops a deleted agent's kept Terminal output from the main window's completed requests", () => {
+     cleanup failure, drops the agent's kept Terminal output and its unsent
+     Chat text from the main window's completed requests. */
+  it("drops a deleted agent's kept Terminal output and unsent Chat text from the main window's completed requests", () => {
     const start = source.indexOf('mainWindow.webContents.session.webRequest.onCompleted(');
     const listener = start < 0 ? '' : source.slice(start, source.indexOf('\n  );\n', start));
     expect(listener).toContain('sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort })');
-    expect(listener).toContain('if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);');
+    expect(listener).toContain([
+      '      if (sessionId === null) return;',
+      '      forgetExitedFactoryTerminals(sessionId);',
+      '      dropFactoryChatDraft(sessionId);',
+    ].join('\n'));
   });
 
   /* The sidecar keeps its token registry in memory, so each start needs the

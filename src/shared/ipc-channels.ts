@@ -108,6 +108,10 @@ export const IPC = {
   FACTORY_SEND_QUEUE_ACT: 'factory:send-queue-act',
   FACTORY_SEND_QUEUE_SNAPSHOT: 'factory:send-queue-snapshot',
   FACTORY_SEND_QUEUE_CHANGED: 'factory:send-queue-changed',
+  /* A hosted agent's unsent Chat text, which desktop main keeps per
+     session (src/shared/factory-chat-drafts.ts). */
+  FACTORY_CHAT_DRAFT_READ: 'factory:chat-draft-read',
+  FACTORY_CHAT_DRAFT_WRITE: 'factory:chat-draft-write',
   /* A relaunch that opens no page, as a restore at the start, confirmed its
      row: main pushes the session id, and a page already open reads the
      agent again. */

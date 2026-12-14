@@ -712,7 +712,61 @@
     "resumeSkillUnavailableYours": "Impossibile riprendere: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprendi l’agente.",
     "resumeSkillUnavailableTeam": "Impossibile riprendere: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
     "resumeSkillUnavailableManaged": "Impossibile riprendere: {skill}, una delle competenze gestite della tua organizzazione, supera 8 MB o non può essere letta, oppure la cartella delle competenze gestite non può essere letta. Chiedi al tuo amministratore di risolvere il problema, o disattiva la competenza per te nella libreria delle Competenze, poi riprendi l’agente.",
-    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente."
+    "resumeTeamSourcesUnreadable": "Impossibile riprendere: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi riprendi l’agente.",
+    "chatView": {
+      "loading": "Caricamento della chat di questo agente…",
+      "loadFailed": "Impossibile caricare la chat di questo agente.",
+      "empty": "Ancora nessun prompt. Ciò che digiti nel terminale compare qui.",
+      "trustQuestion": "Se Claude Code chiede se consideri attendibile questa cartella, la domanda compare nel terminale.",
+      "reconnecting": "Riconnessione… questa chat aggiornata alle {time}",
+      "degraded": {
+        "agentView": "vista chat non disponibile: monitoraggio dalla vista agenti di Claude Code",
+        "telemetry": "vista chat non disponibile: monitoraggio dalla telemetria"
+      },
+      "lines": {
+        "wrapUp": "Interrompi ha chiesto a {agent} di scrivere la sua nota",
+        "unseenPrompt": "Un turno che Cowork ha visto senza il suo prompt",
+        "mail": "Una mail ha aperto questo turno",
+        "peerMessage": "Il messaggio di un altro agente ha aperto questo turno",
+        "taskNotification": "Una notifica di attività ha aperto questo turno",
+        "resume": "La ripresa della sessione ha aperto questo turno"
+      },
+      "tray": "Dal vassoio della Raccolta",
+      "subagent": "subagente",
+      "searchIn": "{pattern} in {path}",
+      "terminalReply": "le risposte compaiono nel terminale",
+      "compacted": "Contesto compattato",
+      "newConversation": "Nuova conversazione",
+      "outline": {
+        "title": "Prompt"
+      },
+      "reply": "Risposta di {agent}",
+      "notes": {
+        "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati. L’output completo è nel terminale: premi Ctrl+O lì.",
+        "inputCut": "È mostrato l’inizio di questo input. Il resto è nel terminale: premi Ctrl+O lì.",
+        "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt. Il resto è nel terminale: premi Ctrl+O lì.",
+        "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale: premi Ctrl+O lì.",
+        "answerLength": "Cowork conserva solo la lunghezza della risposta. La risposta è nel terminale.",
+        "commandNotStored": "Cowork non ha salvato questo comando né il suo output. Sono nel terminale."
+      },
+      "codexNotes": {
+        "outputCut": "Sono mostrati i primi 8 KiB di questo output, oscurati. L’output completo è nel terminale.",
+        "inputCut": "È mostrato l’inizio di questo input. Il resto è nel terminale.",
+        "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt. Il resto è nel terminale.",
+        "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale."
+      },
+      "composer": {
+        "placeholder": "Messaggio per {agent}",
+        "nextResume": "{agent} lo applicherà alla prossima ripresa.",
+        "picksFailed": "Impossibile salvare le scelte di {agent}. Riprova.",
+        "picksLocked": "Cowork non può cambiare il modello o l’impegno di {agent}.",
+        "picksHeld": "{agent} mantiene il modello e l’impegno finché è in esecuzione.",
+        "picksEffortRequired": "Scegli un impegno per usare Ultracode.",
+        "picksNotFound": "Impossibile salvare le scelte di {agent}: Cowork non trova questo agente in questo account.",
+        "picksRefused": "Impossibile salvare le scelte di {agent}: Claude Code non accetta questo modello o impegno.",
+        "draftUnread": "Impossibile caricare il tuo testo non inviato per {agent}. Cowork non conserverà ciò che digiti qui dopo un riavvio."
+      }
+    }
   },
   "quitDialog": {
     "title": "Uscire da Cowork?",

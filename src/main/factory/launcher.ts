@@ -48,7 +48,9 @@ import {
 } from './codex-config';
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
-import { autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
+import {
+  autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir, type ClaudePermissionKeys,
+} from './permission-keys';
 import {
   buildMcpConfig,
   buildPluginManifest,
@@ -376,11 +378,14 @@ export interface FactoryLauncherDeps {
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
   /* Called when the session's current tab ended outside a quit or a stop
-     that keeps its row, with `resumable` as ended() computes it, and when
-     End agent ended the agent, with false, once the sidecar recorded the
-     end. The send queue (send-queue.ts) keeps a resumable agent's items and
-     drains the others. A call may repeat for one end. */
-  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
+     that keeps its row, with `resumable` as ended() computes it and
+     `comesBack` as comesBack() reads the tab, and when End agent ended the
+     agent, with both false, once the sidecar recorded the end. The send
+     queue (send-queue.ts) keeps a resumable agent's items and drains the
+     others. The Chat's unsent text (chat-drafts.ts) stays while the agent
+     comes back, as a trust step's Start again brings it back, and goes
+     otherwise. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean, comesBack: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -475,6 +480,10 @@ export interface FactoryLauncher {
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
   agents(): HostedAgentInfo[];
+  /* Whether the current scope's tab of the session exited and its agent
+     doesn't come back (comesBack): no restore, Resume or trust step's Start
+     again waits for it. False while this run holds no such tab. */
+  endedForGood(sessionId: string): boolean;
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Ends the agent for good after the user's confirm: the sidecar records the
      end first, then a hosted agent's process stops and its worktrees go.
@@ -1392,7 +1401,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
-    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable, comesBack(tab));
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -1410,6 +1419,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !quitting && !resumable && !tab.keptForStartAgain)),
       persist(tab),
     ]).then(() => {});
+  }
+
+  /* Whether an exited tab's agent comes back: a tab that stopped for a quit,
+     a stop that keeps its row or a relaunch comes back with the next start,
+     one whose process exited alone offers Resume, and a trust step that
+     exited alone offers Start again. */
+  function comesBack(tab: HostedTab): boolean {
+    return tab.exit?.quitting === true || tab.info.resumable === true || tab.keptForStartAgain === true;
   }
 
   function trackStop(sessionId: string, stop: Promise<void>): Promise<void> {
@@ -2359,7 +2376,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     endedSessions.add(sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
-    deps.agentEnded?.(sessionId, false);
+    deps.agentEnded?.(sessionId, false, false);
     extraFolderNotices.delete(sessionId);
     mindsHubNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
@@ -2385,7 +2402,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          out, so they go. The release names no launch: a relaunch whose
          answer was lost may have written a newer one than this run knows,
          and the sidecar resolves the launch the end closed. */
-      if (tab.exit?.quitting || tab.info.resumable || tab.keptForStartAgain) {
+      if (comesBack(tab)) {
         tab.keptForStartAgain = false;
         clearResume(tab);
         await release(sessionId, tab.scope);
@@ -2699,11 +2716,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.exit) return no('exited');
         return { ok: true };
       }
-      const personalEnv = answer.launch_mode === 'own_login' && answer.claude_config_dir
-        ? { ...withPorts.env, CLAUDE_CONFIG_DIR: answer.claude_config_dir } : withPorts.env;
+      /* An own-login resume runs in the Claude profile its launch recorded,
+         which holds its conversation and which the sidecar reads its mail
+         wake receipts from (feedback_origin in cowork-server's
+         cowork/factory/claude_hook_adapter.py). The settings reads and the
+         sideload take the same profile. */
+      const profile = answer.launch_mode === 'own_login' ? answer.claude_config_dir : undefined;
+      const profileEnv = profile ? withClaudeConfigDir(env, profile, homedir()) : env;
       const tabEnv = answer.launch_mode === 'mindshub'
-        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice) : personalEnv;
-      const settingsEnv = tabEnv.CLAUDE_CONFIG_DIR ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
+        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice)
+        : profile ? withClaudeConfigDir(withPorts.env, profile, homedir()) : withPorts.env;
+      const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : profileEnv;
       // Only the first personal process after an explicit switch receives the source project.
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
@@ -2713,7 +2736,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
-        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, profileEnv);
       assertActive();
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools,
@@ -2932,6 +2955,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       catch (error) { return error instanceof WorktreeBusy ? HOLDER_BUSY : WORKTREE_UNREACHABLE; }
     },
     agents() { return [...tabs.values()].filter((tab) => tab.rowState === 'confirmed' && tab.scope === deps.currentScope()).map((tab) => tab.info); },
+    endedForGood(sessionId) {
+      const tab = currentTab(sessionId);
+      return tab !== undefined && !tab.info.running && !comesBack(tab);
+    },
     page(sessionId, after) { return currentTab(sessionId)?.buffer.page(after) ?? null; },
     forgetExitedTerminals(sessionId) {
       const scope = deps.currentScope();

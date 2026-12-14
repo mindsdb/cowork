@@ -751,7 +751,7 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
 
 describe("the asks an agent's page shows above its Terminal", () => {
   const build = agent('b1', workItemUuid(2));
-  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, hostedClaude: true };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, opened_seq: 1, ...fields });
   const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
@@ -772,7 +772,7 @@ describe("the asks an agent's page shows above its Terminal", () => {
   });
 
   it("shows no terminal prompt or agent question on a page that isn't a hosted Claude Code agent's", () => {
-    const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
+    const { prompts, cards } = agentPageAsks(asks, { ...scope, hostedClaude: false });
     expect(prompts).toEqual([]);
     expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
   });

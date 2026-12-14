@@ -777,7 +777,61 @@
     "resumeSkillUnavailableYours": "재개하지 못했습니다: 스킬 라이브러리의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 스킬 라이브러리에서 수정하거나 끈 다음 재개하세요.",
     "resumeSkillUnavailableTeam": "재개하지 못했습니다: 팀 소스 {source}의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 해당 소스에서 수정하거나 코드 모드 스킬 라이브러리에서 이 프로젝트에서 뺀 다음 재개하세요.",
     "resumeSkillUnavailableManaged": "재개하지 못했습니다: 내 조직의 관리 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없거나, 관리 스킬 폴더를 읽을 수 없습니다. 관리자에게 수정을 요청하거나 스킬 라이브러리에서 이 스킬을 나에게만 끈 다음 재개하세요.",
-    "resumeTeamSourcesUnreadable": "재개하지 못했습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 재개하세요."
+    "resumeTeamSourcesUnreadable": "재개하지 못했습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 재개하세요.",
+    "chatView": {
+      "loading": "이 에이전트의 채팅을 불러오는 중…",
+      "loadFailed": "이 에이전트의 채팅을 불러오지 못했습니다.",
+      "empty": "아직 프롬프트가 없습니다. 터미널에 입력한 내용이 여기에 표시됩니다.",
+      "trustQuestion": "Claude Code가 이 폴더를 신뢰할지 묻는 경우 질문은 터미널에 표시됩니다.",
+      "reconnecting": "다시 연결하는 중… {time} 기준 채팅",
+      "degraded": {
+        "agentView": "채팅 보기 사용 불가: Claude Code의 에이전트 보기에서 지켜보는 중",
+        "telemetry": "채팅 보기 사용 불가: 텔레메트리에서 지켜보는 중"
+      },
+      "lines": {
+        "wrapUp": "중지가 {agent}에게 노트를 작성하도록 요청했습니다",
+        "unseenPrompt": "Cowork가 프롬프트 없이 본 턴",
+        "mail": "메일이 이 턴을 시작했습니다",
+        "peerMessage": "다른 에이전트의 메시지가 이 턴을 시작했습니다",
+        "taskNotification": "작업 알림이 이 턴을 시작했습니다",
+        "resume": "세션 재개가 이 턴을 시작했습니다"
+      },
+      "tray": "라이브러리 트레이에서",
+      "subagent": "서브에이전트",
+      "searchIn": "{path}에서 {pattern}",
+      "terminalReply": "답변은 터미널에 표시됩니다",
+      "compacted": "컨텍스트 압축됨",
+      "newConversation": "새 대화",
+      "outline": {
+        "title": "프롬프트"
+      },
+      "reply": "{agent}의 답변",
+      "notes": {
+        "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다. 전체 출력은 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
+        "inputCut": "이 입력의 시작 부분을 표시합니다. 나머지는 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
+        "promptCut": "이 프롬프트의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
+        "replyCut": "이 답변의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
+        "answerLength": "Cowork는 답변의 길이만 보관합니다. 답변은 터미널에 있습니다.",
+        "commandNotStored": "Cowork는 이 명령과 출력을 저장하지 않았습니다. 둘 다 터미널에 있습니다."
+      },
+      "codexNotes": {
+        "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다. 전체 출력은 터미널에 있습니다.",
+        "inputCut": "이 입력의 시작 부분을 표시합니다. 나머지는 터미널에 있습니다.",
+        "promptCut": "이 프롬프트의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다.",
+        "replyCut": "이 답변의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다."
+      },
+      "composer": {
+        "placeholder": "{agent}에게 메시지 보내기",
+        "nextResume": "{agent}이(가) 다음에 재개될 때 이 설정을 적용합니다.",
+        "picksFailed": "{agent}의 선택을 저장하지 못했습니다. 다시 시도하세요.",
+        "picksLocked": "Cowork는 {agent}의 모델이나 추론 강도를 변경할 수 없습니다.",
+        "picksHeld": "{agent}이(가) 실행되는 동안에는 모델과 추론 강도가 바뀌지 않습니다.",
+        "picksEffortRequired": "Ultracode를 사용하려면 추론 강도를 선택하세요.",
+        "picksNotFound": "{agent}의 선택을 저장하지 못했습니다. Cowork가 이 계정에서 이 에이전트를 찾을 수 없습니다.",
+        "picksRefused": "{agent}의 선택을 저장하지 못했습니다. Claude Code는 이 모델이나 추론 강도를 지원하지 않습니다.",
+        "draftUnread": "{agent}에게 보내지 않은 텍스트를 불러오지 못했습니다. 여기에 입력한 내용은 다시 시작한 후에는 유지되지 않습니다."
+      }
+    }
   },
   "quitDialog": {
     "title": "Cowork를 종료하시겠습니까?",
