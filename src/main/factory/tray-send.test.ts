@@ -18,7 +18,7 @@ import {
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
   TRAY_REOPENABLE_REASONS,
-  TRAY_SENDING_TIMEOUT_SECONDS,
+  TRAY_SUBMIT_CHECK_SECONDS,
   type TrayDelivery,
   type TrayHoldReason,
   type SendRecordState,
@@ -2757,17 +2757,17 @@ describe('a typed send a dialog with no hook holds', () => {
     return { ...harness, terminal, at: () => at };
   }
 
-  /* Each repeat restarts the sidecar's clock for a typed send before it
-     runs out. */
-  it("repeats written well inside the sidecar's sending clock", () => {
-    expect(WRITTEN_REPEAT_MS).toBeLessThan(TRAY_SENDING_TIMEOUT_SECONDS * 1_000);
+  /* Each repeat moves the sidecar's submit check of the typed send before
+     it falls due, with room for the screen read and the post. */
+  it("repeats written at most half the sidecar's submit check", () => {
+    expect(WRITTEN_REPEAT_MS).toBeLessThanOrEqual(TRAY_SUBMIT_CHECK_SECONDS * 1_000 / 2);
   });
 
-  it('posts the same written again every 30 s while the dialog holds the message, and stops once the message shows', async () => {
+  it('posts the same written again every 15 s while the dialog holds the message, and stops once the message shows', async () => {
     const { send, deliveries, at } = held((writtens) => (writtens < 4 ? NUDGE : transcriptScreen([...ENTRY, '', '✻ Whirlpooling…'])));
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
     await vi.waitFor(() => expect(deliveries()).toEqual([WRITTEN, WRITTEN, WRITTEN, WRITTEN]));
-    await vi.waitFor(() => expect(at()).toBeGreaterThanOrEqual(120_000));
+    await vi.waitFor(() => expect(at()).toBeGreaterThanOrEqual(4 * WRITTEN_REPEAT_MS));
     await new Promise((done) => setTimeout(done, 20));
     expect(deliveries()).toHaveLength(4);
   });
@@ -2780,12 +2780,12 @@ describe('a typed send a dialog with no hook holds', () => {
     expect(deliveries()).toHaveLength(2);
   });
 
-  it('posts at most 60 more', async () => {
+  it('posts at most 120 more, 30 minutes in all', async () => {
     const { send, deliveries } = held(() => NUDGE);
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
-    await vi.waitFor(() => expect(deliveries()).toHaveLength(61));
+    await vi.waitFor(() => expect(deliveries()).toHaveLength(121));
     await new Promise((done) => setTimeout(done, 20));
-    expect(deliveries()).toHaveLength(61);
+    expect(deliveries()).toHaveLength(121);
   });
 
   it('never posts again for a next_step send, a screen with no dialog, or a tab that ended', async () => {

@@ -118,11 +118,14 @@ export function TrayPanel({ tray, path, onClose, onOpenThread }: TrayPanelProps)
   const titleId = useId();
   const aside = useRef<HTMLElement>(null);
   const focus = useTrayFocus(aside);
-  /* A send from the tray: a typed or queued one moves the notes to the Sent
-     tab, and focus goes with them. */
+  /* A send from the tray: a typed or queued one, or one the sidecar flagged
+     while Cowork typed it, moves the notes to the Sent tab, and focus goes
+     with them. */
   async function send(sendAnyway = false) {
     const outcome = await tray.send(sendAnyway);
-    if (outcome?.kind === 'typed' || outcome?.kind === 'queued') focus.when({ ready: () => true, target: () => sentTabOf(focus) });
+    if (outcome?.kind === 'typed' || outcome?.kind === 'queued' || outcome?.kind === 'attention') {
+      focus.when({ ready: () => true, target: () => sentTabOf(focus) });
+    }
   }
   /* ] takes Option, since German, Italian, Spanish and French Mac layouts
      type it with Option, and Chromium reports it as ']' with altKey set. */
@@ -510,11 +513,19 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayPanelProps, 'tray' | 'o
   /* A Retry or Ask again that gave the notes back shows the Notes tab, and
      focus goes to its tab, as after Back to tray. One that went takes the
      row's Retry away, so focus goes to the row's Resolve, or to the Sent tab
-     while the send waits in the queue. */
+     while the send waits in the queue. One the sidecar flagged again keeps
+     its Retry, which takes focus. */
   async function retry(sendId: string) {
     const outcome = await tray.retry(sendId);
     if (outcome?.kind === 'returned') focus.when({ ready: () => true, target: () => notesTabOf(focus) });
-    else if (outcome?.kind === 'typed' || outcome?.kind === 'queued') {
+    else if (outcome?.kind === 'attention') {
+      /* The sidecar flagged the send again, so its row keeps Retry. */
+      focus.when({
+        ready: () => true,
+        target: () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId)
+          ?.querySelector<HTMLElement>('[data-retry], [data-resolve]') ?? sentTabOf(focus),
+      });
+    } else if (outcome?.kind === 'typed' || outcome?.kind === 'queued') {
       focus.when({
         ready: () => true,
         target: () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId)

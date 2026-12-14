@@ -4511,6 +4511,25 @@ describe('a queued send in the Sent tab', () => {
     expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
   });
+
+  it('moves the notes and focus to the Sent tab when the sidecar flags a send whose terminal went away', async () => {
+    const user = userEvent.setup();
+    const state = sidecar({ notes: [RUNS, PART] });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      state.carried = { s1: [RUNS, PART] };
+      state.sends = [sendRow('s1', 'needs_attention', 0, { note_count: 2, reason: 'tab_gone' })];
+      return { kind: 'attention', sendId: 's1', agentName: 'build-1', reason: 'tab_gone' };
+    });
+    await show();
+    const panel = await openTray();
+    await user.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
+    expect(panel.getByText(/its terminal is gone/)).toBeInTheDocument();
+    expect(panel.queryByRole('status')).toBeNull();
+  });
 });
 
 describe('a send that stalled after it left the tray', () => {

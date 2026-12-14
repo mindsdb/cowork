@@ -674,6 +674,18 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     }
   });
 
+  it('takes a tray item out when the sidecar flags its send as the typing finds the terminal gone', async () => {
+    if (kind === 'text') return;
+    const { h } = await queued();
+    answerWith(h, 'to_type');
+    h.typing.trayWith = ({ answer }) => ({ kind: 'attention', sendId: answer.send_id, agentName: answer.agent_name, reason: 'tab_gone' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([]);
+    expect(h.typing.trays).toHaveLength(1);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.typing.trays).toHaveLength(1);
+  });
+
   /* A hold after Cowork's first key never queues the item again. */
   it("takes the item out for a typing stopped after Cowork's first key", async () => {
     const { h } = await queued();

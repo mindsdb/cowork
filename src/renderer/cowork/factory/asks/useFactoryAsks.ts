@@ -522,10 +522,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         lastSeq = frame.seq;
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A tray send changes no Inbox row, and a Library page follows it
-          // itself. A settled request changes only costs, so it reads only
-          // while a view shows them, and at most once per INBOX_USAGE_READ_MS.
-          if (frame.kind === 'tray_send.changed') return;
+          // A tray send or a text send record changes no Inbox row, and the
+          // views that show them follow them themselves. A settled request
+          // changes only costs, so it reads only while a view shows them, and
+          // at most once per INBOX_USAGE_READ_MS.
+          if (frame.kind === 'tray_send.changed' || frame.kind === 'send_record.changed') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);

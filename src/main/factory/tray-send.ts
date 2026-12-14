@@ -566,10 +566,12 @@ const REPORT_RETRY_MAX_MS = 30_000;
    be taken (422). */
 const REPORT_END_STATUSES: ReadonlySet<number> = new Set([404, 409, 422]);
 /* How often desktop main repeats `written` while a hookless dialog holds
-   Cowork's message, well inside the sidecar's sending clock for a typed send
-   (TRAY_SENDING_TIMEOUT_SECONDS), and how many times at most. */
-export const WRITTEN_REPEAT_MS = 30_000;
-const WRITTEN_REPEATS_MAX = 60;
+   Cowork's message, and how many times at most, 30 minutes in all. Each
+   repeat moves the sidecar's submit check of the typed send to count from
+   it, so a repeat at half of TRAY_SUBMIT_CHECK_SECONDS lands before the
+   check falls due, with room for the screen read and the post. */
+export const WRITTEN_REPEAT_MS = 15_000;
+const WRITTEN_REPEATS_MAX = 120;
 /* Ctrl+U, which Claude Code 2.1.337 reads as deleting back to the start of
    the line, and then the line break before it. */
 const CLEAR_LINE = '\x15';
