@@ -398,7 +398,7 @@ describe('the type IPC', () => {
     h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
       ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
       : recordAnswer({ state: write.state, delivered: null }));
-    const request = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.' } as const;
+    const request = mail;
     const result = await h.queue.type(request);
     expect(result).toMatchObject({ kind: 'queued', reason: 'needs_you' });
     expect(await h.queue.type(request)).toEqual(result);
@@ -433,20 +433,57 @@ describe('the type IPC', () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
-  it('types a held Sign off line once the dialog closes', async () => {
+  it.each(['claude_code', 'codex_tab'] as const)('types a held Sign off line into a %s tab once the dialog closes', async (tab) => {
     const h = harness();
+    h.terminal.harness = tab;
     let dialog = true;
     h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
-      ? (dialog ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }) : recordAnswer({}))
-      : recordAnswer({ state: write.state, delivered: null }));
+      ? (dialog ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null, harness: tab }) : recordAnswer({ harness: tab }))
+      : recordAnswer({ state: write.state, delivered: null, harness: tab }));
     expect(await h.queue.type(signOff)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(h.typing.texts).toEqual([]);
     dialog = false;
     await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: SIGN_OFF_LINE })]);
-    expect(h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued')
-      .every(call => (call.body as SendRecordWrite).ask_id === 'ask-1')).toBe(true);
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: SIGN_OFF_LINE, harness: tab })]);
+    const queuedWrites = h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued');
+    expect(queuedWrites.length).toBeGreaterThan(1);
+    expect(queuedWrites.every(call => (call.body as SendRecordWrite).ask_id === 'ask-1')).toBe(true);
+  });
+
+  /* The claim makes the record, so a lost reply may hide a claim that
+     committed: the line waits, and each release check writes the same
+     record with the same sign-off until the sidecar answers. */
+  it('retries a Sign off claim whose reply was lost with its original ID and sign-off before typing once', async () => {
+    const h = harness();
+    const normal = h.sidecar.recordWith;
+    h.sidecar.recordWith = () => UNAVAILABLE;
+    expect(await h.queue.type(signOff)).toMatchObject({ kind: 'queued', id: RECORD_1 });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([]);
+    h.sidecar.recordWith = normal;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    const queuedWrites = h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued');
+    expect(queuedWrites).toEqual(Array(3).fill(expect.objectContaining({
+      id: RECORD_1, body: expect.objectContaining({ box: 'sign_off_delivery', ask_id: signOff.askId, text: SIGN_OFF_LINE }),
+    })));
+    expect(h.typing.texts.map(typed => typed.recordId)).toEqual([RECORD_1]);
+  });
+
+  /* The sidecar refuses a second claim of the same Sign off, and a claim of
+     an ask that isn't due, as a closed record. */
+  it('answers not_due when the sidecar refuses the Sign off line’s claim, and types nothing', async () => {
+    const h = harness();
+    h.sidecar.recordWith = () => refused(409, 'send_record_closed');
+    expect(await h.queue.type(signOff)).toEqual({ kind: 'refused', refusal: 'not_due' });
+    expect(h.typing.texts).toEqual([]);
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  it('answers unavailable for a text send the sidecar refuses as closed', async () => {
+    const h = harness();
+    h.sidecar.recordWith = () => refused(409, 'send_record_closed');
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' })).toEqual({ kind: 'failed', failure: 'unavailable' });
   });
 
   it('answers next_step for a working writer, with the answer the typing reads', async () => {

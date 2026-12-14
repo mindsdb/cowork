@@ -29,6 +29,13 @@ export const defaultAgentsPreferences: AgentsPreferences = { work_item_id: null,
 
 export type AgentsFilters = Pick<AgentsPreferences, 'work_item_id' | 'harness'>;
 
+/* The project's coordinator: the one that runs, or the newest one. */
+export function coordinatorOf(sessions: readonly InboxAgent[], projectId: string): InboxAgent | undefined {
+  return [...sessions].filter(row => row.flow_agent === 'coordinator' && row.project_id === projectId)
+    .sort((a, b) => Number(a.group === 'ended') - Number(b.group === 'ended')
+      || Date.parse(b.launched_at ?? b.state_since ?? '') - Date.parse(a.launched_at ?? a.state_since ?? ''))[0];
+}
+
 export function isCoordinator(agent: InboxAgent): boolean {
   return agent.flow_agent === 'coordinator';
 }

@@ -510,7 +510,11 @@
       "unreadable": "no se pudo leer",
       "updateToRecord": "actualiza para registrar esta pestaña por completo",
       "current": "actual",
-      "apiMismatch": "API {actual}, se esperaba {expected}",
+      "apiDiffers": "API distinta",
+      "sidecarLacks": "al servicio le falta {markers}",
+      "desktopLacks": "a esta app le falta {markers}",
+      "bothLack": "al servicio le falta {sidecarMarkers}; a esta app le falta {desktopMarkers}",
+      "predatesMarkers": "API {version}, anterior a los marcadores de API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -925,7 +929,11 @@
       "unknown": "El agente de {item} que escribió esta página.",
       "unknownNoItem": "El agente que escribió esta página.",
       "none": "sin autor: escribiste tú esta página",
-      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior"
+      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior",
+      "resume": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
+      "resumeNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
+      "resumeWithCoordinator": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas.",
+      "resumeWithCoordinatorNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas."
     },
     "reasons": {
       "needs_you": "No enviado: {agent} te necesita. Responde a su solicitud y luego reenvía tus notas.",

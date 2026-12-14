@@ -510,7 +510,11 @@
       "unreadable": "lettura non riuscita",
       "updateToRecord": "aggiorna per registrare questa scheda per intero",
       "current": "aggiornato",
-      "apiMismatch": "API {actual}, attesa {expected}",
+      "apiDiffers": "API diversa",
+      "sidecarLacks": "al servizio manca {markers}",
+      "desktopLacks": "a questa app manca {markers}",
+      "bothLack": "al servizio manca {sidecarMarkers}; a questa app manca {desktopMarkers}",
+      "predatesMarkers": "API {version}, precedente ai marcatori API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -925,7 +929,11 @@
       "unknown": "L’agente di {item} che ha scritto questa pagina.",
       "unknownNoItem": "L’agente che ha scritto questa pagina.",
       "none": "nessun autore: hai scritto tu questa pagina",
-      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva"
+      "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva",
+      "resume": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
+      "resumeNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, l’agente riprende e riceve le tue note.",
+      "resumeWithCoordinator": "L’agente di {item} che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note.",
+      "resumeWithCoordinatorNoItem": "L’agente che ha scritto questa pagina è fermo. Quando scegli Invia, riprende prima il coordinatore, poi l’autore della pagina, che riceve le tue note."
     },
     "reasons": {
       "needs_you": "Non inviato: {agent} ha bisogno di te. Rispondi alla sua richiesta, poi reinvia le note.",

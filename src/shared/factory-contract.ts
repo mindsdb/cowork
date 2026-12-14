@@ -292,6 +292,18 @@ export type FactoryEventSource = (typeof EVENT_SOURCES)[number];
 export const ANSWER_REFUSALS = ['moved_on', 'hold_lost'] as const;
 export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
 
+/* Mirrored as AnswerReceipt in cowork-server's cowork/factory/ask_routes.py:
+   what an answer's POST returns. `continue_line` is true when the answer
+   signed off an agent whose own work goes on after its sign-off, such as
+   Review's Ask for reviews or PR review's Post, and the sidecar leaves it
+   out when false. */
+export interface AnswerReceipt {
+  readonly ask_id: string;
+  readonly state: 'open' | 'answered';
+  readonly sent_at?: string;
+  readonly continue_line?: boolean;
+}
+
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
    no one answered: the engine's own closes, a Stop, a quit, a lost hold, and
@@ -793,8 +805,17 @@ export interface RestorableTab {
   readonly work_item_title: string | null;
   /* The coordinator's Cowork project label; null for every other agent. */
   readonly project_label: string | null;
-  /* The agent's state before Cowork closed. */
+  /* The agent's state before Cowork closed. An older sidecar omits the
+     interrupted-step check, so its restore card offers no automatic input. */
   readonly state: SessionState;
+  readonly interrupted_step?: boolean;
+  /* A retained Stopped conversation is checked on startup but never relaunched. */
+  readonly inspect_only?: boolean;
+  readonly claude_config_dir?: string | null;
+  /* Older sidecars omit the metadata used to check for a missing transcript. */
+  readonly project_id?: string;
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  readonly conversation_empty?: boolean;
   readonly tab_open: boolean;
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
@@ -864,6 +885,7 @@ interface RelaunchAnswerFields {
    --resume` on its recorded session. It names a Codex tab's fields too,
    always empty, as the sidecar sends them. */
 export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly claude_config_dir?: string;
   readonly harness: 'claude_code';
   /** Older Claude sessions use their personal login. */
   readonly launch_mode?: 'own_login' | 'mindshub';

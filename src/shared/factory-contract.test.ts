@@ -230,7 +230,7 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
-  type AnsweredPick, type AnswerHistoryQuery,
+  type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -252,6 +252,7 @@ import type { WorkItem } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
+import { compareFactoryApiMarkers } from '../renderer/cowork/factory/factoryVersion';
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -658,6 +659,9 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
   const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  /* The window types the Sign off line when an answer's receipt says
+     `continue_line`, so a receipt field renamed on one side sends no line. */
+  const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line'] as const satisfies readonly (keyof AnswerReceipt)[];
   const ANSWERED_IN = ['inbox', 'tab', 'auto'] as const satisfies readonly NonNullable<FactoryAsk['answered_in']>[];
   const ANSWER_CHARS = 'answer_chars' satisfies keyof FactoryAsk;
 
@@ -666,6 +670,7 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<(typeof ANSWER_HISTORY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryPage>();
     expectTypeOf<(typeof ANSWER_HISTORY_QUERY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryQuery>();
     expectTypeOf<(typeof HANDOFF_FIELDS)[number]>().toEqualTypeOf<keyof NonNullable<FactoryAsk['handoff']>>();
+    expectTypeOf<(typeof ANSWER_RECEIPT_FIELDS)[number]>().toEqualTypeOf<keyof AnswerReceipt>();
   });
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answers route, its query and page, and the ask fields History reads', () => {
@@ -690,6 +695,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(handoffFields).toEqual(expect.arrayContaining([...HANDOFF_FIELDS]));
     expect(answeredIn).toEqual([...ANSWERED_IN]);
     expect(answerChars).toBe(true);
+  }, 30_000);
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answer receipt', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_routes import AnswerReceipt',
+      'print(json.dumps(list(AnswerReceipt.model_fields)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...ANSWER_RECEIPT_FIELDS]);
   }, 30_000);
 
   /* The sidecar parses each marker this side writes, a store that is never
@@ -786,12 +800,13 @@ describe('the factory launch contract with the sidecar', () => {
     const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const tab = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
-      work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
+      work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', project_label: null, state: 'working', interrupted_step: true, inspect_only: false, tab_open: true,
+      project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', launch_mode: 'own_login', conversation_empty: false, claude_config_dir: null,
       pid: 4242, harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
     } satisfies RestorableTab;
     const coordinator = {
       ...tab, session_id: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', name: 'coord-alpha', flow_agent: 'coordinator',
-      work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', tab_open: false, pid: null,
+      work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', interrupted_step: false, tab_open: false, pid: null,
       harness_session_id: null,
     } satisfies RestorableTab;
     const codexTab = {
@@ -808,8 +823,8 @@ describe('the factory launch contract with the sidecar', () => {
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
     } as const;
     const answer = {
-      ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
-      launch_mode: 'mindshub', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
+      launch_mode: 'own_login',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     } satisfies ClaudeRelaunchAnswer;
@@ -855,9 +870,9 @@ describe('the factory launch contract with the sidecar', () => {
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode"} and not set(codex) - set(claude),',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps]))',
-    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, answers]), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, ...codexAnswers]]), encoding: 'utf8', timeout: 25_000 });
     const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps] = JSON.parse(output);
     expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
@@ -2447,12 +2462,18 @@ describe('the send record contract with the sidecar', () => {
       { ...removedWrite, reason: null },
       { ...removedWrite, reason: 'needs_you' },
     ];
+    /* The Sign off line's own writes, which the sidecar must take. */
+    const accepted = [
+      { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
+      { ...writtenWrite, box: 'sign_off_delivery' },
+      { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
+    ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import ValidationError',
       'from cowork.factory import contract, events, send_record_contracts as records',
-      'names, bodies, refused = json.load(sys.stdin)',
+      'names, bodies, refused, accepted = json.load(sys.stdin)',
       'queued_write, written_write, removed_write, row, answer, record_list, queued = bodies',
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
       '                    (records.SendRecordAnswer, answer), (records.SendRecordList, record_list), (records.QueuedSends, queued)]:',
@@ -2485,11 +2506,12 @@ describe('the send record contract with the sidecar', () => {
       '  "harness": literals(fields["harness"].annotation),',
       '  "writer_state": literals(fields["writer_state"].annotation),',
       '  "refused": [is_refused(body) for body in refused],',
+      '  "accepted_refused": [is_refused(body) for body in accepted],',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
       encoding: 'utf8', timeout: 25_000,
-      input: JSON.stringify([Object.keys(recordValues), [queuedWrite, writtenWrite, removedWrite, row, answer, list, queued], refused]),
+      input: JSON.stringify([Object.keys(recordValues), [queuedWrite, writtenWrite, removedWrite, row, answer, list, queued], refused, accepted]),
     });
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(recordValues);
@@ -2505,6 +2527,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.harness).toEqual(['claude_code', 'codex_tab']);
     expect(contract.writer_state).toEqual(['idle', 'working']);
     expect(contract.refused).toEqual(refused.map(() => true));
+    expect(contract.accepted_refused).toEqual(accepted.map(() => false));
   }, 30_000);
 
   /* A route whose method changed on one side answers 405, which desktop
@@ -2750,3 +2773,16 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
     { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
+
+/* Each change to the Factory API adds one marker file on each side, under the
+   same name: cowork-server's cowork/factory/api_markers and the desktop's
+   src/renderer/cowork/factory/api-markers. */
+const markerSidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired sidecar', () => {
+  const sidecarMarkers = fs.readdirSync(path.join(markerSidecar!, 'cowork/factory/api_markers'))
+    .filter(name => name.endsWith('.md'))
+    .map(name => name.slice(0, -'.md'.length));
+  const gap = compareFactoryApiMarkers(sidecarMarkers);
+  expect(gap, `the sidecar lacks [${gap.sidecarLacks.join(', ')}] and the desktop lacks [${gap.desktopLacks.join(', ')}]; `
+    + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
+});

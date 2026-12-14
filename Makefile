@@ -88,7 +88,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/main/updater.apply.test.ts src/main/shell-install-order.test.ts \
 	  src/main/shell-auto-update-runtime.test.ts src/main/shell-auto-update-runtime.boot.test.ts \
 	  src/renderer/cowork/components/Composer.test.jsx src/renderer/cowork/code/CodeComposer.test.tsx \
-	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
+	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts src/shared/factory-resume.test.ts \
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
 	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/factory-send-queue.test.ts \
@@ -122,7 +122,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
-	  tests/factory/test_library_page_files.py \
+	  tests/factory/test_library_page_files.py tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
 	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
@@ -139,6 +139,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/test_coding_codex_models.py \
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
 	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
+	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \
@@ -168,7 +169,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py tests/factory/test_sign_off_line.py tests/factory/test_sign_off_both_ways.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \

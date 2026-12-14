@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcRendererEvent } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
+import { readSendTypeRequest, SIGN_OFF_LINE } from '../../shared/factory-send-queue';
 import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factorySendQueueBridge, factoryStartBridge } from './preload-bridge';
 
 type Listener = (event: IpcRendererEvent, ...args: unknown[]) => void;
@@ -9,7 +10,7 @@ function fakeIpc() {
   const listeners = new Map<string, Set<Listener>>();
   return {
     listeners,
-    invoke: vi.fn(async (channel: string) => `answer from ${channel}`),
+    invoke: vi.fn<(channel: string, ...args: unknown[]) => Promise<string>>(async (channel) => `answer from ${channel}`),
     on: vi.fn((channel: string, listener: Listener) => {
       if (!listeners.has(channel)) listeners.set(channel, new Set());
       listeners.get(channel)?.add(listener);
@@ -197,6 +198,8 @@ describe('factoryLaunchBridge', () => {
     const ipc = fakeIpc();
     const bridge = factoryLaunchBridge(ipc as never);
 
+    await bridge.previewStoppedAgent?.('s1');
+    await bridge.continueStoppedAgent?.('s1', 'rev', [{ session_id: 's1', markdown: 'next' }]);
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
     await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
@@ -207,6 +210,8 @@ describe('factoryLaunchBridge', () => {
     await bridge.answerQuit?.('quit-2', false);
 
     expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_RESUME_PREVIEW, 's1'],
+      [IPC.FACTORY_RESUME_CONTINUE, 's1', 'rev', [{ session_id: 's1', markdown: 'next' }]],
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],
@@ -279,10 +284,25 @@ describe('factoryLaunchBridge', () => {
 });
 
 describe('factorySendQueueBridge', () => {
+  const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+
+  /* The window's Sign off reaches desktop main's queue only through this
+     member, and desktop main's reader turns its payload into the fixed line. */
+  it('carries a Sign off as the sign-off it names, which desktop main reads as the fixed line', async () => {
+    const ipc = fakeIpc();
+    const bridge = factorySendQueueBridge(ipc as never);
+
+    await expect(bridge.deliverSignOff!(SESSION, 'ask-1')).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_SEND_TYPE, { sessionId: SESSION, askId: 'ask-1', box: 'sign_off_delivery' }]]);
+    expect(readSendTypeRequest(ipc.invoke.mock.calls[0][1]))
+      .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });
+  });
+
   it('invokes one channel per call, with its argument', async () => {
     const ipc = fakeIpc();
     const bridge = factorySendQueueBridge(ipc as never);
-    const request = { sessionId: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', box: 'dock' as const, text: 'Check the export.' };
+    const request = { sessionId: SESSION, box: 'dock' as const, text: 'Check the export.' };
     const action = { action: 'remove' as const, id: 'ts_1' };
 
     await expect(bridge.type(request)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);

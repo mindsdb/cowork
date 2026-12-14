@@ -575,7 +575,11 @@
       "unreadable": "읽을 수 없음",
       "updateToRecord": "이 탭을 모두 기록하려면 업데이트하세요",
       "current": "최신",
-      "apiMismatch": "API {actual}, 예상 {expected}",
+      "apiDiffers": "API 불일치",
+      "sidecarLacks": "서비스에 {markers} 없음",
+      "desktopLacks": "이 앱에 {markers} 없음",
+      "bothLack": "서비스에 {sidecarMarkers} 없음, 이 앱에 {desktopMarkers} 없음",
+      "predatesMarkers": "API {version}, API 마커 이전",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -990,7 +994,11 @@
       "unknown": "{item}에서 이 페이지를 작성한 에이전트입니다.",
       "unknownNoItem": "이 페이지를 작성한 에이전트입니다.",
       "none": "작성자 없음: 이 페이지는 직접 작성했습니다",
-      "laterHarness": "이 환경으로 트레이를 보내는 기능은 이후 빌드에서 제공됩니다"
+      "laterHarness": "이 환경으로 트레이를 보내는 기능은 이후 빌드에서 제공됩니다",
+      "resume": "{item}에서 이 페이지를 작성한 에이전트가 중지되었습니다. 보내기를 선택하면 에이전트를 재개한 뒤 메모를 전달합니다.",
+      "resumeNoItem": "이 페이지를 작성한 에이전트가 중지되었습니다. 보내기를 선택하면 에이전트를 재개한 뒤 메모를 전달합니다.",
+      "resumeWithCoordinator": "{item}에서 이 페이지를 작성한 에이전트가 중지되었습니다. 보내기를 선택하면 코디네이터를 먼저 재개한 뒤 작성자를 재개하고 메모를 전달합니다.",
+      "resumeWithCoordinatorNoItem": "이 페이지를 작성한 에이전트가 중지되었습니다. 보내기를 선택하면 코디네이터를 먼저 재개한 뒤 작성자를 재개하고 메모를 전달합니다."
     },
     "reasons": {
       "needs_you": "보내지 않음: {agent} 에이전트가 응답을 기다립니다. 요청에 응답한 뒤 메모를 다시 보내세요.",

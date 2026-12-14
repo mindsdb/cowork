@@ -82,7 +82,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       const workItem = agent.work_item_id === null ? undefined
         : inbox.latest.find(entry => entry.item.id === agent.work_item_id && entry.item.project_id === agent.project_id);
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
-        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id };
+        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}

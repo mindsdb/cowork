@@ -10,8 +10,8 @@
  * as build-3f9a1c2e, only while the Inbox snapshot doesn't list the agent.
  */
 import { Fragment, useEffect, useId, useState } from 'react';
-import type { TraySendRowNote } from '../../../../shared/factory-contract';
-import { isFixedLineBox, type QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
+import { isOneOf, type TraySendRowNote } from '../../../../shared/factory-contract';
+import { FIXED_LINE_BOXES, type QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
@@ -118,7 +118,7 @@ function QueueRow({ item, agent, store, watchCause }: {
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
       {editing === null && !typing && <div className="code-prompt-queue__actions">
         <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown}
-          onEdit={item.kind === 'text' && isFixedLineBox(item.box) ? undefined : () => { void edit(); }}
+          onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }}
           editButton={editButton} />
       </div>}
     </div>

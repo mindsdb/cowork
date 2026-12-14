@@ -510,7 +510,11 @@
       "unreadable": "não foi possível ler",
       "updateToRecord": "atualize para registrar esta aba por completo",
       "current": "atual",
-      "apiMismatch": "API {actual}, esperada {expected}",
+      "apiDiffers": "API diferente",
+      "sidecarLacks": "falta {markers} ao serviço",
+      "desktopLacks": "falta {markers} a este app",
+      "bothLack": "falta {sidecarMarkers} ao serviço; falta {desktopMarkers} a este app",
+      "predatesMarkers": "API {version}, anterior aos marcadores de API",
       "branchCommit": "{branch} · {commit}"
     },
     "telemetry": {
@@ -925,7 +929,11 @@
       "unknown": "O agente de {item} que escreveu esta página.",
       "unknownNoItem": "O agente que escreveu esta página.",
       "none": "sem autor: você escreveu esta página",
-      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura"
+      "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura",
+      "resume": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
+      "resumeNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o agente é retomado e recebe suas notas.",
+      "resumeWithCoordinator": "O agente de {item} que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas.",
+      "resumeWithCoordinatorNoItem": "O agente que escreveu esta página está parado. Ao selecionar Enviar, o coordenador é retomado primeiro. Em seguida, o autor da página é retomado e recebe suas notas."
     },
     "reasons": {
       "needs_you": "Não enviado: {agent} precisa de você. Responda à solicitação dele e depois reenvie as notas.",

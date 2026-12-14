@@ -2,8 +2,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRow, type TraySendRowNote } from '../../../../shared/factory-contract';
-import type {
-  FactorySendQueueBridge, QueuedText, QueuedTraySend, SendHoldReason, SendQueueSnapshot,
+import {
+  FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE,
+  type FactorySendQueueBridge, type QueuedText, type QueuedTraySend, type SendHoldReason, type SendQueueSnapshot,
 } from '../../../../shared/factory-send-queue';
 
 const listTraySends = vi.hoisted(() => vi.fn<(pageId: string, signal: AbortSignal) => Promise<TraySendRow[]>>());
@@ -91,8 +92,11 @@ afterEach(() => {
 });
 
 describe('a hosted tab’s queue', () => {
-  it('shows the fixed mail command and offers Remove while a question holds it', async () => {
-    const item = text(OLDER, 'Read your new messages with mail_read.', 'needs_you', { box: 'mail_delivery' });
+  it.each([
+    ['mail_delivery', FACTORY_MAIL_DELIVERY_TEXT],
+    ['sign_off_delivery', SIGN_OFF_LINE],
+  ] as const)('shows the fixed %s line and offers Remove, with no Edit, while a question holds it', async (box, line) => {
+    const item = text(OLDER, line, 'needs_you', { box });
     await showList(fakeQueue(snapshotOf(item)).store);
     expect(screen.getByText(item.text)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();

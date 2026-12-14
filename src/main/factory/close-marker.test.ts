@@ -287,6 +287,13 @@ describe('parseRestoreCard', () => {
     expect(parseRestoreCard({ ...card(), ...override })).toBeNull();
   });
 
+  it('keeps explicit interrupted offers and leaves an older card without one', () => {
+    const old = card();
+    expect(parseRestoreCard(old)).toEqual(old);
+    const current = { ...old, agents: old.agents.map(agent => ({ ...agent, interrupted: true })) };
+    expect(parseRestoreCard(current)).toEqual(current);
+  });
+
   it('keeps only the card fields', () => {
     expect(parseRestoreCard({ ...card(), extra: 1, agents: card().agents.map(agent => ({ ...agent, extra: 1 })) })).toEqual(card());
   });

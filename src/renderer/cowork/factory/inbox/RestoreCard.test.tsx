@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RestoreCard as RestoreCardData } from '../../../../shared/factory-launch';
 
+const requestResume = vi.hoisted(() => vi.fn<(id: string, options: { origin: string }) => Promise<boolean>>());
+vi.mock('../resume/AgentResume', () => ({ useAgentResume: () => ({ requestResume, popover: null, pending: false }) }));
 const launch = vi.hoisted(() => ({
   restoreCard: vi.fn<() => Promise<RestoreCardData | null>>(),
   dismissRestoreCard: vi.fn<() => Promise<void>>(async () => {}),
@@ -45,6 +47,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  requestResume.mockReset().mockResolvedValue(true);
   launch.restoreCard.mockReset().mockResolvedValue(null);
   launch.dismissRestoreCard.mockClear();
   launch.cards.clear();
@@ -79,6 +82,30 @@ describe('RestoreCard', () => {
       'Coordinator· engineering',
     ]);
     expect(within(rows[2]).queryByText(/Back/)).toBeNull();
+  });
+
+  it('offers Continue for the restored interrupted step only and consumes its offer after a successful click', async () => {
+    launch.restoreCard.mockResolvedValue({ ...CARD, agents: CARD.agents.map(agent => ({ ...agent, interrupted: true })) });
+    render(<RestoreCard />);
+    const button = await screen.findByRole('button', { name: 'Continue' });
+    expect(screen.getByText('It was in the middle of a step. Continue?')).toBeVisible();
+    expect(requestResume).not.toHaveBeenCalled();
+    requestResume.mockResolvedValueOnce(false);
+    await userEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    await userEvent.click(button);
+    expect(requestResume).toHaveBeenCalledWith('s1', { origin: 'restore', anchor: button });
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.getByText('Back')).toBeVisible();
+  });
+
+  it('removes the persisted offer once the current snapshot shows that the interrupted turn resumed elsewhere', async () => {
+    launch.restoreCard.mockResolvedValue({ ...CARD, agents: [{ ...CARD.agents[0], interrupted: true }] });
+    render(<RestoreCard noticeAgent={() => ({
+      name: 'build-12', flowAgent: 'build', workItemTitle: 'Fix invoice rounding', projectLabel: null, projectId: 'p', state: 'working',
+    })} />);
+    expect(await screen.findByText('Back')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
 
   it('hides on Dismiss and tells main, which changes no agent', async () => {
