@@ -1996,9 +1996,10 @@ export async function fetchHubUsage({ refresh = false } = {}) {
     // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
     // the parameter and answers from its cache.
     const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
-    const data = await req(path, { headers: await hubHeaders() });
+    // Bounded, so a stalled read counts as failed and the held figure can expire.
+    const data = await req(path, { headers: await hubHeaders(), timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
     if (data && typeof data === 'object') return data;
-  } catch { /* an old sidecar has no such route: stay dark */ }
+  } catch { /* an old sidecar has no such route, or the read timed out: stay dark */ }
   return { reachable: false };
 }
 
