@@ -86,6 +86,8 @@ import {
   type FactoryProposalAnswer,
   type CoordinatorProposalLink,
   type FactoryCoordinator,
+  type FactoryCoordinatorSession,
+  type FactoryNewWorkCoordinator,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -98,6 +100,7 @@ import {
   type SourceLink,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH, FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER,
+  FACTORY_NEW_WORK_COORDINATOR_PATH,
   FACTORY_BACKUP_SUFFIX,
   FACTORY_BACKUP_TEMP_SUFFIX,
   FACTORY_NOTIFIER_CURSOR_PATH,
@@ -449,6 +452,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
+    expect(FACTORY_NEW_WORK_COORDINATOR_PATH).toBe('/api/v1/factory/new-work-coordinator');
+    expectTypeOf<FactoryNewWorkCoordinator>().toEqualTypeOf<{ readonly use_coordinator: boolean }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -463,6 +468,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       readonly name: string;
       readonly coordinator: {
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
+        readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -1446,7 +1452,7 @@ describe('the factory launch contract with the sidecar', () => {
     const notNow = { decision: 'not_now', opened_seq: 18 } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
-      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z' },
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code' },
       lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
@@ -1704,6 +1710,28 @@ describe('the factory launch contract with the sidecar', () => {
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
+  }, 30_000);
+
+  /* The setting's body and the coordinator read's session, each validated by
+     the sidecar model that carries it, with the same fields. */
+  it.skipIf(!sidecar)("accepts the new-work coordinator setting and the coordinator's session in the paired sidecar", () => {
+    const setting = { use_coordinator: false } satisfies FactoryNewWorkCoordinator;
+    const session = {
+      session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
+      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab',
+    } satisfies FactoryCoordinatorSession;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.contract import FACTORY_NEW_WORK_COORDINATOR_PATH',
+      'from cowork.factory.coordinator import FactoryCoordinatorSession',
+      'from cowork.factory.new_work_coordinator import FactoryNewWorkCoordinator',
+      'setting, session = json.load(sys.stdin)',
+      'for model, body in [(FactoryNewWorkCoordinator, setting), (FactoryCoordinatorSession, session)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'print(json.dumps(FACTORY_NEW_WORK_COORDINATOR_PATH))',
+    ].join('\n')], { input: JSON.stringify([setting, session]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FACTORY_NEW_WORK_COORDINATOR_PATH);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's

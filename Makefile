@@ -149,7 +149,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
-	  tests/factory/test_coordinator*.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
+	  tests/factory/test_coordinator*.py tests/factory/test_new_work_coordinator.py tests/test_factory_version.py \
+	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \

@@ -2859,6 +2859,78 @@ describe('a relaunch', () => {
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
 
+  describe('resume of an agent the user stopped', () => {
+    const coordinator = { session_id: SESSION, flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth' } as const;
+
+    /* A launched coordinator whose claude exited 0 alone, which released
+       its worktrees, so they are gone until a relaunch puts them back. */
+    async function exitedClean() {
+      const h = harness({
+        answer: { flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' },
+        relaunch: () => ({ ok: true, answer: relaunched(coordinator) }),
+        overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || h.order.includes('restoreWorktrees')) },
+      });
+      const launcher = createFactoryLauncher(h.deps);
+      if (!(await launcher.launch('ask_coord')).ok) throw new Error('launch failed');
+      h.hosts[0].post({ type: 'exit', exitCode: 0 });
+      await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalled());
+      h.order.length = 0;
+      h.events.length = 0;
+      return { h, launcher };
+    }
+
+    it('with no tab in this run, resumes the launch and harness the window names, putting its released worktrees back first', async () => {
+      const h = harness({
+        relaunch: () => ({ ok: true, answer: relaunched({ ...coordinator, launch_seq: 44 }) }),
+        overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || h.order.includes('restoreWorktrees')) },
+      });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 43, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '2.1.335', telemetry: 'cowork' }, 43);
+      expect(h.order).toEqual(['relaunch', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
+      const { args, cwd } = h.hosts[0].started[0];
+      expect(cwd).toBe(WORKTREE);
+      expect(flagValue(args, '--resume')).toBe(HARNESS_ID);
+      expect(h.events).toEqual([{ type: 'opened', agent: expect.objectContaining({ sessionId: SESSION, flowAgent: 'coordinator', launchSeq: 44, running: true }) }]);
+    });
+
+    it("with this run's tab exited, resumes its launch, putting back the worktrees its exit released", async () => {
+      const { h, launcher } = await exitedClean();
+      expect(launcher.agents()[0]).toMatchObject({ launchSeq: 41, running: false, resumable: false });
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'resume' }), 41);
+      expect(h.order).toEqual(['relaunch', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
+      expect(flagValue(h.hosts[1].started[0].args, '--resume')).toBe(HARNESS_ID);
+      expect(launcher.agents()).toMatchObject([{ launchSeq: 42, running: true }]);
+    });
+
+    it("refuses while this run's tab of the agent runs", async () => {
+      const h = harness();
+      const launcher = createFactoryLauncher(h.deps);
+      await launcher.launch('ask_1');
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })).toEqual({ ok: false, reason: 'running' });
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+    });
+
+    it("refuses a launch or harness other than this run's exited tab ran", async () => {
+      const { h, launcher } = await exitedClean();
+      for (const launch of [{ launchSeq: 40, harness: 'claude_code' }, { launchSeq: 43, harness: 'claude_code' }, { launchSeq: 41, harness: 'codex_tab' }] as const) {
+        expect(await launcher.resumeStopped(SESSION, launch)).toEqual({ ok: false, reason: 'not_found' });
+      }
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+    });
+
+    /* The relaunch's answer wrote launch 42, which the agent row now names,
+       while this run's tab still ran 41. */
+    it("takes the newer launch a failed relaunch closed, which the row names, beside the tab's own", async () => {
+      const { h, launcher } = await exitedClean();
+      vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual({ ok: false, reason: 'restore_checkout_failed' });
+      expect(await launcher.resumeStopped(SESSION, { launchSeq: 42, harness: 'claude_code' })).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
+    });
+  });
+
   it("puts a missing working folder back through the restore route before a Resume starts claude, at the commit the route names", async () => {
     let restored = false;
     const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || restored) } });
@@ -5709,6 +5781,20 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1]).toMatchObject({ harness_session_id: CODEX_CONVERSATION });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBeUndefined();
+  });
+
+  /* After a restart, a Codex agent the user stopped holds no tab of this
+     run: its resume names the row's launch and Codex, and the sidecar's
+     answer resumes the conversation by its id. */
+  it('resumes a stopped Codex agent with no tab in this run as a Codex tab, on the launch the row names', async () => {
+    const { h, launcher } = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }) }),
+    });
+    expect(await launcher.resumeStopped(SESSION, { launchSeq: 43, harness: 'codex_tab' })).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    const { args } = h.hosts[0].started[0];
+    expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', launchSeq: 44, running: true });
   });
 
   /* While Codex still doesn't trust the hooks, that Start again opens the

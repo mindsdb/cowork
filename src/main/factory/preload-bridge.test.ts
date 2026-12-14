@@ -194,7 +194,7 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.listeners.get(IPC.FACTORY_TERMINAL_DATA)?.size).toBe(0);
   });
 
-  it('invokes the resume, Start again, restore card, quit shown and quit answer channels with their arguments', async () => {
+  it('invokes the resume, Start again, stopped resume, restore card, quit shown and quit answer channels with their arguments', async () => {
     const ipc = fakeIpc();
     const bridge = factoryLaunchBridge(ipc as never);
 
@@ -203,6 +203,7 @@ describe('factoryLaunchBridge', () => {
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
     await bridge.startAgain?.('s1');
     await bridge.startAgain?.('s1', { launchSeq: 43, intent: 'resume' });
+    await bridge.resumeStopped?.('s1', { launchSeq: 43, harness: 'codex_tab' });
     await bridge.restoreCard?.();
     await bridge.dismissRestoreCard?.();
     await bridge.quitAskShown?.('quit-1');
@@ -215,6 +216,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_RESUME_AGENT, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1'],
       [IPC.FACTORY_START_AGAIN, 's1', { launchSeq: 43, intent: 'resume' }],
+      [IPC.FACTORY_RESUME_STOPPED, 's1', { launchSeq: 43, harness: 'codex_tab' }],
       [IPC.FACTORY_RESTORE_CARD],
       [IPC.FACTORY_RESTORE_CARD_DISMISS],
       [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],

@@ -211,7 +211,14 @@
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
     },
     "editInSkills": "Editar em Habilidades",
-    "forThisProject": "para este projeto"
+    "forThisProject": "para este projeto",
+    "coordinator": {
+      "starts": "Iniciar também inicia o coordenador de {project}.",
+      "resumes": "Iniciar também retoma o coordenador de {project}.",
+      "missed": "O coordenador de {project} não foi iniciado.",
+      "openPage": "Abra a página dele para iniciá-lo.",
+      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
+    }
   },
   "trySample": {
     "title": "Experimente com um exemplo",

@@ -211,7 +211,14 @@
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
-    "forThisProject": "für dieses Projekt"
+    "forThisProject": "für dieses Projekt",
+    "coordinator": {
+      "starts": "„Starten“ startet auch den Koordinator von {project}.",
+      "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
+      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
+      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
+    }
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",

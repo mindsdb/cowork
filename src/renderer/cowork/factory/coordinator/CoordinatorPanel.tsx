@@ -46,6 +46,7 @@ import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { startCoordinator } from './coordinatorApi';
+import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 
 export interface CoordinatorPanelProps extends StartCatalog {
@@ -253,14 +254,32 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     (field ?? panel.current)?.focus();
   }, [sessionId]);
 
+  /* A go the Start box recorded and couldn't launch is this panel's held go:
+     the start card's Start launches it again with its checks. */
+  useEffect(() => {
+    function adopt() {
+      const start = heldCoordinatorStart(projectId);
+      if (!start) return;
+      pending.current = null;
+      setRefused(null);
+      setPick(start.pick);
+      setHeld(start.askId);
+    }
+    adopt();
+    return onHeldCoordinatorStart(adopt);
+  }, [projectId]);
+
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
   async function launch(askId: string, startPick: FactoryStartPick, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult> {
     try {
       const result = await factoryLaunch.launch(askId, action, { ...shownChecks, ...launchHarness(startPick, codexCheckouts) });
       /* A held go launches again as recorded, as ProposalStart's does. */
-      setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
-      setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
+      const stillHeld = !result.ok && isHeldRefusal(result.refusal);
+      setHeld(stillHeld ? askId : null);
+      setRefused(!result.ok && !stillHeld ? result.refusal : null);
+      /* A go the Start box held is used, or refused for good. */
+      if (!stillHeld) releaseCoordinatorStart(projectId, askId);
       return result;
     } finally {
       view.reload();

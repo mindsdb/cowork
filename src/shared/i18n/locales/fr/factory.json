@@ -211,7 +211,14 @@
       "pr_not_yours": "Cette PR appartient à quelqu’un d’autre : utilisez Revue de PR."
     },
     "editInSkills": "Modifier dans Compétences",
-    "forThisProject": "pour ce projet"
+    "forThisProject": "pour ce projet",
+    "coordinator": {
+      "starts": "Démarrer lance aussi le coordinateur de {project}.",
+      "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
+      "missed": "Le coordinateur de {project} n’a pas démarré.",
+      "openPage": "Ouvrez sa page pour le démarrer.",
+      "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez de nouveau sur Démarrer."
+    }
   },
   "trySample": {
     "title": "Essayer sur un exemple",

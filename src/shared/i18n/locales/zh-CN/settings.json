@@ -575,6 +575,16 @@
         "saveFailed": "无法保存分支前缀。请重试。",
         "saved": "已保存"
       }
+    },
+    "newWork": {
+      "title": "新工作",
+      "coordinator": {
+        "label": "为新工作使用协调者",
+        "description": "“开始”会在 Start work 之前同时启动项目的协调者，或恢复已停止的协调者。",
+        "readFailed": "无法读取协调者设置。",
+        "retry": "重试",
+        "saveFailed": "无法保存协调者设置。请重试。"
+      }
     }
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"

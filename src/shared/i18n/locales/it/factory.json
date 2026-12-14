@@ -211,7 +211,14 @@
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
     },
     "editInSkills": "Modifica in Competenze",
-    "forThisProject": "per questo progetto"
+    "forThisProject": "per questo progetto",
+    "coordinator": {
+      "starts": "Avvia fa partire anche il coordinatore di {project}.",
+      "resumes": "Avvia riprende anche il coordinatore di {project}.",
+      "missed": "Il coordinatore di {project} non si è avviato.",
+      "openPage": "Apri la sua pagina per avviarlo.",
+      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia e fai di nuovo clic su Avvia."
+    }
   },
   "trySample": {
     "title": "Provalo su un esempio",
