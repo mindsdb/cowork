@@ -21,7 +21,10 @@ vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../factory/workPicks/api', async importOriginal => ({
   ...await importOriginal(), listKindPicks: vi.fn(),
 }));
-vi.mock('../../factory/factoryVersion', () => ({ fetchFactoryVersion: vi.fn(async () => ({ kind: 'missing' })) }));
+vi.mock('../../factory/factoryVersion', async importOriginal => ({
+  ...await importOriginal(),
+  fetchFactoryVersion: vi.fn(async () => ({ kind: 'missing' })),
+}));
 vi.mock('../../../platform/host', () => ({
   getApiOrigin: () => 'http://sidecar.test',
   getAccessToken: () => Promise.resolve(null),
@@ -32,7 +35,10 @@ import ProjectRepositories from './ProjectRepositories';
 import { host } from '../../../platform/host';
 import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../../shared/factory-contract';
 import { listKindPicks } from '../../factory/workPicks/api';
-import { fetchFactoryVersion } from '../../factory/factoryVersion';
+import { FACTORY_API_MARKERS, fetchFactoryVersion } from '../../factory/factoryVersion';
+
+/* What a sidecar that predates API markers answers: its integer version. */
+const olderSidecar = (version) => ({ kind: 'version', version, markers: null, branch: null, commit: null });
 import { refreshFactoryVersion, resetFactoryVersionStoreForTests } from '../../factory/useFactoryVersion';
 
 function repository(name, values = {}) {
@@ -152,7 +158,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     await waitFor(() => expect(stored[0].default_branch).toBe('staging'));
   });
 
-  it.each([{ kind: 'missing' }, { kind: 'version', version: '1' }])('hides the Connections card without its sidecar API: %j', async (version) => {
+  it.each([{ kind: 'missing' }, olderSidecar('1')])('hides the Connections card without its sidecar API: %j', async (version) => {
     vi.mocked(fetchFactoryVersion).mockResolvedValueOnce(version);
     const { unmount } = render(<ProjectRepositories project={project} connections={[]} />);
     await screen.findByRole('button', { name: 'Project settings' });
@@ -160,7 +166,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     unmount();
   });
   it('retries a failed capability probe and keeps a draft across a card collapse', async () => {
-    fetchFactoryVersion.mockResolvedValueOnce({ kind: 'failed' }).mockResolvedValueOnce({ kind: 'version', version: '3' });
+    fetchFactoryVersion.mockResolvedValueOnce({ kind: 'failed' }).mockResolvedValueOnce(olderSidecar('3'));
     const read = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
       connections: [{ provider: 'linear', name: 'engineering' }], repository_connections: {}, linear_team: 'ENG',
     }));
@@ -185,8 +191,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
 
   it.each([['2', '3', 409], ['3', '2', 422]])('recovers from a live sidecar change from v%s to v%s', async (from, to, status) => {
     const user = userEvent.setup({ delay: null });
-    const readVersion = (version) => ({ kind: 'version', version });
-    fetchFactoryVersion.mockResolvedValueOnce(readVersion(from)).mockResolvedValueOnce(readVersion(to)).mockResolvedValueOnce(readVersion(to));
+    fetchFactoryVersion.mockResolvedValueOnce(olderSidecar(from)).mockResolvedValueOnce(olderSidecar(to)).mockResolvedValueOnce(olderSidecar(to));
     const settings = { connections: [{ provider: 'linear', name: 'engineering' }], repository_connections: {}, linear_team: 'ENG' };
     const writes = [];
     const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, request) => {
@@ -255,7 +260,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     const user = userEvent.setup({ delay: null });
     const row = repository('api', { repository: 'acme/api', connector_name: 'personal' });
     stored = [row];
-    fetchFactoryVersion.mockResolvedValueOnce({ kind: 'version', version: '3' });
+    fetchFactoryVersion.mockResolvedValueOnce(olderSidecar('3'));
     const accounts = [{ provider: 'github', name: 'personal' }, { provider: 'github', name: 'work' }];
     let settings = { connections: accounts, repository_connections: { [row.id]: 'personal' }, linear_team: null };
     let finishRefresh;
@@ -289,7 +294,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     }
   });
   it("reads the Factory version through the app's one shared read, not a second read of its own", async () => {
-    vi.mocked(fetchFactoryVersion).mockResolvedValue({ kind: 'version', version: '3' });
+    vi.mocked(fetchFactoryVersion).mockResolvedValue(olderSidecar('3'));
     /* Settings, or another rail card, has already read it. */
     await refreshFactoryVersion();
     expect(fetchFactoryVersion).toHaveBeenCalledOnce();
@@ -306,7 +311,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     }
   });
   it('shows the Connections card when the sidecar serves the settings route', async () => {
-    vi.mocked(fetchFactoryVersion).mockResolvedValueOnce({ kind: 'version', version: '2' });
+    vi.mocked(fetchFactoryVersion).mockResolvedValueOnce(olderSidecar('2'));
     const read = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
       connections: [], repository_connections: {}, linear_team: null,
     })));
@@ -316,6 +321,28 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
       expect(await screen.findByRole('textbox', { name: 'Linear team key' })).toBeVisible();
     } finally {
       read.mockRestore();
+    }
+  });
+  it('shows the Connections card and writes conditionally for a sidecar that answers API markers', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(fetchFactoryVersion).mockResolvedValueOnce({
+      kind: 'version', version: '0123456789ab', markers: [...FACTORY_API_MARKERS], branch: 'factory-m0', commit: null,
+    });
+    const writes = [];
+    const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, request) => {
+      if (request?.method === 'PATCH') writes.push(JSON.parse(request.body));
+      return Response.json({ connections: [{ provider: 'linear', name: 'engineering' }], repository_connections: {}, linear_team: 'ENG' });
+    });
+    try {
+      render(<ProjectRepositories project={project} connections={[{ engine: 'linear', name: 'engineering' }]} />);
+      const team = await screen.findByRole('textbox', { name: 'Linear team key' });
+      await user.clear(team);
+      await user.type(team, 'OPS');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toMatchObject({ linear_team: 'OPS', expected_linear_connection: 'engineering' });
+    } finally {
+      http.mockRestore();
     }
   });
   it('keeps Save off while a repository row has no base branch, names the row, and saves once it has one', async () => {

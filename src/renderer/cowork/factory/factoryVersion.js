@@ -1,11 +1,11 @@
 /*
- * The Factory API version the sidecar reports, with the branch and commit
- * its checkout runs. The app reads it through useFactoryVersion: Settings,
- * for the Factory row in Updates, its Factory group and Health, and the
- * Project rail, for its Connections card. Only the copied diagnostics read it
- * here directly. A cowork-server without Factory routes answers this route
- * with a 404, the one sign on screen that such a server ran. So a 404 reads
- * as `missing`, and every other failure reads as `failed`.
+ * The Factory API contract markers the sidecar reports, with the branch and
+ * commit its checkout runs. The app reads it through useFactoryVersion:
+ * Settings, for the Factory row in Updates, its Factory group and Health, and
+ * the Project rail, for its Connections card. Only the copied diagnostics
+ * read it here directly. A cowork-server without Factory routes answers this
+ * route with a 404, the one sign on screen that such a server ran. So a 404
+ * reads as `missing`, and every other failure reads as `failed`.
  */
 import { authFetch, BASE, SHORT_REQUEST_TIMEOUT_MS } from '../api';
 
@@ -13,10 +13,33 @@ import { authFetch, BASE, SHORT_REQUEST_TIMEOUT_MS } from '../api';
    body's fields in cowork/factory/schemas.py (FactoryVersion). */
 export const FACTORY_VERSION_PATH = '/factory/version';
 
-/* The Factory API version this build's Factory panes are written against.
-   Mirrors FACTORY_API_VERSION in cowork-server's
-   cowork/factory/schemas.py; factoryVersion.test.js pins it. */
-export const EXPECTED_FACTORY_API_VERSION = 109;
+/* A contract marker's name: lowercase letters and digits in words joined by
+   single hyphens, at most FACTORY_API_MARKER_MAX_CHARS characters. Mirrors
+   FACTORY_API_MARKER_PATTERN and FACTORY_API_MARKER_MAX_CHARS in
+   cowork-server's cowork/factory/schemas.py. */
+export const FACTORY_API_MARKER_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const FACTORY_API_MARKER_MAX_CHARS = 64;
+
+/* The marker that stands for the Factory API up to its last integer
+   version, 110: every route a gate on an integer version waits for. */
+export const FACTORY_API_BASELINE_MARKER = 'factory-api-110';
+
+/* The digest the body carries in factory_api_version: the first 12 hex
+   characters of the SHA-256 of the sorted markers joined by newlines
+   (factory_api_digest in cowork-server's cowork/factory/schemas.py). */
+const FACTORY_API_DIGEST = /^[0-9a-f]{12}$/;
+
+const MARKER_FILE = /^\.\/api-markers\/(.+)\.md$/;
+
+/* The contract markers this build's Factory panes are written against, one
+   file in ./api-markers for each change to the Factory API. cowork-server
+   keeps a file of the same name in cowork/factory/api_markers, so a change
+   adds a file on each side and two changes never edit the same line.
+   src/shared/factory-contract.test.ts checks that the two folders hold the
+   same names. */
+export const FACTORY_API_MARKERS = Object.keys(
+  import.meta.glob('./api-markers/*.md', { eager: true, query: '?raw', import: 'default' }),
+).map((key) => MARKER_FILE.exec(key)[1]).sort();
 
 /* The longest branch name the body may carry. Mirrors _BRANCH_MAX_CHARS in
    cowork-server's cowork/factory/checkout.py, which counts code points as
@@ -33,8 +56,11 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
  *
  * @typedef {object} FactoryVersionBody
  * @property {boolean} [rule_cards] True when the sidecar checks a proposal’s quote and accepts rule-card answers.
- * @property {number} factory_api_version An integer, FACTORY_API_VERSION in
- *   the same file.
+ * @property {string|number} factory_api_version The digest of the sorted
+ *   markers, 12 lowercase hex characters. An older sidecar, one that predates
+ *   API markers, answers an integer here.
+ * @property {string[]} [factory_api_markers] The sorted contract markers the
+ *   sidecar speaks. Absent from an older sidecar.
  * @property {string|null} [branch] The sidecar checkout's branch, such as
  *   "factory-m0"; null when HEAD is detached or unknown. Absent from older
  *   sidecars.
@@ -43,17 +69,71 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
  */
 
 /**
- * What one read of the route found: `version` for a 200 whose body holds an
- * integer factory_api_version, with the checkout's `branch` and `commit` when
- * the body carries well-formed ones and null otherwise (an older sidecar's
- * body has neither and still reads as `version`); `missing` for a 404, where
- * the sidecar is a cowork-server without Factory routes; `failed` for any
- * other status, a network failure, a timeout or a malformed body.
+ * What one read of the route found: `version` for a 200 whose body holds
+ * well-formed markers and their digest, or an older sidecar's integer
+ * factory_api_version and no markers. `version` is the digest, or the
+ * integer as a string; `markers` is the sorted list, or null from an older
+ * sidecar. The result carries the checkout's `branch` and `commit` when the
+ * body holds well-formed ones and null otherwise (an older sidecar's body has
+ * neither and still reads as `version`). `missing` is a 404, where the
+ * sidecar is a cowork-server without Factory routes; `failed` is any other
+ * status, a network failure, a timeout or a malformed body.
  *
- * @typedef {{kind: 'version', version: string, branch: string|null, commit: string|null, rule_cards?: true}
+ * @typedef {{kind: 'version', version: string, markers: string[]|null, branch: string|null, commit: string|null, rule_cards?: true}
  *   | {kind: 'missing'}
  *   | {kind: 'failed'}} FactoryVersionResult
  */
+
+/**
+ * The markers each side lacks: `sidecarLacks` holds the desktop's markers the
+ * sidecar doesn't speak, and `desktopLacks` the sidecar's markers this build
+ * doesn't know. Both empty means the two speak the same Factory API.
+ *
+ * @typedef {{sidecarLacks: string[], desktopLacks: string[]}} FactoryApiMarkerGap
+ */
+
+/**
+ * Whether `value` is a well-formed contract marker name.
+ *
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+export function isFactoryApiMarker(value) {
+  return typeof value === 'string' && value.length <= FACTORY_API_MARKER_MAX_CHARS && FACTORY_API_MARKER_PATTERN.test(value);
+}
+
+/**
+ * Compare the sidecar's markers with this build's.
+ *
+ * @param {readonly string[]} sidecarMarkers
+ * @param {readonly string[]} [desktopMarkers] Defaults to FACTORY_API_MARKERS.
+ * @returns {FactoryApiMarkerGap}
+ */
+export function compareFactoryApiMarkers(sidecarMarkers, desktopMarkers = FACTORY_API_MARKERS) {
+  const sidecar = new Set(sidecarMarkers);
+  const desktop = new Set(desktopMarkers);
+  return {
+    sidecarLacks: [...desktop].filter((marker) => !sidecar.has(marker)).sort(),
+    desktopLacks: [...sidecar].filter((marker) => !desktop.has(marker)).sort(),
+  };
+}
+
+/**
+ * Whether the sidecar serves what the integer Factory API `version` added,
+ * for a gate that predates API markers. A sidecar that answers markers serves
+ * it when it lists FACTORY_API_BASELINE_MARKER, which carries every integer
+ * version's routes; an older sidecar serves its own integer and the ones
+ * before it.
+ *
+ * @param {FactoryVersionResult|null|undefined} result
+ * @param {number} version
+ * @returns {boolean}
+ */
+export function servesFactoryApiVersion(result, version) {
+  if (result?.kind !== 'version') return false;
+  if (result.markers !== null) return result.markers.includes(FACTORY_API_BASELINE_MARKER);
+  return Number(result.version) >= version;
+}
 
 /**
  * The body's branch when it is a non-empty string of at most
@@ -78,9 +158,26 @@ function commitFromBody(value) {
 }
 
 /**
+ * The body's API: its digest and sorted markers, or an older sidecar's
+ * integer as a string with null markers. Null for anything else, such as a
+ * marker that fails FACTORY_API_MARKER_PATTERN, an empty list, or an integer
+ * beside markers.
+ *
+ * @param {Record<string, unknown>} body
+ * @returns {{version: string, markers: string[]|null}|null}
+ */
+function apiFromBody(body) {
+  const { factory_api_version: version, factory_api_markers: markers } = body;
+  if (markers === undefined) return Number.isInteger(version) ? { version: String(version), markers: null } : null;
+  if (typeof version !== 'string' || !FACTORY_API_DIGEST.test(version)) return null;
+  if (!Array.isArray(markers) || markers.length === 0 || !markers.every(isFactoryApiMarker)) return null;
+  return { version, markers: [...markers].sort() };
+}
+
+/**
  * The result for a 200's body. The body comes off the wire, so its shape is
  * checked rather than trusted. A malformed branch or commit reads as null
- * rather than failing the read: the version alone still answers whether the
+ * rather than failing the read: the API alone still answers whether the
  * Factory route is there.
  *
  * @param {unknown} body
@@ -88,11 +185,11 @@ function commitFromBody(value) {
  */
 function resultFromBody(body) {
   if (!body || typeof body !== 'object') return { kind: 'failed' };
-  const version = body.factory_api_version;
-  if (!Number.isInteger(version)) return { kind: 'failed' };
+  const api = apiFromBody(body);
+  if (!api) return { kind: 'failed' };
   return {
     kind: 'version',
-    version: String(version),
+    ...api,
     branch: branchFromBody(body.branch),
     commit: commitFromBody(body.commit),
     ...(body.rule_cards === true && { rule_cards: true }),
@@ -100,7 +197,7 @@ function resultFromBody(body) {
 }
 
 /**
- * Read the Factory API version, bounded the way fetchHealth's read is: the
+ * Read the Factory API markers, bounded the way fetchHealth's read is: the
  * request (and the wait for its access token on web) is aborted once
  * `timeoutMs` passes. It never rejects.
  *
