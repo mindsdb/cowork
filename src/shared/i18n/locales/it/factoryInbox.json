@@ -18,11 +18,13 @@
     "reopen": "Riapri",
     "undo": "Annulla azione",
     "closed": "Chiuso: {titles}",
+    "markedDone": "Segnato come completato: {titles}",
     "stopUnavailable": "In questa fase non è possibile arrestare {name}, che resta in esecuzione.",
     "dropped": "Scartato: {titles}",
     "retry": "Riprova",
     "changed": "I risultati dei controlli sono cambiati. Verificali di nuovo.",
     "failure": "Impossibile aggiornare l’elemento di lavoro. Verifica lo stato attuale e riprova.",
+    "todoFailure": "Impossibile aggiornare l’elemento da fare. Verifica lo stato attuale e riprova.",
     "stopFailed": "Impossibile arrestare {name}. Apri l’agente e riprova.",
     "closedRunning": "{count, plural, one {Chiuso, # agente ancora in esecuzione} other {Chiuso, # agenti ancora in esecuzione}}",
     "droppedRunning": "{count, plural, one {Scartato, # agente ancora in esecuzione} other {Scartato, # agenti ancora in esecuzione}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "In corso · {time}",
     "todo": "Da fare",
     "done": "Completato",
+    "markedDone": "Completato · segnato come completato",
     "dropped": "Scartato",
     "combined": "Combinato"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} chiede di terminare",
         "other": "{agent} ti chiede"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Segna come completato",
+    "startWork": "Avvia lavoro",
+    "more": "Altre azioni",
+    "note": "Nota",
+    "comments": "Commenti",
+    "addComment": "Aggiungi un commento",
+    "add": "Aggiungi",
+    "commentFailed": "Impossibile aggiungere il commento. Il tuo testo è ancora qui.",
+    "commentsFailed": "Impossibile caricare i commenti.",
+    "hint": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata, e lì scegli il tipo di lavoro.",
+    "loadError": "Impossibile caricare questo elemento da fare.",
+    "missing": "Questo elemento da fare non è nella posta in arrivo.",
+    "stale": "Riconnessione… Viene mostrato l’elemento da fare come caricato l’ultima volta",
+    "staleAsOf": "Riconnessione… aggiornato alle {time}",
+    "source": {
+      "key": "Acquisito con C, {day}",
+      "from": "Acquisito da {source}, {day}",
+      "fromLine": "Acquisito da {source}, riga {line}, {day}",
+      "chat": "Acquisito dalla chat di {source}, {day}",
+      "aPage": "una pagina della libreria",
+      "anAgent": "un agente"
     }
   },
   "filters": {

@@ -193,7 +193,8 @@
       "invalidInput": "Confira a descrição e as configurações dos repositórios do projeto e tente novamente.",
       "existingItem": "Esta solicitação já pertence a um item de trabalho. Abra-o pela caixa de entrada.",
       "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
-      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente."
+      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente.",
+      "notADraftTodo": "Este afazer já foi iniciado ou fechado, então Iniciar criaria um novo item de trabalho sem ele. Inicie novamente."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -883,6 +884,8 @@
     "retry": "Tentar novamente",
     "reconnecting": "Reconectando… suas notas atualizadas às {time}",
     "sendWaits": "O envio aguarda o Cowork se reconectar.",
+    "makeTodo": "Criar um afazer",
+    "makeTodoLabel": "Criar um afazer a partir da nota {number}",
     "remove": "Remover",
     "removeLabel": "Remover a nota {number}",
     "held": {
@@ -991,7 +994,8 @@
     "toolbar": {
       "label": "Seleção",
       "highlight": "Destacar",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Afazer"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "Salvo",
       "edit": "Editado e salvo",
       "drop": "Descartado"
+    }
+  },
+  "capture": {
+    "title": "Registrar um afazer",
+    "titleField": "Título do afazer",
+    "placeholder": "O que precisa ser feito?",
+    "escHint": "Esc guarda o que você digitou para a próxima vez",
+    "startWork": "Iniciar trabalho",
+    "add": "Adicionar",
+    "priority": "Prioridade",
+    "due": "Vence",
+    "dueOn": "Vence {day}",
+    "project": "Projeto",
+    "projectIs": "Projeto: {project}",
+    "noProject": "Sem projeto",
+    "source": {
+      "chat": "Do chat de {agent}",
+      "pages": {
+        "findings": "Do resultado {title}",
+        "plans": "Do plano {title}",
+        "answers": "Da resposta {title}",
+        "projectNotes": "Da nota do projeto {title}",
+        "sources": "Da fonte {title}",
+        "other": "Da página {title}"
+      },
+      "onWorkItem": "{source} · em {workItem}"
+    },
+    "errors": {
+      "failed": "Não foi possível adicionar o afazer. Seu texto continua aqui, então você pode tentar Adicionar de novo.",
+      "originPageUnknown": "A página de onde veio este texto não existe mais, então o afazer guarda o texto sem o link. Adicione de novo para salvá-lo.",
+      "signIn": "Entre no Cowork e adicione o afazer de novo."
+    },
+    "toast": {
+      "added": "Afazer adicionado: {title}",
+      "open": "Abrir",
+      "undo": "Desfazer",
+      "undoRefused": "Este afazer continua, porque já tem um agente, um comentário ou uma nota editada.",
+      "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
     }
   }
 }

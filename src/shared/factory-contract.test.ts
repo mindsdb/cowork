@@ -96,6 +96,13 @@ import {
   firstAgentFor,
   PR_FIX_REFUSALS,
   type SourceLink,
+  type TodoCapture,
+  type WorkItemComment,
+  FACTORY_TODOS_PATH,
+  TODO_TEXT_MAX,
+  TODO_TICKET_REF,
+  WORK_ITEM_COMMENT_MAX,
+  factoryWorkItemCommentsPath,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH,
   FACTORY_BACKUP_SUFFIX,
@@ -1411,7 +1418,7 @@ describe('the factory launch contract with the sidecar', () => {
     const request = {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
-      update_page_id: 'pg_0123456789abcdef0123456789abcdef',
+      update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12' } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -2994,4 +3001,35 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
   const gap = compareFactoryApiMarkers(sidecarMarkers);
   expect(gap, `the sidecar lacks [${gap.sidecarLacks.join(', ')}] and the desktop lacks [${gap.desktopLacks.join(', ')}]; `
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
+});
+
+/* Capture's body, a to-do's comments and their limits, each validated by the
+   paired sidecar's model that takes it. The Start payload test above sends
+   `work_item_id`. */
+describe('the to-do contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's capture and comment models, limits and ticket pattern", () => {
+    const capture = {
+      title: 'Run the login test 50 times NW-128', project_id: 'p1', note: 'Before review', quote: 'run the login test 50 times',
+      origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 42 },
+      priority: 2, due: '2026-12-15', ticket_ref: 'NW-128',
+    } satisfies TodoCapture;
+    const comment = { id: 'c1', work_item_id: 'w1', body: 'Check the CI secret too', created_at: '2026-12-14T10:00:00Z' } satisfies WorkItemComment;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import work_item_contracts as contract',
+      'capture, comment = json.load(sys.stdin)',
+      'for model, body in [(contract.TodoCapture, capture), (contract.WorkItemComment, comment)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'assert set(contract.Origin.model_fields) == set(capture["origin"]), tuple(contract.Origin.model_fields)',
+      'assert set(contract.WorkItemCommentCreate.model_fields) == {"body"}',
+      'assert set(contract.WorkItemComments.model_fields) == {"comments"}',
+      'print(json.dumps([contract.TODO_TEXT_MAX_CHARS, contract.COMMENT_BODY_MAX_CHARS, contract.TICKET_REF_PATTERN]))',
+    ].join('\n')], { input: JSON.stringify([capture, comment]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([TODO_TEXT_MAX, WORK_ITEM_COMMENT_MAX, TODO_TICKET_REF.source]);
+    expectTypeOf<FactoryStartRequest['work_item_id']>().toEqualTypeOf<string | undefined>();
+    expect(FACTORY_TODOS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/todos');
+    expect(factoryWorkItemCommentsPath('w 1')).toBe(FACTORY_WORK_ITEMS_PATH + '/w%201/comments');
+  }, 30_000);
 });

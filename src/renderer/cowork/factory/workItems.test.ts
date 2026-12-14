@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
-import { patchWorkItem, WorkItemPatchError, type WorkItem, type WorkItemPatch } from './workItems';
+import type { TodoCapture } from '../../../shared/factory-contract';
+import {
+  addWorkItemComment, captureTodo, deleteTodo, patchWorkItem, WorkItemPatchError, WorkItemRequestError, workItemComments,
+  type WorkItem, type WorkItemPatch,
+} from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
 
@@ -70,5 +74,49 @@ describe('patchWorkItem', () => {
     vi.mocked(authFetch).mockRejectedValue(failure);
     await expect(patchWorkItem(item.id, { priority: 0 })).rejects.toBe(failure);
     expect(authFetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the to-do requests', () => {
+  const base = 'http://127.0.0.1:26866/api/v1/factory/work-items';
+  const todo: WorkItem = { ...item, item_type: 'todo', flow_step: null, work_kind: null, repositories: [] };
+  const capture: TodoCapture = {
+    title: 'Run the login test 50 times', project_id: 'alpha', note: null, quote: 'run the login test 50 times',
+    origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 42 },
+    priority: 0, due: '2026-12-15', ticket_ref: null,
+  };
+  beforeEach(() => { vi.mocked(authFetch).mockReset(); });
+
+  it('posts a capture to the to-dos route and returns the to-do', async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json(todo, { status: 201 }));
+    await expect(captureTodo(capture)).resolves.toEqual(todo);
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith(`${base}/todos`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(capture),
+    });
+  });
+
+  it('deletes a to-do with no body and resolves on 204', async () => {
+    vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(deleteTodo(todo.id)).resolves.toBeUndefined();
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith(`${base}/${todo.id}`, { method: 'DELETE' });
+  });
+
+  it('keeps the refusal code of a delete the sidecar refuses', async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'not_removable' }, { status: 409 }));
+    const result = deleteTodo(todo.id);
+    await expect(result).rejects.toBeInstanceOf(WorkItemRequestError);
+    await expect(result).rejects.toMatchObject({ status: 409, code: 'not_removable' });
+  });
+
+  it('reads and adds comments on the work item comments route', async () => {
+    const comment = { id: 'c1', work_item_id: todo.id, body: 'Check the CI secret too', created_at: '2026-12-14T10:00:00Z' };
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ comments: [comment] }));
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(comment, { status: 201 }));
+    await expect(workItemComments(todo.id)).resolves.toEqual([comment]);
+    await expect(addWorkItemComment(todo.id, comment.body)).resolves.toEqual(comment);
+    expect(vi.mocked(authFetch).mock.calls).toEqual([
+      [`${base}/${todo.id}/comments`, { method: 'GET', signal: undefined }],
+      [`${base}/${todo.id}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"body":"Check the CI secret too"}' }],
+    ]);
   });
 });

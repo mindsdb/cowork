@@ -193,7 +193,8 @@
       "invalidInput": "请检查描述和项目的代码仓库设置，然后重试。",
       "existingItem": "此请求已关联到一个工作项。请从收件箱打开它。",
       "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
-      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。"
+      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。",
+      "notADraftTodo": "此待办事项已开始或已关闭，因此开始将创建一个不含它的新工作项。请重新开始。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -883,6 +884,8 @@
     "retry": "重试",
     "reconnecting": "正在重新连接… 笔记截至 {time}",
     "sendWaits": "Cowork 重新连接后才能发送。",
+    "makeTodo": "创建待办事项",
+    "makeTodoLabel": "从笔记 {number} 创建待办事项",
     "remove": "移除",
     "removeLabel": "移除笔记 {number}",
     "held": {
@@ -991,7 +994,8 @@
     "toolbar": {
       "label": "选中内容",
       "highlight": "高亮",
-      "note": "笔记"
+      "note": "笔记",
+      "todo": "待办"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "已保存",
       "edit": "已编辑并保存",
       "drop": "已丢弃"
+    }
+  },
+  "capture": {
+    "title": "记录待办事项",
+    "titleField": "待办事项标题",
+    "placeholder": "需要做什么？",
+    "escHint": "按 Esc 会保留你输入的内容，供下次使用",
+    "startWork": "开始工作",
+    "add": "添加",
+    "priority": "优先级",
+    "due": "截止",
+    "dueOn": "截止 {day}",
+    "project": "项目",
+    "projectIs": "项目：{project}",
+    "noProject": "无项目",
+    "source": {
+      "chat": "来自 {agent} 的聊天",
+      "pages": {
+        "findings": "来自调查结果 {title}",
+        "plans": "来自计划 {title}",
+        "answers": "来自回答 {title}",
+        "projectNotes": "来自项目笔记 {title}",
+        "sources": "来自来源 {title}",
+        "other": "来自页面 {title}"
+      },
+      "onWorkItem": "{source} · 工作项：{workItem}"
+    },
+    "errors": {
+      "failed": "无法添加待办事项。你的文本仍在这里，可以再次点击添加。",
+      "originPageUnknown": "这段文本来源的页面已不存在，因此待办事项会保留文本，但不带链接。请再次添加以保存。",
+      "signIn": "请登录 Cowork，然后再次添加待办事项。"
+    },
+    "toast": {
+      "added": "已添加待办事项：{title}",
+      "open": "打开",
+      "undo": "撤销",
+      "undoRefused": "此待办事项已有智能体、评论或编辑过的笔记，因此会保留。",
+      "undoFailed": "无法撤销。待办事项仍在收件箱中。"
     }
   }
 }

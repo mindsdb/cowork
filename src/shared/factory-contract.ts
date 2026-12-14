@@ -2445,7 +2445,59 @@ export interface FactoryStartRequest {
   /** The Library page the work item's first agent may update. Sent only when
    *  the user chose "Update it with an agent" on that page, and never null. */
   readonly update_page_id?: string;
+  /** The Draft to-do this Start turns into a work item, in place. Sent only
+   *  when the Start box opened on a to-do; without it, Start makes a new item. */
+  readonly work_item_id?: string;
 }
+
+/* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.
+   Where a captured to-do's text came from: a Library page and its line, an
+   agent's session, or a URL. */
+export interface WorkItemOrigin {
+  readonly page_id: string | null;
+  readonly session_id: string | null;
+  readonly url: string | null;
+  readonly line: number | null;
+}
+
+/* Mirrored as TodoCapture in cowork-server's cowork/factory/work_item_contracts.py.
+   Capture's Add and Start work post it to FACTORY_TODOS_PATH. The sidecar
+   quotes `quote` in the to-do's note under a source-text label, after `note`
+   (a tray row's note), and links the origin's line. */
+export const FACTORY_TODOS_PATH = '/api/v1/factory/work-items/todos';
+export interface TodoCapture {
+  readonly title: string;
+  readonly project_id: string;
+  readonly note: string | null;
+  readonly quote: string | null;
+  readonly origin: WorkItemOrigin | null;
+  readonly priority: 0 | 1 | 2 | 3 | 4;
+  readonly due: string | null;
+  readonly ticket_ref: string | null;
+}
+/* A Linear ticket number in Capture's title, such as NW-128. The sidecar's
+   TodoCapture.ticket_ref takes the same pattern. */
+export const TODO_TICKET_REF = /^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$/;
+export const TODO_TEXT_MAX = 20_000;
+
+/* Mirrored as WorkItemComment in cowork-server's cowork/factory/work_item_contracts.py.
+   A comment on a to-do's page, read and added at factoryWorkItemCommentsPath. */
+export interface WorkItemComment {
+  readonly id: string;
+  readonly work_item_id: string;
+  readonly body: string;
+  readonly created_at: string;
+}
+export const WORK_ITEM_COMMENT_MAX = 10_000;
+export function factoryWorkItemCommentsPath(id: string): string {
+  return `${FACTORY_WORK_ITEMS_PATH}/${encodeURIComponent(id)}/comments`;
+}
+
+/* The `detail` of the sidecar's refusals on a to-do: a delete of anything but
+   a fresh Draft to-do, a Start on an item that isn't a Draft to-do, a comment
+   on a work item, and a capture whose origin names no Library page. */
+export const TODO_REFUSALS = ['not_removable', 'not_a_draft_todo', 'not_a_todo', 'origin_page_unknown'] as const;
+export type TodoRefusal = (typeof TODO_REFUSALS)[number];
 
 export interface FactoryStartReceipt {
   readonly id: string;

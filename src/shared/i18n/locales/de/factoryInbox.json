@@ -18,11 +18,13 @@
     "reopen": "Wieder öffnen",
     "undo": "Rückgängig",
     "closed": "Geschlossen: {titles}",
+    "markedDone": "Als erledigt markiert: {titles}",
     "stopUnavailable": "{name} kann in dieser Phase nicht gestoppt werden und läuft weiter.",
     "dropped": "Verworfen: {titles}",
     "retry": "Erneut versuchen",
     "changed": "Die Prüfergebnisse haben sich geändert. Prüfen Sie sie erneut.",
     "failure": "Das Arbeitselement konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
+    "todoFailure": "Das To-do konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
     "stopFailed": "{name} konnte nicht gestoppt werden. Öffnen Sie den Agenten und versuchen Sie es erneut.",
     "closedRunning": "{count, plural, one {Geschlossen, # Agent läuft noch} other {Geschlossen, # Agenten laufen noch}}",
     "droppedRunning": "{count, plural, one {Verworfen, # Agent läuft noch} other {Verworfen, # Agenten laufen noch}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "In Bearbeitung · {time}",
     "todo": "To-do",
     "done": "Erledigt",
+    "markedDone": "Erledigt · als erledigt markiert",
     "dropped": "Verworfen",
     "combined": "Zusammengelegt"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} bittet darum, zu enden",
         "other": "{agent} fragt Sie"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Als erledigt markieren",
+    "startWork": "Arbeit starten",
+    "more": "Weitere Aktionen",
+    "note": "Notiz",
+    "comments": "Kommentare",
+    "addComment": "Kommentar hinzufügen",
+    "add": "Hinzufügen",
+    "commentFailed": "Der Kommentar konnte nicht hinzugefügt werden. Ihr Text ist noch da.",
+    "commentsFailed": "Die Kommentare konnten nicht geladen werden.",
+    "hint": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz, und dort wählen Sie die Art der Arbeit.",
+    "loadError": "Dieses To-do konnte nicht geladen werden.",
+    "missing": "Dieses To-do ist nicht im Posteingang.",
+    "stale": "Verbindung wird wiederhergestellt… Das To-do wird wie zuletzt geladen angezeigt",
+    "staleAsOf": "Verbindung wird wiederhergestellt… Stand {time}",
+    "source": {
+      "key": "Mit C erfasst, {day}",
+      "from": "Erfasst aus {source}, {day}",
+      "fromLine": "Erfasst aus {source}, Zeile {line}, {day}",
+      "chat": "Erfasst aus dem Chat von {source}, {day}",
+      "aPage": "einer Bibliotheksseite",
+      "anAgent": "einem Agenten"
     }
   },
   "filters": {

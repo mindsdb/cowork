@@ -18,11 +18,13 @@
     "reopen": "Reabrir",
     "undo": "Desfazer",
     "closed": "Fechado: {titles}",
+    "markedDone": "Marcado como concluído: {titles}",
     "stopUnavailable": "Não é possível parar {name} nesta etapa. O agente continuará em execução.",
     "dropped": "Descartado: {titles}",
     "retry": "Tentar novamente",
     "changed": "Os resultados das verificações mudaram. Confira-os novamente.",
     "failure": "Não foi possível atualizar o item de trabalho. Verifique o estado atual e tente novamente.",
+    "todoFailure": "Não foi possível atualizar o afazer. Verifique o estado atual e tente novamente.",
     "stopFailed": "Não foi possível parar {name}. Abra o agente para tentar novamente.",
     "closedRunning": "{count, plural, one {Fechado, # agente ainda em execução} other {Fechado, # agentes ainda em execução}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente ainda em execução} other {Descartado, # agentes ainda em execução}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "Em andamento · {time}",
     "todo": "Afazer",
     "done": "Concluído",
+    "markedDone": "Concluído · marcado como concluído",
     "dropped": "Descartado",
     "combined": "Combinado"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} pede para encerrar",
         "other": "{agent} pergunta a você"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Marcar como concluído",
+    "startWork": "Iniciar trabalho",
+    "more": "Mais ações",
+    "note": "Nota",
+    "comments": "Comentários",
+    "addComment": "Adicionar um comentário",
+    "add": "Adicionar",
+    "commentFailed": "Não foi possível adicionar o comentário. Seu texto continua aqui.",
+    "commentsFailed": "Não foi possível carregar os comentários.",
+    "hint": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida, e você escolhe o tipo de trabalho ali.",
+    "loadError": "Não foi possível carregar este afazer.",
+    "missing": "Este afazer não está na caixa de entrada.",
+    "stale": "Reconectando… Exibindo o afazer como foi carregado pela última vez",
+    "staleAsOf": "Reconectando… às {time}",
+    "source": {
+      "key": "Capturado com C, {day}",
+      "from": "Capturado de {source}, {day}",
+      "fromLine": "Capturado de {source}, linha {line}, {day}",
+      "chat": "Capturado do chat de {source}, {day}",
+      "aPage": "uma página da biblioteca",
+      "anAgent": "um agente"
     }
   },
   "filters": {

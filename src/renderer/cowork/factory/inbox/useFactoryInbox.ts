@@ -9,6 +9,7 @@ import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../.
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
@@ -37,7 +38,12 @@ export interface InboxLoad {
 
 export type InboxView =
   | { kind: 'list'; tab: WorkItemsTab; notification?: Extract<FactoryNotificationTarget, { kind: 'inbox' }> }
-  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> };
+  | {
+    kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
+    /* The item's type, when the opener knows it: Capture's Open names a
+       to-do the snapshot may not list yet, so its page opens as a to-do's. */
+    itemType?: WorkItem['item_type'];
+  };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
@@ -114,7 +120,7 @@ export interface FactoryInbox {
   view: InboxView;
   showTab: (tab: WorkItemsTab) => void;
   showList: () => void;
-  showItem: (id: string) => void;
+  showItem: (id: string, itemType?: WorkItem['item_type']) => void;
 }
 
 interface UseFactoryInboxOptions {
@@ -213,7 +219,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
-  const showItem = useCallback((id: string) => show({ kind: 'item', id }), [show]);
+  const showItem = useCallback((id: string, itemType?: WorkItem['item_type']) =>
+    show({ kind: 'item', id, ...(itemType && { itemType }) }), [show]);
 
   const showNotification = useCallback((target: FactoryNotificationTarget) => {
     const known = latestRef.current;

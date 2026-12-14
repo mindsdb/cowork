@@ -193,7 +193,8 @@
       "invalidInput": "Revisa la descripción y la configuración de los repositorios del proyecto y vuelve a intentarlo.",
       "existingItem": "Esta solicitud ya pertenece a un elemento de trabajo. Ábrelo desde la bandeja de entrada.",
       "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para iniciar sin ella.",
-      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo."
+      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo.",
+      "notADraftTodo": "Este pendiente ya se inició o se cerró, así que Iniciar crearía un elemento de trabajo nuevo sin él. Inicia de nuevo."
     },
     "prFixRefusals": {
       "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
@@ -883,6 +884,8 @@
     "retry": "Reintentar",
     "reconnecting": "Reconectando… tus notas a las {time}",
     "sendWaits": "Podrás enviar cuando Cowork vuelva a conectarse.",
+    "makeTodo": "Crear un pendiente",
+    "makeTodoLabel": "Crear un pendiente a partir de la nota {number}",
     "remove": "Quitar",
     "removeLabel": "Quitar la nota {number}",
     "held": {
@@ -991,7 +994,8 @@
     "toolbar": {
       "label": "Selección",
       "highlight": "Resaltar",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Pendiente"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "Guardado",
       "edit": "Editado y guardado",
       "drop": "Descartado"
+    }
+  },
+  "capture": {
+    "title": "Capturar un pendiente",
+    "titleField": "Título del pendiente",
+    "placeholder": "¿Qué hay que hacer?",
+    "escHint": "Esc guarda lo que escribiste para la próxima vez",
+    "startWork": "Iniciar trabajo",
+    "add": "Añadir",
+    "priority": "Prioridad",
+    "due": "Vence",
+    "dueOn": "Vence {day}",
+    "project": "Proyecto",
+    "projectIs": "Proyecto: {project}",
+    "noProject": "Sin proyecto",
+    "source": {
+      "chat": "Del chat de {agent}",
+      "pages": {
+        "findings": "Del hallazgo {title}",
+        "plans": "Del plan {title}",
+        "answers": "De la respuesta {title}",
+        "projectNotes": "De la nota del proyecto {title}",
+        "sources": "De la fuente {title}",
+        "other": "De la página {title}"
+      },
+      "onWorkItem": "{source} · en {workItem}"
+    },
+    "errors": {
+      "failed": "No se ha podido añadir el pendiente. Tu texto sigue aquí, así que puedes volver a pulsar Añadir.",
+      "originPageUnknown": "La página de la que viene este texto ya no existe, así que el pendiente guarda el texto sin su enlace. Pulsa Añadir de nuevo para guardarlo.",
+      "signIn": "Inicia sesión en Cowork y vuelve a añadir el pendiente."
+    },
+    "toast": {
+      "added": "Pendiente añadido: {title}",
+      "open": "Abrir",
+      "undo": "Deshacer",
+      "undoRefused": "Este pendiente se queda, porque ya tiene un agente, un comentario o una nota editada.",
+      "undoFailed": "No se ha podido deshacer. El pendiente sigue en la bandeja de entrada."
     }
   }
 }

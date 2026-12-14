@@ -260,7 +260,8 @@
       "invalidInput": "説明とプロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
-      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。"
+      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。",
+      "notADraftTodo": "このToDoはすでに開始されたか閉じられているため、開始するとToDoなしで新しい作業項目が作成されます。もう一度開始してください。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -948,6 +949,8 @@
     "retry": "再試行",
     "reconnecting": "再接続中… {time} 時点のメモ",
     "sendWaits": "Cowork が再接続されると送信できます。",
+    "makeTodo": "ToDoを作成",
+    "makeTodoLabel": "メモ {number} からToDoを作成",
     "remove": "削除",
     "removeLabel": "メモ {number} を削除",
     "held": {
@@ -1056,7 +1059,8 @@
     "toolbar": {
       "label": "選択範囲",
       "highlight": "ハイライト",
-      "note": "メモ"
+      "note": "メモ",
+      "todo": "ToDo"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "保存済み",
       "edit": "編集して保存",
       "drop": "破棄"
+    }
+  },
+  "capture": {
+    "title": "ToDoを記録",
+    "titleField": "ToDoのタイトル",
+    "placeholder": "何をする必要がありますか？",
+    "escHint": "Escを押すと、入力した内容が次回のために残ります",
+    "startWork": "作業を開始",
+    "add": "追加",
+    "priority": "優先度",
+    "due": "期限",
+    "dueOn": "期限 {day}",
+    "project": "プロジェクト",
+    "projectIs": "プロジェクト: {project}",
+    "noProject": "プロジェクトなし",
+    "source": {
+      "chat": "{agent}のチャットから",
+      "pages": {
+        "findings": "調査結果「{title}」から",
+        "plans": "計画「{title}」から",
+        "answers": "回答「{title}」から",
+        "projectNotes": "プロジェクトノート「{title}」から",
+        "sources": "資料「{title}」から",
+        "other": "ページ「{title}」から"
+      },
+      "onWorkItem": "{source} · 作業項目: {workItem}"
+    },
+    "errors": {
+      "failed": "ToDoを追加できませんでした。入力したテキストは残っているので、もう一度追加をお試しください。",
+      "originPageUnknown": "このテキストの元のページはもう存在しないため、ToDoにはリンクなしでテキストが保存されます。もう一度追加して保存してください。",
+      "signIn": "Coworkにサインインしてから、もう一度ToDoを追加してください。"
+    },
+    "toast": {
+      "added": "ToDoを追加しました: {title}",
+      "open": "開く",
+      "undo": "元に戻す",
+      "undoRefused": "このToDoにはすでにエージェント、コメント、または編集されたメモがあるため、そのまま残ります。",
+      "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     }
   }
 }

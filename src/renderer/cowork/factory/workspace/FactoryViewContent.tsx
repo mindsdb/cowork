@@ -21,7 +21,10 @@ export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView,
   const current = target?.kind === 'inbox' || target?.storeEpoch === undefined || target.storeEpoch === epoch;
   if (target && !current && epoch !== undefined) return { kind: 'list', tab: 'open' };
   if (route?.kind === 'workItem' && route.id) {
-    return { kind: 'item', id: route.id, notification: current && (target?.kind === 'agent' || target?.kind === 'work-item') ? target : undefined };
+    /* The route keeps no item type, so the Inbox's own view of the same item lends its. */
+    const itemType = list.kind === 'item' && list.id === route.id ? list.itemType : undefined;
+    return { kind: 'item', id: route.id, notification: current && (target?.kind === 'agent' || target?.kind === 'work-item') ? target : undefined,
+      ...(itemType && { itemType }) };
   }
   return { kind: 'list', tab: route?.listTab ?? (list.kind === 'list' ? list.tab : 'open'), notification: target?.kind === 'inbox' ? target : undefined };
 }

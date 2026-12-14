@@ -30,6 +30,8 @@ import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
+import { useTodoStart } from './factory/start/todoStart';
+import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -4491,12 +4493,14 @@ function AppCore() {
     setStartFocus({});
     workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
-  // "Update it with an agent" opens the Start view on the page's project, and
-  // only that view's box gets the opening.
-  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+  // "Update it with an agent" and a to-do's Start open the Start view on
+  // their project, and only that view's box gets the opening.
+  const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspacePanes.open({ kind: 'start', projectId });
-  });
+  };
+  usePageUpdateStart(codeSkillScopeKey, openStartTab);
+  useTodoStart(codeSkillScopeKey, openStartTab);
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
   useEffect(() => {
@@ -8732,6 +8736,10 @@ function AppCore() {
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
+        {/* Capture lives only in Factory, beside the keys that open it. */}
+        {factoryKeysActive && <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
+          defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
+          onOpenItem={id => factoryInbox.showItem(id, 'todo')} />}
 
         {codeModeEnabled && codeWorkspaceMounted && (
           <div

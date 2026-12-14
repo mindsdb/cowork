@@ -18,11 +18,13 @@
     "reopen": "Rouvrir",
     "undo": "Annuler",
     "closed": "Fermé : {titles}",
+    "markedDone": "Marqué comme terminé : {titles}",
     "stopUnavailable": "{name} ne peut pas être arrêté à cette étape et continue de fonctionner.",
     "dropped": "Abandon effectué : {titles}",
     "retry": "Réessayer",
     "changed": "Les résultats des vérifications ont changé. Vérifiez-les à nouveau.",
     "failure": "Impossible de mettre à jour l’élément de travail. Vérifiez son état actuel et réessayez.",
+    "todoFailure": "Impossible de mettre à jour l’élément à faire. Vérifiez son état actuel et réessayez.",
     "stopFailed": "Impossible d’arrêter {name}. Ouvrez l’agent pour réessayer.",
     "closedRunning": "{count, plural, one {Fermé, # agent est toujours en cours d’exécution} other {Fermé, # agents sont toujours en cours d’exécution}}",
     "droppedRunning": "{count, plural, one {Abandonné, # agent est toujours en cours d’exécution} other {Abandonné, # agents sont toujours en cours d’exécution}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "En cours · {time}",
     "todo": "À faire",
     "done": "Terminé",
+    "markedDone": "Terminé · marqué comme terminé",
     "dropped": "Abandonné",
     "combined": "Combiné"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Marquer comme terminé",
+    "startWork": "Démarrer le travail",
+    "more": "Plus d’actions",
+    "note": "Note",
+    "comments": "Commentaires",
+    "addComment": "Ajouter un commentaire",
+    "add": "Ajouter",
+    "commentFailed": "Impossible d’ajouter le commentaire. Votre texte est toujours là.",
+    "commentsFailed": "Impossible de charger les commentaires.",
+    "hint": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie, et vous y choisissez le type de travail.",
+    "loadError": "Impossible de charger cet élément à faire.",
+    "missing": "Cet élément à faire n’est pas dans la boîte de réception.",
+    "stale": "Reconnexion… Affichage de l’élément à faire tel qu’il a été chargé en dernier",
+    "staleAsOf": "Reconnexion… état à {time}",
+    "source": {
+      "key": "Capturé avec C, {day}",
+      "from": "Capturé depuis {source}, {day}",
+      "fromLine": "Capturé depuis {source}, ligne {line}, {day}",
+      "chat": "Capturé depuis le chat de {source}, {day}",
+      "aPage": "une page de la bibliothèque",
+      "anAgent": "un agent"
     }
   },
   "filters": {

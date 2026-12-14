@@ -193,7 +193,8 @@
       "invalidInput": "Check the description and the Project’s repository settings, then try again.",
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
-      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again."
+      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again.",
+      "notADraftTodo": "This to-do already started or closed, so Start would make a new work item without it. Start again."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -883,6 +884,8 @@
     "retry": "Retry",
     "reconnecting": "Reconnecting… your notes as of {time}",
     "sendWaits": "Send waits until Cowork reconnects.",
+    "makeTodo": "Make a to-do",
+    "makeTodoLabel": "Make a to-do from note {number}",
     "remove": "Remove",
     "removeLabel": "Remove note {number}",
     "held": {
@@ -991,7 +994,8 @@
     "toolbar": {
       "label": "Selection",
       "highlight": "Highlight",
-      "note": "Note"
+      "note": "Note",
+      "todo": "To-do"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "Saved",
       "edit": "Edited and saved",
       "drop": "Dropped"
+    }
+  },
+  "capture": {
+    "title": "Capture a to-do",
+    "titleField": "To-do title",
+    "placeholder": "What needs doing?",
+    "escHint": "Esc keeps what you typed for next time",
+    "startWork": "Start work",
+    "add": "Add",
+    "priority": "Priority",
+    "due": "Due",
+    "dueOn": "Due {day}",
+    "project": "Project",
+    "projectIs": "Project: {project}",
+    "noProject": "No project",
+    "source": {
+      "chat": "From {agent}’s chat",
+      "pages": {
+        "findings": "From the finding {title}",
+        "plans": "From the plan {title}",
+        "answers": "From the answer {title}",
+        "projectNotes": "From the project note {title}",
+        "sources": "From the source {title}",
+        "other": "From the page {title}"
+      },
+      "onWorkItem": "{source} · on {workItem}"
+    },
+    "errors": {
+      "failed": "Couldn’t add the to-do. Your text is still here, so you can try Add again.",
+      "originPageUnknown": "The page this text came from is gone, so the to-do keeps the text without its link. Add again to save it.",
+      "signIn": "Sign in to Cowork, then add the to-do again."
+    },
+    "toast": {
+      "added": "To-do added: {title}",
+      "open": "Open",
+      "undo": "Undo",
+      "undoRefused": "This to-do stays, because it already has an agent, a comment or an edited note.",
+      "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
     }
   }
 }

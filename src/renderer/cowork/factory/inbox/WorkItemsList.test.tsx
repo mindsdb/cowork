@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { WorkItemsList } from './WorkItemsList';
 import { ask, fourGroups, NOW, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type WorkItemsTab } from './inboxModel';
@@ -33,8 +33,9 @@ function inboxData(): InboxSnapshot {
 }
 
 /* The list with its own chips, as useFactoryInbox keeps them. */
-function List({ tab = 'open', showItem = vi.fn(), initial = [] }: { tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[] }) {
-  const data = inboxData();
+function List({ tab = 'open', showItem = vi.fn(), initial = [], data = inboxData(), actions = {} }: {
+  tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[]; data?: InboxSnapshot; actions?: WorkItemActions;
+}) {
   const entries = buildEntries(data);
   const [chips, setChips] = useState<FilterChip[]>(initial);
   const inbox: FactoryInbox = {
@@ -45,7 +46,7 @@ function List({ tab = 'open', showItem = vi.fn(), initial = [] }: { tab?: WorkIt
     view: { kind: 'list', tab }, releaseList: vi.fn(),
     holdHandlers: () => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn() }),
   };
-  return <WorkItemActionsProvider value={{}}>
+  return <WorkItemActionsProvider value={actions}>
     <WorkItemsList inbox={inbox} projectName={id => (id === 'p1' ? 'Compiler' : undefined)} />
   </WorkItemActionsProvider>;
 }
@@ -140,5 +141,17 @@ describe('the Work items list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(titles('Needs you')).toEqual(['A asks']);
     expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
+  });
+
+  it('says a to-do Mark done ended was marked done, and offers Reopen on it as on a done work item', async () => {
+    const reopen = vi.fn();
+    const data = inboxData();
+    data.work_items.push(workItem(8, { item_type: 'todo', title: 'H marked done', state: 'done', closed_reason: 'done', updated_at: TUESDAY }));
+    render(<List tab="done" data={data} actions={{ reopen }} />);
+    expect(row('H marked done')).toHaveTextContent('Done · marked done');
+    expect(row('E done')).not.toHaveTextContent('marked done');
+    await userEvent.click(within(row('H marked done')).getByRole('button', { name: 'Reopen' }));
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(8));
+    expect(within(row('E done')).getByRole('button', { name: 'Reopen' })).toBeVisible();
   });
 });

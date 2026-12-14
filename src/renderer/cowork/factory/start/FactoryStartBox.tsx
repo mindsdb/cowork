@@ -21,7 +21,7 @@ import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartRequestError } from './startRequest';
+import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
@@ -44,6 +44,10 @@ interface StartDraft {
    *  that action sets it. The draft drops it when its text stops naming the
    *  page or its project changes, and nothing typed brings it back. */
   updatePageId?: string;
+  /** The Draft to-do whose Start opened this draft, which the Start turns
+   *  into a work item in place. Only a to-do's Start sets it. The draft keeps
+   *  it through edits to its text and drops it when its project changes. */
+  workItemId?: string;
 }
 
 function freshDraft(projectId: string | null): StartDraft {
@@ -57,19 +61,33 @@ function draftStorageKey(storeKey: string, standalone: boolean): string {
   return (standalone ? 'factory.startTab.' : 'factory.startBox.') + storeKey;
 }
 
-/** What "Update it with an agent" puts in the Start box: the page's address as
- *  the text, the page's project, and the page itself as the grant. */
-export interface PageUpdateSeed {
+/** What an opening puts in the Start tab's box: its text and project, and
+ *  either a Library page as the grant or a Draft to-do to start in place. */
+interface StartTabSeed {
   projectId: string;
   text: string;
+  updatePageId?: string;
+  workItemId?: string;
+}
+
+/** What "Update it with an agent" puts in the Start box: the page's address as
+ *  the text, the page's project, and the page itself as the grant. */
+export interface PageUpdateSeed extends StartTabSeed {
   updatePageId: string;
 }
 
-/** How "Update it with an agent" opened the Start box. `unsaved` holds the
- *  draft the seed made when the session's storage refused it: the box mounted
- *  for this opening opens on that draft instead of the storage's. */
+/** What a to-do's Start puts in the Start box: the to-do's title and note as
+ *  the text, its project, and the to-do itself. */
+export interface TodoStartSeed extends StartTabSeed {
+  workItemId: string;
+}
+
+/** How "Update it with an agent" or a to-do's Start opened the Start tab's
+ *  box. `unsaved` holds the draft the seed made when the session's storage
+ *  refused it: the box mounted for this opening opens on that draft instead
+ *  of the storage's. */
 export interface PageUpdateOpening {
-  seed: PageUpdateSeed;
+  seed: StartTabSeed;
   unsaved: StartDraft | null;
   /** Counts the window's openings, so each one mounts a new form, even in a
    *  Start tab already on the page's project. */
@@ -83,8 +101,8 @@ const shownOpenings = new WeakSet<PageUpdateOpening>();
 const takenFocusRequests = new WeakSet<StartFocusRequest>();
 let openings = 0;
 
-function seededDraft(seed: PageUpdateSeed): StartDraft {
-  return { ...freshDraft(seed.projectId), text: seed.text, updatePageId: seed.updatePageId };
+function seededDraft(seed: StartTabSeed): StartDraft {
+  return { ...freshDraft(seed.projectId), text: seed.text, updatePageId: seed.updatePageId, workItemId: seed.workItemId };
 }
 
 /** A page grant lasts only while the text still holds the page's address. */
@@ -106,15 +124,17 @@ function storeDraft(key: string, draft: StartDraft): boolean {
 
 /**
  * Puts the seed in the store's Start tab draft for the Start tab that mounts
- * next, and answers how that tab's box opens. Unsent text stays after the page's
- * address, and so do its picks when it is on the page's project. A draft that
- * holds a request, or a receipt whose first agent holds no setup, is replaced:
- * a work item its request created stays in the Inbox. A draft whose first
- * agent holds a setup stays as it is, as Start another keeps it, and the
- * answer is null. Nothing is sent: the user still picks a kind and clicks
- * Start.
+ * next, and answers how that tab's box opens. Unsent text stays after the
+ * seed's text, and so do its picks when it is on the seed's project. Unsent
+ * text a to-do's Start put there stays only for that to-do's Start again,
+ * as it is: it is that to-do's, and another seed replaces it. Each seed
+ * replaces the page grant and the to-do the draft held. A draft that holds a
+ * request, or a receipt whose first agent holds no setup, is replaced: a work
+ * item its request created stays in the Inbox. A draft whose first agent
+ * holds a setup stays as it is, as Start another keeps it, and the answer is
+ * null. Nothing is sent: the user still picks a kind and clicks Start.
  */
-export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
+async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageUpdateOpening | null> {
   const key = draftStorageKey(storeKey, true);
   const saved = readDraft(key, seed.projectId);
   if (saved.receipt) {
@@ -125,12 +145,23 @@ export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed
       return null;
     }
   }
-  const typed = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
+  const unsent = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
+  const typed = unsent && (unsent.workItemId === undefined || unsent.workItemId === seed.workItemId) ? unsent : null;
   let text = seed.text;
-  if (typed) text = typed.text.includes(seed.text) ? typed.text : seed.text + '\n\n' + typed.text;
+  if (typed) text = typed.workItemId !== undefined || typed.text.includes(seed.text) ? typed.text : seed.text + '\n\n' + typed.text;
   const kept = typed && typed.projectId === seed.projectId ? typed : seededDraft(seed);
-  const draft = keepingPage({ ...kept, text, updatePageId: seed.updatePageId });
+  const draft = keepingPage({ ...kept, text, updatePageId: seed.updatePageId, workItemId: seed.workItemId });
   return { seed, unsaved: storeDraft(key, draft) ? null : draft, number: ++openings };
+}
+
+/** "Update it with an agent": the page's address, project and grant. */
+export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
+  return seedStartTab(storeKey, seed);
+}
+
+/** A to-do's Start: its title and note, its project, and the to-do. */
+export function seedTodoDraft(storeKey: string, seed: TodoStartSeed): Promise<PageUpdateOpening | null> {
+  return seedStartTab(storeKey, seed);
 }
 
 /** The draft the storage refused, or the saved draft, or a fresh draft. */
@@ -150,10 +181,11 @@ function checkedDraft(value: unknown): StartDraft | null {
     if (draft && (typeof draft.projectId === 'string' || draft.projectId === null) && typeof draft.text === 'string'
       && (draft.kind === null || WORK_KINDS.includes(draft.kind)) && validPick(draft.pick)) {
       const updatePageId = keptUpdatePage(draft.text, draft.updatePageId);
+      const workItemId = typeof draft.workItemId === 'string' && draft.workItemId ? draft.workItemId : undefined;
       const request = draft.request;
       const validRequest = request && typeof request.request_id === 'string' && request.request_id.length > 0 && request.project_id === draft.projectId
         && request.text === draft.text && request.work_kind === draft.kind && validPick(request.pick)
-        && request.update_page_id === updatePageId;
+        && request.update_page_id === updatePageId && request.work_item_id === workItemId;
       const receipt = draft.receipt;
       // Before opening snapshots existed, manual edits started from the
       // selected harness default, even when they match today's kind row.
@@ -168,6 +200,7 @@ function checkedDraft(value: unknown): StartDraft | null {
       return {
         ...draft,
         updatePageId,
+        workItemId,
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
         selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
@@ -326,7 +359,8 @@ function StartDraftForm({
         save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
           selectedHarness: replacingContext ? undefined : before.selectedHarness,
           selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode,
-          updatePageId: projectChanged ? undefined : before.updatePageId });
+          updatePageId: projectChanged ? undefined : before.updatePageId,
+          workItemId: projectChanged ? undefined : before.workItemId });
       } else if (changes.pick && ((changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')
         || (changes.pick.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login'))) {
         const selectedHarness = changes.pick.harness ?? 'claude_code';
@@ -369,11 +403,10 @@ function StartDraftForm({
     const projectId = latest.projectId ?? initialProjectId;
     if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
-    const request = latest.request ?? {
-      request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
-      pick, opening: draftOpening, memory_level,
-      ...(latest.updatePageId !== undefined && { update_page_id: latest.updatePageId }),
-    };
+    const request = latest.request ?? startRequestBody({
+      projectId, text: latest.text, kind: latest.kind, pick, opening: draftOpening, memoryLevel: memory_level,
+      updatePageId: latest.updatePageId, workItemId: latest.workItemId,
+    });
     let receipt = latest.receipt;
     if (!receipt) {
       if (!latest.request) save({ ...latest, projectId, pick, request });
@@ -382,11 +415,13 @@ function StartDraftForm({
       } catch (error) {
         // Only a definitive refusal releases this submission for editing. A lost
         // success reply must replay precisely the same request, including its ID.
-        // A refusal of the page would refuse every retry that names it, so the
-        // draft drops the page.
+        // A refusal of the page or the to-do would refuse every retry that
+        // names it, so the draft drops that page or to-do.
         if (!signal.aborted) {
-          if (!latest.request && error instanceof StartCreateRefused) save(error.refusal ? { ...latest, updatePageId: undefined } : latest);
-          else setAmbiguousRequest(request.request_id);
+          if (!latest.request && error instanceof StartCreateRefused) {
+            save(error.refusal === 'not_a_draft_todo' ? { ...latest, workItemId: undefined }
+              : error.refusal ? { ...latest, updatePageId: undefined } : latest);
+          } else setAmbiguousRequest(request.request_id);
           if (error instanceof PrFixRefused) {
             setPrRefusal({ message: error.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
             return null;
@@ -488,7 +523,10 @@ function StartDraftForm({
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
-        <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+        {/* A to-do's Start turns that to-do into the work item, and its note
+            lives in its project, so the box offers that project alone. */}
+        <ProjectPicker projects={draft.workItemId && project ? [project] : projects} project={project}
+          onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
         <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? ''} placeholder={t('startBox.kind')}
           ariaLabel={t('startBox.kind')} menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();

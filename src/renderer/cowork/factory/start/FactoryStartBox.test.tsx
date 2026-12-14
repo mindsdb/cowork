@@ -7,6 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
+import { requestTodoStart, todoStartText, useTodoStart } from './todoStart';
+import { readPage, type PageDetail } from '../library/pages';
+import { workItem } from '../inbox/inboxFixtures';
+import type { WorkItem } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
@@ -34,6 +38,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
+vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('../library/pages')>(), readPage: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string }; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
@@ -1617,6 +1622,134 @@ describe('Update it with an agent', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     if (kept) expect(sentBody()).toMatchObject({ update_page_id: updatePageId });
     else expect(sentBody()).not.toHaveProperty('update_page_id');
+  });
+});
+
+/* A to-do's Start: Capture's Start work, the to-do's page and S ask for the
+   Start box, which opens on the to-do's project with its title and note, and
+   its Start turns that to-do into the work item in place. */
+describe('A to-do’s Start', () => {
+  const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+  const notesPageId = 'pg_fedcba9876543210fedcba9876543210';
+  const todo = workItem(31, { item_type: 'todo', state: 'draft', title: 'Fix the flaky login test', project_id: beta.id,
+    notes_page_id: notesPageId });
+  const text = 'Fix the flaky login test\n\nFrom Login flake: run the login test 50 times before review';
+  const project = () => screen.getByRole('combobox', { name: 'Project' });
+  const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
+  const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
+
+  /* The window's part, as App.jsx wires it beside "Update it with an agent". */
+  function FactoryWindow({ startTab = null }: { startTab?: { projectId?: string } | null }) {
+    const [tab, setTab] = useState(startTab);
+    const [opening, setOpening] = useState<PageUpdateOpening | null>(null);
+    useTodoStart(props.storeKey, (projectId, next) => {
+      setOpening(next);
+      setTab({ projectId });
+    });
+    return tab
+      ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]}
+        initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} />
+      : <p>to-do</p>;
+  }
+
+  /* Asks for the to-do's Start, as Capture's Start work or S does, and lets
+     the note's read and the draft's seeding answer. */
+  async function startTodo(item: WorkItem = todo) {
+    await act(async () => {
+      requestTodoStart(item);
+      await new Promise(resolve => { setTimeout(resolve, 0); });
+    });
+  }
+
+  async function startSmallFix() {
+    await choose('Small fix');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+  }
+
+  beforeEach(() => {
+    vi.mocked(readPage).mockResolvedValue({ body_markdown: '\nFrom Login flake: run the login test 50 times before review\n' } as PageDetail);
+  });
+
+  it('opens the Start tab on the to-do’s project with its title and note, and sends the to-do only on Start', async () => {
+    render(<FactoryWindow />);
+    await startTodo();
+    expect(readPage).toHaveBeenCalledExactlyOnceWith(notesPageId, expect.any(AbortSignal), beta.id);
+    expect(description()).toHaveValue(text);
+    expect(description()).toHaveFocus();
+    expect(project()).toHaveValue(beta.id);
+    expect(savedDraft()).toMatchObject({ projectId: beta.id, text, workItemId: todo.id });
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    await startSmallFix();
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text, work_kind: 'small_fix', work_item_id: todo.id });
+    expect(sentBody()).not.toHaveProperty('update_page_id');
+  });
+
+  it('starts on the title alone for a to-do with no note page, or one the sidecar couldn’t read', async () => {
+    expect(todoStartText('Fix it', null)).toBe('Fix it');
+    expect(todoStartText('Fix it', '  \n')).toBe('Fix it');
+    vi.mocked(readPage).mockRejectedValue(new Error('offline'));
+    render(<FactoryWindow />);
+    await startTodo();
+    expect(description()).toHaveValue('Fix the flaky login test');
+    await startTodo({ ...todo, notes_page_id: null });
+    expect(description()).toHaveValue('Fix the flaky login test');
+    expect(readPage).toHaveBeenCalledOnce();
+  });
+
+  it('keeps text the user typed after the to-do’s, and replaces another to-do’s', async () => {
+    render(<FactoryWindow startTab={{ projectId: beta.id }} />);
+    fireEvent.change(description(), { target: { value: 'Also check Safari' } });
+    await startTodo();
+    expect(description()).toHaveValue(text + '\n\nAlso check Safari');
+    fireEvent.change(description(), { target: { value: text + '\n\nAlso check Safari and Firefox' } });
+    await startTodo();
+    expect(description()).toHaveValue(text + '\n\nAlso check Safari and Firefox');
+    const other = workItem(32, { item_type: 'todo', state: 'draft', title: 'Rotate the deploy key', project_id: beta.id, notes_page_id: null });
+    await startTodo(other);
+    expect(description()).toHaveValue('Rotate the deploy key');
+    expect(savedDraft()).toMatchObject({ workItemId: other.id });
+  });
+
+  it('offers only the to-do’s project, so Start turns that to-do into the work item', async () => {
+    render(<FactoryWindow />);
+    await startTodo();
+    expect(within(project()).getAllByRole('option').map(option => option.getAttribute('value'))).not.toContain(alpha.id);
+    expect(project()).toHaveValue(beta.id);
+    await startSmallFix();
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text, work_item_id: todo.id });
+  });
+
+  it('says why the sidecar refused a to-do that is no longer a Draft, and starts without it on the next click', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValueOnce(
+      new StartCreateRefused(t('startBox.errors.notADraftTodo'), 'not_a_draft_todo'));
+    render(<FactoryWindow />);
+    await startTodo();
+    await startSmallFix();
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('This to-do already started or closed, so Start would make a new work item without it. Start again.');
+    expect(savedDraft()).not.toHaveProperty('workItemId');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody(0)).toMatchObject({ work_item_id: todo.id });
+    expect(sentBody(1)).toMatchObject({ project_id: beta.id, text });
+    expect(sentBody(1)).not.toHaveProperty('work_item_id');
+  });
+
+  it('sends no work_item_id from a draft no to-do opened, and drops a saved one that isn’t an id', async () => {
+    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+      projectId: alpha.id, text: 'Fix the export', kind: 'small_fix', pick: { model: null, effort: null, ultracode: false },
+      request: null, receipt: null, workItemId: 42,
+    }));
+    render(<FactoryStartBox {...props} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ text: 'Fix the export' });
+    expect(sentBody()).not.toHaveProperty('work_item_id');
   });
 });
 

@@ -147,12 +147,21 @@ export function retainedLabel(t: Translate, entry: InboxEntry): string | null {
   return count ? t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count }) : null;
 }
 
+/* What a closed entry says of how it closed: its agents still running
+   (retainedLabel), or "Done · marked done" for a to-do that Mark done
+   ended, which ran no Close checks. Null for anything else. */
+export function closedLabel(t: Translate, entry: InboxEntry): string | null {
+  const { item } = entry;
+  const markedDone = item.item_type === 'todo' && item.state === 'done' && item.closed_reason === 'done';
+  return retainedLabel(t, entry) ?? (markedDone ? t('state.markedDone') : null);
+}
+
 /* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
    in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
-   Mon", "Done", "Dropped" or "Combined". */
+   Mon", "Done", "Done · marked done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
-  const retained = retainedLabel(t, entry);
-  if (retained) return retained;
+  const closed = closedLabel(t, entry);
+  if (closed) return closed;
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });

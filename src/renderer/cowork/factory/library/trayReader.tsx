@@ -8,7 +8,9 @@
  * when it finishes drawing, and a ResizeObserver places the numbers again
  * when the page's lines wrap anew, or when the header above the page in the
  * reader's column grows or shrinks and moves the page. The selection toolbar
- * and an open note box follow such a move too. The marks carry nothing a
+ * and an open note box follow such a move too. ⇧C and the toolbar's To-do
+ * open Capture on the selection, with the page and its line as the origin.
+ * The marks carry nothing a
  * screen reader reads: a CSS highlight has no semantics, and the numbers'
  * layer is aria-hidden. The tray panel is the accessible route to each
  * note's passage and words, since its rows list the quote, the file:line and
@@ -19,6 +21,7 @@ import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote, type TraySendRow }
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Kbd from '../../components/ui/Kbd';
+import { openCapture } from '../capture/captureStore';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { anchorFromRange, readRenderedSegments, resolveAnchor } from './anchorResolver';
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
@@ -302,6 +305,22 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     return true;
   }
 
+  /* Opens Capture on the selected words, all of them, with the page and the
+     line the selection starts on. Capture names the page under the quote. */
+  function openTodo(): boolean {
+    const body = bodyRef.current;
+    const range = selectedRange(body);
+    if (!body || !range || version === undefined) return false;
+    const { rendered, segments } = readRenderedSegments(body);
+    const offsets = rangeToOffsets(segments, range);
+    const quote = offsets ? rendered.text.slice(offsets.start, offsets.end).trim() : '';
+    if (!offsets || !quote) return false;
+    const line = anchorFromRange(rendered, offsets, { page_id: pageId, version }).block_line;
+    setToolbar(null);
+    openCapture({ quote, origin: { page_id: pageId, session_id: null, url: null, line: line >= 1 ? line : null } });
+    return true;
+  }
+
   function closeNote() {
     setNoteBox(null);
     scrollRef.current?.focus({ preventScroll: true });
@@ -327,6 +346,14 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       current.onToggle();
       return;
     }
+    /* ⇧C with words selected here quotes them with their page and line, so
+       Factory's own ⇧C (FactoryKeysHost) must not open a second box. With
+       nothing selected, the key goes on to it. */
+    if (event.shiftKey && !event.altKey && event.key.toLowerCase() === 'c' && openTodo()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.altKey || event.shiftKey) return;
     const letter = event.key.toLowerCase();
     if ((letter === 'h' && highlight()) || (letter === 'n' && openNote())) event.preventDefault();
@@ -335,7 +362,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   const containerProps = attached ? { tabIndex: 0, 'data-reader-tray': '', onKeyDown } : {};
   const overlay = attached && <>
     <div ref={numbersRef} aria-hidden="true" className="library-tray-mark-numbers" />
-    {toolbar && connected && !noteBox && <SelectionToolbar at={toolbar} onHighlight={highlight} onNote={openNote} />}
+    {toolbar && connected && !noteBox && <SelectionToolbar at={toolbar} onHighlight={highlight} onNote={openNote} onTodo={openTodo} />}
     {noteBox && <NoteBox key={noteBox.id} state={noteBox} connected={connected} onClose={closeNote}
       onAdd={async note => {
         const saved = await (latest.current?.onNote(noteBox.anchor, note) ?? Promise.resolve(false));
@@ -360,7 +387,14 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   return { containerProps, overlay, threads };
 }
 
-function SelectionToolbar({ at, onHighlight, onNote }: { at: Position; onHighlight: () => void; onNote: () => void }) {
+interface SelectionToolbarProps {
+  at: Position;
+  onHighlight: () => void;
+  onNote: () => void;
+  onTodo: () => void;
+}
+
+function SelectionToolbar({ at, onHighlight, onNote, onTodo }: SelectionToolbarProps) {
   const { t } = useTranslation('factory');
   /* A press on the toolbar keeps the page's selection, which the buttons act on. */
   const keepSelection = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -368,6 +402,7 @@ function SelectionToolbar({ at, onHighlight, onNote }: { at: Position; onHighlig
     style={{ top: at.top, left: at.left }} onMouseDown={keepSelection}>
     <button type="button" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></button>
     <button type="button" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></button>
+    <button type="button" onClick={onTodo}>{t('tray.toolbar.todo')}<Kbd>⇧C</Kbd></button>
   </div>;
 }
 

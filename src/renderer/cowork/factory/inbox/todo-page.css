@@ -1,0 +1,150 @@
+/* A to-do's page: one column under the title, with the pills, the meta
+   line and the actions above the Note and Comments cards. */
+.factory-todo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.factory-todo__props {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 22px 0;
+}
+.factory-todo__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* A pill is the factory chip as a button. */
+.factory-todo__pill {
+  cursor: pointer;
+}
+.factory-todo__pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.factory-todo__pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-todo__pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.factory-todo__meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-todo__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px 0;
+}
+
+.factory-todo__stale {
+  display: flex;
+  padding: 12px 22px 0;
+}
+
+.factory-todo__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  max-width: 760px;
+  overflow-y: auto;
+  margin-top: 14px;
+  padding: 18px 22px;
+  border-top: 1px solid var(--line);
+}
+
+.factory-todo__source,
+.factory-todo__hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.factory-todo__source {
+  margin-top: 10px;
+}
+.factory-todo__hint {
+  margin-top: 6px;
+}
+
+/* A source's link reads as a link inside the line. */
+.factory-todo__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.factory-todo__link:hover {
+  text-decoration: underline;
+}
+.factory-todo__link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.factory-todo-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.factory-todo-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.factory-todo-comment__body {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.factory-todo-comment__time {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.factory-todo-comment-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.factory-todo-comment-form__field {
+  width: 100%;
+  resize: vertical;
+}
+.factory-todo-comment-form__error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12.5px;
+}

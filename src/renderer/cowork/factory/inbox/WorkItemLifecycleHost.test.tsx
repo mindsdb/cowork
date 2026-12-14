@@ -4,12 +4,14 @@ import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
+import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries } from './inboxModel';
 import { minutesAgo, snapshot, workItem } from './inboxFixtures';
 import type { CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -363,4 +365,72 @@ it('waits for the first window to finish its clean Drop before attempting recove
     if (original) Object.defineProperty(navigator, 'locks', original);
     else Reflect.deleteProperty(navigator, 'locks');
   }
+});
+
+const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
+
+/* The to-do's Mark done, Start work and Drop, as its page and keys run them. */
+function TodoButtons({ id = todo.id }: { id?: string }) {
+  const actions = useWorkItemActions();
+  return <>
+    <button onClick={() => actions.markDone?.(id)}>Mark done</button>
+    <button onClick={() => actions.start?.(id)}>Start work</button>
+    <button onClick={() => actions.drop?.([id])}>Drop to-do</button>
+  </>;
+}
+function todoHost(entries = buildEntries(snapshot({ work_items: [todo, items[0]] })), id = todo.id) {
+  return <ToastProvider><FactoryWorkItemActions>
+    <TodoButtons id={id} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false } }} showPending={false} />
+  </FactoryWorkItemActions></ToastProvider>;
+}
+const urls = () => vi.mocked(authFetch).mock.calls.map(([url]) => url);
+/* The Close or Drop dialog, found by its own title: every toast is a dialog too. */
+const lifecycleDialog = () => screen.queryByRole('dialog', { name: /^(Close .+|Drop .+|Discard local changes)\?$/ });
+
+it('marks a Draft to-do done with no dialog, says Marked done, and its Undo returns the to-do to Draft', async () => {
+  reply({ results: [todo], undo_token: 'todo-group' });
+  reply({ results: [{ ...todo, state: 'draft' }] });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Marked done: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(retry).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/done', '/api/v1/factory/work-items/bulk/undo']);
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'todo-group' });
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('drops a Draft to-do with no dialog', async () => {
+  reply({ closed: false, dropped: true, results: [todo], undo_token: 'drop-group' });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Drop to-do' }));
+  expect(await screen.findByText('Dropped: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/drop']);
+});
+
+it("opens the Start box on a Draft to-do's Start work, and leaves Mark done and Start to Draft to-dos", () => {
+  const view = render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(todo);
+  const done = { ...todo, state: 'done' as const, closed_reason: 'done' as const };
+  for (const [entries, id] of [[buildEntries(snapshot({ work_items: [items[0]] })), items[0].id],
+    [buildEntries(snapshot({ work_items: [done] })), todo.id]] as const) {
+    view.rerender(todoHost(entries, id));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  }
+  expect(requestTodoStart).toHaveBeenCalledTimes(1);
+  expect(authFetch).not.toHaveBeenCalled();
+});
+
+it('names a to-do as a to-do when moving it fails', async () => {
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Could not update the to-do. Check its current state and try again.')).toBeVisible();
+  expect(screen.queryByText(/Could not update the work item/)).toBeNull();
 });

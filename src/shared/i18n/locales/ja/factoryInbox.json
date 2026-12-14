@@ -18,11 +18,13 @@
     "reopen": "再度開く",
     "undo": "元に戻す",
     "closed": "閉じました：{titles}",
+    "markedDone": "完了にしました：{titles}",
     "stopUnavailable": "この段階では {name} を停止できないため、実行を継続します。",
     "dropped": "破棄しました：{titles}",
     "retry": "再試行",
     "changed": "確認結果が変わりました。もう一度確認してください。",
     "failure": "作業項目を更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
+    "todoFailure": "ToDo を更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
     "stopFailed": "{name} を停止できませんでした。エージェントを開いて、もう一度お試しください。",
     "closedRunning": "{count, plural, other {終了済み、# 件のエージェントが実行中}}",
     "droppedRunning": "{count, plural, other {破棄済み、# 件のエージェントが実行中}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "進行中 · {time}",
     "todo": "ToDo",
     "done": "完了",
+    "markedDone": "完了 · 完了にしました",
     "dropped": "破棄",
     "combined": "統合"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "完了にする",
+    "startWork": "作業開始",
+    "more": "その他の操作",
+    "note": "メモ",
+    "comments": "コメント",
+    "addComment": "コメントを追加",
+    "add": "追加",
+    "commentFailed": "コメントを追加できませんでした。入力したテキストは残っています。",
+    "commentsFailed": "コメントを読み込めませんでした。",
+    "hint": "ToDo はエージェントを実行しません。作業開始を押すと、このメモが入力された状態でスタートボックスが開き、そこで作業の種類を選びます。",
+    "loadError": "この ToDo を読み込めませんでした。",
+    "missing": "この ToDo は受信トレイにありません。",
+    "stale": "再接続中… 最後に読み込んだ ToDo を表示しています",
+    "staleAsOf": "再接続中… {time}時点",
+    "source": {
+      "key": "C で取得、{day}",
+      "from": "{source} から取得、{day}",
+      "fromLine": "{source} の {line} 行目から取得、{day}",
+      "chat": "{source} のチャットから取得、{day}",
+      "aPage": "ライブラリのページ",
+      "anAgent": "エージェント"
     }
   },
   "filters": {

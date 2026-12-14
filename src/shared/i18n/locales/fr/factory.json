@@ -193,7 +193,8 @@
       "invalidInput": "Vérifiez la description et les paramètres des dépôts du projet, puis réessayez.",
       "existingItem": "Cette demande correspond déjà à un élément de travail. Ouvrez-le depuis la boîte de réception.",
       "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour démarrer sans elle.",
-      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau."
+      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau.",
+      "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé, donc Démarrer créerait un nouvel élément de travail sans lui. Démarrez de nouveau."
     },
     "prFixRefusals": {
       "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
@@ -883,6 +884,8 @@
     "retry": "Réessayer",
     "reconnecting": "Reconnexion… vos notes à jour à {time}",
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
+    "makeTodo": "Créer un élément à faire",
+    "makeTodoLabel": "Créer un élément à faire à partir de la note {number}",
     "remove": "Retirer",
     "removeLabel": "Retirer la note {number}",
     "held": {
@@ -991,7 +994,8 @@
     "toolbar": {
       "label": "Sélection",
       "highlight": "Surligner",
-      "note": "Note"
+      "note": "Note",
+      "todo": "À faire"
     }
   },
   "sendQueue": {
@@ -1440,6 +1444,44 @@
       "save": "Enregistré",
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
+    }
+  },
+  "capture": {
+    "title": "Capturer un élément à faire",
+    "titleField": "Titre de l’élément à faire",
+    "placeholder": "Que faut-il faire ?",
+    "escHint": "Échap conserve votre saisie pour la prochaine fois",
+    "startWork": "Démarrer le travail",
+    "add": "Ajouter",
+    "priority": "Priorité",
+    "due": "Échéance",
+    "dueOn": "Échéance {day}",
+    "project": "Projet",
+    "projectIs": "Projet : {project}",
+    "noProject": "Aucun projet",
+    "source": {
+      "chat": "Depuis le chat de {agent}",
+      "pages": {
+        "findings": "Depuis le constat {title}",
+        "plans": "Depuis le plan {title}",
+        "answers": "Depuis la réponse {title}",
+        "projectNotes": "Depuis la note du projet {title}",
+        "sources": "Depuis la source {title}",
+        "other": "Depuis la page {title}"
+      },
+      "onWorkItem": "{source} · sur {workItem}"
+    },
+    "errors": {
+      "failed": "Impossible d’ajouter l’élément à faire. Votre texte est conservé, vous pouvez donc réessayer avec Ajouter.",
+      "originPageUnknown": "La page d’où vient ce texte n’existe plus, donc l’élément à faire garde le texte sans son lien. Ajoutez-le de nouveau pour l’enregistrer.",
+      "signIn": "Connectez-vous à Cowork, puis ajoutez de nouveau l’élément à faire."
+    },
+    "toast": {
+      "added": "Élément à faire ajouté : {title}",
+      "open": "Ouvrir",
+      "undo": "Annuler",
+      "undoRefused": "Cet élément à faire reste, car il a déjà un agent, un commentaire ou une note modifiée.",
+      "undoFailed": "Impossible d’annuler. L’élément à faire est toujours dans la boîte de réception."
     }
   }
 }

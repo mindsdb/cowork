@@ -3,6 +3,8 @@ import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type
 import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
+import { captureSelection } from '../capture/captureSelection';
+import { openCapture } from '../capture/captureStore';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
@@ -96,8 +98,9 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
     function handle(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-      if (event.shiftKey && key !== '?') return;
-      const globalKey = key === '?' || key === 'a';
+      /* ⇧C captures the selected text; Shift leaves every other letter alone. */
+      if (event.shiftKey && key !== '?' && key !== 'c') return;
+      const globalKey = key === '?' || key === 'a' || key === 'c';
       const pageShortcut = pageVisible && inbox.view.kind === 'item' ? pageShortcuts.get(key) : undefined;
       if (!globalKey && !pageShortcut) return;
       if (!acceptsFactoryShortcut(event)) return;
@@ -112,6 +115,12 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       if (key === '?') {
         event.preventDefault();
         setSheetVisit(visit);
+      } else if (key === 'c') {
+        /* C opens Capture, empty or on what it kept; ⇧C quotes the
+           selection, and with none opens as C does. */
+        event.preventDefault();
+        const selected = event.shiftKey ? captureSelection() : null;
+        openCapture(selected ?? undefined);
       } else if (key === 'a') {
         const snapshot = inbox.load.snapshot;
         if (!snapshot) return;

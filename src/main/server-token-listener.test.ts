@@ -247,6 +247,8 @@ describe('the server token listener', () => {
       ['POST', 'work-items/bulk'], ['POST', 'work-items/bulk/undo'],
       ...['done', 'drop', 'reopen'].map(action => ['POST', 'work-items/00000001-0000-4000-8000-000000000001/' + action]),
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
+      ['POST', 'work-items/todos'], ['DELETE', 'work-items/00000001-0000-4000-8000-000000000001'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/comments'],
       ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/00000001-0000-4000-8000-000000000001/first-start'], ['POST', 'work-items/00000001-0000-4000-8000-000000000001/gate'],
       ['GET', 'work-items/00000001-0000-4000-8000-000000000001/launch-opening?ask_id=ask-1'],
       ['GET', 'asks/~YXNrLzE/memory-change/diff?id_encoding=base64url&external_version_id=2'],
@@ -306,6 +308,8 @@ describe('the server token listener', () => {
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
       ['POST', 'memory/repositories'], ['GET', 'memory/repositories/remove'], ['POST', 'memory/repositories/remove/x'],
       ['GET', 'memory/repositories/x'],
+      ['DELETE', 'work-items/todos'], ['DELETE', 'work-items/i1/comments'], ['GET', 'work-items/i1/comments'],
+      ['POST', 'work-items/i1/comments/x'], ['GET', 'work-items/todos'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

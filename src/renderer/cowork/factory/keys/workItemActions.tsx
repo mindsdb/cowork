@@ -17,6 +17,10 @@ export interface LifecycleActions {
   close: (ids: readonly string[]) => void;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
+  /* A Draft to-do's Mark done, which moves it to Done with no checks. */
+  markDone: (id: string) => void;
+  /* A Draft to-do's Start work, which opens the Start box on it. */
+  start: (id: string) => void;
 }
 
 export interface WorkItemActions {
@@ -28,8 +32,8 @@ export interface WorkItemActions {
   drop?: (ids: readonly string[]) => void;
   remind?: (ids: readonly string[]) => void;
   combine?: (ids: readonly string[]) => void;
-  markDone?: (id: string) => void;
-  start?: (id: string) => void;
+  markDone?: LifecycleActions['markDone'];
+  start?: LifecycleActions['start'];
   rename?: (id: string) => void;
   priority?: (id: string) => void;
   due?: (id: string) => void;

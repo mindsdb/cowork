@@ -70,7 +70,23 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(1)]);
   });
 
-  it('disables the whole mixed selection for toolbar and keyboard actions', () => {
+  it('disables Close for the whole mixed selection, toolbar and keys, while a Draft work item is in it', () => {
+    const close = vi.fn(), drop = vi.fn();
+    render(list(inbox(fourGroups()), { close, drop }));
+    fireEvent.click(row('B runs'));
+    press('a', { metaKey: true });
+    const bar = within(screen.getByRole('group', { name: '4 selected' }));
+    expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
+    expect(bar.getByRole('button', { name: /^Drop/ })).toBeEnabled();
+    expect(screen.getByText('Close is unavailable for D to-do.')).toHaveAttribute('role', 'status');
+    press('e');
+    expect(close).not.toHaveBeenCalled();
+    press('x');
+    expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it('moves a Draft to-do with the rest of the selection, since a to-do closes and drops from Draft', () => {
     const data = fourGroups();
     data.work_items[3].item_type = 'todo';
     const close = vi.fn(), drop = vi.fn();
@@ -78,14 +94,12 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row('B runs'));
     press('a', { metaKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
-    expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
-    expect(bar.getByRole('button', { name: /^Drop/ })).toBeDisabled();
-    expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
-    expect(screen.getByText('Close and Drop are unavailable for D to-do.')).toHaveAttribute('role', 'status');
+    expect(bar.getByRole('button', { name: /^Close/ })).toBeEnabled();
+    expect(bar.getByRole('button', { name: /^Drop/ })).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
     press('e');
-    press('x');
-    expect(close).not.toHaveBeenCalled();
-    expect(drop).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+    expect(close.mock.calls[0][0]).toHaveLength(4);
   });
 
   it('restores focus by ID after React remounts a sidebar row in another group', () => {

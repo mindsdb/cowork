@@ -18,11 +18,13 @@
     "reopen": "重新打开",
     "undo": "撤销",
     "closed": "已关闭：{titles}",
+    "markedDone": "已标记为完成：{titles}",
     "stopUnavailable": "此阶段无法停止 {name}，该智能体将继续运行。",
     "dropped": "已放弃：{titles}",
     "retry": "重试",
     "changed": "检查结果已更改。请重新确认。",
     "failure": "无法更新工作项。请检查其当前状态，然后重试。",
+    "todoFailure": "无法更新待办事项。请检查其当前状态，然后重试。",
     "stopFailed": "无法停止 {name}。请打开该智能体，然后重试。",
     "closedRunning": "{count, plural, other {已关闭，仍有 # 个智能体在运行}}",
     "droppedRunning": "{count, plural, other {已放弃，仍有 # 个智能体在运行}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "进行中 · {time}",
     "todo": "待办事项",
     "done": "已完成",
+    "markedDone": "已完成 · 已标记为完成",
     "dropped": "已放弃",
     "combined": "已并入"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "标记为已完成",
+    "startWork": "开始工作",
+    "more": "更多操作",
+    "note": "笔记",
+    "comments": "评论",
+    "addComment": "添加评论",
+    "add": "添加",
+    "commentFailed": "无法添加评论。你的文字仍保留在这里。",
+    "commentsFailed": "无法加载评论。",
+    "hint": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记的“开始”框，你在那里选择工作类型。",
+    "loadError": "无法加载此待办事项。",
+    "missing": "此待办事项不在收件箱中。",
+    "stale": "正在重新连接… 当前显示上次加载的待办事项",
+    "staleAsOf": "正在重新连接… 截至 {time}",
+    "source": {
+      "key": "用 C 采集，{day}",
+      "from": "采集自 {source}，{day}",
+      "fromLine": "采集自 {source} 第 {line} 行，{day}",
+      "chat": "采集自 {source} 的聊天，{day}",
+      "aPage": "资料库页面",
+      "anAgent": "智能体"
     }
   },
   "filters": {

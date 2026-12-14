@@ -1,0 +1,45 @@
+/*
+ * The toast after Capture adds a to-do: "To-do added: <title>", with Open,
+ * which opens the to-do's page in the active pane, and Undo, which removes
+ * the fresh to-do. The app's Toast takes one action, so both buttons sit in
+ * the toast's description.
+ */
+import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import { useToastManager } from '../../components/ui/Toast';
+import { deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
+
+function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () => void }) {
+  const { t } = useTranslation('factory');
+  return <span className="factory-capture-toast">
+    <Button size="xs" variant="subtle" onClick={onOpen}>{t('capture.toast.open')}</Button>
+    <Button size="xs" variant="subtle" onClick={onUndo}>{t('capture.toast.undo')}</Button>
+  </span>;
+}
+
+/** Shows the toast for an added to-do. `onOpenItem` opens a work item's page
+    in the active pane, as a side bar row does. */
+export function useTodoAddedToast(onOpenItem: (id: string) => void): (item: WorkItem) => void {
+  const { t } = useTranslation('factory');
+  const toast = useToastManager();
+  async function undo(item: WorkItem) {
+    try {
+      await deleteTodo(item.id);
+    } catch (error) {
+      /* The sidecar keeps a to-do that has an agent, a comment or an edited
+         note, so a second Undo would refuse too. */
+      const kept = error instanceof WorkItemRequestError && error.code === 'not_removable';
+      toast.add({ title: t(kept ? 'capture.toast.undoRefused' : 'capture.toast.undoFailed'), type: 'danger' });
+    }
+  }
+  return item => {
+    const id = 'factory-todo-added:' + item.id;
+    toast.add({
+      id,
+      title: t('capture.toast.added', { title: item.title }),
+      description: <TodoAddedActions
+        onOpen={() => { toast.close(id); onOpenItem(item.id); }}
+        onUndo={() => { toast.close(id); void undo(item); }} />,
+    });
+  };
+}

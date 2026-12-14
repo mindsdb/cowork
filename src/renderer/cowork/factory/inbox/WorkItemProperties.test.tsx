@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { patchWorkItem } from '../workItems';
+import { patchWorkItem, WorkItemPatchError } from '../workItems';
 import { agent, NOW, workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemProperties } from './WorkItemProperties';
 
-vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
+vi.mock('../workItems', async importActual => ({
+  ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn(),
+}));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -81,6 +83,16 @@ describe("the work item page's Properties card", () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { priority: 2 });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers no Retry for a write the sidecar refuses, which a later try would meet the same way', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new WorkItemPatchError(409, 'invalid_transition', null, 'invalid_transition'));
+    render(<WorkItemProperties item={workItem(4, { title: 'Fix login', priority: 1 })} />);
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Priority · Couldn’t update Fix login.');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it("picks a level with its digit while the Priority menu is open, and only then", async () => {

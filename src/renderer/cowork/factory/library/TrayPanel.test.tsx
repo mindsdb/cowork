@@ -19,6 +19,9 @@ import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
+vi.mock('../capture/captureStore', async importOriginal => ({
+  ...await importOriginal<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
+}));
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
   authFetch: vi.fn(),
@@ -38,6 +41,7 @@ vi.mock('../../../platform/host', async importOriginal => {
 
 import { authFetch } from '../../api';
 import { changeLocale } from '../../../lib/i18n';
+import { openCapture } from '../capture/captureStore';
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
@@ -612,6 +616,28 @@ describe('the Notes tab', () => {
     expect(state.removed).toEqual(['n2']);
     expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
     expect(trayCounts().notes).toBe(2);
+  });
+
+  it('makes a to-do from a row with its passage, its note and its shown line, and keeps the row in the tray', async () => {
+    const state = sidecar({ notes: [RUNS, PART] });
+    await show();
+    const panel = await openTray();
+    const rows = panel.getAllByRole('listitem');
+    const make = within(rows[0]).getByRole('button', { name: 'Make a to-do from note 1' });
+    expect(make).toHaveTextContent('Make a to-do');
+    expect(make.nextElementSibling).toBe(within(rows[0]).getByRole('button', { name: 'Remove note 1' }));
+    fireEvent.click(make);
+    expect(openCapture).toHaveBeenCalledExactlyOnceWith({
+      quote: 'runs passed', note: 'Is this only on staging?', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
+    });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Make a to-do from note 2' }));
+    expect(openCapture).toHaveBeenLastCalledWith({
+      quote: 'Part b', note: null, origin: { page_id: 'pg', session_id: null, url: null, line: 5 },
+    });
+    await settle();
+    expect(state.removed).toEqual([]);
+    expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
+    expect(panel.getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('keeps the notes it last loaded while Cowork reconnects, and Send and Cmd+Enter wait', async () => {

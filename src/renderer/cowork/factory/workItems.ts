@@ -1,6 +1,9 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
-import { FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, type FlowAgent, type SourceLink, type WorkKind } from '../../../shared/factory-contract';
+import {
+  FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEMS_PATH, factoryWorkItemCommentsPath, isOneOf, TODO_REFUSALS,
+  type FlowAgent, type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemOrigin, type WorkKind,
+} from '../../../shared/factory-contract';
 
 export type { WorkKind };
 
@@ -40,7 +43,7 @@ export interface WorkItem {
   agent_step: string | null;
   project_id: string;
   sources: SourceLink[];
-  origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
+  origin: WorkItemOrigin | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
   owner_user_id: string;
@@ -82,7 +85,9 @@ export interface WorkItemPatch {
   repositories?: { resource_id: string; base_branch?: string | null }[];
 }
 
-export class WorkItemPatchError extends Error {
+/** A refused work item request: its HTTP status, the sidecar's reason code
+    when it gave one, and the parsed body. */
+export class WorkItemRequestError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | null,
@@ -90,27 +95,61 @@ export class WorkItemPatchError extends Error {
     message: string,
   ) {
     super(message);
-    this.name = 'WorkItemPatchError';
+    this.name = 'WorkItemRequestError';
   }
 }
 
-/** Omitted fields keep their values. An empty repository selection clears the list. */
-export async function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
-  const response = await authFetch(`${BASE}/factory/work-items/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const refusal = parseRefusalBody(text);
-    const { body, message } = refusal;
-    let code = response.headers.get('X-Cowork-Reason') ?? refusal.code;
-    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
-      code ??= body.error;
-    }
-    if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) code ??= message;
-    throw new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
+export class WorkItemPatchError extends WorkItemRequestError {
+  override name = 'WorkItemPatchError';
+}
+
+async function refusal(response: Response, Kind: typeof WorkItemRequestError): Promise<WorkItemRequestError> {
+  const text = await response.text().catch(() => '');
+  const parsed = parseRefusalBody(text);
+  const { body, message } = parsed;
+  let code = response.headers.get('X-Cowork-Reason') ?? parsed.code;
+  if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+    code ??= body.error;
   }
-  return response.json();
+  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || isOneOf(TODO_REFUSALS, message)) {
+    code ??= message;
+  }
+  return new Kind(response.status, code, body, message || code || `HTTP ${response.status}`);
+}
+
+async function send<T>(path: string, init: RequestInit, Kind: typeof WorkItemRequestError = WorkItemRequestError): Promise<T> {
+  const response = await authFetch(BASE + path.slice('/api/v1'.length), {
+    ...init,
+    headers: init.body === undefined ? init.headers : { 'Content-Type': 'application/json', ...init.headers },
+  });
+  if (!response.ok) throw await refusal(response, Kind);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+const itemPath = (id: string) => `${FACTORY_WORK_ITEMS_PATH}/${encodeURIComponent(id)}`;
+
+/** Omitted fields keep their values. An empty repository selection clears the list. */
+export function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
+  return send(itemPath(id), { method: 'PATCH', body: JSON.stringify(patch) }, WorkItemPatchError);
+}
+
+/** Capture's Add: a Draft to-do with no agent, its quote in its note. */
+export function captureTodo(capture: TodoCapture): Promise<WorkItem> {
+  return send(FACTORY_TODOS_PATH, { method: 'POST', body: JSON.stringify(capture) });
+}
+
+/** The Undo on Capture's toast. The sidecar refuses with `not_removable`
+    once the to-do has an agent, a comment or an edited note. */
+export function deleteTodo(id: string): Promise<void> {
+  return send(itemPath(id), { method: 'DELETE' });
+}
+
+export async function workItemComments(id: string, signal?: AbortSignal): Promise<WorkItemComment[]> {
+  const body = await send<{ comments: WorkItemComment[] }>(factoryWorkItemCommentsPath(id), { method: 'GET', signal });
+  return body.comments;
+}
+
+/** Only a to-do takes a comment here; a work item's comments are its sends. */
+export function addWorkItemComment(id: string, text: string): Promise<WorkItemComment> {
+  return send(factoryWorkItemCommentsPath(id), { method: 'POST', body: JSON.stringify({ body: text }) });
 }

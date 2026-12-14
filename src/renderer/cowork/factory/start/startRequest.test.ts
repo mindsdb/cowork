@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
+import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, startRequestBody } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -125,4 +125,35 @@ it('reads a PR refusal only from a 409', async () => {
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
   expect(error).not.toBeInstanceOf(PrFixRefused);
   expect(error.message).toBe('Couldn’t start this work item. Try again.');
+});
+
+/* A Start box draft's body: a to-do's Start carries the to-do, and a page's
+   "Update it with an agent" carries the page, each only when its draft does. */
+it('sends work_item_id only for a to-do’s draft, and update_page_id only for a page’s', () => {
+  const draft = {
+    projectId: request.project_id, text: 'Fix the flaky login test', kind: 'small_fix' as const,
+    pick: { model: null, effort: null, ultracode: false }, opening: null, memoryLevel: 'warning' as const,
+  };
+  const plain = startRequestBody(draft);
+  expect(plain).toEqual({
+    request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), project_id: request.project_id, text: 'Fix the flaky login test',
+    work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning',
+  });
+  expect(plain).not.toHaveProperty('work_item_id');
+  expect(plain).not.toHaveProperty('update_page_id');
+  const todo = startRequestBody({ ...draft, workItemId: receipt.id });
+  expect(todo).toMatchObject({ work_item_id: receipt.id });
+  expect(todo).not.toHaveProperty('update_page_id');
+  expect(todo.request_id).not.toBe(plain.request_id);
+  const page = startRequestBody({ ...draft, updatePageId: 'pg_0123456789abcdef0123456789abcdef' });
+  expect(page).toMatchObject({ update_page_id: 'pg_0123456789abcdef0123456789abcdef' });
+  expect(page).not.toHaveProperty('work_item_id');
+});
+
+it('names the refusal of a to-do that is no longer a Draft, which a retry with it repeats', async () => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'not_a_draft_todo' }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, work_item_id: receipt.id }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.refusal).toBe('not_a_draft_todo');
+  expect(error.message).toBe('This to-do already started or closed, so Start would make a new work item without it. Start again.');
 });

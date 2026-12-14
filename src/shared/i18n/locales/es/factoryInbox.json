@@ -18,11 +18,13 @@
     "reopen": "Reabrir",
     "undo": "Deshacer",
     "closed": "Cerrado: {titles}",
+    "markedDone": "Marcado como hecho: {titles}",
     "stopUnavailable": "{name} no se puede detener en esta etapa y seguirá en ejecución.",
     "dropped": "Descartado: {titles}",
     "retry": "Reintentar",
     "changed": "Los resultados de las comprobaciones han cambiado. Revísalos de nuevo.",
     "failure": "No se pudo actualizar el elemento de trabajo. Comprueba su estado actual y vuelve a intentarlo.",
+    "todoFailure": "No se pudo actualizar el pendiente. Comprueba su estado actual y vuelve a intentarlo.",
     "stopFailed": "No se pudo detener a {name}. Abre el agente para volver a intentarlo.",
     "closedRunning": "{count, plural, one {Cerrado, # agente sigue en ejecución} other {Cerrado, # agentes siguen en ejecución}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente sigue en ejecución} other {Descartado, # agentes siguen en ejecución}}",
@@ -147,6 +149,7 @@
     "inProgressFor": "En curso · {time}",
     "todo": "Pendiente",
     "done": "Hecho",
+    "markedDone": "Hecho · marcado como hecho",
     "dropped": "Descartado",
     "combined": "Combinado"
   },
@@ -509,6 +512,30 @@
         "sessionClose": "{agent} pide terminar",
         "other": "{agent} te pregunta"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Marcar como hecho",
+    "startWork": "Iniciar trabajo",
+    "more": "Más acciones",
+    "note": "Nota",
+    "comments": "Comentarios",
+    "addComment": "Añadir un comentario",
+    "add": "Añadir",
+    "commentFailed": "No se pudo añadir el comentario. Tu texto sigue aquí.",
+    "commentsFailed": "No se pudieron cargar los comentarios.",
+    "hint": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita, y ahí eliges el tipo de trabajo.",
+    "loadError": "No se pudo cargar este pendiente.",
+    "missing": "Este pendiente no está en la bandeja de entrada.",
+    "stale": "Reconectando… Se muestra el pendiente tal como se cargó por última vez",
+    "staleAsOf": "Reconectando… a las {time}",
+    "source": {
+      "key": "Capturado con C, {day}",
+      "from": "Capturado de {source}, {day}",
+      "fromLine": "Capturado de {source}, línea {line}, {day}",
+      "chat": "Capturado del chat de {source}, {day}",
+      "aPage": "una página de la biblioteca",
+      "anAgent": "un agente"
     }
   },
   "filters": {
