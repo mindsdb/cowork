@@ -1,4 +1,4 @@
-import { FACTORY_MAIL_DELIVERY_TEXT } from './factory-send-queue';
+import { FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE } from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
@@ -237,7 +237,7 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
-  type AnsweredPick, type AnswerHistoryQuery,
+  type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -666,7 +666,10 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  /* The window types the Sign off line when an answer's receipt says
+     `continue_line`, so a receipt field renamed on one side sends no line. */
+  const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line'] as const satisfies readonly (keyof AnswerReceipt)[];
   const ANSWERED_IN = ['inbox', 'tab', 'auto'] as const satisfies readonly NonNullable<FactoryAsk['answered_in']>[];
   const ANSWER_CHARS = 'answer_chars' satisfies keyof FactoryAsk;
 
@@ -675,6 +678,7 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<(typeof ANSWER_HISTORY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryPage>();
     expectTypeOf<(typeof ANSWER_HISTORY_QUERY_FIELDS)[number]>().toEqualTypeOf<keyof AnswerHistoryQuery>();
     expectTypeOf<(typeof HANDOFF_FIELDS)[number]>().toEqualTypeOf<keyof NonNullable<FactoryAsk['handoff']>>();
+    expectTypeOf<(typeof ANSWER_RECEIPT_FIELDS)[number]>().toEqualTypeOf<keyof AnswerReceipt>();
   });
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answers route, its query and page, and the ask fields History reads', () => {
@@ -699,6 +703,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(handoffFields).toEqual(expect.arrayContaining([...HANDOFF_FIELDS]));
     expect(answeredIn).toEqual([...ANSWERED_IN]);
     expect(answerChars).toBe(true);
+  }, 30_000);
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar’s answer receipt', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_routes import AnswerReceipt',
+      'print(json.dumps(list(AnswerReceipt.model_fields)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...ANSWER_RECEIPT_FIELDS]);
   }, 30_000);
 
   /* The sidecar parses each marker this side writes, a store that is never
@@ -2669,7 +2682,7 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery']);
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery']);
     expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
     expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued']);
@@ -2697,7 +2710,7 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
+      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at'>();
@@ -2717,7 +2730,7 @@ describe('the send record contract with the sidecar', () => {
     const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
-      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, text: 'Check the export too.', reason: null,
+      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, text: 'Check the export too.', reason: null,
       screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null,
     } satisfies SendRecordWrite;
     const writtenWrite = {
@@ -2746,17 +2759,26 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, text: 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1) },
       { ...queuedWrite, reason: 'needs_you' },
       { ...queuedWrite, mail_batch_id: 'b'.repeat(64) },
+      { ...queuedWrite, ask_id: 'ask-1' },
+      { ...queuedWrite, box: 'sign_off_delivery', text: SIGN_OFF_LINE },
+      { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1' },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       { ...removedWrite, reason: null },
       { ...removedWrite, reason: 'needs_you' },
     ];
+    /* The Sign off line's own writes, which the sidecar must take. */
+    const accepted = [
+      { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
+      { ...writtenWrite, box: 'sign_off_delivery' },
+      { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
+    ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import ValidationError',
       'from cowork.factory import contract, events, send_record_contracts as records',
-      'names, bodies, refused = json.load(sys.stdin)',
+      'names, bodies, refused, accepted = json.load(sys.stdin)',
       'queued_write, written_write, removed_write, row, answer, record_list, queued = bodies',
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
       '                    (records.SendRecordAnswer, answer), (records.SendRecordList, record_list), (records.QueuedSends, queued)]:',
@@ -2780,6 +2802,7 @@ describe('the send record contract with the sidecar', () => {
       '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
+      '  "sign_off_line": records.SIGN_OFF_LINE,',
       '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "reasons": list(get_args(records.SendRecordReason)),',
@@ -2788,17 +2811,19 @@ describe('the send record contract with the sidecar', () => {
       '  "harness": literals(fields["harness"].annotation),',
       '  "writer_state": literals(fields["writer_state"].annotation),',
       '  "refused": [is_refused(body) for body in refused],',
+      '  "accepted_refused": [is_refused(body) for body in accepted],',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
       encoding: 'utf8', timeout: 25_000,
-      input: JSON.stringify([Object.keys(recordValues), [queuedWrite, writtenWrite, removedWrite, row, answer, list, queued], refused]),
+      input: JSON.stringify([Object.keys(recordValues), [queuedWrite, writtenWrite, removedWrite, row, answer, list, queued], refused, accepted]),
     });
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(recordValues);
     expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
+    expect(contract.sign_off_line).toBe(SIGN_OFF_LINE);
     expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
@@ -2807,6 +2832,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.harness).toEqual(['claude_code', 'codex_tab']);
     expect(contract.writer_state).toEqual(['idle', 'working']);
     expect(contract.refused).toEqual(refused.map(() => true));
+    expect(contract.accepted_refused).toEqual(accepted.map(() => false));
   }, 30_000);
 
   /* A route whose method changed on one side answers 405, which desktop

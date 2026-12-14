@@ -106,6 +106,8 @@ const REFUSED_LINES: Readonly<Record<SendRefusal, string>> = {
   no_agent: 'asks.plan.untyped.refused.no_agent',
   dialog_open: 'asks.plan.untyped.refused.dialog_open',
   not_queued: 'asks.plan.untyped.refused.not_queued',
+  /* Only the Sign off line gets `not_due`, never a plan's input. */
+  not_due: 'asks.plan.untyped.refused.not_queued',
 };
 const FAILED_LINES: Readonly<Record<SendFailure, string>> = {
   not_main_frame: 'asks.plan.untyped.failed.not_main_frame',

@@ -862,6 +862,12 @@ export async function deliverFactoryMail(sessionId: string, mailBatchId: string)
   return factorySendQueue.deliverMail?.(sessionId, mailBatchId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
+/* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
+   person's Sign off on the answered sign-off `askId`. */
+export async function deliverFactorySignOff(sessionId: string, askId: string) {
+  return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
 /* Desktop layout storage and native tab-close events, when supported by the shell. */
 export const factoryWorkspace: FactoryWorkspaceBridge | null = (isElectron ? bridge.factoryWorkspace : undefined) ?? null;
 export const factoryNotifications: FactoryNotificationBridge | null = (isElectron ? bridge.factoryNotifications : undefined) ?? null;

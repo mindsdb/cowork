@@ -175,6 +175,9 @@ export interface FactoryAsk {
     kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null;
     /** The note a Send back sent with the sign-off, which the sidecar keeps on the answered ask. */
     note?: string | null;
+    /** Set when the person signed off an agent whose own work goes on after
+     * its sign-off, so Cowork sends the agent the Sign off line. */
+    continue_line?: boolean;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
