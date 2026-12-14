@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "Dividir a la derecha",
+    "inboxOptions": "Opciones de Bandeja de entrada",
     "closeSplit": "Cerrar la vista dividida",
     "resizePanes": "Cambiar el tamaño de los paneles",
     "resizeTerminal": "Cambiar el tamaño de la terminal",
@@ -1426,5 +1427,42 @@
     "nothingRan": "No se inició ningún agente. No se introdujo ninguna clave en el terminal.",
     "updateDesktop": "Actualiza la aplicación de escritorio de Cowork para iniciar Claude en MindsHub.",
     "ownSignIn": "Usar tu propio inicio de sesión"
+  },
+  "history": {
+    "tab": "Historial",
+    "title": "Tus respuestas a {agent}",
+    "titleWorkItem": "Tus respuestas en este elemento de trabajo",
+    "order": "· lo más reciente primero",
+    "empty": "Aún no hay respuestas. Cada pregunta que respondas pasa aquí.",
+    "loading": "Cargando tus respuestas…",
+    "failed": "No se pudieron cargar tus respuestas.",
+    "retry": "Reintentar",
+    "showMore": "Mostrar más",
+    "note": "Tu nota: «{note}»",
+    "byAuto": "{answer} · por Auto",
+    "kinds": {
+      "sign_off": "Aprobación",
+      "picks": "Selección"
+    },
+    "answers": {
+      "allow": "Permitido",
+      "own": "Tu propia respuesta",
+      "allow_once": "Permitido una vez",
+      "allow_rule": "Siempre permitido",
+      "deny": "Denegado",
+      "start": "Iniciado",
+      "not_now": "Ahora no",
+      "sign_off": "Aprobado",
+      "send_back": "Devuelto",
+      "rerun": "Ejecutado de nuevo",
+      "approve_review_edits": "Cambios aprobados",
+      "keep": "Conservado",
+      "revert": "Revertido",
+      "end_agent": "Agente finalizado",
+      "keep_running": "Sigue en marcha",
+      "save": "Guardado",
+      "edit": "Editado y guardado",
+      "drop": "Descartado"
+    }
   }
 }

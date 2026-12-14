@@ -761,6 +761,7 @@
   },
   "workspace": {
     "splitRight": "向右拆分",
+    "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
     "resizeTerminal": "调整终端大小",
@@ -1426,5 +1427,42 @@
     "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
     "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
     "ownSignIn": "使用自己的账号登录"
+  },
+  "history": {
+    "tab": "历史",
+    "title": "你对 {agent} 的回答",
+    "titleWorkItem": "你在此工作项上的回答",
+    "order": "· 最新的在前",
+    "empty": "还没有回答。你回答的每个请求都会移到这里。",
+    "loading": "正在加载你的回答…",
+    "failed": "无法加载你的回答。",
+    "retry": "重试",
+    "showMore": "显示更多",
+    "note": "你的备注：“{note}”",
+    "byAuto": "{answer} · 由 Auto 回答",
+    "kinds": {
+      "sign_off": "签核",
+      "picks": "选择"
+    },
+    "answers": {
+      "allow": "已允许",
+      "own": "你自己的回答",
+      "allow_once": "允许一次",
+      "allow_rule": "始终允许",
+      "deny": "已拒绝",
+      "start": "已启动",
+      "not_now": "暂不",
+      "sign_off": "已签核",
+      "send_back": "已退回",
+      "rerun": "已重新运行",
+      "approve_review_edits": "修改已批准",
+      "keep": "已保留",
+      "revert": "已还原",
+      "end_agent": "已结束智能体",
+      "keep_running": "继续运行",
+      "save": "已保存",
+      "edit": "已编辑并保存",
+      "drop": "已丢弃"
+    }
   }
 }
