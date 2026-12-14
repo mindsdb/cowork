@@ -1009,6 +1009,18 @@ describe("a finding's question card", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
   });
 
+  it('announces the platform’s chord on Answer, and sends the typed answer on that chord from the card', async () => {
+    /* happy-dom isn't a Mac, so the chord is Ctrl+Enter. */
+    render(cards(pageQuestion));
+    expect(screen.getByRole('button', { name: 'Answer' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), 'Both together');
+    const card = screen.getByRole('article');
+    fireEvent.keyDown(card, { key: 'Enter', metaKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(card, { key: 'Enter', ctrlKey: true }); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
+  });
+
   it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
     const view = render(cards(pageQuestion));
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
@@ -1361,6 +1373,35 @@ describe('a History row', () => {
       rules: decisions.map(decision => ({ ...rule, decision })) }));
     expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
     expect(answer).toHaveClass('factory-answer__chip--' + tone);
+  });
+
+  const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
+    summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
+  it.each([
+    ['plan_accepted', 'Plan approved', 'go'],
+    ['send_back', 'Sent back', 'held'],
+  ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
+    const answer = chip({ ...hookPlan, decision });
+    expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(answer).toHaveClass('factory-answer__chip--' + tone);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Retry the sync job on network errors');
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('ExitPlanMode');
+  });
+
+  it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
+    chip({ ...hookPlan, decision: 'plan_accepted' });
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
+  });
+
+  it("names a Claude Code agent's own question by its text, or its count, never the tool", () => {
+    const hookQuestion = { ...question, source: 'hook', summary: 'AskUserQuestion', decision: 'Three' } satisfies FactoryAsk;
+    chip(hookQuestion);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Which retry limit?');
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('AskUserQuestion');
+    cleanup();
+    chip({ ...hookQuestion, questions: [...hookQuestion.questions, { ...hookQuestion.questions[0], text: 'Which backoff?' }] });
+    expect(screen.getByRole('listitem')).toHaveTextContent('2 questions');
   });
 
   it.each([

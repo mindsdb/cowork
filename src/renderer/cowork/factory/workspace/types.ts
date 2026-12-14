@@ -27,6 +27,7 @@ export function hasView(views: FactoryViews, page: FactoryPage): boolean {
 
 /** A count that isn't read yet shows nothing, and a count of 0 shows nothing too. */
 export interface FactoryCounts {
+  coordinatorWaiting?: boolean;
   /** Open asks: the Inbox row's count and the amber dot on Factory in the switch. */
   openAsks?: number | null;
   /** Running agents: the Agents row's count. */

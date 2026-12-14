@@ -46,7 +46,7 @@ const spies = vi.hoisted(() => ({
 const answer = (body) => new Response(JSON.stringify(body), { status: 200 });
 const coordinatorOf = (projectId) => {
   const row = spies.inboxState.sessions.find((session) => session.flow_agent === 'coordinator' && session.project_id === projectId);
-  return row ? { session_id: row.session_id, name: row.name, state: row.state, launched_at: row.launched_at } : null;
+  return row ? { session_id: row.session_id, name: row.name, state: row.state, launched_at: row.launched_at, launch_seq: row.launch_seq ?? 1, harness: row.harness ?? 'claude_code' } : null;
 };
 vi.mock('../../api', async (importOriginal) => ({
   ...(await importOriginal()),

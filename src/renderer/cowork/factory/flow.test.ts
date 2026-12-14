@@ -24,7 +24,7 @@ describe('flowFor', () => {
   it("gives Fix my PR's agent the writers' permission", () => {
     const [agent] = flowFor('pr_fix');
     expect(writesCode(agent)).toBe(true);
-    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start: 'plan', afterPlanGo: 'acceptEdits' });
+    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start: 'plan', afterPlanGo: 'default' });
     expect(claudeRecommendation(agent)).toEqual(claudeRecommendation('build'));
   });
 });

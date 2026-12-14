@@ -211,7 +211,14 @@
       "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
     },
     "editInSkills": "Editar en Habilidades",
-    "forThisProject": "para este proyecto"
+    "forThisProject": "para este proyecto",
+    "coordinator": {
+      "starts": "Iniciar también inicia el coordinador de {project}.",
+      "resumes": "Iniciar también reanuda el coordinador de {project}.",
+      "missed": "El coordinador de {project} no se inició.",
+      "openPage": "Abre su página para iniciarlo.",
+      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y vuelve a pulsar Iniciar."
+    }
   },
   "trySample": {
     "title": "Pruébalo con un ejemplo",
@@ -284,7 +291,8 @@
       "details": "Detalles",
       "startOff": "Iniciar está desactivado",
       "error": "Error",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "answer": "Responder"
     },
     "details": {
       "handoff": "Traspaso",
@@ -410,6 +418,51 @@
       "moreTimeFailed": "Cowork no pudo añadir más tiempo.",
       "expiredQuestion": "Caducó a las {time} · se informó a Anton de que no hubo respuesta",
       "expiredApproval": "Caducó a las {time} · Anton continuó sin el cambio"
+    },
+    "questionCount": "{count, plural, one {# pregunta} other {# preguntas}}",
+    "plan": {
+      "keepPlanning": "Seguir planificando",
+      "approveFix": "Aprobar plan de corrección",
+      "fixQuestion": "¿Aprobar el plan de corrección de {agent}?",
+      "questionNoAgent": "¿Aprobar el plan?",
+      "ready": "El plan de {agent} está listo",
+      "fixReady": "El plan de corrección de {agent} está listo",
+      "readyNoAgent": "Hay un plan listo",
+      "effort": "Esfuerzo para la compilación: {effort}",
+      "input": "Añade tu comentario (opcional)",
+      "keys": "Tab pasa de un botón a otro · Esc lo cierra sin responder",
+      "openPlan": "Abrir el plan",
+      "waiting": "Esperando {time}",
+      "noteNotTyped": "{agent} tiene tu aprobación del plan, pero Cowork no escribió tu comentario en su terminal.",
+      "yourInput": "Tu comentario",
+      "withInput": "Con tu comentario",
+      "untyped": {
+        "refused": {
+          "command": "Cowork no escribe una línea que empiece por / o !. Escribe tu comentario tú mismo en el terminal de {agent}.",
+          "empty": "Cowork no encontró palabras que escribir. Para añadir un comentario, escríbelo en el terminal de {agent}.",
+          "too_long": "Tu comentario es demasiado largo para que Cowork lo escriba. Escríbelo tú mismo en el terminal de {agent}.",
+          "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork. Escribe tu comentario en su terminal cuando vuelva a ejecutarse.",
+          "dialog_open": "Había un diálogo abierto en el terminal de {agent}. Respóndelo allí y luego escribe tu comentario tú mismo.",
+          "not_queued": "Tu comentario salió de la cola de {agent} antes de que Cowork lo escribiera. Escríbelo tú mismo en su terminal."
+        },
+        "failed": {
+          "not_main_frame": "Cowork solo escribe desde su propia ventana. Escribe tu comentario tú mismo en el terminal de {agent}.",
+          "unavailable": "Cowork no pudo llegar al terminal de {agent}. Escribe tu comentario allí tú mismo.",
+          "not_delivered": "{agent} se detuvo mientras Cowork escribía, así que parte de tu comentario puede estar en su entrada. En su terminal, pulsa Ctrl+U hasta vaciar la entrada y luego escribe tu comentario tú mismo."
+        },
+        "returned": {
+          "removed_by_user": "Quitaste tu comentario de la cola de {agent}. Para enviarlo, escríbelo tú mismo en su terminal.",
+          "restarted": "Cowork se reinició antes de escribir tu comentario. Escríbelo tú mismo en el terminal de {agent}.",
+          "switched_accounts": "Cowork cambió de cuenta antes de escribir tu comentario. Escríbelo tú mismo en el terminal de {agent}.",
+          "agent_ended": "{agent} terminó antes de que Cowork escribiera tu comentario. Si lo reanudas, escribe tu comentario tú mismo en su terminal.",
+          "not_delivered": "{agent} se detuvo mientras Cowork escribía, así que parte de tu comentario puede estar en su entrada. En su terminal, pulsa Ctrl+U hasta vaciar la entrada y luego escribe tu comentario tú mismo."
+        },
+        "answerRefused": {
+          "moved_on": "El plan de {agent} se respondió primero en su terminal, así que Cowork no escribió tu comentario. Escríbelo allí tú mismo.",
+          "hold_lost": "El plan de {agent} ahora espera en su terminal, así que Cowork no escribió tu comentario. Responde al plan allí y luego escribe tu comentario tú mismo."
+        },
+        "answerFailed": "Cowork no pudo confirmar que {agent} tenga tu aprobación del plan, así que no escribió tu comentario. Cuando {agent} tenga tu aprobación, escribe tu comentario tú mismo en su terminal."
+      }
     }
   },
   "reader": {
@@ -1097,6 +1150,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Después de detenerse",
+    "contextFull": "Cuando se atasca o su contexto está lleno",
+    "waitsOnYou": "Coordinador, espera tu respuesta",
+    "restartTitle": "¿Reiniciar el coordinador desde su nota?",
+    "restartBody": "Se detuvo a las {time} y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
+    "replaceTitle": "¿Reemplazar al coordinador?",
+    "replaceBody": "El nuevo coordinador empieza desde la nota del anterior y el anterior finaliza. Tus elementos de trabajo no cambian.",
+    "replace": "Reemplazar",
+    "openNote": "Abrir su nota",
+    "writing": "Esperando a que el coordinador escriba su nota y se detenga.",
+    "actionFailed": "No se pudo completar la acción. Revisa la tarjeta actual y vuelve a intentarlo.",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar el coordinador.",
     "retry": "Reintentar",
@@ -1471,6 +1535,7 @@
       "not_now": "Ahora no",
       "sign_off": "Aprobado",
       "send_back": "Devuelto",
+      "plan_accepted": "Plan aprobado",
       "rerun": "Ejecutado de nuevo",
       "approve_review_edits": "Cambios aprobados",
       "keep": "Conservado",

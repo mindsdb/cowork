@@ -35,6 +35,7 @@ import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
+  type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
@@ -85,7 +86,7 @@ import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
-import { isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
+import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
@@ -94,7 +95,7 @@ import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choi
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, isRecord, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -588,6 +589,11 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
   return record(value) && positive(value.launchSeq) && isOneOf(START_AGAIN_INTENTS, value.intent);
 }
 
+/* The window's StoppedLaunch: a launch seq and a hosted harness. */
+function isStoppedLaunch(value: unknown): value is StoppedLaunch {
+  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness);
+}
+
 /* An optional private config directory as the sidecar's HostedTabSpawned takes it:
    absent, or one sidecarTakesConfigDir() passes. */
 function isConfigDir(value: unknown): boolean {
@@ -1029,6 +1035,11 @@ export function registerFactoryLaunchHandlers(
     }
     return stops?.stop(sessionId, ...(launchSeq === undefined ? [] : [launchSeq])) ?? false;
   });
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_LIFECYCLE, (event, value: unknown) => {
+    if (!trusted(event) || !isRecord(value) || !validStopSessionId(value.session_id) || !validStopSessionId(value.ask_id)
+      || !validStopSessionId(value.project_id) || (value.action !== 'replace' && value.action !== 'cancel')) return false;
+    return stops?.coordinatorLifecycle({ project_id: value.project_id, session_id: value.session_id, ask_id: value.ask_id, action: value.action }) ?? false;
+  });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
@@ -1090,6 +1101,23 @@ export function registerFactoryLaunchHandlers(
     const result = await launcher.startAgain(sessionId, row && { launchSeq: row.launchSeq, intent: row.intent });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
+  /* `launch` is the agent's newest launch and its harness, which the window
+     reads off the agent row (StoppedLaunch). Unlike Resume, this checks no
+     exit of this run: the Start box sends it for the project's coordinator
+     that its read found Stopped, and desktop main holds no flow agent for a
+     session without a tab. The launcher answers running while this run's tab
+     of the agent runs, and the sidecar refuses a launch that doesn't take a
+     resume, as one the user ended. */
+  ipcMain.handle(IPC.FACTORY_RESUME_STOPPED, async (event, sessionId: unknown, launch: unknown): Promise<ResumeResult> => {
+    const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
+    if (!trusted(event)) return notMain;
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (!isStoppedLaunch(launch)) return { ok: false, reason: 'not_found' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.resumeStopped(sessionId, { launchSeq: launch.launchSeq, harness: launch.harness });
+    return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
     const scope = factoryScopeKey();
     return trusted(event) && scope !== null ? cards.read(scope) : null;
@@ -1125,6 +1153,19 @@ export function registerFactoryResumeHandlers(
   const trusted = trustedCaller(mainWindow, canAccess);
   ipcMain.handle(IPC.FACTORY_RESUME_PREVIEW, (event, sessionId: unknown): Promise<ResumePreview | null> | null =>
     trusted(event) && validStopSessionId(sessionId) ? resume.previewStoppedAgent(sessionId) : null);
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_PROMPT, (event, id: unknown, revision: unknown, prompt: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(id) || typeof revision !== 'string' || typeof prompt !== 'string') return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(id, revision, [], prompt);
+  });
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_REPLACE, (event, id: unknown, revision: unknown, edits: unknown, replacement: unknown): Promise<ContinueResult> | ContinueResult => {
+    if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
+    if (!validStopSessionId(id) || typeof revision !== 'string' || !isResumeEdits(edits) || !isCoordinatorReplacement(replacement)
+      || (replacement.launch !== undefined && !isLaunchOptions(replacement.launch))) return { ok: false, reason: 'stale' };
+    const launch = replacement.launch;
+    return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
+      : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
+  });
   ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
     if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
@@ -1304,7 +1345,8 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
     }, current),
     deliverNonterminal: deliverNonterminalResume,
-    launchContinuation: (connection, target, preview, startLine) => launchNoteContinuation(connection, target, currentLauncher, preview, startLine),
+    launchContinuation: (connection, target, preview, startLine, replacement) =>
+      launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   const typing = createTrayTyping({

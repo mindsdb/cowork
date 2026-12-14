@@ -31,6 +31,51 @@ function host(result: LaunchResult = { ok: true, agent: fresh }) {
 const answer = (value: unknown) => vi.fn<typeof fetch>().mockResolvedValue(Response.json(value));
 
 describe('fresh hosted continuation from the reviewed note', () => {
+  it('binds the replacement ask and editable line to a fresh coordinator launch', async () => {
+    const old = { ...coordinator, state: 'stopped' as const };
+    const { launcher, launch } = host({ ok: true, agent: { ...fresh, flowAgent: 'coordinator', workItemId: null } });
+    const request = answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness,
+      work_item_id: null, work_kind: null, expected_holder: null, part_label: null });
+    expect(await launchNoteContinuation(connection, old, launcher, { ...preview, agent: old, coordinator: null }, 'My line', request,
+      { ask_id: 'replace-1', project_id: old.project_id, start_line: 'My line' }))
+      .toMatchObject({ sessionId: fresh.sessionId });
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ revision: preview.revision,
+      target_session_id: old.session_id, missing_transcript: false, replacement_ask_id: 'replace-1', start_line: 'My line' });
+    expect(launch).toHaveBeenCalledExactlyOnceWith(opening.ask_id, undefined, { harness: old.harness, expectedOpenedSeq: opening.opened_seq }, connection.current);
+  });
+
+  it('surfaces a changed check for approval and launches a Codex trust step with the approved checkout', async () => {
+    const old = { ...coordinator, state: 'stopped' as const };
+    const approved = { ...preview, agent: old, coordinator: null };
+    const warning = { code: 'codex_folder_trust_unknown' as const, level: 'warning' as const };
+    const checkouts = [{ path: '/project', baseRef: 'main', includeCopy: false }];
+    const replacement = { ask_id: 'replace', project_id: old.project_id, start_line: 'Start here',
+      launch: { harness: 'codex_tab' as const, acknowledgedWarnings: [warning], codexCheckouts: checkouts } };
+    const request = () => answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness, work_item_id: null,
+      work_kind: null, expected_holder: null, part_label: null });
+    const { launcher, launch } = host({ ok: false, refusal: { code: 'checks', checks: [warning] } });
+    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(), replacement))
+      .toEqual({ ok: false, reason: 'launch_refused', refusal: { code: 'checks', checks: [warning] } });
+    launch.mockResolvedValueOnce({ ok: true, agent: { ...fresh, harness: 'codex_tab', flowAgent: 'coordinator', trustStep: true } });
+    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(), replacement))
+      .toEqual({ ok: false, reason: 'open_terminal', session_id: fresh.sessionId });
+    expect(launch).toHaveBeenLastCalledWith(opening.ask_id, undefined, { expectedOpenedSeq: opening.opened_seq, ...replacement.launch }, connection.current);
+  });
+
+  it('reopens the existing trust terminal for the same reviewed Codex replacement without asking for another go', async () => {
+    const old = { ...coordinator, state: 'stopped' as const };
+    const approved = { ...preview, agent: old, coordinator: null };
+    const replacement = { ask_id: 'replace', project_id: old.project_id, start_line: 'Start here' };
+    const trustSession = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
+    const { launcher, launch } = host();
+    const request = (id: string) => answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness, work_item_id: null,
+      work_kind: null, expected_holder: null, part_label: null, trust_session_id: id });
+    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request(trustSession), replacement))
+      .toEqual({ ok: false, reason: 'open_terminal', session_id: trustSession });
+    expect(await launchNoteContinuation(connection, old, launcher, approved, 'Start here', request('invalid'), replacement)).toBeNull();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
   it('launches the writer with the exact trusted opening, current folder holder and part', async () => {
     const { launcher, launch } = host();
     const request = answer(opening);

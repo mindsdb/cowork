@@ -667,7 +667,7 @@ function dropsItem(answer: Extract<SidecarAnswer<unknown>, { kind: 'refused' }>)
 }
 
 /* A text send's refusal before anything is recorded, or null. */
-function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
+export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
   const refused = messageRefusal(text);
   if (refused) return refused;
   return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
