@@ -150,6 +150,15 @@ body .doc-themed[data-scheme="light"] {
    button's width, so neither the text nor the block handles in the page's
    left padding pass under it. A wide pane's centred margin is already more. */
 .doc-body[data-tabs-hidden] .doc-page { margin-left: max(40px, calc((100% - var(--doc-page-max)) / 2)); }
+/* The rail after the page (a doc theme's `tabs: right`), mirrored: its edge,
+   its fold, Show tabs and the page's clearance all move to the right. */
+.doc-tabs--right { border-right: 0; border-left: 1px solid var(--line); transform-origin: right center; }
+.doc-tabs--right[data-hidden] { border-left-color: transparent; transform: translateX(12px) scale(0.985); }
+.doc-body[data-tabs-side="right"] .doc-tabs-show { left: auto; right: 8px; }
+.doc-body[data-tabs-hidden][data-tabs-side="right"] .doc-page {
+  margin-left: auto;
+  margin-right: max(40px, calc((100% - var(--doc-page-max)) / 2));
+}
 .doc-tab {
   display: flex; align-items: center; gap: 6px;
   min-height: 30px;
@@ -193,6 +202,13 @@ body .doc-themed[data-scheme="light"] {
   width: 20px; height: 28px; border-radius: var(--r);
 }
 .doc-tabstrip__more:hover { background: var(--doc-hover); }
+/* A strip tab with its rename box and options, as the rail's row has them.
+   The options take no room until wanted: hidden by opacity alone, each would
+   leave a gap after every tab. An open menu keeps its button. */
+.doc-tabstrip__item { display: flex; align-items: center; flex: 0 0 auto; }
+.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 14ch; min-height: 30px; padding: 5px 8px; }
+.doc-tabstrip__item .doc-tab__more { display: none; opacity: 1; }
+.doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { display: inline-flex; }
 
 /* ─── Page ────────────────────────────────────────────────────────────── */
 

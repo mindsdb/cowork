@@ -250,3 +250,80 @@ describe('tabs changed out of sight, and names', () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([0, 'Risks'.length]);
   });
 });
+
+describe('the rail on the right', () => {
+  it('mirrors its fold button, and Show tabs', () => {
+    const { unmount } = render(<Rail onHide={vi.fn()} side="right" />);
+    expect(document.querySelector('.doc-tabs')).toHaveClass('doc-tabs--right');
+    expect(screen.getByRole('button', { name: 'Hide tabs' }).querySelector('svg')).toHaveClass('lucide-panel-right-close');
+    unmount();
+    render(<ShowTabsButton onShow={vi.fn()} side="right" />);
+    expect(screen.getByRole('button', { name: 'Show tabs' }).querySelector('svg')).toHaveClass('lucide-panel-right-open');
+  });
+
+  it('stays on the left by default', () => {
+    render(<Rail onHide={vi.fn()} />);
+    expect(document.querySelector('.doc-tabs')).not.toHaveClass('doc-tabs--right');
+    expect(screen.getByRole('button', { name: 'Hide tabs' }).querySelector('svg')).toHaveClass('lucide-panel-left-close');
+  });
+});
+
+describe('TabStrip for an editor', () => {
+  function EditStrip({ apply = vi.fn(), editable = true }) {
+    const [active, setActive] = useState('t_1');
+    return <TabStrip tabs={tabs} activeId={active} onSelect={setActive} idBase="d" editable={editable} apply={apply} />;
+  }
+
+  it('renames a tab on a double-click, in a box beside the tabs', async () => {
+    const user = userEvent.setup();
+    const apply = vi.fn();
+    render(<EditStrip apply={apply} />);
+    await user.dblClick(screen.getByRole('tab', { name: 'Risks' }));
+    const box = screen.getByRole('textbox', { name: 'Tab name' });
+    expect(box).toHaveValue('Risks');
+    expect(box).toHaveFocus();
+    await user.clear(box);
+    await user.type(box, 'Open risks{Enter}');
+    expect(apply).toHaveBeenCalledWith([{ op: 'rename_tab', tab: 't_2', title: 'Open risks' }]);
+  });
+
+  it('renames from F2, and Escape keeps the name', async () => {
+    const user = userEvent.setup();
+    const apply = vi.fn();
+    render(<EditStrip apply={apply} />);
+    screen.getByRole('tab', { name: 'Plan' }).focus();
+    await user.keyboard('{F2}');
+    await user.type(screen.getByRole('textbox', { name: 'Tab name' }), 'x{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Tab name' })).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('moves a tab left or right and deletes it from its options', async () => {
+    const user = userEvent.setup();
+    const apply = vi.fn();
+    render(<EditStrip apply={apply} />);
+    const risksOptions = screen.getByRole('button', { name: 'Risks options' });
+    expect(risksOptions.closest('.doc-tabstrip__item')).not.toHaveAttribute('data-menu-open');
+    await user.click(risksOptions);
+    // The open menu keeps its button shown after the pointer and focus leave the tab.
+    expect(risksOptions.closest('.doc-tabstrip__item')).toHaveAttribute('data-menu-open');
+    await user.click(await screen.findByRole('menuitem', { name: 'Move left' }));
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'move_tab', tab: 't_2', index: 1 }]);
+    await user.click(screen.getByRole('button', { name: 'Plan options' }));
+    expect(screen.queryByRole('menuitem', { name: 'Move left' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Move right' }));
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'move_tab', tab: 't_1', index: 2 }]);
+    await user.click(screen.getByRole('button', { name: 'Plan options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete tab' }));
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'delete_tab', tab: 't_1' }]);
+    expect(screen.getByRole('tab', { name: 'Risks' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('offers neither to a reader', async () => {
+    const user = userEvent.setup();
+    render(<EditStrip editable={false} />);
+    expect(screen.queryByRole('button', { name: 'Plan options' })).toBeNull();
+    await user.dblClick(screen.getByRole('tab', { name: 'Plan' }));
+    expect(screen.queryByRole('textbox', { name: 'Tab name' })).toBeNull();
+  });
+});

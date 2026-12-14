@@ -206,3 +206,10 @@ describe('a themed doc\'s own colour roles (doc.css)', () => {
     for (const [p, v] of EDITOR.get('body .doc-themed[data-scheme="light"]')) expect([p, v]).toEqual([p, base.get(p)]);
   });
 });
+
+describe('the strip\'s tab options (doc.css)', () => {
+  it('take no room until their tab is hovered or focused, or their menu is open', () => {
+    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'display')).toBe('none');
+    expect(value(['.doc-tabstrip__item:is(:hover,:focus-within,[data-menu-open]) .doc-tab__more'], 'display')).toBe('inline-flex');
+  });
+});
