@@ -481,7 +481,9 @@ In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongs
 
 ### Search in Factory
 
-Press **Cmd+K** from a Factory view to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+Press **Cmd+K** from a Factory view, or click the magnifier in the side bar's header, to search your work items by title, short ID or full ID, agents by name or work item, Library pages by title or by their current text, and messages by subject. A work item's short ID is the first 8 characters of its ID, and Details on the work item's page shows the full ID. Search matches an ID only when you enter all 8 or all 36 characters. Work items stay searchable after they close or leave the Inbox.
+
+When the side bar is folded to its rail, the magnifier sits right after Start work.
 
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field. In the Library list, **/** opens Cmd+K search.
 
