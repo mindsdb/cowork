@@ -383,6 +383,20 @@ describe("a hosted agent's Prompts rail", () => {
 
     const scroller = () => screen.getByRole('log');
     const scrollChatTo = (top: number) => act(() => fake.scrollReaderTo(scroller(), top));
+    /* Each ResizeObserver the Chat makes, and a way to report a resize of `target`. */
+    const stubResizeObservers = () => {
+      const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        private readonly targets: Element[] = [];
+        constructor(callback: ResizeObserverCallback) { observers.push({ callback, targets: this.targets }); }
+        observe(target: Element) { this.targets.push(target); }
+        unobserve() {}
+        disconnect() { this.targets.length = 0; }
+      });
+      return (target: Element) => {
+        for (const { callback, targets } of observers) if (targets.includes(target)) callback([], {} as ResizeObserver);
+      };
+    };
 
     it('marks the turn in view as the Chat scrolls: the prompt at or above its top, and none before the first', () => {
       history({ events: OUTLINE_EVENTS });
@@ -413,26 +427,34 @@ describe("a hosted agent's Prompts rail", () => {
     });
 
     it('marks the turn in view again when the transcript moves without a scroll', async () => {
-      const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
-      vi.stubGlobal('ResizeObserver', class {
-        private readonly targets: Element[] = [];
-        constructor(callback: ResizeObserverCallback) { observers.push({ callback, targets: this.targets }); }
-        observe(target: Element) { this.targets.push(target); }
-        unobserve() {}
-        disconnect() { this.targets.length = 0; }
-      });
+      const resized = stubResizeObservers();
       history({ events: OUTLINE_EVENTS });
       render(<HostedAgentChat {...props} />);
       scrollChatTo(900);
       expect(marked()).toEqual(['Run the tests again']);
       /* A step above opens, and the later prompts move 200px down. */
       grown = 200;
-      const content = scroller().firstElementChild!;
       await act(async () => {
-        for (const { callback, targets } of observers) if (targets.includes(content)) callback([], {} as ResizeObserver);
+        resized(scroller().firstElementChild!);
         await new Promise(resolve => requestAnimationFrame(resolve));
       });
       expect(marked()).toEqual(['Fix the flaky login test']);
+    });
+
+    it('keeps a reader at the end there when its box shrinks, as when an ask opens above Chat, and leaves one who scrolled up', () => {
+      const resized = stubResizeObservers();
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      expect(scroller().scrollTop).toBe(1400);
+      /* An ask opens above Chat: the box shrinks by 140px and nothing scrolls. */
+      fake.client = 460;
+      act(() => resized(scroller()));
+      expect(scroller().scrollTop).toBe(1540);
+      scrollChatTo(900);
+      /* The queue grows under the composer. */
+      fake.client = 380;
+      act(() => resized(scroller()));
+      expect(scroller().scrollTop).toBe(900);
     });
 
     it('scrolls Chat so a clicked prompt sits at the top, keeps focus on the entry, and stops following the end', async () => {

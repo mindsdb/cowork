@@ -189,9 +189,19 @@ export function HostedAgentChat({ sessionId, harness, agentName, watchLevel, rec
   const { items, outline } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
   const now = useNow();
   const stick = useStickToBottom();
-  const { follow, pause } = stick;
+  const { follow, pause, scrollRef } = stick;
   const lastSeq = history.events.at(-1)?.seq ?? 0;
   useEffect(() => { follow(); }, [lastSeq, follow]);
+  /* The box shrinks when an ask opens above Chat or the queue grows under
+     its composer, with no scroll, so a reader at the end stays there. The
+     box mounts once the history loads. */
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return undefined;
+    const resize = new ResizeObserver(() => follow());
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [scrollRef, follow, history.loaded]);
   const degraded = degradedLine(t, harness, watchLevel);
   /* A failed read with history held keeps the history, as of its last sync. */
   const staleAt = history.error && history.loaded ? history.syncedAt : null;
