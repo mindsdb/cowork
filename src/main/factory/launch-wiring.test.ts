@@ -68,7 +68,7 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
@@ -226,6 +226,33 @@ describe('storeSidecarTarget', () => {
   ])('is null for %s', (_case, scope, state) => {
     Object.assign(server, state);
     expect(storeSidecarTarget(scope)).toBeNull();
+  });
+});
+
+describe('the stopped agent resume IPC', () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+
+  it('accepts a preview and confirmation from the current top frame alone', async () => {
+    let current = true;
+    const resume = { previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    registerFactoryResumeHandlers(resume, () => window, () => current);
+    const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
+    const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
+    for (const senderFrame of [{ name: 'child' }, { name: 'preview' }, null]) {
+      expect(await preview({ senderFrame }, 's')).toBeNull();
+      expect(await confirm({ senderFrame }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    }
+    current = false;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: false, reason: 'not_main_frame' });
+    current = true;
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [{ session_id: 's', markdown: 42 }])).toMatchObject({ reason: 'stale' });
+    expect(resume.continueStoppedAgent).not.toHaveBeenCalled();
+    expect(resume.previewStoppedAgent).not.toHaveBeenCalled();
+    await preview({ senderFrame: top }, 's');
+    expect(resume.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith('s');
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: true });
+    expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', []);
   });
 });
 

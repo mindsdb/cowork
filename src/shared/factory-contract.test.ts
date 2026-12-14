@@ -677,12 +677,13 @@ describe('the factory launch contract with the sidecar', () => {
     const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const tab = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
-      work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
+      work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Fix the export', project_label: null, state: 'working', interrupted_step: true, inspect_only: false, tab_open: true,
+      project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', launch_mode: 'own_login', conversation_empty: false,
       pid: 4242, harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
     } satisfies RestorableTab;
     const coordinator = {
       ...tab, session_id: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', name: 'coord-alpha', flow_agent: 'coordinator',
-      work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', tab_open: false, pid: null,
+      work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', interrupted_step: false, tab_open: false, pid: null,
       harness_session_id: null,
     } satisfies RestorableTab;
     const codexTab = {

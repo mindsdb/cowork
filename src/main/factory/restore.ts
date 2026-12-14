@@ -62,6 +62,8 @@ export interface FactoryRestoreDeps {
   readonly generation: () => string | null;
   readonly currentScope: () => string | null;
   readonly restorableTabs: () => Promise<RestorableTabsResult>;
+  readonly missingTranscript: (row: RestorableTab) => Promise<boolean>;
+  readonly reportMissingTranscript: (row: RestorableTab) => Promise<boolean>;
   /* launcher.holdsSession */
   readonly holdsSession: (sessionId: string) => boolean;
   /* launcher.relaunch */
@@ -105,7 +107,7 @@ export function namesConversation(commandLine: string, harnessSessionId: string)
    Codex launch and resume past the trust step passes the folder to Cowork's
    MCP server. The folder is matched as text, since the account data root can
    hold a space. */
-export function runsAgent(commandLine: string, row: RestorableTab, accountHome: string | null): boolean {
+export function runsAgent(commandLine: string, row: Pick<RestorableTab, 'session_id' | 'harness_session_id' | 'harness'>, accountHome: string | null): boolean {
   if (accountHome !== null) {
     const folder = sessionFolderPath(accountHome, row.session_id);
     const mark = row.harness === 'codex_tab' ? codexSessionArg(folder) : sessionFilePaths(folder).settings;
@@ -128,8 +130,33 @@ function cardBack(row: RestorableTab, back: boolean): RestoreCardBack {
   return row.state === 'idle' ? 'back_idle' : 'back';
 }
 
+/* A crash can leave the old process alive. Verify identity before each
+   signal and wait for exit before letting either restore or Resume spawn. */
+export async function stopPreviousAgent(
+  row: Pick<RestorableTab, 'session_id' | 'harness_session_id' | 'harness' | 'pid'>,
+  deps: Pick<FactoryRestoreDeps, 'commandLine' | 'accountHome' | 'signalGroup' | 'isAlive' | 'sleep'>,
+  current: () => boolean,
+): Promise<boolean> {
+  const pid = row.pid;
+  if (pid === null) return true;
+  const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => { setTimeout(resolve, ms); }));
+  for (const signal of ['SIGHUP', 'SIGKILL'] as const) {
+    const command = await deps.commandLine(pid);
+    if (!current()) return false;
+    if (command === null) return !deps.isAlive(pid);
+    if (!runsAgent(command, row, deps.accountHome())) return true;
+    diagnostic(LOGGER, 'INFO', 'factory_restore_stale_process', { session_id: row.session_id, pid });
+    deps.signalGroup(pid, signal);
+    for (let waited = 0; waited < STALE_PROCESS_WAIT_MS && deps.isAlive(pid); waited += STALE_PROCESS_POLL_MS) {
+      if (!current()) return false;
+      await sleep(STALE_PROCESS_POLL_MS);
+    }
+    if (!deps.isAlive(pid)) return true;
+  }
+  return false;
+}
+
 export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
   /* The passes per [generation, scope]: one runs, or ran, for each. */
   const passes = new Map<string, Promise<void>>();
   /* The retry waiting after a failed list read, per [generation, scope]. */
@@ -139,22 +166,10 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
      to the run's first pass that read the list. */
   let cardPassDone = false;
 
-  /* Ends a `claude` or `codex` the last run left for the row's agent. */
-  async function endStaleProcess(row: RestorableTab): Promise<void> {
-    if (row.pid === null) return;
-    const commandLine = await deps.commandLine(row.pid);
-    if (commandLine === null || !runsAgent(commandLine, row, deps.accountHome())) return;
-    diagnostic(LOGGER, 'INFO', 'factory_restore_stale_process', { session_id: row.session_id, pid: row.pid });
-    deps.signalGroup(row.pid, 'SIGHUP');
-    for (let waited = 0; waited < STALE_PROCESS_WAIT_MS && deps.isAlive(row.pid); waited += STALE_PROCESS_POLL_MS) {
-      await sleep(STALE_PROCESS_POLL_MS);
-    }
-    if (deps.isAlive(row.pid)) deps.signalGroup(row.pid, 'SIGKILL');
-  }
-
   async function pass(scope: string): Promise<PassEnd> {
     const stopsAtStart = deps.stops();
-    const cut = () => deps.currentScope() !== scope || deps.stops() !== stopsAtStart;
+    const generation = deps.generation();
+    const cut = () => deps.currentScope() !== scope || deps.stops() !== stopsAtStart || deps.generation() !== generation;
     const listed = await deps.restorableTabs();
     if (!listed.ok) {
       /* The log carries only a 4xx or 5xx status, so the event names the
@@ -168,27 +183,53 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
       return listed.status !== null && listed.status >= 400 && listed.status < 500 ? 'done' : 'list_failed';
     }
     const back = new Map<string, boolean>();
+    let retryMissing = false;
     for (const row of listed.tabs) {
       if (cut()) return 'cut';
       if (deps.holdsSession(row.session_id)) {
         back.set(row.session_id, true);
         continue;
       }
-      await endStaleProcess(row);
+      // A deliberately stopped tab remains closed. Its old PID can disprove
+      // a missing-transcript observation but receives no signal from restore.
+      if (row.inspect_only && row.pid !== null && deps.isAlive(row.pid)) {
+        const command = await deps.commandLine(row.pid);
+        if (command === null ? deps.isAlive(row.pid) : runsAgent(command, row, deps.accountHome())) continue;
+      }
+      if (!row.inspect_only && !await stopPreviousAgent(row, deps, () => !cut())) {
+        if (cut()) return 'cut';
+        back.set(row.session_id, false);
+        continue;
+      }
       if (cut()) return 'cut';
+      if (row.harness === 'claude_code' && row.conversation_empty === false && row.harness_session_id) {
+        const missing = await deps.missingTranscript(row);
+        if (cut()) return 'cut';
+        if (missing) {
+          if (deps.holdsSession(row.session_id)) continue;
+          if (!await deps.reportMissingTranscript(row)) retryMissing = true;
+          back.set(row.session_id, false);
+          continue;
+        }
+      }
+      if (row.inspect_only) continue;
       const result = await deps.relaunch(row.session_id, { intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq });
       back.set(row.session_id, result.ok);
     }
+    if (cut()) return 'cut';
+    if (retryMissing) return 'list_failed';
     const closed = deps.unexpectedClose();
     if (cardPassDone || closed === null || (closed.scopeKnown && closed.scope !== scope)) return 'done';
     cardPassDone = true;
-    if (listed.tabs.length > 0) {
+    const restored = listed.tabs.filter(row => !row.inspect_only);
+    if (restored.length > 0) {
       deps.saveCard(scope, {
         closedAt: closed.closedAt,
-        agentCount: listed.tabs.length,
-        agents: listed.tabs.map((row) => ({
+        agentCount: restored.length,
+        agents: restored.map((row) => ({
           sessionId: row.session_id, name: row.name, flowAgent: row.flow_agent, workItemTitle: row.work_item_title,
           projectLabel: row.project_label, back: cardBack(row, back.get(row.session_id) === true),
+          ...(back.get(row.session_id) === true && row.interrupted_step === true && { interrupted: true }),
         })),
       });
     }

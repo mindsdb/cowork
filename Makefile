@@ -88,7 +88,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/main/updater.apply.test.ts src/main/shell-install-order.test.ts \
 	  src/main/shell-auto-update-runtime.test.ts src/main/shell-auto-update-runtime.boot.test.ts \
 	  src/renderer/cowork/components/Composer.test.jsx src/renderer/cowork/code/CodeComposer.test.tsx \
-	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
+	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts src/shared/factory-resume.test.ts \
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
 	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/factory-send-queue.test.ts \
@@ -138,6 +138,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
 	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
+	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_engine_plan_go.py \

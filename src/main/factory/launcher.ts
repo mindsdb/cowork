@@ -444,6 +444,7 @@ export const TYPING_CLOCK: TypingClock = {
 };
 
 export interface FactoryLauncher {
+  resumeProcess(sessionId: string): { readonly info: HostedAgentInfo; readonly relaunched: boolean } | null;
   stopTerminal(sessionId: string): StopTerminal | null;
   /* A hook the session's Claude Code ran, as the hook relay saw it. A
      UserPromptSubmit goes on to the tab's restore watch. */
@@ -451,7 +452,7 @@ export interface FactoryLauncher {
   /* The session's terminal in the current store, whether or not its tab is
      open, or null when it is gone: its process exited, a newer launch took
      the session, or this app run never hosted it. */
-  typingTerminal(sessionId: string): TypingTerminal | null;
+  typingTerminal(sessionId: string, confirmationCurrent?: () => boolean): TypingTerminal | null;
   /* The checks for `harness`'s CLI, and those of Codex's config for a Codex
      tab's `checkouts` (LaunchOptions.codexCheckouts), with `~` expanded in
      their paths. */
@@ -459,7 +460,9 @@ export interface FactoryLauncher {
   /* The checks that depend on the start's project and agent, which the
      window reads per project. */
   projectChecks(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
-  launch(askId: string, action?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
+  /* Desktop main may bind a confirmed continuation to the approving document.
+     This callback is never a renderer launch option. */
+  launch(askId: string, action?: SetupAction, options?: LaunchOptions, confirmationCurrent?: () => boolean): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
   /* Whether the branch name is free, asked by the next-agent ask. */
   checkBranch(target: BranchTarget): Promise<BranchCheckAnswer>;
@@ -532,6 +535,9 @@ export interface FactoryLauncher {
 }
 
 export interface RelaunchOptions {
+  /* An explicit note confirmation authorizes only its observed launch, while
+     the window still owns the connection it confirmed with. */
+  readonly confirmationCurrent?: () => boolean;
   readonly launchMode?: 'own_login' | 'mindshub';
   /* `restore` after Cowork closed, `resume` after the process exited alone,
      `reopen` after End agent, `start_again` after a Codex tab's trust step. */
@@ -1862,6 +1868,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
     env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
     branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
+    confirmationCurrent: () => boolean,
   ): Promise<LaunchResult> {
     const sessionId = answer.session_id;
     const epoch = inferenceEpoch;
@@ -1883,7 +1890,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
     function assertActive(): void {
       if (answer.launch_mode === 'mindshub' && epoch !== inferenceEpoch) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
-      if (deps.currentScope() !== scope || stopping || deps.quitting() || abort.signal.aborted || endedSessions.has(sessionId)) {
+      if (!confirmationCurrent() || deps.currentScope() !== scope || stopping || deps.quitting() || abort.signal.aborted || endedSessions.has(sessionId)) {
         throw new LaunchStepFailed('spawn_failed');
       }
     }
@@ -1956,7 +1963,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!prepared || action === 'retry') {
           const request: PrepareRequest = {
             sessionId, workItemId: answer.work_item_id, flowAgent,
-            maySend: () => deps.currentScope() === scope && deps.generation() !== null, signal: abort.signal, retrySetup: action === 'retry',
+            maySend: () => confirmationCurrent() && deps.currentScope() === scope && deps.generation() !== null, signal: abort.signal, retrySetup: action === 'retry',
           };
           tookFrom = writesCode(flowAgent) ? target?.expectedHolder ?? null : null;
           const result = await prepare(request, askId, openedSeq, target, action !== undefined);
@@ -2098,7 +2105,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2116,7 +2123,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
     async function proceed(action?: SetupAction): Promise<LaunchResult> {
       const generation = deps.generation();
-      const active = () => generation !== null && deps.generation() === generation && deps.currentScope() === scope
+      const active = () => confirmationCurrent() && generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
       preparing.set(sessionId, abort);
       try {
@@ -2178,7 +2185,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions): Promise<LaunchResult> {
+  async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions, confirmationCurrent: () => boolean): Promise<LaunchResult> {
+    const active = () => confirmationCurrent() && deps.currentScope() === scope && !stopping && !deps.quitting();
     const expected = options.expectedOpenedSeq;
     heldBranches.delete(key);
     const held = heldSetups.get(key);
@@ -2202,7 +2210,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        can't launch spends nothing and leaves nothing behind. */
     if (branch && !options.branchApproval && !deps.launchable?.(branch.flowAgent)) return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
     async function prepareBranch(branch: BranchTarget): Promise<LaunchResult | null> {
-      const active = () => deps.currentScope() === scope && !stopping && !deps.quitting();
       const approval = options.branchApproval === 'approved' ? options.expectedOpenedSeq : options.branchApproval;
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       const made = approval === undefined ? await deps.branch.create(branch, askId, active)
@@ -2223,7 +2230,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const refused = await prepareBranch(branch);
         if (refused) return refused;
       }
-      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, branch, options.worktree);
+      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, confirmationCurrent, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     /* The context goes only when set, as the window's own read sends it. */
@@ -2245,7 +2252,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       codex = start.start;
     }
     const telemetry = codex ? codex.telemetry : await launchTelemetry(env);
-    if (deps.currentScope() !== scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+    if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
     if (branch) {
       const refused = await prepareBranch(branch);
       if (refused) return refused;
@@ -2254,7 +2261,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        than spend the go on a launch the sidecar would refuse. */
     if (options.worktree?.expectedHolder && expected !== undefined) {
       const idle = await idleHolder(askId, expected, options.worktree);
-      if (deps.currentScope() !== scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       if (!idle) return WORKTREE_BUSY;
     }
     const sessionId = deps.newUuid();
@@ -2287,7 +2294,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       checkpoint();
     }
     return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
-      options.worktree, codex, options.acknowledgedWarnings ?? []);
+      options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
   }
 
   async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
@@ -2453,7 +2460,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     };
     const epoch = inferenceEpoch;
     const endedNow = () => abort.signal.aborted && endedSessions.has(sessionId);
-    const active = () => deps.currentScope() === scope && !stopping && !deps.quitting() && !abort.signal.aborted && !endedSessions.has(sessionId);
+    const active = () => (options.confirmationCurrent?.() ?? true) && deps.currentScope() === scope && !stopping && !deps.quitting() && !abort.signal.aborted && !endedSessions.has(sessionId);
     /* Before the sidecar answers, an End that lands releases the worktrees
        here: End found a start under way, which owns them. The launch may
        have moved, so the release names none. */
@@ -2506,7 +2513,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        A later relaunch names the older launch, and the sidecar's refusal
        names the newest. Unless a live tab of this run holds the session, it
        asks once more, naming that launch, and only once. */
-    if (!relaunched.ok && relaunched.no.kind === 'stale_launch' && relaunched.no.newestSeq !== null
+    if (!options.confirmationCurrent && !relaunched.ok && relaunched.no.kind === 'stale_launch' && relaunched.no.newestSeq !== null
       && relaunched.no.newestSeq > options.seq && !liveTab(sessionId)) {
       if (!active()) return refused('unavailable');
       seq = relaunched.no.newestSeq;
@@ -2783,12 +2790,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await launching.get(key);
       return deps.currentScope() === scope ? heldSetups.get(key)?.refusal ?? heldBranches.get(key) ?? null : null;
     },
-    async launch(askId, action, options = {}) {
+    async launch(askId, action, options = {}, confirmationCurrent = () => true) {
       const scope = deps.currentScope();
-      if (!scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      if (!confirmationCurrent() || !scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
       const key = JSON.stringify([scope, askId]);
       if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
-      const attempt = run(scope, askId, key, action, options);
+      const attempt = run(scope, askId, key, action, options, confirmationCurrent);
       launching.set(key, attempt);
       try { return await attempt; } finally { launching.delete(key); }
     },
@@ -2864,6 +2871,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!tab?.host || tab.restores.size === 0) return;
       tab.host.updateRestoreWatch({ kind: 'hook', startedAt: hook.startedAt, head: hook.promptHead });
     },
+    resumeProcess(sessionId) {
+      const tab = currentTab(sessionId);
+      return tab ? { info: tab.info, relaunched: tab.askId === null } : null;
+    },
     stopTerminal(sessionId) {
       const tab = currentTab(sessionId);
       const host = tab?.host;
@@ -2909,11 +2920,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         },
       };
     },
-    typingTerminal(sessionId) {
+    typingTerminal(sessionId, confirmationCurrent = () => true) {
       const tab = tabs.get(sessionId);
       const host = tab?.host;
       if (!tab || !host) return null;
-      const running = () => tabs.get(sessionId) === tab && tab.host === host && !tab.exit
+      const running = () => confirmationCurrent() && tabs.get(sessionId) === tab && tab.host === host && !tab.exit
         && tab.rowState !== 'superseded' && tab.scope === deps.currentScope();
       if (!running()) return null;
       /* factory-m0 paused the writer: its tab is frozen, or its folder moves
