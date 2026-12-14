@@ -2067,6 +2067,7 @@ describe("a plugin skill's files", () => {
       work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
       start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false,
+      library_folders: [],
     };
     expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
   }, 30_000);
