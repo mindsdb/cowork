@@ -658,6 +658,34 @@ describe('the quiet wait', () => {
     expect(outcome()).toEqual({ capped: false });
   });
 
+  it('waits for nodes added inside an open shadow root', async () => {
+    document.body.innerHTML = '<div id="results"></div>';
+    const root = document.getElementById('results')!.attachShadow({ mode: 'open' });
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(400);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('waits for nodes added inside a shadow root that came during the wait', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet();
+    await vi.advanceTimersByTimeAsync(100);
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    document.body.append(host);
+    await vi.advanceTimersByTimeAsync(300);
+    root.append(document.createElement('li'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
   it('ends at 2 s, capped, while the text keeps changing', async () => {
     document.body.innerHTML = '<p>0</p>';
     const text = document.querySelector('p')!.firstChild as Text;

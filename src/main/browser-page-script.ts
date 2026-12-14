@@ -521,12 +521,28 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
 
   /* Attribute changes don't count: CSS and style-only animations would hold
-     every step. */
+     every step. Open shadow roots count, those added on the way too: a
+     component renders its results there. */
   const quiet = (): Promise<QuietResult> => new Promise((resolve) => {
     const started = Date.now();
     let last = started;
-    const observer = new MutationObserver(() => { last = Date.now(); });
-    observer.observe(doc, { childList: true, characterData: true, subtree: true });
+    const observed = new WeakSet<Node>();
+    const observe = (root: Node): void => {
+      if (observed.has(root)) return;
+      observed.add(root);
+      observer.observe(root, { childList: true, characterData: true, subtree: true });
+    };
+    const observeShadows = (node: Node): void => {
+      for (const el of node.nodeType === 1 ? [node as Element, ...elementsIn(node)] : elementsIn(node)) {
+        if (el.shadowRoot) observe(el.shadowRoot);
+      }
+    };
+    const observer = new MutationObserver((records) => {
+      last = Date.now();
+      for (const record of records) record.addedNodes.forEach(observeShadows);
+    });
+    observe(doc);
+    observeShadows(doc);
     const check = (): void => {
       const now = Date.now();
       const capped = now - started >= QUIET_MAX_MS;
