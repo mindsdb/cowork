@@ -98,6 +98,13 @@ npm run lint:prune           # after fixing suppressed violations, drop them fro
 - Never touch `window.antontron` inside `src/renderer/cowork/` — go through
   [src/renderer/platform/host.ts](src/renderer/platform/host.ts). CI enforces
   this.
+- **Shared module mocks live in a `__mocks__` folder beside the module, and a
+  test loads one with a bare `vi.mock(path)`.** A test that renders `App`
+  calls `vi.mock('../platform/host')`, imports `host`, and sets what it needs
+  (`host.isWeb = false`, `host.someCall = spy`) rather than writing its own
+  host factory. When `App` gains a host call on boot, stub it once in
+  [platform/__mocks__/host.ts](src/renderer/platform/__mocks__/host.ts).
+  `doc/__mocks__/docApi.js` follows the same pattern.
 - Test files never ship: production tsconfigs exclude `**/*.test.*`; keep it
   that way.
 - CI: `tests-unit.yml` gates PRs (lint + typecheck + purity + coverage +
