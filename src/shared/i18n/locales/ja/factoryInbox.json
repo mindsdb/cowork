@@ -51,7 +51,7 @@
     "captureText": "選択したテキストを記録",
     "highlight": "選択したテキストをハイライト",
     "note": "選択したテキストにメモを追加",
-    "toggleTray": "トレイを開く・閉じる",
+    "togglePanel": "右パネルを開く・閉じる",
     "sendTray": "トレイのメモを送信",
     "oldestAsk": "最も古いリクエストを開く",
     "hideSidebar": "サイドバーを隠す",
@@ -265,6 +265,12 @@
     "ops": "運用",
     "architecture": "アーキテクチャ",
     "general": "一般"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（作業開始が選択）",
+    "change": "変更",
+    "named": "種類：{kind}",
+    "fixed": "作業の種類はもう変更できません。"
   },
   "priority": {
     "1": "緊急",
@@ -557,11 +563,9 @@
     "draft": {
       "title": "まだエージェントはいません。",
       "description": "開始を押すと、まず{agent}の選択が表示されます。",
-      "descriptionNoKind": "開始を押すと、まず最初のエージェントの選択が表示されます。",
       "starting": "{agent}を開始しています。",
       "none": "Coworkはこの作業項目の最初の開始を見つけられません。",
-      "failed": "{agent}の選択を開けませんでした。",
-      "failedNoKind": "最初のエージェントの選択を開けませんでした。"
+      "failed": "{agent}の選択を開けませんでした。"
     },
     "more": {
       "label": "この作業項目のその他の操作",

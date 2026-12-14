@@ -28,7 +28,7 @@ import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import {
   Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, AttentionChip,
-  WORK_KIND_ICONS, useFilterMenu, useGroupFolds, type DotState, type FilterProperty as FilterPart, type FilterSet,
+  WORK_KIND_ICONS, standingDot, useFilterMenu, useGroupFolds, type FilterProperty as FilterPart, type FilterSet,
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
@@ -47,12 +47,6 @@ import {
 
 const TAB_KEYS: Record<WorkItemsTab, string> = {
   open: 'tabs.open', done: 'tabs.done', dropped: 'tabs.dropped', all: 'tabs.all',
-};
-
-/* Each group's dot, which its rows carry too. A to-do has no agent yet, so
-   it reads as idle; a dropped or combined work item is the hollow ring. */
-const GROUP_DOTS: Readonly<Record<EntryStanding, DotState>> = {
-  needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: 'idle', done: 'done', dropped: 'stopped', combined: 'stopped',
 };
 
 const GROUP_NAMES: Readonly<Record<EntryStanding, string>> = {
@@ -116,7 +110,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
         aria-label={t('selection.row', { title: item.title })} />}
       <PriorityMark priority={item.priority} label={priorityLabel(t, item.priority) ?? t('selection.noPriority')} />
     </>}
-    state={GROUP_DOTS[entry.standing]}
+    state={standingDot(entry.standing)}
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
       {retained}
@@ -159,7 +153,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
         const region = `${ids}-${group.key}`;
         const name = t(GROUP_NAMES[group.key]);
         return <section key={group.key} aria-label={name}>
-          <GroupBar state={GROUP_DOTS[group.key]} name={name} shown={group.rows.length} total={group.total}
+          <GroupBar state={standingDot(group.key)} name={name} shown={group.rows.length} total={group.total}
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
             {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}

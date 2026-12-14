@@ -51,7 +51,7 @@
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
     "note": "为选中的文本添加笔记",
-    "toggleTray": "打开或关闭托盘",
+    "togglePanel": "打开或关闭右侧面板",
     "sendTray": "发送托盘中的笔记",
     "oldestAsk": "打开最早的请求",
     "hideSidebar": "隐藏侧栏",
@@ -265,6 +265,12 @@
     "ops": "运维",
     "architecture": "架构",
     "general": "通用"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（由开始工作选择）",
+    "change": "更改",
+    "named": "类型：{kind}",
+    "fixed": "工作类型已无法更改。"
   },
   "priority": {
     "1": "紧急",
@@ -557,11 +563,9 @@
     "draft": {
       "title": "还没有智能体。",
       "description": "点击开始后，会先显示 {agent} 的选择。",
-      "descriptionNoKind": "点击开始后，会先显示第一个智能体的选择。",
       "starting": "{agent} 正在启动。",
       "none": "Cowork 找不到此工作项的首次启动。",
-      "failed": "无法打开 {agent} 的选择。",
-      "failedNoKind": "无法打开第一个智能体的选择。"
+      "failed": "无法打开 {agent} 的选择。"
     },
     "more": {
       "label": "此工作项的更多操作",

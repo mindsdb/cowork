@@ -7,12 +7,14 @@ import { documentStoreRequest } from '../../../../main/factory/library-document'
 import { PAGE_ACTION_RETRY_MS } from './pageActionQueue';
 import { ANCHOR_CONTEXT_MAX, ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART } from './anchorResolver';
 import type { PageImageResult } from './pageImages';
+import { uploadPastedImage } from './PageEditor';
+import type { PageImageUploadResult } from './pageImagePaste';
 import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
-import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
+  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  restoreVersion, savePageVersion, uploadPageImage, type FileRestore, type PastedImage, type PageActor, type PageDetail, type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
@@ -53,9 +55,11 @@ const SAVE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 const FILE_RESTORE_FIELDS = { confirmed: true } satisfies Record<keyof FileRestore, true>;
 /* The fields the Library reads to place rows, show file notices and refresh the reader. */
 const LIST_ITEM_FIELDS = {
-  trashed_at: true, purge_at: true, file_missing: true, file_link: true, remind_later: true,
+  trashed_at: true, file_missing: true, file_link: true, remind_later: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
+/* A stored pasted image, the image upload's answer. */
+const PASTED_IMAGE_FIELDS = { path: true, link: true, size: true, media_type: true } satisfies Record<keyof PastedImage, true>;
 
 /* What the paired sidecar holds for each mirror: its anchor limits, the
    fields of `ReportWrittenData`, and the actor kinds `concurrent_actor` and
@@ -83,7 +87,6 @@ interface SidecarContract {
   analysis_kinds: string[];
   page_save_fields: string[];
   deletable_kinds: string[];
-  trash_retention_days: number;
   action_receipt_retention_ms: number;
   page_list_item_fields: string[];
   page_list_fields: string[];
@@ -108,6 +111,13 @@ interface SidecarContract {
   window_proof_refusal: SidecarRefusal;
   /* What the page-file route answers when its read refuses with the code that keys it. */
   file_refusals: Record<'not_found' | 'too_large', SidecarRefusal | null>;
+  /* The fields and image types of the image upload's answer, the sidecar's
+     `PastedImage`, or null when the sidecar has none, and the multipart
+     fields the upload route declares. */
+  pasted_image: { fields: string[]; media_types: string[]; form: string[] } | null;
+  /* What the image upload route answers, in a desktop launch, to a paste
+     with the window's proof that its store refuses with the code that keys it. */
+  pasted_image_refusals: Record<string, SidecarRefusal>;
 }
 
 interface SidecarRefusal {
@@ -125,10 +135,10 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
+from cowork.factory import library_files
 from cowork.factory.library_actions import RECEIPT_RETENTION
 from cowork.factory.events import LibraryWatcherStoppedData, ReportWrittenData
 from cowork.factory.library import LibraryError
-from cowork.factory.library_files import LIBRARY_MAX_FILE_BYTES
 from cowork.factory.schemas import FACTORY_API_MARKER_MAX_CHARS, FACTORY_API_MARKER_PATTERN, factory_api_markers
 from cowork.factory.session_state import WAITING_ASK_KINDS
 
@@ -186,11 +196,42 @@ def save_refusal(code):
         request=None, save=routes.PageSave(base_version=1, body_markdown="x", save_id="${SAVE_ID}"),
     )
 
+#: The details store_pasted_image raises a refusal with: an image over the limit names the limit.
+PASTED_IMAGE_REFUSAL_DETAILS = {"too_large": {"max_bytes": factory.LIBRARY_MAX_FILE_BYTES}}
+
+def pasted_image_refusal(code):
+    # The image route's answer, in a desktop launch, to a paste that carries
+    # the window's proof and that the store refuses with code, as FastAPI
+    # parses the multipart upload, runs the route's dependencies and sends it.
+    # The upload sends one file under each field the route declares, and the
+    # stubbed store never reads its bytes.
+    app = FastAPI()
+    app.include_router(routes.router)
+    error = LibraryError(code, **PASTED_IMAGE_REFUSAL_DETAILS.get(code, {}))
+    with (
+        mock.patch.object(routes, "store_pasted_image", side_effect=error),
+        mock.patch.object(routes, "library_owner", return_value="owner"),
+        mock.patch.object(routes, "get_app_settings"),
+        mock.patch.object(routes.app_secret, "held_handoff", return_value=object()),
+        mock.patch.object(routes.app_secret, "window_proof_matches", return_value=True),
+    ):
+        response = TestClient(app).post(
+            routes.router.prefix + "/pg_1/images",
+            files={name: ("x.png", b"x", "image/png") for name in pasted_image_form},
+        )
+    return {"status": response.status_code, "body": response.json()}
+
 fields = ReportWrittenData.model_fields
 actor = fields.get("concurrent_actor")
 detail = next(route.response_model for route in routes.router.routes
               if isinstance(route, APIRoute) and route.path.endswith("/{page_id}") and "GET" in route.methods).model_fields
 watcher_status = routes.PageList.model_fields["watcher_stopped"].annotation
+pasted_image = getattr(library_files, "PastedImage", None)
+# The multipart fields the image route declares, each by the name a request sends it under.
+pasted_image_form = next(
+    [field.alias for field in route.dependant.body_params] for route in routes.router.routes
+    if isinstance(route, APIRoute) and route.path.endswith("/{page_id}/images") and "POST" in route.methods
+)
 print(json.dumps({
     "factory_api": {
         "markers": list(factory_api_markers()),
@@ -210,7 +251,7 @@ print(json.dumps({
         "reminder": sorted(contracts.PageReminder.model_fields),
     },
     "anchor": {name: getattr(contracts, name) for name in ("ANCHOR_QUOTE_MAX", "ANCHOR_QUOTE_PART", "ANCHOR_CONTEXT_MAX")},
-    "source": {name: getattr(factory, name) for name in ("FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH", "FACTORY_LIBRARY_ATTACHMENT_PATH", "FACTORY_LIBRARY_PAGES_PATH", "LIBRARY_MAX_BODY_BYTES", "LIBRARY_MAX_TITLE_CHARS", "LIBRARY_WATCH_ENTRY_LIMIT")},
+    "source": {name: getattr(factory, name) for name in ("FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH", "FACTORY_LIBRARY_ATTACHMENT_PATH", "FACTORY_LIBRARY_PAGES_PATH", "LIBRARY_MAX_BODY_BYTES", "LIBRARY_MAX_FILE_BYTES", "LIBRARY_MAX_TITLE_CHARS", "LIBRARY_WATCH_ENTRY_LIMIT")},
     "report_written_fields": sorted(fields),
     "concurrent_actor": sorted(literals(actor.annotation)) if actor else None,
     "page_actor_kinds": sorted(literals(contracts.PageActor.model_fields["kind"].annotation)),
@@ -223,7 +264,6 @@ print(json.dumps({
     "analysis_kinds": sorted(contracts.ANALYSIS_KINDS),
     "page_save_fields": sorted(routes.PageSave.model_fields),
     "deletable_kinds": sorted(contracts.DELETABLE_KINDS),
-    "trash_retention_days": contracts.TRASH_RETENTION.total_seconds() / 86400,
     "page_list_item_fields": sorted(contracts.PageListItem.model_fields),
     "page_list_fields": sorted(routes.PageList.model_fields),
     "watcher_stop_fields": sorted(routes.WatcherStopStatus.model_fields)
@@ -238,6 +278,7 @@ print(json.dumps({
     ),
     "refusals": {
         "kind_not_deletable": refusal(routes.move_library_page_to_trash, "trash_page", "kind_not_deletable"),
+        **{code: refusal(routes.delete_archived_library_page, "delete_archived", code) for code in ("not_archived", "page_file_unwritable")},
         "file_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_changed"),
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
@@ -245,9 +286,19 @@ print(json.dumps({
     "save_refusals": {code: save_refusal(code) for code in typing.get_args(factory.SaveRefusal)},
     "restore_refusals": {code: version_refusal(code) for code in ("page_file_read_only", "disk_full", "store_busy")},
     "window_proof_refusal": window_proof_refusal(),
+    "pasted_image": {
+        "fields": sorted(pasted_image.model_fields),
+        "media_types": sorted(literals(pasted_image.model_fields["media_type"].annotation)),
+        "form": pasted_image_form,
+    } if pasted_image else None,
+    # Each code the image route answers with its own status, and the page
+    # routes' not_found for a page gone or in the Trash.
+    "pasted_image_refusals": {
+        code: pasted_image_refusal(code) for code in (*routes._PASTED_IMAGE_REFUSALS, "not_found")
+    },
     "file_refusals": {
         "not_found": file_refusal(LibraryError("not_found")),
-        "too_large": file_refusal(LibraryError("too_large", max_bytes=LIBRARY_MAX_FILE_BYTES)),
+        "too_large": file_refusal(LibraryError("too_large", max_bytes=factory.LIBRARY_MAX_FILE_BYTES)),
     },
 }))
 `;
@@ -295,7 +346,7 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.factory_api).toEqual({
     markers: FACTORY_API_MARKERS, pattern: FACTORY_API_MARKER_PATTERN.source, max_chars: FACTORY_API_MARKER_MAX_CHARS,
   });
-  expect(contract.source).toEqual({ FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT });
+  expect(contract.source).toEqual({ FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT });
   expect(contract.anchor).toEqual({ ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART, ANCHOR_CONTEXT_MAX });
   expect(contract.report_written_fields).toEqual(expect.arrayContaining(Object.keys(READ_FIELDS)));
   expect(contract.concurrent_actor).toEqual([...PAGE_ACTOR_KINDS].sort());
@@ -309,7 +360,6 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.analysis_kinds).toEqual([...ANALYSIS_KINDS].sort());
   expect(contract.page_save_fields).toEqual(Object.keys(SAVE_FIELDS).sort());
   expect(contract.deletable_kinds).toEqual([...DELETABLE_KINDS].sort());
-  expect(contract.trash_retention_days).toBe(TRASH_RETENTION_DAYS);
   expect(contract.page_list_item_fields).toEqual(expect.arrayContaining(Object.keys(LIST_ITEM_FIELDS)));
   expect(contract.page_list_fields).toEqual(expect.arrayContaining(Object.keys(PAGE_LIST_FIELDS)));
   expect(contract.watcher_stop_fields).toEqual(Object.keys(WATCHER_STOP_FIELDS).sort());
@@ -380,11 +430,12 @@ function answered(refusals: Record<string, SidecarRefusal | null>, code: string)
   return received(answer);
 }
 
-it.skipIf(!sidecar)('sends Delete, Restore, Restore file and Save to routes the paired sidecar serves, and reads its 409 bodies', async () => {
+it.skipIf(!sidecar)('sends Archive, Restore, Delete, Restore file and Save to routes the paired sidecar serves, and reads its 409 bodies', async () => {
   const contract = readContract();
   vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
   await moveToTrash('pg_1');
   await restoreFromTrash('pg_1');
+  await deleteArchivedPage('pg_1');
   await restoreFile('pg_1');
   const written: PageWriteResult = { page_id: 'pg_1', version: 2, concurrent_with: null };
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(written, { status: 201 }));
@@ -398,16 +449,22 @@ it.skipIf(!sidecar)('sends Delete, Restore, Restore file and Save to routes the 
     init?.method, new URL(String(url)).pathname.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}'),
   ]);
   expect(sent).toEqual([
-    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/file'], ['POST', '/{page_id}/versions'],
+    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/delete'], ['POST', '/{page_id}/file'],
+    ['POST', '/{page_id}/versions'],
   ]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(sent));
 
-  const codes = ['kind_not_deletable', 'file_changed', 'file_state_changed', 'page_file_unreadable',
-    'page_file_not_text', 'page_file_too_large', 'page_file_link'];
+  const codes = ['kind_not_deletable', 'not_archived', 'page_file_unwritable', 'file_changed', 'file_state_changed',
+    'page_file_unreadable', 'page_file_not_text', 'page_file_too_large', 'page_file_link'];
   expect(contract.refusals).toEqual(Object.fromEntries(codes.map(code =>
     [code, { status: 409, body: { detail: { error: code } } }])));
   vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, 'kind_not_deletable'));
   await expect(moveToTrash('pg_1')).rejects.toMatchObject({ status: 409, code: 'kind_not_deletable' });
+  /* FactoryLibrary tells these two Delete refusals apart by the code. */
+  for (const code of ['not_archived', 'page_file_unwritable']) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
+    await expect(deleteArchivedPage('pg_1')).rejects.toMatchObject({ status: 409, code });
+  }
   for (const code of ['file_changed', 'file_state_changed'] as const) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
     await expect(restoreFile('pg_1')).resolves.toBe(code);
@@ -446,6 +503,63 @@ it.skipIf(!sidecar)('reads page images from the route the paired sidecar serves,
   const routes = sent.map(path => ['GET', path.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace(/^\/pg_1\/files\/.+$/, '/{page_id}/files/{path:path}')]);
   expect(routes).toEqual([['GET', '/{page_id}/files/{path:path}'], ['GET', '/{page_id}/files/{path:path}']]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(routes));
+}, 30_000);
+
+it.skipIf(!sidecar)('posts a pasted image to the route the paired sidecar serves, which desktop main binds to the page\'s store, and reads its answer', async () => {
+  const contract = readContract();
+  const stored: PastedImage = {
+    path: 'images/0123456789abcdef0123456789abcdef.png', link: '../images/0123456789abcdef0123456789abcdef.png',
+    size: 4, media_type: 'image/png',
+  };
+  vi.mocked(authFetch).mockReset();
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(stored, { status: 201 }));
+  await expect(uploadPageImage('pg_1', new Blob([new Uint8Array(4)], { type: 'image/png' }))).resolves.toEqual({ ok: true, image: stored });
+  /* The upload sends exactly the multipart fields the route declares. */
+  const form = vi.mocked(authFetch).mock.calls[0]?.[1]?.body;
+  expect(contract.pasted_image).toEqual({
+    fields: Object.keys(PASTED_IMAGE_FIELDS).sort(), media_types: [...PASTED_IMAGE_MEDIA_TYPES].sort(),
+    form: form instanceof FormData ? [...form.keys()] : form,
+  });
+  const sent = vi.mocked(authFetch).mock.calls.map(([url, init]) => [init?.method, new URL(String(url)).pathname]);
+  for (const [method, path] of sent) expect(documentStoreRequest(path!, method!)).toBe('write');
+  const routes = sent.map(([method, path]) => [method, path!.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}')]);
+  expect(routes).toEqual([['POST', '/{page_id}/images']]);
+  expect(contract.page_routes).toEqual(expect.arrayContaining(routes));
+}, 30_000);
+
+it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s image route answers as the paste\'s outcome', async () => {
+  const contract = readContract();
+  /* Each refusal names its code, and an image over the limit names the limit
+     too. A page gone or in the Trash answers the page routes' plain `not_found`. */
+  const coded = (status: number, error: string, details: object = {}): SidecarRefusal => ({
+    status, body: { detail: { error, ...details } },
+  });
+  expect(contract.pasted_image_refusals).toEqual({
+    too_large: coded(413, 'too_large', { max_bytes: LIBRARY_MAX_FILE_BYTES }),
+    unsupported_image: coded(415, 'unsupported_image'),
+    images_folder_link: coded(409, 'images_folder_link'),
+    images_folder_not_a_folder: coded(409, 'images_folder_not_a_folder'),
+    images_folder_read_only: coded(409, 'images_folder_read_only'),
+    disk_full: coded(507, 'disk_full'),
+    not_found: { status: 404, body: { detail: 'not_found' } },
+  });
+  /* The paste names the first two on its own, and gives the reason of each
+     other in its red line. */
+  const failed = (reason: string): PageImageUploadResult => ({ ok: false, refusal: 'failed', reason });
+  const outcomes: [string, PageImageUploadResult][] = [
+    ['too_large', { ok: false, refusal: 'too_large' }],
+    ['unsupported_image', { ok: false, refusal: 'unsupported' }],
+    ['images_folder_link', failed('the project’s images folder is a link')],
+    ['images_folder_not_a_folder', failed('the project’s images folder is a file, not a folder')],
+    ['images_folder_read_only', failed('the project’s images folder is read-only')],
+    ['disk_full', failed('the disk is full')],
+    ['not_found', failed('the page no longer exists')],
+  ];
+  const file = new File([new Uint8Array(4)], 'a.png', { type: 'image/png' });
+  for (const [code, outcome] of outcomes) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.pasted_image_refusals, code));
+    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual(outcome);
+  }
 }, 30_000);
 
 it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers as the page bar\'s reason', async () => {

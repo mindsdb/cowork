@@ -8,6 +8,7 @@
  * blocks that agents added. WorkItemPage draws it.
  */
 import { LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemEvent } from '../../../../shared/factory-contract';
+import { agentStep } from '../../../../shared/factory-worktree';
 import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
@@ -57,21 +58,6 @@ export function workItemFindings(entry: Pick<InboxEntry, 'item'>, pages: readonl
   return pages
     .filter(page => page.work_item_id === item.id && page.page_id !== item.notes_page_id && !page.trashed_at)
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
-}
-
-type StepAgent = Pick<InboxAgent, 'session_id' | 'flow_agent'>;
-
-/* An agent's current step, on its row here and on its own page: its part's
-   step, else the work item's step while the agent is the newest one of the
-   work item's current flow agent. `agents` is the work item's agents in
-   its order (workItemAgents). */
-export function agentStep(item: Pick<WorkItem, 'parts' | 'flow_step' | 'agent_step'>, agents: readonly StepAgent[],
-  agent: StepAgent): string | null {
-  const part = item.parts.find(candidate => candidate.session_id === agent.session_id);
-  if (part?.agent_step) return part.agent_step;
-  if (agent.flow_agent !== item.flow_step) return null;
-  const newest = agents.filter(candidate => candidate.flow_agent === agent.flow_agent).at(-1);
-  return newest?.session_id === agent.session_id ? item.agent_step : null;
 }
 
 /* The work item's ticket: its first Linear source, else its first GitHub

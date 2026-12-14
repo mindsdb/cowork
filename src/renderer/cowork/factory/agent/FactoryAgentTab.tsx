@@ -13,17 +13,19 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
+import { agentStep, workItemAgents } from '../../../../shared/factory-worktree';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
 import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, stoppedStartAgain, workItemAgents } from '../inbox/inboxModel';
-import { agentStep } from '../inbox/workItemView';
+import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
+import { SendRecordList } from '../queue/SendRecordList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
@@ -350,7 +352,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={view === 'terminal' && (terminalAlone || chatIsTerminal)} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={view === 'terminal' && (terminalAlone || chatIsTerminal)} agentName={() => title}
+          agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
@@ -374,7 +377,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
-        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        {/* An approved plan's input that came back unsent, what became of the
+            messages Chat typed into the agent's tab, and what waits to be
+            typed, at the Terminal's foot. */}
+        <ReturnedPlanInputs sessionId={sessionId} agent={title} className="mx-[22px] mt-2" />
+        <SendRecordList sessionId={sessionId} box="chat_view" agent={title}
+          className="mx-[22px] mt-2 max-h-[30%] shrink-0 overflow-y-auto overscroll-contain" />
         <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--terminal mx-[22px] mb-2 mt-2" />
       </TabPanel>}
       <TabPanel value="history" className="factory-agent-tab__history flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">

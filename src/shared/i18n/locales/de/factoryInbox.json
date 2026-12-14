@@ -51,7 +51,7 @@
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
     "note": "Notiz zum ausgewählten Text",
-    "toggleTray": "Ablage öffnen oder schließen",
+    "togglePanel": "Rechten Bereich öffnen oder schließen",
     "sendTray": "Notizen der Ablage senden",
     "oldestAsk": "Älteste Anfrage öffnen",
     "hideSidebar": "Seitenleiste ausblenden",
@@ -265,6 +265,12 @@
     "ops": "Betrieb",
     "architecture": "Architektur",
     "general": "Allgemein"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, gewählt von „Arbeit starten“",
+    "change": "Ändern",
+    "named": "Art: {kind}",
+    "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
   },
   "priority": {
     "1": "Dringend",
@@ -557,11 +563,9 @@
     "draft": {
       "title": "Noch kein Agent.",
       "description": "Starten zeigt zuerst die Auswahl für {agent}.",
-      "descriptionNoKind": "Starten zeigt zuerst die Auswahl für den ersten Agenten.",
       "starting": "{agent} startet.",
       "none": "Cowork findet den ersten Start dieses Arbeitselements nicht.",
-      "failed": "Die Auswahl für {agent} konnte nicht geöffnet werden.",
-      "failedNoKind": "Die Auswahl für den ersten Agenten konnte nicht geöffnet werden."
+      "failed": "Die Auswahl für {agent} konnte nicht geöffnet werden."
     },
     "more": {
       "label": "Mehr zu diesem Arbeitselement",

@@ -71,7 +71,6 @@ function FactorySearchModal({ open, onClose, openView, models, searchStore }) {
           <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> {t('shell:search.toNavigate')}</span>
           <span><Kbd>↵</Kbd> {t('shell:search.toOpen')}</span>
           <span><Kbd>esc</Kbd> {t('shell:search.toClose')}</span>
-          <span className="ml-auto">{t('search.onlyThisList')} <Kbd>/</Kbd></span>
         </CommandFooter>
       </Command>
     </Modal>

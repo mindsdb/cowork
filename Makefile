@@ -125,7 +125,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
-	  tests/factory/test_library_page_files.py tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
+	  tests/factory/test_library_page_files.py tests/factory/test_library_pasted_images.py \
+	  tests/factory/test_library_page_file_path.py tests/factory/test_release_gate_both_ways.py \
 	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
 	  tests/factory/test_wrap_up.py tests/factory/test_wrap_up_hooks.py tests/factory/test_engine_wrap_up.py tests/factory/test_resume_card.py \
 	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
@@ -148,7 +149,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
-	  tests/factory/test_coordinator.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
+	  tests/factory/test_coordinator*.py tests/factory/test_new_work_coordinator.py tests/test_factory_version.py \
+	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
 	  tests/factory/test_next_agent_http.py tests/factory/test_next_agent_both_ways.py \
@@ -158,7 +160,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_claude_hook_mapping.py tests/factory/test_claude_transcript.py tests/factory/test_factory_hooks_transport.py \
 	  tests/factory/test_claude_hook_integration.py tests/factory/test_claude_hook_run_boundaries.py \
 	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
-	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
+	  tests/factory/test_claude_dialog_asks.py tests/factory/test_dialog_asks_both_ways.py \
+	  tests/factory/test_claude_2_1_337_recordings.py tests/factory/test_claude_hook_decisions.py \
+	  tests/factory/test_requires_user_interaction_fixture.py tests/factory/test_claude_dialog_takeover.py \
+	  tests/factory/test_launch_frame.py tests/factory/test_claude_permission_grants.py tests/factory/test_claude_permission_verdict.py \
+	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py tests/factory/test_otlp_hosted_pricing.py tests/factory/test_claude_proxy_rollback.py \
 	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py tests/factory/test_harness_memory_reads.py \
 	  tests/factory/test_mail*.py \
@@ -175,7 +181,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
+	  tests/factory/test_tray_*.py tests/factory/test_send_records.py tests/factory/test_sign_off_line.py tests/factory/test_sign_off_both_ways.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \

@@ -113,18 +113,24 @@ export interface ResumePermissionInput {
   readonly pick: PermissionModeFlag | null;
   /* lastPermissionMode's reading of the transcript (transcript-mode.ts).
      Shift+Tab fires no hook, and Claude Code writes the transcript's entry,
-     so a mode found there wins over the hook's value. */
+     so a mode found there wins over the hook's value, plan aside. */
   readonly transcriptMode: TranscriptMode;
-  /* The mode the last hook reported (RelaunchAnswer.permission_mode). */
+  /* The mode the last hook reported (RelaunchAnswer.permission_mode). Claude
+     Code writes the transcript's entry only at its next metadata flush, so
+     after EnterPlanMode, or a go on the plan, the entry still names the mode
+     before it, while the hook's value is exact from the first hook after. */
   readonly hookMode: PermissionModeFlag | null;
 }
 
-/* The relaunch's --permission-mode: the agent's own pick, else `default`
-   when the last mode was Claude Code's manual mode, which a launch without
-   the flag would replace with the user's default mode, else none. An
+/* The relaunch's --permission-mode: `plan` while the last hook reported
+   plan mode, so an agent waiting on its plan's go keeps waiting after a
+   restore or Resume, whatever its pick. Else the agent's own pick, else
+   `default` when the last mode was Claude Code's manual mode, which a launch
+   without the flag would replace with the user's default mode, else none. An
    unreadable transcript may hold a Shift+Tab into manual mode that the hook
    never saw, so it passes `default` too, the stricter of the two. */
 export function resumePermissionMode(input: ResumePermissionInput): PermissionModeFlag | null {
+  if (input.hookMode === 'plan') return 'plan';
   if (input.pick !== null) return input.pick;
   const { transcriptMode } = input;
   if (transcriptMode.kind === 'unreadable') return 'default';

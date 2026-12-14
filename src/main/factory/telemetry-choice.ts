@@ -20,8 +20,9 @@
  * telemetry on or route it, so they aren't read. Server-managed settings come
  * with the user's sign-in, which Cowork never reads.
  *
- * Only enablement, selectors and destination keys are read. A settings file is parsed whole, and
- * every other key and value is dropped at once, never logged or stored.
+ * The choice uses only enablement, selectors and destination keys. A hosted
+ * tab can also inherit the personal exporter's OTEL options in its process
+ * environment. They stay in memory and never enter Cowork's session files.
  *
  * A settings file that is there but can't be read or parsed gives a typed
  * failure, never 'cowork', since Cowork can't tell whether it turns the
@@ -35,8 +36,9 @@
 import { execFile } from 'node:child_process';
 import * as os from 'os';
 import * as path from 'path';
-import { diskConfigFiles, managedConfigFiles, readConfigBytes } from './permission-keys';
+import { diskConfigFiles, managedConfigFiles, parseClaudeConfig, readConfigBytes } from './permission-keys';
 import type { TelemetryChoice } from '../../shared/factory-contract';
+import { sanitizedParentEnv } from '../agent-env';
 import { envKey, managedSettingsDir } from '../coding-resume';
 
 export type { TelemetryChoice };
@@ -109,20 +111,27 @@ function telemetryValues(env: Record<string, unknown>, platform: NodeJS.Platform
   return values;
 }
 
-function layerFromJson(text: string, file: string, platform: NodeJS.Platform): SettingsLayer {
+function layerFromJson(text: string, file: string, platform: NodeJS.Platform, includeExporterEnv = false): SettingsLayer {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseClaudeConfig(text, true);
   } catch {
     return { ok: false, reason: 'invalid', file };
   }
   if (!isObject(parsed)) return { ok: false, reason: 'invalid', file };
   if (parsed.env === undefined) return { ok: true, values: {} };
   if (!isObject(parsed.env)) return { ok: false, reason: 'invalid', file };
-  return { ok: true, values: telemetryValues(parsed.env, platform) };
+  if (!includeExporterEnv) return { ok: true, values: telemetryValues(parsed.env, platform) };
+  const values: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(parsed.env)) {
+    const name = platform === 'win32' ? key.toUpperCase() : key;
+    const value = settingsValue(raw);
+    if ((name === ENABLE || /^OTEL_[A-Z0-9_]+$/.test(name)) && value !== undefined) values[name] = value;
+  }
+  return { ok: true, values };
 }
 
-async function readSettingsLayer(file: string, platform: NodeJS.Platform): Promise<SettingsLayer> {
+async function readSettingsLayer(file: string, platform: NodeJS.Platform, includeExporterEnv = false): Promise<SettingsLayer> {
   let text: string;
   try {
     text = await diskConfigFiles.readText(file, SETTINGS_FILE_LIMIT);
@@ -130,7 +139,7 @@ async function readSettingsLayer(file: string, platform: NodeJS.Platform): Promi
     if (ABSENT_CODES.has((error as NodeJS.ErrnoException).code ?? '')) return { ok: true, values: {} };
     return { ok: false, reason: 'unreadable', file };
   }
-  return layerFromJson(text, file, platform);
+  return layerFromJson(text, file, platform, includeExporterEnv);
 }
 
 /* Convert the bytes already read from the pinned file. plutil must never
@@ -161,7 +170,7 @@ async function readProfileLayer(file: string, convert: (bytes: Buffer) => Promis
 }
 
 /* The managed and user settings layers, highest first. */
-async function settingsLayers(sources: TelemetrySources, platform: NodeJS.Platform): Promise<SettingsLayer[]> {
+async function settingsLayers(sources: TelemetrySources, platform: NodeJS.Platform, user?: SettingsLayer): Promise<SettingsLayer[]> {
   const layers: SettingsLayer[] = [];
   if (platform === 'darwin') {
     const base = sources.preferencesDir ?? '/Library/Managed Preferences';
@@ -177,17 +186,49 @@ async function settingsLayers(sources: TelemetrySources, platform: NodeJS.Platfo
     return [...layers, { ok: false, reason: 'unreadable', file: path.join(managedDir, 'managed-settings.d') }];
   }
   for (const file of managedFiles) layers.push(await readSettingsLayer(file, platform));
-  layers.push(await readSettingsLayer(path.join(sources.configDir, 'settings.json'), platform));
+  layers.push(user ?? await readSettingsLayer(path.join(sources.configDir, 'settings.json'), platform));
   return layers;
+}
+
+/** A hosted tab gets a separate Claude profile. Carry the personal exporter's
+ * settings into that process and read the choice against the actual profile.
+ * A project with its own collector supplies its own destination and headers. */
+export async function hostedTelemetryEnvironment(sources: TelemetrySources, hostedDir: string): Promise<{
+  env: Record<string, string>; choice: TelemetryChoice;
+}> {
+  const platform = sources.platform ?? process.platform;
+  const [personal, hosted] = await Promise.all([
+    readSettingsLayer(path.join(sources.configDir, 'settings.json'), platform, true),
+    readSettingsLayer(path.join(hostedDir, 'settings.json'), platform),
+  ]);
+  const env = { ...sources.tabEnv };
+  if (!personal.ok || !hosted.ok) return { env, choice: TELEMETRY_WHEN_UNREADABLE };
+  const inherited = { ...telemetryValues(env, platform), ...personal.values };
+  const changedDestination = ENDPOINTS.some(name => {
+    const destination = hosted.values[name]?.trim();
+    return destination && destination !== inherited[name]?.trim();
+  });
+  for (const [name, value] of Object.entries(sanitizedParentEnv(personal.values, { forClaudeCode: true }))) {
+    if (value === undefined || (changedDestination && name !== ENABLE && !SELECTORS.some(selector => selector === name))) continue;
+    env[envKey(env, name) ?? name] = value;
+  }
+  const layers = await settingsLayers({ ...sources, configDir: hostedDir }, platform, hosted);
+  const read = choiceFromLayers(env, layers);
+  const choice = read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
+  // Personal headers and options belong to the user's exporter alone.
+  return { env: choice === 'user_exporter' ? env : { ...sources.tabEnv }, choice };
 }
 
 export async function readTelemetryChoice(sources: TelemetrySources): Promise<TelemetryChoiceRead> {
   const platform = sources.platform ?? process.platform;
-  const layers = await settingsLayers(sources, platform);
+  return choiceFromLayers(sources.tabEnv, await settingsLayers(sources, platform));
+}
+
+function choiceFromLayers(tabEnv: Readonly<Record<string, string>>, layers: SettingsLayer[]): TelemetryChoiceRead {
   const effective: TelemetryValues = {};
   for (const name of TELEMETRY_KEYS) {
-    const key = envKey(sources.tabEnv, name);
-    if (key !== undefined) effective[name] = sources.tabEnv[key];
+    const key = envKey(tabEnv, name);
+    if (key !== undefined) effective[name] = tabEnv[key];
   }
   // Lowest first, so each higher scope's value replaces the one below it.
   for (const layer of [...layers].reverse()) {

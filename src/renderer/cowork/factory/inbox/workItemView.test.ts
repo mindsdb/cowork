@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
+import { agentStep } from '../../../../shared/factory-worktree';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, agentStep, costSummary, creatorAgent, inFilter, labelBlocks, plainLine, stepRows,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, labelBlocks, plainLine, stepRows,
   ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
 } from './workItemView';
 
@@ -31,7 +32,7 @@ function entryOf(agents: InboxAgent[] = [startWork, build, anton], asks = [planA
 function page(id: string, writer: string | null, updatedMinutesAgo: number, fields: Partial<PageSummary> = {}): PageSummary {
   return { page_id: id, project_id: 'p1', project_name: 'general', kind: 'findings', title: 'Page ' + id, path: id + '.md',
     writer_session_id: writer, writer_flow_agent: null, work_item_id: ID, work_item_title: 'Add retry to the sync job',
-    head_version: 1, updated_at: minutesAgo(updatedMinutesAgo), read_at: null, asked: null, trashed_at: null, purge_at: null,
+    head_version: 1, updated_at: minutesAgo(updatedMinutesAgo), read_at: null, asked: null, trashed_at: null,
     file_missing: false, ...fields };
 }
 

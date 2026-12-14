@@ -1,12 +1,14 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TraySendRow, TraySendState } from '../../../../shared/factory-contract';
 import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
 import { ListGroup } from '../../components/collection';
 import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
+import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { AgentRow, CoordinatorRow, coordinatorsDot, type AgentRowProps } from './AgentRow';
 
@@ -827,5 +829,52 @@ describe("an agent's queue under its row", () => {
     const list = screen.getByRole('region', { name: 'Queued for Coordinator:' });
     expect(list.closest('[data-session-id]')).toHaveAttribute('data-session-id', 'coord');
     expect(screen.getAllByRole('region', { name: /^Queued for/ })).toEqual([list]);
+  });
+});
+
+describe('an Agents row while the agent reads a tray send', () => {
+  function traySend(id: string, state: TraySendState, more: Partial<TraySendRow> = {}): TraySendRow {
+    return {
+      send_id: id, page_id: 'pg', project_id: 'p1', session_id: 'n1', agent_name: 'build-1', state, reason: null, note_count: 2,
+      created_at: minutesAgo(9), updated_at: minutesAgo(4), read_at: null, answered_at: null, resolved_at: null, reply: null,
+      answered_version: null, closed: false, notes: [], work_item_id: null, sent_notes: [], sent_message: null, ...more,
+    };
+  }
+  /* The window's open sends, as the store answers them. */
+  function withSends(sends: TraySendRow[], row: InboxAgent) {
+    const store = { subscribe: () => () => {}, getState: () => sends };
+    return <OpenTraySendsProvider value={store}>{rowOf(row)}</OpenTraySendsProvider>;
+  }
+  const idle: InboxAgent = { ...build, group: 'idle', state: 'idle', line_code: 'idle' };
+
+  it('says it works on the notes, counting from the send’s read time, in the progress tone', () => {
+    render(withSends([traySend('s1', 'read', { read_at: minutesAgo(4) })], build));
+    const line = screen.getByText('Working on your notes, from the tray · 4 min');
+    expect(line).toHaveAttribute('data-tray-reading');
+    expect(line.className).toContain('--accent');
+  });
+
+  it('follows the send alone, never the writer’s own state', () => {
+    render(withSends([traySend('s1', 'read', { read_at: minutesAgo(12) })], idle));
+    expect(screen.getByText('Working on your notes, from the tray · 12 min')).toBeVisible();
+  });
+
+  it('keeps a stop under way, with Stop now, over the tray line', () => {
+    const stopping: InboxAgent = { ...build, group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' };
+    render(withSends([traySend('s1', 'read', { read_at: minutesAgo(4) })], stopping));
+    expect(screen.queryByText(/from the tray/)).toBeNull();
+    expect(screen.getByText('Stopping… writing its note')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Stop now' })).toBeVisible();
+  });
+
+  it('shows its normal text once no send to it is in `read`', () => {
+    const limited: InboxAgent = { ...build, group: 'needs_you', state: 'limit_reached', line_code: 'limit_reached' };
+    render(withSends([
+      traySend('s1', 'answered', { read_at: minutesAgo(4) }),
+      traySend('s2', 'needs_attention', { reason: 'writer_limited', read_at: minutesAgo(3) }),
+      traySend('s3', 'read', { session_id: 'w1', read_at: minutesAgo(2) }),
+    ], limited));
+    expect(screen.queryByText(/from the tray/)).toBeNull();
+    expect(screen.getByText('Hit a usage limit. It may go on by itself at the reset.')).toBeVisible();
   });
 });

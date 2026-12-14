@@ -49,7 +49,7 @@ it('keeps a surviving agent the pane shows, with its work item a step back', () 
   const { result } = boot(open(open(initialWorkspace(), item), agent), false);
   const shown = result.current.panes.route!;
   expect(toasts.add).not.toHaveBeenCalled();
-  act(() => result.current.restore.report(shown, 'ready', 'Build'));
+  act(() => result.current.restore.report(shown, { outcome: 'ready', title: 'Build' }));
   expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:12', 'agent:build']);
   expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1', description: undefined });
 });
@@ -58,7 +58,7 @@ it('shows the surviving work item when its page is gone, and keeps the other pan
   const layout = open(open(open(initialWorkspace(), item), page), { kind: 'agents' }, true);
   const { result } = boot(layout);
   const shown = result.current.panes.layout.panes[0].history[2];
-  act(() => result.current.restore.report(shown, 'missing'));
+  act(() => result.current.restore.report(shown, { outcome: 'missing' }));
   expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:12']);
   expect(result.current.panes.layout.activePane).toBe(1);
   expect(result.current.panes.route?.kind).toBe('agents');
@@ -76,9 +76,9 @@ it.each([true, false])('drops a gone page and then its gone work item when the p
   act(() => result.current.panes.replaceLayout(nested));
   rerender({ loaded: false, count: 1 });
   const shown = result.current.panes.route!;
-  if (pageFirst) act(() => result.current.restore.report(shown, 'missing'));
+  if (pageFirst) act(() => result.current.restore.report(shown, { outcome: 'missing' }));
   rerender({ loaded: true, count: 1 });
-  if (!pageFirst) act(() => result.current.restore.report(shown, 'missing'));
+  if (!pageFirst) act(() => result.current.restore.report(shown, { outcome: 'missing' }));
   expect(steps(result.current.panes.layout)).toEqual(['welcome']);
   expect(toasts.add).toHaveBeenLastCalledWith({ title: 'workspace.restored:1', description: 'workspace.gone:2' });
 });
@@ -86,10 +86,10 @@ it.each([true, false])('drops a gone page and then its gone work item when the p
 it('leaves a failed view in place for Retry or Back, and drops it only after a confirmed absence', async () => {
   const { result } = boot(open(initialWorkspace(), page));
   const shown = result.current.panes.route!;
-  act(() => result.current.restore.report(shown, 'error'));
+  act(() => result.current.restore.report(shown, { outcome: 'error' }));
   expect(result.current.panes.route).toBe(shown);
   expect(toasts.add).toHaveBeenLastCalledWith({ title: 'workspace.restored:1', description: undefined });
-  act(() => result.current.restore.report(shown, 'missing'));
+  act(() => result.current.restore.report(shown, { outcome: 'missing' }));
   await waitFor(() => expect(result.current.panes.route?.kind).toBe('welcome'));
   expect(toasts.add).toHaveBeenLastCalledWith({ title: 'workspace.restored:1', description: 'workspace.gone:1' });
 });
@@ -97,11 +97,11 @@ it('leaves a failed view in place for Retry or Back, and drops it only after a c
 it('settles a successful retry once and leaves later changes to the open view', () => {
   const { result } = boot(open(initialWorkspace(), page));
   const shown = result.current.panes.route!;
-  act(() => result.current.restore.report(shown, 'error'));
-  act(() => result.current.restore.report(shown, 'ready', 'Plan', { id: '12', title: 'Fix login' }));
+  act(() => result.current.restore.report(shown, { outcome: 'error' }));
+  act(() => result.current.restore.report(shown, { outcome: 'ready', title: 'Plan', workItem: { id: '12', title: 'Fix login' } }));
   expect(result.current.restore.title(shown)).toBe('Plan');
   expect(result.current.restore.page(shown)?.workItem).toEqual({ id: '12', title: 'Fix login' });
-  act(() => result.current.restore.report(shown, 'missing'));
+  act(() => result.current.restore.report(shown, { outcome: 'missing' }));
   expect(result.current.panes.route).toBe(shown);
   expect(toasts.add).toHaveBeenCalledOnce();
 });
@@ -109,13 +109,13 @@ it('settles a successful retry once and leaves later changes to the open view', 
 it('keeps a work item absent from a stale snapshot, and ignores a report for a view no longer in the history', () => {
   const { result } = boot(open(open(initialWorkspace(), item), page), false, true);
   const shown = result.current.panes.route!;
-  act(() => result.current.restore.report(shown, 'error'));
+  act(() => result.current.restore.report(shown, { outcome: 'error' }));
   expect(result.current.panes.route).toBe(shown);
   act(() => {
     result.current.panes.history(-1);
     result.current.panes.open({ kind: 'library' });
   });
-  act(() => result.current.restore.report(shown, 'missing', 'Stale'));
+  act(() => result.current.restore.report(shown, { outcome: 'missing', title: 'Stale' }));
   expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:12', 'library']);
   expect(result.current.restore.title(shown)).toBeUndefined();
   expect(toasts.add.mock.calls.some(([toast]) => Boolean(toast.description))).toBe(false);
@@ -126,7 +126,7 @@ it('produces no restore toast on a fresh home and ignores callbacks from an earl
   const stale = result.current.restore.report;
   rerender({ scope: 'other', count: 0 });
   act(() => result.current.panes.open(page));
-  act(() => stale(page, 'missing', 'Earlier account'));
+  act(() => stale(page, { outcome: 'missing', title: 'Earlier account' }));
   expect(result.current.panes.route).toBe(page);
   expect(result.current.restore.title(page)).toBeUndefined();
   expect(toasts.add).not.toHaveBeenCalled();

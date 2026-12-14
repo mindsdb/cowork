@@ -51,7 +51,7 @@
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
     "note": "Anotar el texto seleccionado",
-    "toggleTray": "Abrir o cerrar la bandeja",
+    "togglePanel": "Abrir o cerrar el panel derecho",
     "sendTray": "Enviar las notas de la bandeja",
     "oldestAsk": "Abrir la solicitud más antigua",
     "hideSidebar": "Ocultar la barra lateral",
@@ -265,6 +265,12 @@
     "ops": "Operaciones",
     "architecture": "Arquitectura",
     "general": "General"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, elegido por Iniciar trabajo",
+    "change": "Cambiar",
+    "named": "Tipo: {kind}",
+    "fixed": "El tipo de trabajo ya no se puede cambiar."
   },
   "priority": {
     "1": "Urgente",
@@ -557,11 +563,9 @@
     "draft": {
       "title": "Todavía no hay ningún agente.",
       "description": "Iniciar muestra primero las elecciones de {agent}.",
-      "descriptionNoKind": "Iniciar muestra primero las elecciones del primer agente.",
       "starting": "{agent} se está iniciando.",
       "none": "Cowork no encuentra el primer inicio de este elemento de trabajo.",
-      "failed": "No se pudieron abrir las elecciones de {agent}.",
-      "failedNoKind": "No se pudieron abrir las elecciones del primer agente."
+      "failed": "No se pudieron abrir las elecciones de {agent}."
     },
     "more": {
       "label": "Más opciones para este elemento de trabajo",

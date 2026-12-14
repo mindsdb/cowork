@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FactoryCoordinatorSession } from '../../../../shared/factory-contract';
+
+const host = vi.hoisted(() => ({ launch: vi.fn(), resumeStopped: vi.fn() as ReturnType<typeof vi.fn> | undefined }));
+vi.mock('../../../platform/host', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
+}));
+vi.mock('../work/newWorkCoordinator', () => ({ readNewWorkCoordinator: vi.fn(), newWorkCoordinatorChanges: () => () => {} }));
+vi.mock('./coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
+
+import { startCoordinator } from './coordinatorApi';
+import { bringCoordinator, coordinatorStep, sameCoordinatorStep } from './coordinatorOnStart';
+import { heldCoordinatorStart } from './heldStart';
+
+const PROJECT = '09aca8eb-f48a-46a9-8771-b97447cbd320';
+const session: FactoryCoordinatorSession = {
+  session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-alpha', state: 'stopped',
+  launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'codex_tab',
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  host.resumeStopped = vi.fn();
+});
+
+describe('coordinatorStep', () => {
+  it('starts a coordinator when the project has none', () => {
+    expect(coordinatorStep(null, false)).toEqual({ kind: 'start' });
+  });
+
+  it('resumes a Stopped coordinator whose process runs nowhere here', () => {
+    expect(coordinatorStep(session, false)).toEqual({ kind: 'resume', session });
+  });
+
+  it('resumes a coordinator whose process failed', () => {
+    expect(coordinatorStep({ ...session, state: 'failed' }, false)).toEqual({ kind: 'resume', session: { ...session, state: 'failed' } });
+  });
+
+  it('leaves a Stopped coordinator whose process still runs here', () => {
+    expect(coordinatorStep(session, true)).toBeNull();
+  });
+
+  it.each(['starting', 'working', 'idle', 'needs_you', 'stopping'] as const)('leaves a coordinator that is %s', state => {
+    expect(coordinatorStep({ ...session, state }, false)).toBeNull();
+  });
+});
+
+describe('sameCoordinatorStep', () => {
+  const resume = { kind: 'resume' as const, session };
+  it.each([
+    ['no step and no step', null, null, true],
+    ['a start and a start', { kind: 'start' as const }, { kind: 'start' as const }, true],
+    ['a resume of the same launch, failed since', resume, { kind: 'resume' as const, session: { ...session, state: 'failed' as const } }, true],
+    ['no step and a start', null, { kind: 'start' as const }, false],
+    ['a start and a resume', { kind: 'start' as const }, resume, false],
+    ['a resume of another launch', resume, { kind: 'resume' as const, session: { ...session, launch_seq: 8 } }, false],
+  ])('answers for %s', (_label, a, b, same) => {
+    expect(sameCoordinatorStep(a, b)).toBe(same);
+    expect(sameCoordinatorStep(b, a)).toBe(same);
+  });
+});
+
+describe('bringCoordinator', () => {
+  const started = { kind: 'started' as const, receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
+
+  it('starts one on the start card’s picks and launches its go', async () => {
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' })).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledWith({
+      request_id: expect.any(String), project_id: PROJECT, pick: { model: null, effort: null, ultracode: false }, memory_level: null,
+    });
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, { checkContext: { projectId: PROJECT, flowAgent: 'coordinator' } });
+  });
+
+  it.each(['mindshub', 'own_login', null, undefined] as const)('resumes a cold Claude coordinator on its saved payer %s', async launch_mode => {
+    host.resumeStopped!.mockResolvedValue({ ok: true });
+    const saved = { ...session, harness: 'claude_code' as const, launch_mode };
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session: saved })).resolves.toBe(true);
+    expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(session.session_id, {
+      launchSeq: session.launch_seq, harness: 'claude_code', ...(launch_mode === 'mindshub' && { hostedProjectId: PROJECT }),
+    });
+  });
+
+  it('launches with the warnings the Start box showed, so only one it didn’t show holds the go', async () => {
+    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [warning])).resolves.toBe(true);
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, {
+      acknowledgedWarnings: [warning], checkContext: { projectId: PROJECT, flowAgent: 'coordinator' },
+    });
+  });
+
+  it('counts one another start began as running, and launches nothing', async () => {
+    vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' })).resolves.toBe(true);
+    expect(host.launch).not.toHaveBeenCalled();
+  });
+
+  it('answers false when the launch is refused or the start throws', async () => {
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: false, refusal: { code: 'checks_failed' } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' })).resolves.toBe(false);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    await expect(bringCoordinator(PROJECT, { kind: 'start' })).resolves.toBe(false);
+  });
+
+  it('resumes a Stopped one on its own launch and harness', async () => {
+    host.resumeStopped!.mockResolvedValue({ ok: true });
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(true);
+    expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(session.session_id, { launchSeq: 7, harness: 'codex_tab' });
+    expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('counts a resume whose tab already runs as running', async () => {
+    host.resumeStopped!.mockResolvedValue({ ok: false, reason: 'running' });
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(true);
+  });
+
+  it.each([
+    ['a tab row the sidecar hasn’t confirmed yet', { code: 'row_pending', sessionId: 's1' }, 'c4f1a2b3-0000-4000-8000-000000000001'],
+    ['another start’s coordinator the go check found open', { code: 'go_refused', go: 'coordinator_running' }, 'c4f1a2b3-0000-4000-8000-000000000002'],
+  ])('counts %s as running', async (_label, refusal, project) => {
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: false, refusal });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+  });
+
+  it('holds a go a launch check refused, and launches that go on the next Start rather than recording another', async () => {
+    const project = 'c4f1a2b3-0000-4000-8000-000000000003';
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(false);
+    expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: { model: null, effort: null, ultracode: false } });
+    host.launch.mockResolvedValueOnce({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledOnce();
+    expect(host.launch.mock.calls.map(call => call[0])).toEqual(['coordinator-ask', 'coordinator-ask']);
+    expect(heldCoordinatorStart(project)).toBeNull();
+  });
+
+  it('sends a start whose answer was lost again with its request_id', async () => {
+    const project = 'c4f1a2b3-0000-4000-8000-000000000004';
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(false);
+    await expect(bringCoordinator(project, { kind: 'start' })).resolves.toBe(true);
+    const [first, second] = vi.mocked(startCoordinator).mock.calls.map(([body]) => body);
+    expect(second).toEqual(first);
+    /* Once answered, the next start is a new request. */
+    vi.mocked(startCoordinator).mockResolvedValueOnce(started);
+    await bringCoordinator(project, { kind: 'start' });
+    expect(vi.mocked(startCoordinator).mock.calls[2][0].request_id).not.toBe(first.request_id);
+  });
+
+  it('answers false for a refused resume, and for a shell with no resume', async () => {
+    host.resumeStopped!.mockResolvedValue({ ok: false, reason: 'not_found' });
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
+    host.resumeStopped = undefined;
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
+  });
+});

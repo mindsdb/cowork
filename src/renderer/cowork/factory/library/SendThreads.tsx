@@ -4,6 +4,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
+import { stalledLine } from './sendStateWords';
 import type { ReaderTray } from './trayReader';
 import './tray.css';
 
@@ -19,6 +20,9 @@ export interface SendThreadCardProps {
   passages: readonly ThreadPassage[];
   /* The text the send typed, shown in place of the passages. */
   message?: string | null;
+  /* What sits between the passages and the reply, such as the Library's
+     line for a stalled send. */
+  status?: ReactNode;
   /* The name the reply goes under. */
   writer: string;
   reply: string | null;
@@ -30,12 +34,13 @@ export interface SendThreadCardProps {
    the message the send typed, then the reply under its writer's name. The
    Library's margin quotes a send's first passage, and a work item's
    Activity quotes every passage the send carried. */
-export function SendThreadCard({ sendId, passages, message = null, writer, reply, children }: SendThreadCardProps) {
+export function SendThreadCard({ sendId, passages, message = null, status, writer, reply, children }: SendThreadCardProps) {
   return <article tabIndex={-1} aria-label={passages[0]?.anchor.quote} data-send-thread={sendId} className="library-send-thread">
     {message !== null ? <ThreadReply text={message} /> : passages.map(({ note_id, anchor, note }) => <Fragment key={note_id}>
       <blockquote>{anchor.end_quote === null ? anchor.quote : `${anchor.quote}…${anchor.end_quote}`}</blockquote>
       {note && <p className="m-0">{note}</p>}
     </Fragment>)}
+    {status}
     {reply && <div className="library-thread-answer">
       <strong>{writer}</strong>
       <ThreadReply text={reply} />
@@ -69,7 +74,11 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
   }
   const savedVersion = send.answered_version;
   return <SendThreadCard sendId={send.send_id} passages={[{ note_id: first.note_id, anchor: first.anchor, note: null }]}
-    writer={send.agent_name} reply={send.reply}>
+    writer={send.agent_name} reply={send.reply}
+    status={(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
+      <p data-stalled="" className={send.state === 'needs_attention' ? 'text-warning-text' : undefined}>
+        {stalledLine(library, send, send.agent_name)}
+      </p>}>
     {savedVersion !== null && <button type="button" className="library-thread-version"
       onClick={() => tray.onOpenVersion?.(savedVersion)}>
       {library('versions.saved', { writer: send.agent_name, version: savedVersion })}
@@ -99,6 +108,17 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
     .sort((a, b) => a.top! - b.top!);
   const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
   const resolved = threads.filter(thread => thread.send.state === 'resolved');
+  /* A target opens "Resolved (N)" once, as the target comes or once its
+     thread loads, if the thread is resolved then. A thread the user resolves
+     later folds away, and the user may close the fold again. */
+  const [resolvedOpen, setResolvedOpen] = useState(false);
+  const [foldTarget, setFoldTarget] = useState<ReaderTray['threadTarget']>(null);
+  const wanted = tray.threadTarget;
+  const wantedThread = wanted && threads.find(thread => thread.send.send_id === wanted.sendId);
+  if (wanted && wantedThread && (foldTarget?.seq !== wanted.seq || foldTarget.sendId !== wanted.sendId)) {
+    setFoldTarget(wanted);
+    if (wantedThread.send.state === 'resolved') setResolvedOpen(true);
+  }
   useLayoutEffect(() => {
     const holder = cards.current;
     if (!holder) return;
@@ -137,7 +157,8 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
       <h3>{t('tray.thread.changed')}</h3>
       {orphaned.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
     </section>}
-    {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}>
+    {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}
+      open={resolvedOpen} onOpenChange={setResolvedOpen}>
       <div className="library-thread-group">
         {resolved.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
       </div>

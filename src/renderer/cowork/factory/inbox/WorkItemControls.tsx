@@ -42,12 +42,10 @@ function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
   return agentTitle(t, { name: flowAgent, flow_agent: flowAgent });
 }
 
-/* A Draft's words that name its first agent, and the words for a Draft with
-   no kind yet, which names no agent: each language words the sentence
-   whole. */
-function draftWords(t: Translate, workKind: WorkKind | null, key: 'description' | 'failed'): string {
-  return workKind ? t('workItemPage.draft.' + key, { agent: flowAgentTitle(t, firstAgentFor(workKind)) })
-    : t('workItemPage.draft.' + key + 'NoKind');
+/* A Draft's first agent's title, by its kind: Start work for a Draft with no
+   kind yet, which Start work picks (firstAgentFor). */
+function firstAgentTitle(t: Translate, workKind: WorkKind | null): string {
+  return flowAgentTitle(t, firstAgentFor(workKind));
 }
 
 /* How long a sign-off's 409 `gate_open` waits for the hand-off ask that
@@ -230,8 +228,8 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
       }, t('workItemPage.signOff.failed', { agent }));
     },
     startDraft(workKind) {
-      const agent = workKind ? flowAgentTitle(t, firstAgentFor(workKind)) : t('workItemPage.activity.anAgent');
-      const failed = draftWords(t, workKind, 'failed');
+      const agent = firstAgentTitle(t, workKind);
+      const failed = t('workItemPage.draft.failed', { agent });
       void run('draft', workItemId, signal => readDraftStart(workItemId, signal), (outcome: DraftStartOutcome) => {
         if (outcome.kind === 'ask') focus(outcome.ask_id);
         /* The saved Start's read may not have landed yet: a later try finds it. */
@@ -288,7 +286,7 @@ export function DraftStartFrame({ workKind, live, busy, notice, onStart }: {
   return <CollectionState total={0} shown={0} empty={{
     icon: Ico.robot(20),
     title: t('workItemPage.draft.title'),
-    description: draftWords(t, workKind, 'description'),
+    description: t('workItemPage.draft.description', { agent: firstAgentTitle(t, workKind) }),
     action: { label: t('startBox.start', { ns: 'factory' }), onClick: onStart, primary: true, disabled: !live || busy },
     children: notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />,
   }} />;

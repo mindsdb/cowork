@@ -1,7 +1,8 @@
 /*
  * The right panel's Properties card: Priority and Due, which edit the work
  * item with the same write the selection bar's Priority menu and due form
- * use, then Kind, Mode, Branch, PR, Ticket and Created as text. The Priority
+ * use, then Kind, which changes the kind while an agent's pick can still
+ * change, then Mode, Branch, PR, Ticket and Created as text. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
  * for No priority. Due opens the month calendar (DueCalendar) in a popover
  * under its row, and each pick saves at once. P and D open the two editors
@@ -15,7 +16,6 @@ import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
-import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { CalendarGlyph } from '../parts/glyphs';
 import { DueCalendar } from '../parts/DueCalendar';
 import { Icon } from '../../components/ui/Icon';
@@ -24,6 +24,7 @@ import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from './inboxModel';
 import { ticketSource } from './workItemView';
+import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
 import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
@@ -104,7 +105,6 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
 
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
-  const kind = [item.work_kind ? t('workKinds.' + item.work_kind) : null, projectName ?? item.project_id].filter(Boolean).join(' · ');
   const ticket = ticketSource(item);
   const day = dayLabel(item.created_at, now, locale);
   return <>
@@ -149,7 +149,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
         </Popover.Root>
       </dd>
       <dt>{t('fields.kind')}</dt>
-      <dd>{item.work_kind && <Icon of={WORK_KIND_ICONS[item.work_kind]} size={14} className="factory-wi-props__icon" />}<span className="factory-wi-props__text">{kind}</span></dd>
+      <dd><WorkItemKind item={item} project={projectName ?? item.project_id} /></dd>
       <dt>{t('fields.mode')}</dt>
       <dd>{t('modes.' + item.mode)}</dd>
       <dt>{t('fields.branch')}</dt>

@@ -27,7 +27,7 @@
 .resume-note__fields > .resume-note__raw { display: block; }
 .resume-note__fields dt { line-height: 1.42; font-size: 12px; color: var(--ink-3); }
 .resume-note__fields dd { margin: 0; font-size: 13px; line-height: 1.42; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.resume-note textarea {
+.resume-note textarea, .resume-note__textarea {
   display: block; width: 100%; min-height: 44px; resize: vertical; color: var(--ink); padding: 6px 8px;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: 5px; font: inherit;
 }

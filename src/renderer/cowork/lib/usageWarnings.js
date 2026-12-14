@@ -189,7 +189,13 @@ export function formatResetTime(iso, now = new Date()) {
     && d.getMonth() === now.getMonth()
     && d.getDate() === now.getDate();
   if (sameLocalDay) return time;
-  return `${d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })}, ${time}`;
+  // The order is translated: where messages put the hour's article or "at" right
+  // before the value ("hasta las {time}", "às {time}"), the time comes first. A
+  // date that then ends the phrase spells the month out, since an abbreviation's
+  // period ("dez.") would run into the sentence's own.
+  const dateLast = tr('resetDateTime', { date: '\u0001', time: '' }).endsWith('\u0001');
+  const date = d.toLocaleDateString(dateLocale(), { month: dateLast ? 'long' : 'short', day: 'numeric' });
+  return tr('resetDateTime', { date, time });
 }
 
 // `available`: a free pick can run on the free tokens right now. -1 is auth's
@@ -655,7 +661,7 @@ function usageWarningFor(usage, {
   return null;
 }
 
-/* Which window, in words: "5-hour" or "weekly". */
+/* Which window the copy names: the session limit ("5h") or the weekly one ("7d"). */
 const windowName = (w) => (w === '7d' ? '7d' : '5h');
 
 /* The bar for a paid plan: a used-up window first (work on the plan has

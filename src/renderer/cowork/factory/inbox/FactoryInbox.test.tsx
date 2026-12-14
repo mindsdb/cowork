@@ -298,6 +298,42 @@ describe('the side bar', () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
   });
 
+  it("shows a Claude Code coordinator's own plan in full in its project, and answers it there", async () => {
+    const plan = ask('coordinator-plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      agent_name: 'coordinator-1', summary: 'ExitPlanMode', handoff: null, plan: '## Split the epic\n\nOne item per service.',
+      answerable_in: ['inbox', 'tab'],
+    });
+    const question = ask('coordinator-hook-question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
+      summary: 'AskUserQuestion', answerable_in: ['inbox', 'tab'],
+      questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+        { label: 'Verify', description: null }], multi_select: false, is_other: true }],
+    });
+    state = snapshot({ open_asks: [plan, question], sessions: [agent('coordinator-1', null,
+      { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/factory/asks/coordinator-plan/answer') && init?.method === 'POST') {
+        state.open_asks = state.open_asks.filter(row => row.ask_id !== plan.ask_id);
+        return json({ ask_id: plan.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(section.getByRole('heading', { name: 'Split the epic' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Compile' })).toBeVisible();
+    const approve = section.getByRole('button', { name: 'Approve plan' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(section.getByRole('button', { name: 'Keep planning' }));
+    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
+  });
+
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
     state = snapshot({ open_asks: [ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -326,6 +362,56 @@ describe('the side bar', () => {
     expect(main.getByRole('region', { name: 'Compiler' })).toBeVisible();
     await filterRules();
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
+  it("keeps a Claude Code coordinator's own plan and question under a Kind chip, and hides them under Rules", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null,
+      answerable_in: ['inbox', 'tab'] };
+    state = snapshot({ open_asks: [
+      ask('coordinator-plan', { ...hook, kind: 'plan_review', opened_seq: 40, summary: 'ExitPlanMode', handoff: null,
+        plan: '## Split the epic' }),
+      ask('coordinator-hook-question', { ...hook, kind: 'question', opened_seq: 41, summary: 'AskUserQuestion',
+        questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+          { label: 'Verify', description: null }], multi_select: false, is_other: true }] }),
+    ], work_items: [workItem(1, { work_kind: 'feature' })],
+    sessions: [agent('coordinator-1', null, { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const section = within(await main.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+    const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+    await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
+    await userEvent.click(menu.getByRole('checkbox', { name: 'Small fix' }));
+    await userEvent.keyboard('{Escape}');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    const kept = within(main.getByRole('region', { name: 'Compiler' }));
+    expect(kept.getByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(kept.getByRole('button', { name: 'Compile' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
+  it('links both actionable projects from a grouped notification and leaves out a writing handoff', async () => {
+    const offers = [
+      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null }),
+      ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, coordinator_writing: true }),
+    ];
+    state = snapshot({ open_asks: offers });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} target={{ kind: 'inbox', needsYou: true }} />);
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    const project = screen.getByRole('region', { name: 'p2' });
+    await userEvent.click(within(project).getByRole('button', { name: 'Restart the coordinator from its note?' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({
+      kind: 'coordinator', projectId: 'p2', section: 'chat', askId: 'restart',
+    }) });
+    expect(within(screen.getByRole('region', { name: 'Engineering' })).getByRole('button', { name: 'Replace the coordinator?' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'p3' })).toBeNull();
   });
 
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
@@ -1015,9 +1101,9 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a work item with no kind', async () => {
+  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
     state = snapshot({
-      work_items: [workItem(20, { work_kind: null, flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
+      work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-20', {
         session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
@@ -1031,6 +1117,24 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
     expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fix_plan', 'Review’s fix plan is ready'],
+    ['verify', 'Review’s plan is ready'],
+  ])("reads Review's own plan as its card does, by the step Review is at (%s)", async (step, words) => {
+    state = snapshot({
+      work_items: [workItem(21, { flow_step: 'review', agent_step: step, session_ids: ['review-21'] })],
+      sessions: [agent('review-21', workItemUuid(21), {
+        name: 'review-21', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you',
+      })],
+      open_asks: [ask('plan-21', {
+        kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'review-21', work_item_id: workItemUuid(21),
+        summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(21))?.textContent).toBe(words));
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -1336,6 +1440,63 @@ describe('Work items and the work item page', () => {
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });
 
+  it.each([
+    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+  ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
+    state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+  });
+
+  it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: 'fix_plan', session_ids: ['a1', 'a2'] };
+    state.sessions = [{ ...state.sessions[0], flow_agent: 'review', name: 'review-1' },
+      agent('a2', workItemUuid(1), { flow_agent: 'review', name: 'review-2' }), ...state.sessions.slice(1)];
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+  });
+
+  it("shows Build's own plan and question as rows beside an outside edit's card on its work item's page", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
+      handoff: null, answerable_in: ['inbox', 'tab'] };
+    state.open_asks = [
+      ask('plan', { ...hook, kind: 'plan_review', opened_seq: 37, summary: 'ExitPlanMode', plan: '## Retry the sync job' }),
+      ask('question', { ...hook, kind: 'question', opened_seq: 38, summary: 'AskUserQuestion', questions: [{
+        text: 'Which parser?', multi_select: false, is_other: true,
+        options: [{ label: 'Streaming', description: null }, { label: 'Batch', description: null }],
+      }] }),
+      ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 39,
+        memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } }),
+    ];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    const question = page.getByRole('group', { name: /Which parser\?$/ });
+    expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
+    expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
+  });
+
   it('offers only Open Terminal when Claude Code keeps its own question', async () => {
     state.open_asks = [ask('question', {
       kind: 'question', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1',
@@ -1518,25 +1679,24 @@ it.each([
   expect(await details.findByText('build-2 is mid-turn.')).toBeVisible();
 });
 
-it("opens the work item's page from its title in a Library page's byline", async () => {
+it("opens the work item's page from its title in a Library page's Properties", async () => {
   const summary: PageSummary = {
     page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'The retry race', path: 'findings/retry-race.md',
     work_item_id: workItemUuid(12), work_item_title: 'Fix login', writer_session_id: 'start-12',
     writer_flow_agent: 'start_work', read_at: null, asked: null, head_version: 1, updated_at: '2026-12-03T11:10:00Z',
-    trashed_at: null, purge_at: null, file_missing: false,
+    trashed_at: null, file_missing: false,
   };
   const open = vi.fn();
   render(<WorkItemOpenerProvider value={open}>
     <LibraryPage summary={summary} listed connected onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
       onMarkUnread={() => {}} markDisabled markError={null} />
   </WorkItemOpenerProvider>);
-  const title = screen.getByRole('button', { name: 'Fix login' });
-  expect(title).toHaveClass('text-accent-2', 'dark:text-cyan-300', 'hover:underline', 'focus-visible:underline');
-  expect(title).not.toHaveClass('underline');
-  expect(title).not.toHaveClass('text-inherit');
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  const title = within(properties).getByRole('button', { name: 'Fix login' });
+  expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
   expect(open).toHaveBeenCalledWith(workItemUuid(12));
-  expect(screen.getByText(/Written by Start work on/)).toBeVisible();
+  expect(within(properties).getByText('Start work')).toBeVisible();
 });
 
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
@@ -1723,7 +1883,7 @@ describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
     work_item_id: workItemId, work_item_title: null, writer_session_id: 'b1', writer_flow_agent: 'build',
-    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, purge_at: null, file_missing: false,
+    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, file_missing: false,
   });
   const pages = [
     finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),

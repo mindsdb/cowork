@@ -107,8 +107,9 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
   const anchor = anchorOf(row.anchor);
   const line = count(row.line);
   const version = count(row.resolved_version);
-  if (anchor.page_id !== pageId || !line || !version) throw new MalformedBody();
-  return { note_id: text(row.note_id), anchor, line, resolved_version: version };
+  const number = count(row.number);
+  if (anchor.page_id !== pageId || !line || !version || !number) throw new MalformedBody();
+  return { note_id: text(row.note_id), anchor, line, resolved_version: version, number };
 }
 
 function sendOf(value: unknown): TraySendRow {
@@ -149,6 +150,7 @@ function returnedOf(value: unknown): TrayReturned | null {
     agent_name: text(row.agent_name),
     reason: oneOf(TRAY_REASONS, row.reason),
     returned_at: text(row.returned_at),
+    note_count: count(row.note_count),
   };
 }
 
@@ -169,11 +171,19 @@ export async function listTrayNotes(pageId: string, signal: AbortSignal): Promis
   };
 }
 
-/* The sends route's rows for one page or one work item, open or closed.
-   The sidecar lists only the sends that may still change unless `open` is
-   false. A row the contract doesn't allow throws, as in listTrayNotes. */
-async function listSends(query: { page_id: string } | { work_item_id: string }, signal: AbortSignal): Promise<TraySendRow[]> {
-  const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, { ...query, open: 'false' }), { signal: within(signal) });
+/* The sends route's queries: one page's or one work item's sends, open or
+   closed, or the open sends of every page, which the sidecar answers only
+   with `open` true. The sidecar lists only the sends that may still change
+   unless `open` is false. */
+type TraySendsQuery =
+  | { page_id: string; open: 'false' }
+  | { work_item_id: string; open: 'false' }
+  | { open: 'true' };
+
+/* The sends route's rows for one query. A row the contract doesn't allow
+   throws, as in listTrayNotes. */
+async function listSends(query: TraySendsQuery, signal: AbortSignal): Promise<TraySendRow[]> {
+  const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, query), { signal: within(signal) });
   if (!response.ok) throw new LibraryHttpError(response.status);
   const body = record(await response.json());
   if (!Array.isArray(body.sends)) throw new Error('Invalid tray sends');
@@ -183,13 +193,19 @@ async function listSends(query: { page_id: string } | { work_item_id: string }, 
 /* Every send the Sent tab lists from the page: the open ones, the Resolved
    ones and the ones the user took back with Back to tray. */
 export async function listTraySends(pageId: string, signal: AbortSignal): Promise<TraySendRow[]> {
-  return (await listSends({ page_id: pageId }, signal)).filter(send => send.page_id === pageId);
+  return (await listSends({ page_id: pageId, open: 'false' }, signal)).filter(send => send.page_id === pageId);
 }
 
 /* Every send made from a page on the work item, open or closed, for its
    Activity's comments. */
 export async function listWorkItemSends(workItemId: string, signal: AbortSignal): Promise<TraySendRow[]> {
-  return (await listSends({ work_item_id: workItemId }, signal)).filter(send => send.work_item_id === workItemId);
+  return (await listSends({ work_item_id: workItemId, open: 'false' }, signal)).filter(send => send.work_item_id === workItemId);
+}
+
+/* Every open send the user owns (TRAY_OPEN_STATES), across pages, each with
+   its page and its writer's session: the sends list with no `page_id`. */
+export function listOpenTraySends(signal: AbortSignal): Promise<TraySendRow[]> {
+  return listSends({ open: 'true' }, signal);
 }
 
 export async function createTrayNote(body: TrayNoteCreate, signal: AbortSignal): Promise<TrayNote> {

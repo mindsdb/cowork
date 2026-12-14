@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Buscar en Factory",
-    "hint": "Busca elementos de trabajo, agentes, títulos de páginas de la biblioteca y asuntos de mensajes.",
+    "hint": "Busca elementos de trabajo, agentes, páginas de la biblioteca y asuntos de mensajes.",
     "noResults": "No hay resultados en Factory.",
-    "onlyThisList": "Buscar solo en esta lista:",
     "reminded": "Recordatorio pendiente",
     "onWorkItem": "En {title}",
     "page": "Página",
@@ -139,6 +138,13 @@
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
+    "noKind": "Lo elige Iniciar trabajo",
+    "noKindName": "Tipo: lo elige Iniciar trabajo",
+    "noKindLead": "Si no eliges un tipo, Iniciar trabajo propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
+    "offReasons": {
+      "project": "Elige un proyecto",
+      "text": "Describe el trabajo"
+    },
     "model": "Modelo",
     "effort": "Esfuerzo",
     "defaultModel": "Modelo predeterminado",
@@ -205,7 +211,14 @@
       "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
     },
     "editInSkills": "Editar en Habilidades",
-    "forThisProject": "para este proyecto"
+    "forThisProject": "para este proyecto",
+    "coordinator": {
+      "starts": "Iniciar también inicia el coordinador de {project}.",
+      "resumes": "Iniciar también reanuda el coordinador de {project}.",
+      "missed": "El coordinador de {project} no se inició.",
+      "openPage": "Abre su página para iniciarlo.",
+      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y vuelve a pulsar Iniciar."
+    }
   },
   "trySample": {
     "title": "Pruébalo con un ejemplo",
@@ -278,7 +291,8 @@
       "details": "Detalles",
       "startOff": "Iniciar está desactivado",
       "error": "Error",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "answer": "Responder"
     },
     "details": {
       "handoff": "Traspaso",
@@ -404,6 +418,51 @@
       "moreTimeFailed": "Cowork no pudo añadir más tiempo.",
       "expiredQuestion": "Caducó a las {time} · se informó a Anton de que no hubo respuesta",
       "expiredApproval": "Caducó a las {time} · Anton continuó sin el cambio"
+    },
+    "questionCount": "{count, plural, one {# pregunta} other {# preguntas}}",
+    "plan": {
+      "keepPlanning": "Seguir planificando",
+      "approveFix": "Aprobar plan de corrección",
+      "fixQuestion": "¿Aprobar el plan de corrección de {agent}?",
+      "questionNoAgent": "¿Aprobar el plan?",
+      "ready": "El plan de {agent} está listo",
+      "fixReady": "El plan de corrección de {agent} está listo",
+      "readyNoAgent": "Hay un plan listo",
+      "effort": "Esfuerzo para la compilación: {effort}",
+      "input": "Añade tu comentario (opcional)",
+      "keys": "Tab pasa de un botón a otro · Esc lo cierra sin responder",
+      "openPlan": "Abrir el plan",
+      "waiting": "Esperando {time}",
+      "noteNotTyped": "{agent} tiene tu aprobación del plan, pero Cowork no escribió tu comentario en su terminal.",
+      "yourInput": "Tu comentario",
+      "withInput": "Con tu comentario",
+      "untyped": {
+        "refused": {
+          "command": "Cowork no escribe una línea que empiece por / o !. Escribe tu comentario tú mismo en el terminal de {agent}.",
+          "empty": "Cowork no encontró palabras que escribir. Para añadir un comentario, escríbelo en el terminal de {agent}.",
+          "too_long": "Tu comentario es demasiado largo para que Cowork lo escriba. Escríbelo tú mismo en el terminal de {agent}.",
+          "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork. Escribe tu comentario en su terminal cuando vuelva a ejecutarse.",
+          "dialog_open": "Había un diálogo abierto en el terminal de {agent}. Respóndelo allí y luego escribe tu comentario tú mismo.",
+          "not_queued": "Tu comentario salió de la cola de {agent} antes de que Cowork lo escribiera. Escríbelo tú mismo en su terminal."
+        },
+        "failed": {
+          "not_main_frame": "Cowork solo escribe desde su propia ventana. Escribe tu comentario tú mismo en el terminal de {agent}.",
+          "unavailable": "Cowork no pudo llegar al terminal de {agent}. Escribe tu comentario allí tú mismo.",
+          "not_delivered": "{agent} se detuvo mientras Cowork escribía, así que parte de tu comentario puede estar en su entrada. En su terminal, pulsa Ctrl+U hasta vaciar la entrada y luego escribe tu comentario tú mismo."
+        },
+        "returned": {
+          "removed_by_user": "Quitaste tu comentario de la cola de {agent}. Para enviarlo, escríbelo tú mismo en su terminal.",
+          "restarted": "Cowork se reinició antes de escribir tu comentario. Escríbelo tú mismo en el terminal de {agent}.",
+          "switched_accounts": "Cowork cambió de cuenta antes de escribir tu comentario. Escríbelo tú mismo en el terminal de {agent}.",
+          "agent_ended": "{agent} terminó antes de que Cowork escribiera tu comentario. Si lo reanudas, escribe tu comentario tú mismo en su terminal.",
+          "not_delivered": "{agent} se detuvo mientras Cowork escribía, así que parte de tu comentario puede estar en su entrada. En su terminal, pulsa Ctrl+U hasta vaciar la entrada y luego escribe tu comentario tú mismo."
+        },
+        "answerRefused": {
+          "moved_on": "El plan de {agent} se respondió primero en su terminal, así que Cowork no escribió tu comentario. Escríbelo allí tú mismo.",
+          "hold_lost": "El plan de {agent} ahora espera en su terminal, así que Cowork no escribió tu comentario. Responde al plan allí y luego escribe tu comentario tú mismo."
+        },
+        "answerFailed": "Cowork no pudo confirmar que {agent} tenga tu aprobación del plan, así que no escribió tu comentario. Cuando {agent} tenga tu aprobación, escribe tu comentario tú mismo en su terminal."
+      }
     }
   },
   "reader": {
@@ -789,8 +848,6 @@
     "back": "Atrás",
     "forward": "Adelante",
     "search": "Buscar",
-    "searchPrefix": "Búsqueda:",
-    "searchLast": "Buscar, última búsqueda: {query}",
     "searchTitle": "Buscar ({shortcut})",
     "backTo": "Volver a",
     "history": "Historial",
@@ -875,11 +932,6 @@
     }
   },
   "tray": {
-    "button": "Bandeja",
-    "buttonNotes": "Bandeja, {count, plural, one {# nota} other {# notas}}",
-    "buttonSent": "Bandeja, {count, plural, one {# enviado} other {# enviados}}",
-    "title": "Bandeja",
-    "notesTab": "Notas",
     "sentTab": "Enviados",
     "countLine": "{count, plural, one {# nota en esta página} other {# notas en esta página}}",
     "emptyTitle": "Aún no hay notas.",
@@ -902,38 +954,13 @@
       "resolve": "No se ha podido resolver el envío.",
       "takeBack": "No se han podido devolver las notas a la bandeja."
     },
-    "sendTo": "Enviar a",
     "send": "Enviar",
     "sending": "Enviando…",
     "sendAnyway": "Enviar de todos modos",
     "writerFallback": "el autor",
     "writer": {
-      "idle": "El agente de {item} que escribió esta página. Está inactivo, así que tus notas van a su entrada.",
-      "idleNoItem": "El agente que escribió esta página. Está inactivo, así que tus notas van a su entrada.",
-      "working": "El agente de {item} que escribió esta página · trabajando: las lee en su siguiente paso",
-      "workingNoItem": "El agente que escribió esta página · trabajando: las lee en su siguiente paso",
-      "needs_you": "El agente de {item} que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
-      "needs_youNoItem": "El agente que escribió esta página · te necesita: tus notas esperan en su cola hasta que respondas",
-      "stopped": "El agente de {item} que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
-      "stoppedNoItem": "El agente que escribió esta página · detenido hasta que se reanude: tus notas esperan en su cola",
-      "no_input_state": "El agente de {item} que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
-      "no_input_stateNoItem": "El agente que escribió esta página · no puede recibir entradas ahora: tus notas esperan en su cola",
-      "tab_gone": "El agente de {item} que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
-      "tab_goneNoItem": "El agente que escribió esta página · su terminal ya no está: tus notas se quedan en la bandeja",
-      "paused": "El agente de {item} que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
-      "pausedNoItem": "El agente que escribió esta página · en pausa sin la carpeta de su rama: tus notas esperan en su cola",
-      "restarted": "El agente de {item} que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
-      "restartedNoItem": "El agente que escribió esta página · Cowork se reinició mientras se ejecutaba: tus notas entran solo si su pestaña lo muestra inactivo; si no, esperan en su cola",
-      "unwatched": "El agente de {item} que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
-      "unwatchedNoItem": "El agente que escribió esta página · Cowork no sabe cuándo recibe entradas: tus notas esperan en su cola",
-      "unknown": "El agente de {item} que escribió esta página.",
-      "unknownNoItem": "El agente que escribió esta página.",
-      "none": "sin autor: escribiste tú esta página",
-      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior",
-      "resume": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
-      "resumeNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda el agente y se le entregan tus notas.",
-      "resumeWithCoordinator": "El agente de {item} que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas.",
-      "resumeWithCoordinatorNoItem": "El agente que escribió esta página está detenido. Al pulsar Enviar, se reanuda primero el coordinador y luego el autor de la página, que recibe tus notas."
+      "none": "Sin autor: escribiste tú esta página.",
+      "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior"
     },
     "reasons": {
       "needs_you": "No enviado: {agent} te necesita. Responde a su solicitud y luego reenvía tus notas.",
@@ -952,7 +979,7 @@
       "writer_paused": "No enviado: {agent} no recibe entradas hasta que Cowork confirme que tiene la carpeta de su rama. En su pestaña, pulsa Reanudar agente si aparece, o espera a que se reconecte. Luego reenvía tus notas.",
       "taken_back_by_user": "Recuperaste estas notas de {agent}. Si {agent} ya leyó el mensaje de Cowork, puede recibirlas dos veces.",
       "stopped_by_hook": "Un hook tuyo detuvo a {agent} antes de que respondiera. Aún tiene el mensaje de Cowork y puede actuar sobre estas notas, que volvieron a la bandeja. Si las reenvías, puede recibirlas dos veces.",
-      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En la pestaña Enviados de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
+      "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En Enviados, dentro de Comentarios y notas de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
       "removed_by_user": "Quitado de la cola. Tus notas han vuelto a la bandeja.",
       "restarted": "Cowork se reinició antes de enviar esto.",
       "switched_accounts": "Cowork cambió de cuenta antes de enviar esto."
@@ -1087,6 +1114,17 @@
     "itemNotes": "{count, plural, one {# nota} other {# notas}}"
   },
   "coordinator": {
+    "afterStopped": "Después de detenerse",
+    "contextFull": "Cuando se atasca o su contexto está lleno",
+    "waitsOnYou": "Coordinador, espera tu respuesta",
+    "restartTitle": "¿Reiniciar el coordinador desde su nota?",
+    "restartBody": "Se detuvo a las {time} y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
+    "replaceTitle": "¿Reemplazar al coordinador?",
+    "replaceBody": "El nuevo coordinador empieza desde la nota del anterior y el anterior finaliza. Tus elementos de trabajo no cambian.",
+    "replace": "Reemplazar",
+    "openNote": "Abrir su nota",
+    "writing": "Esperando a que el coordinador escriba su nota y se detenga.",
+    "actionFailed": "No se pudo completar la acción. Revisa la tarjeta actual y vuelve a intentarlo.",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar el coordinador.",
     "retry": "Reintentar",
@@ -1431,7 +1469,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub no pudo iniciarse",
-    "costPending": "Claude · MindsHub estará disponible cuando Cowork pueda registrar el modelo y el coste de cada solicitud.",
+    "costPending": "En el intento anterior, Cowork no pudo registrar el modelo y el coste de cada solicitud. Al reintentar, se usará la cuenta seleccionada para el pago.",
     "nothingRan": "No se inició ningún agente. No se introdujo ninguna clave en el terminal.",
     "updateDesktop": "Actualiza la aplicación de escritorio de Cowork para iniciar Claude en MindsHub.",
     "ownSignIn": "Usar tu propio inicio de sesión"
@@ -1462,6 +1500,7 @@
       "not_now": "Ahora no",
       "sign_off": "Aprobado",
       "send_back": "Devuelto",
+      "plan_accepted": "Plan aprobado",
       "rerun": "Ejecutado de nuevo",
       "approve_review_edits": "Cambios aprobados",
       "keep": "Conservado",
@@ -1472,5 +1511,12 @@
       "edit": "Editado y guardado",
       "drop": "Descartado"
     }
+  },
+  "sendRecord": {
+    "list": "Tus mensajes a {agent}",
+    "working": "{agent} está trabajando en tu mensaje · {time}",
+    "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
+    "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
+    "reconnecting": "Reconectando… tus mensajes a las {time}"
   }
 }

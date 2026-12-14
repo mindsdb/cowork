@@ -41,12 +41,19 @@ describe("the work item page's Properties card", () => {
     expect(screen.getByRole('link', { name: 'NW-128' })).toBeVisible();
   });
 
-  it('keeps Priority and Due as editors with their empty words, and shows the project alone with no kind of work', () => {
-    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, work_kind: null })} projectName="general" />);
+  it('keeps Priority and Due as editors with their empty words, and Kind as Change before the project with no kind of work', () => {
+    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, flow_step: 'start_work', work_kind: null, work_kind_fixed: false })} projectName="general" />);
     const priority = screen.getByRole('button', { name: 'Priority: No priority' });
     expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
     expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
-    expect(screen.getByText('general')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Kind: Change' })).toBeVisible();
+    expect(screen.getByText('· general')).toBeVisible();
+  });
+
+  it("shows Start work's pick of kind as Kind's editor, with the project after it", () => {
+    render(<WorkItemProperties item={workItem(4, { flow_step: 'start_work', work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
+    expect(screen.getByRole('button', { name: 'Kind: Feature, picked by Start work' })).toBeVisible();
+    expect(screen.getByText('· general')).toBeVisible();
   });
 
   it("takes a Linear ticket over a GitHub issue, and never shows a pull request as the ticket", () => {

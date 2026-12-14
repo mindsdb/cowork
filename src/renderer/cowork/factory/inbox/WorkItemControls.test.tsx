@@ -487,12 +487,19 @@ describe("a Draft's frame", () => {
     expect(screen.getByRole('group', { name: 'Start Start work?' })).toBeVisible();
   });
 
-  it('words a Draft with no kind yet as a whole sentence that names no agent', async () => {
+  it('names Start work on a Draft with no kind yet, which Start work picks', async () => {
     serve('GET', '/first-start', 500, {});
     page({ ...draft, item: { ...draft.item, work_kind: null } });
-    expect(screen.getByText('Start shows the first agent’s picks first.')).toBeVisible();
+    expect(screen.getByText('Start shows Start work’s picks first.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open the first agent’s picks.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open Start work’s picks.');
+  });
+
+  it('says Start work is starting when a Draft with no kind yet has used its first start', async () => {
+    serve('GET', '/first-start', 200, record({ state: 'used', session_id: 's1', work_kind: null }));
+    page({ ...draft, item: { ...draft.item, work_kind: null } });
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Start work is starting.');
   });
 
   it.each([

@@ -51,7 +51,7 @@
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
     "note": "Annoter le texte sélectionné",
-    "toggleTray": "Ouvrir ou fermer le panier",
+    "togglePanel": "Ouvrir ou fermer le panneau de droite",
     "sendTray": "Envoyer les notes du panier",
     "oldestAsk": "Ouvrir la demande la plus ancienne",
     "hideSidebar": "Masquer la barre latérale",
@@ -265,6 +265,12 @@
     "ops": "Exploitation",
     "architecture": "Architecture",
     "general": "Général"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "change": "Modifier",
+    "named": "Type : {kind}",
+    "fixed": "Le type de travail ne peut plus être modifié."
   },
   "priority": {
     "1": "Urgente",
@@ -557,11 +563,9 @@
     "draft": {
       "title": "Aucun agent pour l’instant.",
       "description": "Démarrer affiche d’abord les choix de {agent}.",
-      "descriptionNoKind": "Démarrer affiche d’abord les choix du premier agent.",
       "starting": "{agent} est en train de démarrer.",
       "none": "Cowork ne trouve pas le premier démarrage de cet élément de travail.",
-      "failed": "Impossible d’ouvrir les choix de {agent}.",
-      "failedNoKind": "Impossible d’ouvrir les choix du premier agent."
+      "failed": "Impossible d’ouvrir les choix de {agent}."
     },
     "more": {
       "label": "Plus d’options pour cet élément de travail",

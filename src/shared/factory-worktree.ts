@@ -48,6 +48,52 @@ export function writesCode(role: string): role is WriterRole {
   return role === 'build' || role === 'debug' || role === 'review';
 }
 
+/* What agentStep reads of a work item in cowork-server's Factory snapshot:
+   the flow agent it is at, that agent's step, and each part's agent and
+   step. */
+export interface StepItem {
+  readonly flow_step?: string | null;
+  readonly agent_step?: string | null;
+  readonly parts?: readonly { readonly session_id?: string | null; readonly agent_step?: string | null }[];
+}
+
+/* What agentStep reads of an agent: its session and its kind. */
+export interface StepAgent {
+  readonly session_id: string;
+  readonly flow_agent?: string;
+}
+
+/* A work item's agents in its order: the sessions it lists, oldest first,
+   then the agents that name it but that it doesn't list. */
+export function workItemAgents<Agent extends StepAgent>(item: { readonly session_ids: readonly string[] },
+  agentsById: ReadonlyMap<string, Agent>, naming: readonly Agent[]): Agent[] {
+  const joined = new Set(item.session_ids);
+  return [
+    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
+    ...naming.filter(agent => !joined.has(agent.session_id)),
+  ];
+}
+
+/* The step `agent` is at on `item`: its part's step, else the work item's
+   own step while the agent is the newest one of the work item's current
+   flow agent. `agents` is the work item's agents in its order
+   (workItemAgents). Null when neither names one. The agent's row on the work
+   item's page, its own page, its plan's row and card, and its plan's banner
+   all read it here. */
+export function agentStep(item: StepItem, agents: readonly StepAgent[], agent: StepAgent): string | null {
+  const part = item.parts?.find(candidate => candidate.session_id === agent.session_id);
+  if (part?.agent_step) return part.agent_step;
+  if (!agent.flow_agent || agent.flow_agent !== item.flow_step) return null;
+  const newest = agents.filter(candidate => candidate.flow_agent === agent.flow_agent).at(-1);
+  return newest?.session_id === agent.session_id ? item.agent_step ?? null : null;
+}
+
+/* Whether a Claude Code agent's own plan is a fix plan: Review's, at its Fix
+   plan step. A plan at any other step, or with no step known, is a plan. */
+export function plansAFix(flowAgent: string, step: string | null | undefined): boolean {
+  return flowAgent === 'review' && step === 'fix_plan';
+}
+
 export function validPartLabel(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const length = [...value].length;

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState, type ReactNode } from 'react';
+import { Lightbulb } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { host } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
@@ -10,24 +11,50 @@ import { ask, snapshot } from '../inbox/inboxFixtures';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { reportClosingSaveFailure } from '../library/closingSaveFailures';
 import { setViewEditSave } from '../library/pageEditSaves';
-import { createFactorySearchStore, type FactorySearchStore } from '../search/useFactorySearchQuery';
 import { TERMINAL_HEIGHT, terminalHeight } from '../../terminal/panelState';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { usePanelLook } from './panelVisible';
 import { useWorkspacePanes } from './useWorkspacePanes';
 import { routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { ViewDescription } from './types';
+import { WorkspaceBarMenu } from './WorkspaceBarMenu';
 
 const plan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Plan' };
+
+/* A page with a work item and a kind, one in the Library with neither, and
+   one whose project it names, with no work item. */
+const finding: WorkspaceRoute = { kind: 'page', id: 'f', title: 'Login flake' };
+const looseNote: WorkspaceRoute = { kind: 'page', id: 'n', title: 'Loose note' };
+const projectPlan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Retry plan' };
+
+/* A workspace whose pages draw a "⋯" button through WorkspaceBarMenu, and
+   whose breadcrumb names a finding under Fix login, a loose page under the
+   Library, and a plan under its project, Auth. */
+function PagesWorkspace() {
+  const panes = useWorkspacePanes('account');
+  const describePage = (route: WorkspaceRoute): ViewDescription | undefined => route.id === 'f'
+    ? { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } }
+    : route.id === 'n' ? { title: 'Loose note', row: 'library' }
+      : route.id === 'p' ? { title: 'Retry plan', project: { id: 'auth', name: 'Auth' } } : describeRoute(route);
+  return <>
+    <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button onClick={() => panes.open(finding)}>Open finding</button>
+    <button onClick={() => panes.open(looseNote)}>Open note</button>
+    <button onClick={() => panes.open(projectPlan)}>Open plan page</button>
+    <FactoryWorkspace panes={panes} describeRoute={describePage} renderRoute={route => route.kind === 'page'
+      ? <WorkspaceBarMenu><button type="button">{`More on ${route.title}`}</button></WorkspaceBarMenu>
+      : <p>{route.projectId ? `${route.kind} of ${route.projectId}` : route.kind}</p>} />
+  </>;
+}
 
 /* Build belongs to the work item Fix login, as the side bar and the breadcrumb read it. */
 const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => route.kind === 'agent'
   ? { title: 'Build', tone: 'accent', workItem: { id: '12', title: 'Fix login' } }
   : route.kind === 'workItem' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
 
-function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchStore, itemContent = null, shown, onRender }: {
-  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; searchStore?: FactorySearchStore; itemContent?: ReactNode;
-  shown?: boolean; onRender?: () => void;
+function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, itemContent = null, shown }: {
+  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; itemContent?: ReactNode;
+  shown?: boolean;
 }) {
   const panes = useWorkspacePanes('account');
   return <>
@@ -38,11 +65,9 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => panes.open({ kind: 'agents' })}>Open agents</button>
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
-      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchStore={searchStore} terminal={<textarea aria-label="Shell" />}
+      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={(route, ctx) => {
-        /* FactoryWorkspace draws each view through renderRoute, so this counts its draws. */
-        onRender?.();
         return route.kind === 'workItem'
           ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build' })}>Open Build</button></>
           : <input aria-label={route.title || route.kind} />;
@@ -109,6 +134,69 @@ describe('FactoryWorkspace', () => {
     expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login$/);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(breadcrumbs()[0]).toHaveTextContent('Fix login›Build');
+  });
+
+  it('draws a line icon before each breadcrumb level, a work item\'s page icon and then the page\'s own, with no state dot', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open finding'));
+    const crumb = breadcrumbs()[0];
+    expect(crumb).toHaveTextContent(/^Fix login›Login flake$/);
+    const icons = crumb.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(icons).toHaveLength(2);
+    expect(icons[0]).toHaveClass('lucide-factory-work-item');
+    expect(icons[0].nextElementSibling).toBe(within(crumb).getByRole('button', { name: 'Fix login' }));
+    expect(icons[1]).toHaveClass('lucide-lightbulb');
+    expect(icons[1].nextElementSibling).toBe(within(crumb).getByText('Login flake'));
+    for (const icon of icons) expect(icon).toHaveAttribute('aria-hidden', 'true');
+    /* The crumb holds its two levels and nothing else: no state dot after the title. */
+    expect(Array.from(crumb.children).map(child => child.getAttribute('class')?.split(' ').find(name => name.startsWith('factory-'))))
+      .toEqual(['factory-workspace__crumb-icon', 'factory-workspace__crumb-link', 'factory-workspace__crumb-sep',
+        'factory-workspace__crumb-icon', 'factory-workspace__crumb-here']);
+    fireEvent.click(screen.getByText('Open note'));
+    const library = breadcrumbs()[0];
+    expect(library).toHaveTextContent(/^Library›Loose note$/);
+    const [book, ...rest] = library.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(book).toHaveClass('lucide-book');
+    expect(rest).toHaveLength(0);
+  });
+
+  it('names a page with no work item after its project, with a folder icon, and the project\'s link opens its Library', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open plan page'));
+    const crumb = breadcrumbs()[0];
+    expect(crumb).toHaveTextContent(/^Auth›Retry plan$/);
+    expect(crumb).not.toHaveTextContent('Library');
+    const [folder, ...rest] = crumb.querySelectorAll('svg.factory-workspace__crumb-icon');
+    expect(folder).toHaveClass('lucide-folder');
+    expect(folder.nextElementSibling).toBe(within(crumb).getByRole('button', { name: 'Auth' }));
+    expect(rest).toHaveLength(0);
+    fireEvent.click(within(crumb).getByRole('button', { name: 'Auth' }));
+    expect(screen.getByText('library of auth')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(breadcrumbs()[0]).toHaveTextContent(/^Auth›Retry plan$/);
+  });
+
+  it('draws the shown view\'s menu right after the breadcrumb, and moves it with the view the pane shows', () => {
+    render(<PagesWorkspace />);
+    fireEvent.click(screen.getByText('Open finding'));
+    const bar = breadcrumbs()[0].parentElement!;
+    const slot = breadcrumbs()[0].nextElementSibling as HTMLElement;
+    expect(slot).toHaveClass('factory-workspace__view-menu');
+    expect(within(slot).getByRole('button', { name: 'More on Login flake' })).toBeInTheDocument();
+    expect(within(view('Login flake')).queryByRole('button', { name: /^More on/ })).toBeNull();
+    fireEvent.click(screen.getByText('Open note'));
+    expect(within(slot).getByRole('button', { name: 'More on Loose note' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: 'More on Login flake' })).toBeNull();
+    fireEvent.click(screen.getByText('Open item'));
+    expect(within(bar).queryByRole('button', { name: /^More on/ })).toBeNull();
+    expect(slot).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(within(slot).getByRole('button', { name: 'More on Loose note' })).toBeInTheDocument();
+  });
+
+  it('draws a view\'s menu in place outside the workspace', () => {
+    render(<WorkspaceBarMenu><button type="button">More</button></WorkspaceBarMenu>);
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
   });
 
   it('opens help or an ask from the active bar and leaves fields and outside controls alone', () => {
@@ -281,56 +369,25 @@ describe('FactoryWorkspace', () => {
     expect(search).toHaveBeenCalledTimes(3);
   });
 
-  it('puts the search field between Forward and the breadcrumb in each pane\'s bar, showing the store\'s query without drawing the workspace again', () => {
+  it('puts the breadcrumb right after Forward in each pane\'s bar, with no search field, and opens the search on Cmd-K from either pane', () => {
     const search = vi.fn();
-    const store = createFactorySearchStore();
-    const onRender = vi.fn();
-    render(<Workspace onOpenSearch={search} searchStore={store} onRender={onRender} />);
+    render(<Workspace onOpenSearch={search} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open plan beside' }));
     expect(breadcrumbs()).toHaveLength(2);
     for (const crumb of breadcrumbs()) {
       const bar = crumb.parentElement!;
       const history = within(bar).getByRole('group', { name: 'History' });
-      const field = within(bar).getByRole('button', { name: 'Search' });
       expect(history.lastElementChild).toBe(within(bar).getByRole('button', { name: 'Forward' }));
-      expect(history.nextElementSibling).toBe(field);
-      expect(field.nextElementSibling).toBe(crumb);
+      expect(history.nextElementSibling).toBe(crumb);
+      expect(within(bar).queryByRole('button', { name: /^Search/ })).toBeNull();
     }
-    const renders = onRender.mock.calls.length;
-    expect(renders).toBeGreaterThan(0);
-    act(() => store.set('sync'));
-    expect(onRender).toHaveBeenCalledTimes(renders);
-    const fields = screen.getAllByRole('button', { name: 'Search, last search: sync' });
-    expect(fields).toHaveLength(2);
-    for (const field of fields) expect(field).toHaveTextContent('Search: sync');
-    expect(search).not.toHaveBeenCalled();
-  });
-
-  it('draws no search field when nothing opens the search', () => {
-    render(<Workspace />);
-    expect(screen.queryByRole('button', { name: /^Search/ })).toBeNull();
-  });
-
-  it.each(['click', 'Enter', 'Space'] as const)('makes the second pane active and opens the search on a %s on its field', async how => {
-    const user = userEvent.setup();
-    const search = vi.fn();
     const bar = (pane: number) => breadcrumbs()[pane].parentElement!;
-    const store = createFactorySearchStore();
-    store.set('sync');
-    render(<Workspace onOpenSearch={search} searchStore={store} />);
-    press(document.body, '\\');
-    fireEvent.pointerDown(view('Welcome'));
-    expect(bar(0)).toHaveAttribute('data-active', 'true');
-    expect(bar(1)).toHaveAttribute('data-active', 'false');
-    const field = within(bar(1)).getByRole('button', { name: 'Search, last search: sync' });
-    if (how === 'click') await user.click(field);
-    else {
-      act(() => field.focus());
-      await user.keyboard(how === 'Enter' ? '{Enter}' : ' ');
+    for (const pane of [0, 1]) {
+      fireEvent.pointerDown(bar(pane));
+      expect(bar(pane)).toHaveAttribute('data-active', 'true');
+      press(document.body, 'k');
     }
-    expect(search).toHaveBeenCalledOnce();
-    expect(bar(1)).toHaveAttribute('data-active', 'true');
-    expect(bar(0)).toHaveAttribute('data-active', 'false');
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it('leaves the modal in charge of workspace chords', () => {

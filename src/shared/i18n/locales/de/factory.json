@@ -1,9 +1,8 @@
 {
   "search": {
     "label": "Factory durchsuchen",
-    "hint": "Arbeitselemente, Agenten, Seitentitel in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
+    "hint": "Arbeitselemente, Agenten, Seiten in der Bibliothek und Nachrichtenbetreffe durchsuchen.",
     "noResults": "Keine Ergebnisse in Factory.",
-    "onlyThisList": "Nur diese Liste durchsuchen:",
     "reminded": "Zur Erinnerung vorgemerkt",
     "onWorkItem": "Für {title}",
     "page": "Seite",
@@ -139,6 +138,13 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
+    "noKind": "„Arbeit starten“ wählt",
+    "noKindName": "Art: „Arbeit starten“ wählt",
+    "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
+    "offReasons": {
+      "project": "Wählen Sie ein Projekt",
+      "text": "Beschreiben Sie die Arbeit"
+    },
     "model": "Modell",
     "effort": "Aufwand",
     "defaultModel": "Standardmodell",
@@ -205,7 +211,14 @@
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
     },
     "editInSkills": "In Skills bearbeiten",
-    "forThisProject": "für dieses Projekt"
+    "forThisProject": "für dieses Projekt",
+    "coordinator": {
+      "starts": "„Starten“ startet auch den Koordinator von {project}.",
+      "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
+      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
+      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
+    }
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
@@ -278,7 +291,8 @@
       "details": "Details",
       "startOff": "Start ist aus",
       "error": "Fehler",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "answer": "Antworten"
     },
     "details": {
       "handoff": "Übergabe",
@@ -404,6 +418,51 @@
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
       "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
       "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+    },
+    "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
+    "plan": {
+      "keepPlanning": "Weiter planen",
+      "approveFix": "Korrekturplan genehmigen",
+      "fixQuestion": "Korrekturplan von {agent} genehmigen?",
+      "questionNoAgent": "Plan genehmigen?",
+      "ready": "Der Plan von {agent} ist fertig",
+      "fixReady": "Der Korrekturplan von {agent} ist fertig",
+      "readyNoAgent": "Ein Plan ist fertig",
+      "effort": "Aufwand für den Build: {effort}",
+      "input": "Ihre Ergänzung (optional)",
+      "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
+      "openPlan": "Plan öffnen",
+      "waiting": "Wartet seit {time}",
+      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
+      "yourInput": "Ihre Ergänzung",
+      "withInput": "Mit Ihrer Ergänzung",
+      "untyped": {
+        "refused": {
+          "command": "Cowork gibt keine Zeile ein, die mit / oder ! beginnt. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "empty": "Cowork hat keinen Text zum Eingeben gefunden. Für eine Ergänzung geben Sie sie im Terminal von {agent} ein.",
+          "too_long": "Ihre Ergänzung ist zu lang, als dass Cowork sie eingeben könnte. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "no_agent": "{agent} läuft in keinem Cowork-Tab. Geben Sie Ihre Ergänzung in seinem Terminal ein, sobald es wieder läuft.",
+          "dialog_open": "Im Terminal von {agent} war ein Dialog offen. Beantworten Sie ihn dort und geben Sie dann Ihre Ergänzung selbst ein.",
+          "not_queued": "Ihre Ergänzung hat die Warteschlange von {agent} verlassen, bevor Cowork sie eingab. Geben Sie sie selbst in seinem Terminal ein."
+        },
+        "failed": {
+          "not_main_frame": "Cowork gibt nur aus seinem eigenen Fenster ein. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "unavailable": "Cowork hat das Terminal von {agent} nicht erreicht. Geben Sie Ihre Ergänzung dort selbst ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "returned": {
+          "removed_by_user": "Sie haben Ihre Ergänzung aus der Warteschlange von {agent} entfernt. Um sie zu senden, geben Sie sie selbst in seinem Terminal ein.",
+          "restarted": "Cowork wurde neu gestartet, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "switched_accounts": "Cowork hat das Konto gewechselt, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "agent_ended": "{agent} wurde beendet, bevor Cowork Ihre Ergänzung eingab. Wenn Sie es fortsetzen, geben Sie Ihre Ergänzung selbst in seinem Terminal ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerRefused": {
+          "moved_on": "Der Plan von {agent} wurde zuerst in seinem Terminal beantwortet, daher hat Cowork Ihre Ergänzung nicht eingegeben. Geben Sie sie dort selbst ein.",
+          "hold_lost": "Der Plan von {agent} wartet jetzt in seinem Terminal, daher hat Cowork Ihre Ergänzung nicht eingegeben. Beantworten Sie den Plan dort und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
+      }
     }
   },
   "reader": {
@@ -789,8 +848,6 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "search": "Suchen",
-    "searchPrefix": "Suche:",
-    "searchLast": "Suchen, letzte Suche: {query}",
     "searchTitle": "Suchen ({shortcut})",
     "backTo": "Zurück zu",
     "history": "Verlauf",
@@ -875,11 +932,6 @@
     }
   },
   "tray": {
-    "button": "Ablage",
-    "buttonNotes": "Ablage, {count, plural, one {# Notiz} other {# Notizen}}",
-    "buttonSent": "Ablage, {count, plural, other {# gesendet}}",
-    "title": "Ablage",
-    "notesTab": "Notizen",
     "sentTab": "Gesendet",
     "countLine": "{count, plural, one {# Notiz auf dieser Seite} other {# Notizen auf dieser Seite}}",
     "emptyTitle": "Noch keine Notizen.",
@@ -902,38 +954,13 @@
       "resolve": "Die Sendung konnte nicht erledigt werden.",
       "takeBack": "Die Notizen konnten nicht in die Ablage zurückgeholt werden."
     },
-    "sendTo": "Senden an",
     "send": "Senden",
     "sending": "Wird gesendet…",
     "sendAnyway": "Trotzdem senden",
     "writerFallback": "den Verfasser",
     "writer": {
-      "idle": "Der Agent zu {item}, der diese Seite geschrieben hat. Er ist inaktiv, also gehen Ihre Notizen in seine Eingabe.",
-      "idleNoItem": "Der Agent, der diese Seite geschrieben hat. Er ist inaktiv, also gehen Ihre Notizen in seine Eingabe.",
-      "working": "Der Agent zu {item}, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
-      "workingNoItem": "Der Agent, der diese Seite geschrieben hat · arbeitet: liest sie bei seinem nächsten Schritt",
-      "needs_you": "Der Agent zu {item}, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
-      "needs_youNoItem": "Der Agent, der diese Seite geschrieben hat · braucht Sie: Ihre Notizen warten in seiner Warteschlange, bis Sie antworten",
-      "stopped": "Der Agent zu {item}, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
-      "stoppedNoItem": "Der Agent, der diese Seite geschrieben hat · gestoppt, bis er fortgesetzt wird: Ihre Notizen warten in seiner Warteschlange",
-      "no_input_state": "Der Agent zu {item}, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
-      "no_input_stateNoItem": "Der Agent, der diese Seite geschrieben hat · kann gerade keine Eingabe annehmen: Ihre Notizen warten in seiner Warteschlange",
-      "tab_gone": "Der Agent zu {item}, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
-      "tab_goneNoItem": "Der Agent, der diese Seite geschrieben hat · sein Terminal ist nicht mehr da: Ihre Notizen bleiben in der Ablage",
-      "paused": "Der Agent zu {item}, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
-      "pausedNoItem": "Der Agent, der diese Seite geschrieben hat · pausiert ohne den Ordner seines Branches: Ihre Notizen warten in seiner Warteschlange",
-      "restarted": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
-      "restartedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork startete neu, während er lief: Ihre Notizen gehen nur hinein, wenn sein Tab ihn inaktiv zeigt, sonst warten sie in seiner Warteschlange",
-      "unwatched": "Der Agent zu {item}, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
-      "unwatchedNoItem": "Der Agent, der diese Seite geschrieben hat · Cowork erkennt nicht, wann er Eingaben annimmt: Ihre Notizen warten in seiner Warteschlange",
-      "unknown": "Der Agent zu {item}, der diese Seite geschrieben hat.",
-      "unknownNoItem": "Der Agent, der diese Seite geschrieben hat.",
-      "none": "kein Verfasser: Sie haben diese Seite geschrieben",
-      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version",
-      "resume": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
-      "resumeNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie den Agenten fort und senden ihm anschließend Ihre Notizen.",
-      "resumeWithCoordinator": "Der Agent zu {item}, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen.",
-      "resumeWithCoordinatorNoItem": "Der Agent, der diese Seite geschrieben hat, wurde gestoppt. Mit „Senden“ setzen Sie zuerst den Koordinator und dann den Verfasser fort. Anschließend erhält der Verfasser Ihre Notizen."
+      "none": "Kein Verfasser: Sie haben diese Seite geschrieben.",
+      "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
@@ -952,7 +979,7 @@
       "writer_paused": "Nicht gesendet: {agent} nimmt keine Eingaben an, bis Cowork bestätigt, dass er den Ordner seines Branches hält. Klicken Sie in seinem Tab ggf. auf „Agent fortsetzen“ oder warten Sie auf die Verbindung. Senden Sie dann neu.",
       "taken_back_by_user": "Sie haben diese Notizen von {agent} zurückgeholt. Falls {agent} Coworks Nachricht schon gelesen hat, erhält er sie vielleicht doppelt.",
       "stopped_by_hook": "Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt. Er hat Coworks Nachricht noch und reagiert vielleicht auf diese Notizen, die wieder in der Ablage sind. Neu gesendet erhält er sie vielleicht doppelt.",
-      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie bei einigen im Tab „Gesendet“ ihrer Seiten „Erledigen“ oder „Zurück in die Ablage“, und senden Sie die Notizen dann neu.",
+      "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie unter „Gesendet“ in „Kommentare und Notizen“ auf den Seiten der Sendungen bei einigen „Erledigen“ oder „Zurück in die Ablage“, und senden Sie dann neu.",
       "removed_by_user": "Aus der Warteschlange entfernt. Ihre Notizen sind wieder in der Ablage.",
       "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
       "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde."
@@ -1087,6 +1114,17 @@
     "itemNotes": "{count, plural, one {# Notiz} other {# Notizen}}"
   },
   "coordinator": {
+    "afterStopped": "Nach dem Anhalten",
+    "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
+    "waitsOnYou": "Koordinator wartet auf Sie",
+    "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
+    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "replaceTitle": "Koordinator ersetzen?",
+    "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
+    "replace": "Ersetzen",
+    "openNote": "Notiz öffnen",
+    "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
+    "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1431,7 +1469,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",
-    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "costPending": "Beim letzten Versuch konnte Cowork das Modell und die Kosten nicht für jede Anfrage erfassen. Beim erneuten Versuch werden die Kosten dem ausgewählten Konto berechnet.",
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"
@@ -1462,6 +1500,7 @@
       "not_now": "Nicht jetzt",
       "sign_off": "Freigegeben",
       "send_back": "Zurückgeschickt",
+      "plan_accepted": "Plan genehmigt",
       "rerun": "Erneut ausgeführt",
       "approve_review_edits": "Änderungen genehmigt",
       "keep": "Behalten",
@@ -1472,5 +1511,12 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "sendRecord": {
+    "list": "Ihre Nachrichten an {agent}",
+    "working": "{agent} arbeitet an Ihrer Nachricht · {time}",
+    "retryClosed": "Diese Nachricht kann nicht erneut gesendet werden. Markieren Sie sie als erledigt.",
+    "resolveFailed": "Die Nachricht konnte nicht als erledigt markiert werden. Versuchen Sie es gleich noch einmal.",
+    "reconnecting": "Verbindung wird wiederhergestellt… Ihre Nachrichten mit Stand {time}"
   }
 }

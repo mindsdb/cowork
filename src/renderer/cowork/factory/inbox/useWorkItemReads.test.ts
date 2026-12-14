@@ -10,7 +10,7 @@ const ITEM = 'item-1';
 function page(id: string): PageSummary {
   return { page_id: id, project_id: 'p1', project_name: 'general', kind: 'findings', title: 'Page ' + id, path: id + '.md',
     writer_session_id: 'build', writer_flow_agent: null, work_item_id: ITEM, work_item_title: 'Retry', head_version: 1,
-    updated_at: '2026-12-13T10:00:00Z', read_at: null, asked: null, trashed_at: null, purge_at: null, file_missing: false };
+    updated_at: '2026-12-13T10:00:00Z', read_at: null, asked: null, trashed_at: null, file_missing: false };
 }
 
 function version(n: number, kind: PageVersion['actor']['kind']): PageVersion {
