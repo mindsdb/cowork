@@ -6,9 +6,9 @@ import { ambiguousRepositories, useAccountLine } from './useAccountLine';
 
 vi.mock('../../api', () => ({ fetchFactoryProjectConnections: vi.fn() }));
 
-const cowork: WorkItemRepository = { resource_id: 'r-cowork', repo: 'mindsdb/cowork', base_branch: 'main', branch_created_at: null };
-const server: WorkItemRepository = { resource_id: 'r-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: null };
-const local: WorkItemRepository = { resource_id: 'r-local', repo: 'notes', base_branch: 'main', branch_created_at: null };
+const cowork: WorkItemRepository = { resource_id: 'r-cowork', repo: 'mindsdb/cowork', base_branch: 'main', branch_created_at: null, tier_key: 'github.com/mindsdb/cowork' };
+const server: WorkItemRepository = { resource_id: 'r-server', repo: 'mindsdb/cowork-server', base_branch: 'main', branch_created_at: null, tier_key: 'github.com/mindsdb/cowork-server' };
+const local: WorkItemRepository = { resource_id: 'r-local', repo: 'notes', base_branch: 'main', branch_created_at: null, tier_key: null };
 const REPOSITORIES = [cowork, server, local];
 
 const github = (name: string) => ({ provider: 'github' as const, name });
