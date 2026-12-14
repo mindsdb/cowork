@@ -2,7 +2,7 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
-  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_SEARCH_PATH,
+  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_SEARCH_PATH,
   FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
   STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
@@ -171,6 +171,8 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
   if (method === 'PUT' && /^\/api\/v1\/factory\/projects\/[^/]+\/extra-folders$/.test(path)) return true;
+  // The Inbox's writes: Remind me later, and the agent pages in view.
+  if (method === 'PUT' && (/^\/api\/v1\/factory\/work-items\/[^/]+\/snooze$/.test(path) || path === FACTORY_INBOX_IN_VIEW_PATH)) return true;
   if (method === 'PUT' || method === 'DELETE') {
     return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)
       || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`)
@@ -179,7 +181,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
-      || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|done|drop|reopen)$/.test(path)
+      || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|done|drop|reopen|read)$/.test(path)
       || path === '/api/v1/factory/work-items/bulk' || path === '/api/v1/factory/work-items/bulk/undo'
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }

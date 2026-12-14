@@ -259,6 +259,8 @@ describe('the server token listener', () => {
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
       ['PUT', 'projects/p1/extra-folders'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/read'],
+      ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);

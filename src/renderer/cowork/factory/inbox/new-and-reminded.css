@@ -39,6 +39,11 @@
 .factory-work-row[data-new] {
   box-shadow: inset 2px 0 0 var(--accent);
 }
+/* A New row's context takes only the room the title leaves, so a long line
+   ends in its ellipsis and never squeezes the title out. */
+.factory-work-row[data-new] .factory-row__context {
+  flex: 1 1 0;
+}
 
 /* A reminded work item's page: the muted chip with the bell, and Clear
    reminder as a text button in the Ultracode ink, as the board's links. */
