@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
+import {
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, HOSTED_HARNESSES, isOneOf, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
+} from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
@@ -8,7 +10,8 @@ import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { factoryLaunch } from '../../../platform/host';
+import { deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
@@ -24,10 +27,31 @@ import {
   type LaunchAnswer,
 } from './types';
 
-interface AnswerResult {
-  ask_id: string;
-  state: 'open' | 'answered';
-  sent_at?: string;
+const LOGGER = 'renderer.factory';
+
+/* The hosted tab that takes the Sign off line for an answer to `opening`,
+   or null when the agent runs in none. The sidecar starts a Codex engine
+   agent's turn itself. */
+function signOffLineTab(opening: FactoryAsk | undefined): string | null {
+  return opening?.session_id && isOneOf(HOSTED_HARNESSES, opening.harness) ? opening.session_id : null;
+}
+
+/* Carries a Sign off to the hosted tab of an agent whose own work goes on
+   after it. Desktop main types the fixed line, or queues it while the tab
+   shows a dialog. During a turn it types the line too, and the agent reads
+   it at the turn's next step. A line that can't go leaves the agent idle at
+   its prompt, so the answer still stands and the failure is logged. The
+   agent's frame then makes the person's own "continue" read the sign-off
+   (`agent_frame` in cowork-server's cowork/factory/launch_frame.py). */
+async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
+  try {
+    const outcome = await deliverFactorySignOff(sessionId, askId);
+    if (outcome.kind === 'refused' || outcome.kind === 'failed') {
+      diagnostic(LOGGER, 'WARNING', `factory_sign_off_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
+    }
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', 'factory_sign_off_line_failed', error);
+  }
 }
 
 export async function getAskSnapshot(signal: AbortSignal): Promise<InboxSnapshot> {
@@ -78,7 +102,7 @@ export class AskAnswerRefused extends Error {
     the status. A Codex tab's Start whose start line Codex would run as a
     shell command throws a StartRequestError asking for an edit. Every other
     refusal throws AskAnswerRefused. */
-export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerResult> {
+export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -132,7 +156,7 @@ export interface AnswerOptions {
    Anton no longer waits on the answer raises no alert on the card: the
    question is gone (hold_lost), which the next snapshot shows, or another
    view answered it first (moved_on). */
-async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerResult> {
+async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerReceipt> {
   if (!('answers' in body) || body.answers.length !== 1) throw new Error('Anton takes one answer to its one question');
   const result = await submitAnswer(ask.conversation_id, ask.question_id, antonAnswer(body.answers[0]), options);
   const status = 'status' in result ? result.status : result.accepted === true ? 'accepted' : 'error';
@@ -153,7 +177,7 @@ async function requestMoreTime(askId: string, signal: AbortSignal): Promise<void
 
 export async function postFirstStartAnswer(
   workItemId: string, askId: string, body: LaunchAnswer, signal: AbortSignal, later = false,
-): Promise<AnswerResult> {
+): Promise<AnswerReceipt> {
   try {
     const result = await postFactoryAnswer(askId, body, signal);
     if (result.ask_id !== askId || result.state !== 'answered') throw new Error('409');
@@ -311,7 +335,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
   const refresh = useRef<() => void>(() => {});
-  const receivedAnswer = useRef<(result: AnswerResult, body: AskAnswer) => void>(() => {});
+  const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
   /* The open asks whose answer the sidecar refused as moved_on, by
      askProjectionKey. The store keeps the mark rather than the card, so a card
@@ -785,6 +809,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (activeAnswerSignal.current !== signal) return;
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
+      const lineTab = signOffLineTab(opening);
+      if (result.continue_line && lineTab) void sendSignOffLine(lineTab, askId);
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
@@ -794,6 +820,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
+      /* A lost response can follow a committed Sign off. The sidecar's claim
+         types only this agent's answered, due and unclaimed Sign off
+         (`claim_typed_line` in cowork-server's
+         cowork/factory/sign_off_line.py), so the line is safe to try whether
+         or not the answer committed. */
+      const lineTab = signOffLineTab(opening);
+      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal) {
+        void sendSignOffLine(lineTab, askId);
+      }
       /* The agent's own view answered first. The finally below shows the
          mark before the card hears of the refusal. */
       if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
