@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -795,13 +795,15 @@ export default function CustomizeView({
 
   // Opens the requested connection's panel; App clears the request through
   // onConnectionOpened, so a later visit to this page does not reopen it.
-  useEffect(() => {
-    if (!openConnection) return;
+  const openRequested = useEffectEvent((request) => {
     const match = [...(list || []), ...datasources]
-      .find((c) => c.engine === openConnection.engine && c.name === openConnection.name);
+      .find((c) => c.engine === request.engine && c.name === request.name);
     const open = match ? modifyHandler(match) : undefined;
     if (open) open(match);
     onConnectionOpened?.();
+  });
+  useEffect(() => {
+    if (openConnection) openRequested(openConnection);
   }, [openConnection]);
 
   const visible = useMemo(() => {

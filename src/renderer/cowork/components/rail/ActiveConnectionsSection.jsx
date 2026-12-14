@@ -55,8 +55,12 @@ function isMcpConnection(connection) {
 function useToolContext(disabledConnections, enabled) {
   const [state, setState] = useState({ loading: enabled, rows: null });
   const latest = useRef(disabledConnections);
-  latest.current = disabledConnections;
   const run = useRef({ busy: false, again: false, live: true });
+
+  // Before the effect that asks, so a request always sends the newest list.
+  useEffect(() => {
+    latest.current = disabledConnections;
+  });
 
   const refresh = useCallback(() => {
     const r = run.current;
@@ -64,20 +68,24 @@ function useToolContext(disabledConnections, enabled) {
       r.again = true;
       return;
     }
-    r.busy = true;
-    r.again = false;
-    setState((prev) => ({ ...prev, loading: true }));
-    fetchConnectionToolContext(latest.current)
-      .then((rows) => rows, () => null)
-      .then((rows) => {
-        r.busy = false;
-        if (!r.live) return;
-        if (r.again) {
-          refresh();
-          return;
-        }
-        setState({ loading: false, rows });
-      });
+    /** Sends one request, and another when the list changed while it ran. */
+    function ask() {
+      r.busy = true;
+      r.again = false;
+      setState((prev) => ({ ...prev, loading: true }));
+      fetchConnectionToolContext(latest.current)
+        .then((rows) => rows, () => null)
+        .then((rows) => {
+          r.busy = false;
+          if (!r.live) return;
+          if (r.again) {
+            ask();
+            return;
+          }
+          setState({ loading: false, rows });
+        });
+    }
+    ask();
   }, []);
 
   const key = (disabledConnections || []).map((d) => connectionMuteKey(d.engine, d.name)).sort().join('\n');
