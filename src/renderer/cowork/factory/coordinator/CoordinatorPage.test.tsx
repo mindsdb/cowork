@@ -15,6 +15,10 @@ vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memo
 vi.mock('./CoordinatorPanel', () => ({
   CoordinatorPanel: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
 }));
+vi.mock('../agent/AgentMessages', () => ({
+  AgentMessages: ({ name, openConversation }: { name: string; openConversation: () => void }) =>
+    <button type="button" onClick={openConversation}>Peer history of {name}</button>,
+}));
 const terminal = vi.hoisted(() => ({ props: [] as Record<string, unknown>[] }));
 vi.mock('../agent/FactoryAgentTab', () => ({
   FactoryAgentTab: (props: Record<string, unknown>) => {
@@ -75,6 +79,15 @@ describe("the coordinator's page", () => {
     await user.click(screen.getByRole('tab', { name: 'Terminal' }));
     expect(screen.getByText('Terminal of coord')).toBeVisible();
     expect(terminal.props.at(-1)).toMatchObject({ sessionId: 'coord', terminalAlone: true, section: 'terminal', active: true });
+  });
+
+  it('opens the coordinator peer history and returns to its own conversation', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page({ route: { kind: 'coordinator', projectId: 'p1', section: 'messages' },
+      rows: board(coordinator({ harness: 'anton', unread_mail: 2 })) });
+    expect(screen.getByRole('tab', { name: 'Messages 2' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('button', { name: 'Peer history of coordinator' }));
+    expect(screen.getByText('Chat for general')).toBeVisible();
   });
 
   it('opens on Terminal for a Terminal open, and a later open picks its own section', () => {

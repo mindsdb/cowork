@@ -1,3 +1,4 @@
+import { FACTORY_MAIL_DELIVERY_TEXT } from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
@@ -16,12 +17,13 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
-import { sidecarTakesCodexHome } from '../main/factory/launch-client';
+import { sidecarTakesConfigDir } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import { isHookPlan, parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { MAIL_BADGES } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
@@ -837,7 +839,7 @@ describe('the factory launch contract with the sidecar', () => {
      out, and so does a Codex row past its trust step or whose home the
      sidecar would refuse. The sidecar's verdict on each home, under its
      macOS and Linux rule and its Windows one, is desktop main's
-     (sidecarTakesCodexHome), except that desktop main also leaves off some
+     (sidecarTakesConfigDir), except that desktop main also leaves off some
      Windows homes the sidecar takes, never the other way round. The sidecar
      refuses a Claude Code spawn with no v4 id in record_spawned, past the
      model. */
@@ -850,7 +852,8 @@ describe('the factory launch contract with the sidecar', () => {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
-    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false } satisfies HostedTabSpawned;
+    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false, bypass_available: null, claude_config_dir: null } satisfies HostedTabSpawned;
+    const claude = { ...homeless, harness_session_id: go.session_id, claude_config_dir: '/Users/me/hosted-profile' } satisfies HostedTabSpawned;
     const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
     const trustStep = { ...spawned, trust_step: true } satisfies HostedTabSpawned;
     const longest = { ...spawned, codex_home: '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1) } satisfies HostedTabSpawned;
@@ -873,13 +876,16 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory import contract',
       'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, CODEX_HOME_MAX_CHARS, GoCheckRequest, HostedHarness, HostedTabSpawned',
       'from cowork.factory.go_records import CODEX_START_LINE_SHELL',
-      'go, spawns, homeless, posix_homes, windows_homes = json.load(sys.stdin)',
+      'go, spawns, homeless, claude, posix_homes, windows_homes = json.load(sys.stdin)',
       'assert GoCheckRequest.model_validate(go).model_dump(include=set(go)) == go',
       'for body in spawns:',
       '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
       '    assert set(body) == set(HostedTabSpawned.model_fields)',
+      'assert HostedTabSpawned.model_validate(claude).model_dump(include=set(claude)) == claude',
       'bare = HostedTabSpawned.model_validate(homeless)',
-      'assert (bare.codex_home, bare.trust_step) == (None, False)',
+      'assert bare.claude_config_dir is None',
+      'assert (bare.codex_home, bare.trust_step, bare.bypass_available) == (None, False, None)',
+      'assert HostedTabSpawned.model_validate({**homeless, "bypass_available": True}).bypass_available is True',
       'try:',
       '    HostedTabSpawned.model_validate({**homeless, "trust_step": "true"})',
       'except ValidationError:',
@@ -900,7 +906,7 @@ describe('the factory launch contract with the sidecar', () => {
       'verdicts = [takes(PurePosixPath, posix_homes), takes(PureWindowsPath, windows_homes)]',
       'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL, CODEX_HOME_MAX_CHARS, verdicts]))',
     ].join('\n')], {
-      input: JSON.stringify([go, [spawned, resumed, trustStep, longest], homeless, posixHomes, [...windowsCases, ...windowsEdges]]),
+      input: JSON.stringify([go, [spawned, resumed, trustStep, longest], homeless, claude, posixHomes, [...windowsCases, ...windowsEdges]]),
       encoding: 'utf8', timeout: 25_000,
     });
     const [harnesses, pattern, shell, homeMax, [posixTakes, windowsTakes]] = JSON.parse(output);
@@ -909,9 +915,9 @@ describe('the factory launch contract with the sidecar', () => {
     expect(shell).toBe(CODEX_START_LINE_SHELL);
     expect(homeMax).toBe(CODEX_HOME_MAX_CHARS);
     for (const platform of ['darwin', 'linux'] as const) {
-      expect(posixHomes.map((home) => sidecarTakesCodexHome(home, platform))).toEqual(posixTakes);
+      expect(posixHomes.map((home) => sidecarTakesConfigDir(home, platform))).toEqual(posixTakes);
     }
-    const windowsSends = [...windowsCases, ...windowsEdges].map((home) => sidecarTakesCodexHome(home, 'win32'));
+    const windowsSends = [...windowsCases, ...windowsEdges].map((home) => sidecarTakesConfigDir(home, 'win32'));
     expect(windowsSends.slice(0, windowsCases.length)).toEqual(windowsTakes.slice(0, windowsCases.length));
     expect(windowsCases.filter((_home, i) => windowsTakes[i])).toEqual(['C:\\Users\\me\\.codex', 'D:/codex', '\\\\server\\share\\codex']);
     expect([...windowsCases, ...windowsEdges].filter((_home, i) => windowsSends[i] && !windowsTakes[i])).toEqual([]);
@@ -2410,7 +2416,7 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock']);
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery']);
     expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
     expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued']);
@@ -2438,7 +2444,7 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
+      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at'>();
@@ -2458,7 +2464,7 @@ describe('the send record contract with the sidecar', () => {
     const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
-      state: 'queued', session_id: session, box: 'dock', text: 'Check the export too.', reason: null,
+      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, text: 'Check the export too.', reason: null,
       screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null,
     } satisfies SendRecordWrite;
     const writtenWrite = {
@@ -2486,6 +2492,7 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, text: '' },
       { ...queuedWrite, text: 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1) },
       { ...queuedWrite, reason: 'needs_you' },
+      { ...queuedWrite, mail_batch_id: 'b'.repeat(64) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       { ...removedWrite, reason: null },
@@ -2495,7 +2502,7 @@ describe('the send record contract with the sidecar', () => {
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import ValidationError',
-      'from cowork.factory import contract, send_record_contracts as records',
+      'from cowork.factory import contract, events, send_record_contracts as records',
       'names, bodies, refused = json.load(sys.stdin)',
       'queued_write, written_write, removed_write, row, answer, record_list, queued = bodies',
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
@@ -2519,6 +2526,8 @@ describe('the send record contract with the sidecar', () => {
       '  "values": {k: next(getattr(m, k) for m in (contract, records) if hasattr(m, k)) for k in names},',
       '  "id_pattern": records.SEND_RECORD_ID_PATTERN,',
       '  "boxes": list(get_args(records.SendBox)),',
+      '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
+      '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "reasons": list(get_args(records.SendRecordReason)),',
       '  "refusals": list(get_args(records.SendRecordRefusal)),',
@@ -2536,6 +2545,8 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.values).toEqual(recordValues);
     expect(contract.id_pattern).toBe(SEND_RECORD_ID_PATTERN.source);
     expect(contract.boxes).toEqual([...SEND_BOXES]);
+    expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
+    expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.reasons).toEqual([...SEND_RECORD_REASONS]);
     expect(contract.refusals).toEqual([...SEND_RECORD_REFUSALS]);
