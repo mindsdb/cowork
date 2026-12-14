@@ -276,6 +276,8 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__quiet,
 .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
 .factory-ask__pr-body { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; }
+/* The D-DraftPR board's 10px paragraph gap. */
+.factory-ask__pr-body > p + p { margin-top: 10px; }
 /* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
    as it does for .factory-ask__waits, so these lines take --ink-2 there,
    and the title takes --ink, so it still stands one step above the body. */

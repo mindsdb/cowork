@@ -18,6 +18,9 @@ const AGENT_LINE = 'Build finished its tasks, and the tests pass. Nothing reache
 const TAIL = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
 /* An element whose whole text reads `text`, line breaks included. */
 const whole = (tag: string, text: string) => (_: string, element: Element | null) => element?.tagName === tag && element.textContent === text;
+/* The body box's paragraphs, which the card sets apart where the body has a blank line. */
+const paragraphsOf = (root: Element) => [...root.querySelectorAll('.factory-ask__pr-body > p')].map(paragraph => paragraph.textContent);
+const BODY_PARAGRAPHS = DRAFT_PR.body.split('\n\n');
 
 afterEach(() => { vi.clearAllMocks(); });
 
@@ -28,7 +31,8 @@ describe('a draft PR card', () => {
     const question = screen.getByText(whole('H3', QUESTION));
     expect(within(question).getByText(DRAFT_PR.head).tagName).toBe('CODE');
     expect(screen.getByText('Fix the flaky login test')).toBeVisible();
-    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(card.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(card)).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
     expect(screen.queryByText(/^Merges after/)).toBeNull();
     /* The open card draws no who-line, and nothing folds it. */
@@ -60,20 +64,26 @@ describe('a draft PR card', () => {
   it('shows the body as GitHub gets it, with the Depends-On lines the sidecar adds under it', () => {
     const { container } = render(list([draftPrAsk('draft', {}, { merge_after: ['mindsdb/cowork-server#12'], published_body_tail: TAIL })]));
     expect(container.querySelectorAll('.factory-ask__pr-body')).toHaveLength(1);
-    expect(screen.getByText(whole('P', DRAFT_PR.body + TAIL))).toBeVisible();
+    expect(paragraphsOf(container)).toEqual([...BODY_PARAGRAPHS, 'Depends-On: https://github.com/mindsdb/cowork-server/pull/12']);
+  });
+
+  it("keeps each paragraph's own line breaks and reads any run of blank lines as one paragraph break", () => {
+    const body = 'First line\nsecond line\n\n\n  \nNext paragraph\n\n```\ncode\n```';
+    const { container } = render(list([draftPrAsk('draft', {}, { body })]));
+    expect(paragraphsOf(container)).toEqual(['First line\nsecond line', 'Next paragraph', '```\ncode\n```']);
   });
 
   it('shows only the Depends-On lines as the body when the agent wrote none', () => {
     const lines = 'Depends-On: https://github.com/mindsdb/cowork-server/pull/12';
-    render(list([draftPrAsk('draft', {}, { body: '', merge_after: ['mindsdb/cowork-server#12'], published_body_tail: lines })]));
-    expect(screen.getByText(whole('P', lines))).toHaveClass('factory-ask__pr-body');
+    const { container } = render(list([draftPrAsk('draft', {}, { body: '', merge_after: ['mindsdb/cowork-server#12'], published_body_tail: lines })]));
+    expect(paragraphsOf(container)).toEqual([lines]);
   });
 
   /* The tool's own ask carries the same tool grant on every harness. */
   it.each(['hook', 'mcp'] as const)('draws no box for the tool grant on an ask from %s', source => {
     const { container } = render(list([draftPrAsk('draft', { source, grant: DRAFT_PR_GRANT })]));
     expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
-    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
     expect(container.querySelector('.code-decision-tray__detail')).toBeNull();
     expect(screen.queryByText('mcp__cowork__pr_create_draft')).toBeNull();
@@ -99,7 +109,8 @@ describe('a draft PR card', () => {
     render(list([draftPrAsk('draft')]));
     screen.getByRole('article').focus();
     await userEvent.keyboard('{Escape}');
-    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(screen.getByRole('article').querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(screen.getByRole('article'))).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', { decision: 'allow_once' });
@@ -126,9 +137,10 @@ describe('a draft PR card', () => {
   });
 
   it('stays a whole card where the other open asks are rows', () => {
-    render(list([draftPrAsk('draft'), draftPrAsk('other', { kind: 'permission', draft_pr: undefined, summary: 'Run npm test?',
+    const { container } = render(list([draftPrAsk('draft'), draftPrAsk('other', { kind: 'permission', draft_pr: undefined, summary: 'Run npm test?',
       grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } })], 'rows'));
-    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
     /* The permission is the rows' one row; the draft PR card stands above them. */
@@ -210,9 +222,10 @@ describe('a draft PR card', () => {
     ['allow_once', 'Allowed once by you'],
     ['deny', 'Denied by you'],
   ])('reads %s once answered, with its PR still showing and no buttons', (decision, state) => {
-    render(list([draftPrAsk('draft', { state: 'answered', decision, work_item_id: '12' })]));
+    const { container } = render(list([draftPrAsk('draft', { state: 'answered', decision, work_item_id: '12' })]));
     expect(screen.getByText(`Build · Login flake · ${state}`)).toBeVisible();
-    expect(screen.getByText(whole('P', DRAFT_PR.body))).toBeVisible();
+    expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 });

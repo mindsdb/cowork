@@ -129,6 +129,7 @@ describe('a draft PR card above the rows', () => {
     expect(body.get('overflow-y')).toBe('auto');
     expect(body.get('overscroll-behavior')).toBe('contain');
     expect(body.get('white-space')).toBe('pre-wrap');
+    expect(declarations(asks, '.factory-ask__pr-body > p + p').get('margin-top')).toBe('10px');
   });
 
   /* A narrow card wraps Deny and Allow once under the whole text, which can
