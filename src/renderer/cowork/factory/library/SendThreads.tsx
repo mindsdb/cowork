@@ -76,9 +76,8 @@ function scrollerOf(card: HTMLElement): HTMLElement | null {
 }
 
 /* Brings the card to the middle of the reader's own scroller, or a card
-   taller than it to its top, and keeps it
-   there while the page above it lays out: a page that opens from another
-   view grows after the card first renders. Only that scroller moves, since
+   taller than it to its top, and keeps it there while the page lays out:
+   a page that opens from another view grows after the card first renders. Only that scroller moves, since
    scrollIntoView also scrolls the window's clipped frame. Without a
    scroller the card falls back to scrollIntoView. Returns the stop. */
 function pinInView(card: HTMLElement): () => void {
