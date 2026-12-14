@@ -350,7 +350,20 @@
       "global": "Global",
       "deployment": "Deployment",
       "projectMemory": "Project memory",
-      "project": "Project · {name}"
+      "project": "Project · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "No facts yet.",
+      "unreadable": "{product} can't read this repository's facts file.",
+      "remove": "Remove",
+      "removeFailed": "Could not remove this fact. Try again.",
+      "outside": "Added outside {product}",
+      "loadFailed": "Could not load what agents learned about your repositories.",
+      "facts": "Facts",
+      "origin": "{agent} on {workItem}",
+      "fromCommand": "from {command}",
+      "removeLabel": "Remove fact: {text}"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",

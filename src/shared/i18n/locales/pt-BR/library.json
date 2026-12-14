@@ -350,7 +350,20 @@
       "global": "Global",
       "deployment": "Implantação",
       "projectMemory": "Memória do projeto",
-      "project": "Projeto · {name}"
+      "project": "Projeto · {name}",
+      "repository": "Repositório · {name}"
+    },
+    "repository": {
+      "noFacts": "Ainda não há fatos.",
+      "unreadable": "O {product} não consegue ler o arquivo de fatos deste repositório.",
+      "remove": "Remover",
+      "removeFailed": "Não foi possível remover este fato. Tente novamente.",
+      "outside": "Adicionado fora do {product}",
+      "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios.",
+      "facts": "Fatos",
+      "origin": "{agent} em {workItem}",
+      "fromCommand": "de {command}",
+      "removeLabel": "Remover fato: {text}"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",
