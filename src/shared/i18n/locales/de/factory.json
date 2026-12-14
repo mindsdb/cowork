@@ -378,6 +378,10 @@
       "toolOn": "{tool} für {values} verwenden?"
     },
     "stillAsksInTerminal": "Claude Code fragt in seinem Terminal weiterhin nach.",
+    "codexOutsideSandbox": "Codex führt den Befehl möglicherweise außerhalb seiner Sandbox aus.",
+    "codexTabQuestion": "Codex stellt in seinem Terminal eine Frage",
+    "earlierAskFirst": "Beantworten Sie zuerst die frühere Anfrage von {agent}.",
+    "earlierAskFirstUnknown": "Beantworten Sie zuerst die frühere Anfrage des Agenten.",
     "reconnecting": "Die Verbindung zu Cowork wird wiederhergestellt…",
     "expiry": {
       "model_told": "Nach Ablauf der Zeit erfährt der Agent, dass keine Antwort eingegangen ist.",
@@ -712,7 +716,61 @@
     "resumeSkillUnavailableYours": "Fortsetzen nicht möglich: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und setzen Sie den Agenten dann fort.",
     "resumeSkillUnavailableTeam": "Fortsetzen nicht möglich: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und setzen Sie den Agenten dann fort.",
     "resumeSkillUnavailableManaged": "Fortsetzen nicht möglich: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und setzen Sie den Agenten dann fort.",
-    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort."
+    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort.",
+    "chatView": {
+      "loading": "Chat dieses Agenten wird geladen…",
+      "loadFailed": "Der Chat dieses Agenten konnte nicht geladen werden.",
+      "empty": "Noch keine Prompts. Was Sie im Terminal eingeben, erscheint hier.",
+      "trustQuestion": "Wenn Claude Code fragt, ob Sie diesem Ordner vertrauen, steht die Frage im Terminal.",
+      "reconnecting": "Verbindung wird wiederhergestellt… dieser Chat mit Stand {time}",
+      "degraded": {
+        "agentView": "Chatansicht nicht verfügbar: Beobachtung über die Agentenansicht von Claude Code",
+        "telemetry": "Chatansicht nicht verfügbar: Beobachtung über Telemetrie"
+      },
+      "lines": {
+        "wrapUp": "Stopp hat {agent} gebeten, seine Notiz zu schreiben",
+        "unseenPrompt": "Ein Durchlauf, den Cowork ohne seinen Prompt gesehen hat",
+        "mail": "Eine Mail hat diesen Durchlauf gestartet",
+        "peerMessage": "Die Nachricht eines anderen Agenten hat diesen Durchlauf gestartet",
+        "taskNotification": "Eine Aufgabenbenachrichtigung hat diesen Durchlauf gestartet",
+        "resume": "Das Fortsetzen der Sitzung hat diesen Durchlauf gestartet"
+      },
+      "tray": "Aus der Ablage der Bibliothek",
+      "subagent": "Subagent",
+      "searchIn": "{pattern} in {path}",
+      "terminalReply": "Antworten erscheinen im Terminal",
+      "compacted": "Kontext komprimiert",
+      "newConversation": "Neue Unterhaltung",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Antwort von {agent}",
+      "notes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal: Drücken Sie dort Strg+O.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "answerLength": "Cowork speichert nur die Länge der Antwort. Die Antwort steht im Terminal.",
+        "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert. Beides steht im Terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal."
+      },
+      "composer": {
+        "placeholder": "Nachricht an {agent}",
+        "nextResume": "{agent} übernimmt dies beim nächsten Fortsetzen.",
+        "picksFailed": "Die Auswahl für {agent} konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "picksLocked": "Cowork kann Modell und Aufwand von {agent} nicht ändern.",
+        "picksHeld": "{agent} behält Modell und Aufwand bei, solange es läuft.",
+        "picksEffortRequired": "Wählen Sie einen Aufwand, um Ultracode zu nutzen.",
+        "picksNotFound": "Die Auswahl für {agent} konnte nicht gespeichert werden: Cowork findet diesen Agenten in diesem Konto nicht.",
+        "picksRefused": "Die Auswahl für {agent} konnte nicht gespeichert werden: Claude Code akzeptiert dieses Modell oder diesen Aufwand nicht.",
+        "draftUnread": "Ihr nicht gesendeter Text für {agent} konnte nicht geladen werden. Was Sie hier eingeben, behält Cowork nach einem Neustart nicht."
+      }
+    }
   },
   "quitDialog": {
     "title": "Cowork beenden?",

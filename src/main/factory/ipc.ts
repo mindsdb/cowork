@@ -5,6 +5,7 @@ import { accountDataRoot } from '../cowork-home';
 import { listMindsOrgs } from '../minds-auth';
 import { withServerLifecycle } from '../server-lifecycle';
 import { canEditFactoryStore, factoryEditScope, noOtherServerLeft } from '../server-process';
+import { dropAccountChatDrafts } from './chat-drafts';
 import { readFactoryCliVersions } from './cli-versions';
 import { readCodexBundledModels } from './codex-models';
 import { captureFactoryLaunchDocument, forgetOwnersExitedFactoryTerminals, launchSidecarTarget } from './launch-wiring';
@@ -88,6 +89,7 @@ function factoryRecordsIpc(): FactoryRecordsIpc {
     noOtherServerLeft,
     organizationIds,
     forgetExitedTerminals: (owner) => forgetOwnersExitedFactoryTerminals(owner),
+    dropChatDrafts: dropAccountChatDrafts,
     fetch: (input, init) => fetch(input, init),
     now: () => new Date(),
   };

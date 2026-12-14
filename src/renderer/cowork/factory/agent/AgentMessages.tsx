@@ -73,11 +73,10 @@ interface Props {
   name: string;
   agent?: InboxAgent;
   active: boolean;
-  chatIsTerminal: boolean;
   openConversation: () => void;
 }
 
-export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, openConversation }: Props) {
+export function AgentMessages({ sessionId, name, agent, active, openConversation }: Props) {
   const { t, i18n } = useTranslation('factoryAgents');
   const previous = useRef<HistoryPage[]>([]);
   const [reading, setReading] = useState<{ pages: HistoryPage[]; asOf: string } | null>(null);
@@ -159,7 +158,7 @@ export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, 
         <h3>{selected.subject}</h3><p className="factory-mail__body">{selected.body}</p>
         <div className="factory-mail__wake">
           {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: name })}</p>}
-          <Button size="sm" onClick={openConversation}>{t(chatIsTerminal ? 'mail.openTerminal' : 'mail.openChat', { agent: name })}</Button>
+          <Button size="sm" onClick={openConversation}>{t('mail.openChat', { agent: name })}</Button>
         </div>
       </article>}
       <p className="factory-mail__foot">{t('mail.foot')}</p>

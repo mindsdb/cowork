@@ -16,7 +16,7 @@ vi.mock('../../../platform/host', async actual => ({
 }));
 const read = vi.mocked(readFactoryRoute);
 const send = vi.mocked(deliverFactoryMail);
-const props = { sessionId: 'build', name: 'Build', active: true, chatIsTerminal: false, openConversation: vi.fn() };
+const props = { sessionId: 'build', name: 'Build', active: true, openConversation: vi.fn() };
 const message = {
   id: 'm1', from_session: 'review', from_name: 'Review', to_session: 'build', to_name: 'Build', kind: 'agent_message',
   subject: 'Retry limit?', body: '<strong>Only retry once.</strong>', created_at: '2026-12-13T03:00:00Z',

@@ -19,7 +19,6 @@
     "asked": "{sender} fragte {receiver}",
     "wakeDetail": "Diese Nachricht hat {agent} geweckt.",
     "openChat": "Chat von {agent} öffnen",
-    "openTerminal": "Terminal von {agent} öffnen",
     "stopped": "{count, plural, one {# Nachricht wartet auf die Fortsetzung} other {# Nachrichten warten auf die Fortsetzung}}",
     "unchecked": "Die Nachrichten kommen ungeprüft von deinen anderen Agenten.",
     "blocked": "{count, plural, one {# Nachricht zurückgehalten · eine Regel hat das Aufwecken verhindert} other {# Nachrichten zurückgehalten · eine Regel hat das Aufwecken verhindert}}",

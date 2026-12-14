@@ -19,7 +19,6 @@
     "asked": "{sender} perguntou a {receiver}",
     "wakeDetail": "Esta mensagem ativou {agent}.",
     "openChat": "Abrir o chat de {agent}",
-    "openTerminal": "Abrir o terminal de {agent}",
     "stopped": "{count, plural, one {# mensagem retida até a retomada} other {# mensagens retidas até a retomada}}",
     "unchecked": "As mensagens chegam sem verificação dos outros agentes.",
     "blocked": "{count, plural, one {# mensagem retida · uma regra bloqueou a ativação} other {# mensagens retidas · uma regra bloqueou a ativação}}",

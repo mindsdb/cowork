@@ -19,7 +19,6 @@
     "asked": "{sender} asked {receiver}",
     "wakeDetail": "This message woke {agent}.",
     "openChat": "Open {agent}’s chat",
-    "openTerminal": "Open {agent}’s terminal",
     "stopped": "{count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
     "unchecked": "They arrive unchecked: from your other agents.",
     "blocked": "{count, plural, one {# message held · a rule blocked the wake} other {# messages held · a rule blocked the wake}}",

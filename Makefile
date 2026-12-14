@@ -104,6 +104,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/useCodeTaskList.test.tsx src/renderer/cowork/code/useCodeModeLifecycle.test.tsx \
 	  src/renderer/cowork/code/DeliveryAutomationMonitor.test.tsx src/renderer/cowork/code/TaskAttentionBar.test.tsx \
 	  src/renderer/cowork/code/CodeView.test.tsx \
+	  src/renderer/cowork/code/EventTimeline.test.tsx src/renderer/cowork/code/EventTimeline.turns.test.tsx \
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
 	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/lib/lessonLines.test.ts \
@@ -146,6 +147,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
+	  tests/factory/test_codex_permission_asks.py tests/factory/test_codex_tab_telemetry_asks.py \
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
@@ -192,6 +194,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
 	  tests/test_turn_observers.py tests/test_turn_picks_context.py tests/factory/test_anton_picks_http.py \
+	  tests/factory/test_factory_session_events_http.py tests/factory/test_session_picks.py \
+	  tests/factory/test_work_items.py tests/test_coding_redaction.py \
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT

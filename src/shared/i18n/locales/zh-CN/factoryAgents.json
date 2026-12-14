@@ -19,7 +19,6 @@
     "asked": "{sender} 询问了 {receiver}",
     "wakeDetail": "这条消息唤醒了 {agent}。",
     "openChat": "打开 {agent} 的聊天",
-    "openTerminal": "打开 {agent} 的终端",
     "stopped": "{count, plural, other {# 条消息等待恢复后送达}}",
     "unchecked": "这些消息来自其他智能体，送达时未经核验。",
     "blocked": "{count, plural, other {# 条消息已暂缓 · 规则阻止了唤醒}}",

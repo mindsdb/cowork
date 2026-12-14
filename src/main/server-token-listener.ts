@@ -5,8 +5,8 @@ import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEM_READ_PATH,
   FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
-  factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, STANDARD_KINDS,
-  WORK_KINDS,
+  factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
+  STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -148,6 +148,7 @@ function routePattern(template: string, placeholder: string): RegExp {
 }
 
 const SESSION_RECORDS_ROUTE = routePattern(SESSION_RECORDS_PATH, '{session_id}');
+const SESSION_PICKS_ROUTE = routePattern(SESSION_PICKS_PATH, '{session_id}');
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
 const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_item_id}');
@@ -164,10 +165,12 @@ const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_it
    every agent of the Project can write, Settings' saves and clears of a
    standard and the memory folder (cowork-server's
    cowork/factory/standards_routes.py, which checks the account through
-   start_owner), and Memories' repository facts and their Remove. */
+   start_owner), Memories' repository facts and their Remove, and a running
+   agent's picks from its Chat's composer. */
 function isFactorySessionRequest(method: string, path: string): boolean {
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
+  if (method === 'PUT' && SESSION_PICKS_ROUTE.test(path)) return true;
   if (method === 'POST' && /^\/api\/v1\/coding\/sessions\/[^/]+\/(turns|steer|queue)$/.test(path)) return true;
   if (method === 'GET') {
     return path === FACTORY_SEARCH_PATH || path === FACTORY_REPOSITORY_MEMORY_PATH

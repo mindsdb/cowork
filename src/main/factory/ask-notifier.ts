@@ -1,7 +1,7 @@
 import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isNotificationRecord, isRemindedLater,
-  remindedWorkItemIds,
+  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isCodexTabQuestion, isNotificationRecord,
+  isRemindedLater, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
@@ -194,6 +194,10 @@ export class FactoryAskNotifier {
           body = t('notifications.banner.proposed', { agent: name, next });
         } else if (first) body = next;
         else body = t('notifications.banner.next', { agent, next });
+      } else if (isCodexTabQuestion(ask)) {
+        /* A Codex tab's Plan mode question, whose summary is only its tool's
+           name, reads as its card does. */
+        body = t('notifications.banner.summary', { agent, summary: t('asks.codexTabQuestion') });
       } else if (ask.kind === 'plan_review' && ask.harness === 'claude_code' && handoff == null) {
         /* A Claude Code agent's own plan (isHookPlan in the renderer's
            asks/types.ts). Cowork's own plan asks carry a hand-off. */

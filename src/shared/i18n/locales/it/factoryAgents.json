@@ -19,7 +19,6 @@
     "asked": "{sender} ha chiesto a {receiver}",
     "wakeDetail": "Questo messaggio ha riattivato {agent}.",
     "openChat": "Apri la chat di {agent}",
-    "openTerminal": "Apri il terminale di {agent}",
     "stopped": "{count, plural, one {# messaggio in attesa della ripresa} other {# messaggi in attesa della ripresa}}",
     "unchecked": "I messaggi provengono dagli altri agenti senza verifica.",
     "blocked": "{count, plural, one {# messaggio in attesa · una regola ha bloccato la riattivazione} other {# messaggi in attesa · una regola ha bloccato la riattivazione}}",
