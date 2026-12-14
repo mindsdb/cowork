@@ -60,14 +60,21 @@ function rowText(label) {
 }
 
 describe('UpdatesSection Factory row', () => {
-  it('shows the Factory API version when the Factory route answers', async () => {
-    routes.factory = async () => jsonRes({ factory_api_version: 1 });
+  it('shows the digest of the Factory API markers when the Factory route answers', async () => {
+    routes.factory = async () => jsonRes({ factory_api_version: '0123456789ab', factory_api_markers: ['api-markers', 'factory-api-110'] });
     await renderDetails();
 
-    expect(rowText('Factory')).toBe('Factory1');
+    expect(rowText('Factory')).toBe('Factory0123456789ab');
     fireEvent.click(screen.getByRole('button', { name: /^Copy$/ }));
     await act(async () => {});
-    expect(copyText.mock.calls[0][0]).toMatch(/\nAgent: 2\.26\.10\.5\.1\nFactory: 1$/);
+    expect(copyText.mock.calls[0][0]).toMatch(/\nAgent: 2\.26\.10\.5\.1\nFactory: 0123456789ab$/);
+  });
+
+  it('shows the integer version of a sidecar that predates API markers', async () => {
+    routes.factory = async () => jsonRes({ factory_api_version: 91 });
+    await renderDetails();
+
+    expect(rowText('Factory')).toBe('Factory91');
   });
 
   it('shows a dash on a 404 and leaves Server and Agent alone', async () => {
