@@ -590,6 +590,20 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.typePrompt).not.toHaveBeenCalled();
   });
 
+  it('Replace delivers only the named coordinator’s wrap-up and Cancel cannot type anything', async () => {
+    const action = { project_id: 'project', session_id: id, ask_id: 'ask-1', action: 'replace' as const };
+    const h = harness([wrapUp]);
+    h.read('idle');
+    expect(await h.stops.coordinatorLifecycle(action)).toBe(true);
+    expect(h.typePrompt).toHaveBeenCalledExactlyOnceWith(WRAP_UP_TEXT, NO_PROMPT);
+    expect(h.calls[0]).toMatchObject({ path: '/api/v1/factory/coordinator/lifecycle', body: action });
+    for (const change of [{ session_id: 'someone-else' }, { action: 'cancel' as const }]) {
+      const other = harness([wrapUp]);
+      other.read('idle');
+      expect(await other.stops.coordinatorLifecycle({ ...action, ...change })).toBe(false);
+      expect(other.typePrompt).not.toHaveBeenCalled();
+    }
+  });
   it('types the text into an idle Claude Code agent from a ready poll, reports its delivery and watches nothing', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
@@ -784,9 +798,28 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(later.afterEnter).toBe(true);
   });
 
-  it.each(['codex_engine', 'anton'])('types nothing for a %s wrap-up, which the sidecar never hands desktop main', async engine => {
-    const h = harness([{ ...wrapUp, harness: engine, engine_turn_id: 'turn-1' }]);
+  it('types nothing for an engine wrap-up, which the sidecar queues itself', async () => {
+    const h = harness([{ ...wrapUp, harness: 'codex_engine', engine_turn_id: 'turn-1' }]);
     await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  /* The sidecar sends an Anton agent's wrap-up into its chat and strips the
+     command (cowork-server's deliver_anton_wrap_ups, in
+     cowork/factory/anton_wrap_up.py), so one that came anyway reports while
+     a tray send holds the terminal's typing turn. */
+  it('types nothing for an Anton wrap-up the sidecar should have kept, takes no typing turn, and cancels no run', async () => {
+    const h = harness([{ ...wrapUp, harness: 'anton', harness_session_id: 'conversation', engine_turn_id: 'run-1' }]);
+    let release!: () => void;
+    const send = h.typingTurns.take(id, { afterEnter: false, entered: false }, () => new Promise<void>(done => { release = done; }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    release();
+    await Promise.all([send, ready]);
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.cancel).not.toHaveBeenCalled();
     expect(h.claudeRow).not.toHaveBeenCalled();
@@ -1067,7 +1100,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       wallClock: () => ENTERED_AT,
       queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
     }).send;
-    expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false }))
+    expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false }))
       .toEqual({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' });
     counter.claudeHook(SESSION, hookSeen('UserPromptSubmit'));
     const h = harness([{ ...cmd, session_id: SESSION }]);

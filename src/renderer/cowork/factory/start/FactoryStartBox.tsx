@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
@@ -8,11 +8,13 @@ import {
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
+import { useToastManager } from '../../components/ui/Toast';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
 import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
@@ -187,6 +189,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A standalone Start tab and the Welcome composer can both stay mounted. */
   standalone?: boolean;
   onOpenSkills?: () => void;
+  /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
+  onOpenCoordinator?: (projectId: string) => void;
   onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
   /** Inside a page that gives its own heading and column, as Factory's Welcome tab does. */
   embedded?: boolean;
@@ -207,8 +211,53 @@ export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
 }
 
+interface CoordinatorMissed {
+  readonly id: string;
+  readonly label: string;
+}
+
+/* Closes each project's coordinator toast that still shows. A project shows
+   one at a time, whichever Start box raised it. */
+const missedToasts = new Map<string, () => void>();
+
+/* Says in a toast that the project's coordinator didn't start, since a Start
+   whose Start work launches moves to Start work's page, away from the line
+   under the box. The toast stays until the user closes it or opens the panel,
+   and a later failure in the project takes its place.
+   It mounts only while a failure waits, so a Start box rendered without the
+   app's ToastProvider needs one only when the coordinator fails. */
+function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
+  missed: CoordinatorMissed;
+  onOpenCoordinator?: (projectId: string) => void;
+}) {
+  const { t } = useTranslation('factory');
+  const { add, close } = useToastManager();
+  /* The app passes a new opener on each render, and the toast reads the
+     latest one. The toast shows once per failure. */
+  const open = useRef(onOpenCoordinator);
+  useLayoutEffect(() => { open.current = onOpenCoordinator; }, [onOpenCoordinator]);
+  const canOpen = onOpenCoordinator !== undefined;
+  /* The failure this toast already showed: a change of opener, translator or
+     toast manager, as when the view moves to Start work's page, adds none. */
+  const shown = useRef<CoordinatorMissed | null>(null);
+  useEffect(() => {
+    if (shown.current === missed) return;
+    shown.current = missed;
+    missedToasts.get(missed.id)?.();
+    const id = add({
+      type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
+      ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPage'), onClick: () => {
+        close(id);
+        open.current?.(missed.id);
+      } } } : {}),
+    });
+    missedToasts.set(missed.id, () => close(id));
+  }, [missed, canOpen, add, close, t]);
+  return null;
+}
+
 function StartDraftForm({
-  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, embedded = false, standalone = false,
+  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, embedded = false, standalone = false,
   pageUpdate = null, focusRequest = null,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -260,6 +309,10 @@ function StartDraftForm({
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const projectLabel = project ? project.display_name || project.name : '';
+  const coordinator = useCoordinatorOnStart(project?.id ?? null);
+  /* The project whose coordinator the last Start couldn't start or resume. */
+  const [coordinatorMissed, setCoordinatorMissed] = useState<CoordinatorMissed | null>(null);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
@@ -316,7 +369,10 @@ function StartDraftForm({
         return;
       }
     }
-    if (attempt === interaction.current && current.current === before) resetDraft(before.projectId);
+    if (attempt === interaction.current && current.current === before) {
+      setCoordinatorMissed(null);
+      resetDraft(before.projectId);
+    }
   }
 
   function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
@@ -372,6 +428,25 @@ function StartDraftForm({
     const projectId = latest.projectId ?? initialProjectId;
     if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
+    /* A first click brings the coordinator the line under Start names, once:
+       a retry of the same request leaves it as it is. A step that changed
+       since the line drew waits for a click on the new line. */
+    const firstClick = !latest.request && !latest.receipt;
+    const confirmed = firstClick ? coordinator.confirm(coordinator.step, signal) : true;
+    if (confirmed !== true && !await confirmed) {
+      signal.throwIfAborted();
+      throw new StartRequestError(t('startBox.coordinator.changed', { project: projectLabel }));
+    }
+    const coordinatorStep = firstClick ? coordinator.step : null;
+    if (coordinatorStep) {
+      setCoordinatorMissed(null);
+      /* The warnings shown are Claude Code's, as the coordinator's, only
+         when the Start box starts Claude Code. */
+      const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
+      if (!await bringCoordinator(projectId, coordinatorStep, seenWarnings)) setCoordinatorMissed({ id: projectId, label: projectLabel });
+      coordinator.reload();
+      signal.throwIfAborted();
+    }
     const request = latest.request ?? {
       request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
       pick, opening: draftOpening, memory_level,
@@ -455,14 +530,26 @@ function StartDraftForm({
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
     && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
+  const coordinatorLine = coordinator.step && !draft.request
+    ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
+    : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
      text names the line as its description. */
   let offReason: string | null = null;
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
-  /* The board draws a refused Fix my PR under the box, above the flow line. */
+  /* The coordinator's line sits right under the box, as its board draws
+     it. Why Start is off follows, then a refused Fix my PR, above the flow
+     line, as their boards draw them. */
   const summary = <>
+    {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
+      {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
+      {onOpenCoordinator
+        ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
+          {t('startBox.coordinator.openPage')}</button>
+        : t('startBox.coordinator.openPage')}</p>}
+    {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
     {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
@@ -484,6 +571,9 @@ function StartDraftForm({
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
+    {/* Outside the composer, which a launch remounts with a new draft: the
+        toast shows once per failure. */}
+    {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
       startOff={branch.startOff || Boolean(prRefused)}

@@ -317,9 +317,10 @@ function Fixture() {
         factoryDot={hasCount(counts.openAsks)}
         factoryFooterNotice={inbox.load.stale ? t('workspace.reconnecting') : null}
         factoryBody={<FactorySideBar {...sideBar} />}
-        factoryRail={<FactoryRail {...sideBar} />}
+        factoryRail={<FactoryRail {...sideBar} onOpenSearch={() => {}} />}
         collapsed={collapsed}
         onToggleCollapsed={() => {}}
+        onOpenSearch={() => {}}
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {workspace === 'factory' && (
@@ -327,7 +328,7 @@ function Fixture() {
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
-              onOpenMemories={() => {}} onOutcome={items.report} />}
+              onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>

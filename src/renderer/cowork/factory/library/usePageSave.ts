@@ -59,6 +59,10 @@ export interface UsePageSaveOptions {
   bom: boolean;
   /* The editor's text, read at each noteChange(). */
   getText: () => string;
+  /* Runs `next` once the edits still on their way into the text, such as a
+     pasted image's link, are in it: at once when none is. The closing save
+     runs so, and carries them. */
+  afterEdits?: (next: () => Promise<void>) => Promise<void>;
   /* How long after the last change an unsaved draft saves itself. */
   idleMs?: number;
   /* The project whose Library list names the page, which each stored draft
@@ -169,9 +173,14 @@ export interface DraftFile {
 
 interface SaverSettings extends DraftFile {
   getText: () => string;
+  afterEdits: (next: () => Promise<void>) => Promise<void>;
   idleMs: number;
   listedIn?: string;
 }
+
+/* The afterEdits of an editor that has no edit on its way into the text,
+   which runs `next` at once. */
+const runNow = (next: () => Promise<void>): Promise<void> => next();
 
 interface SaveSnapshot {
   state: SaveState;
@@ -288,9 +297,10 @@ class PageSaver {
     });
   }
 
-  /* The editor closed. A draft not yet saved is sent now, and that save
-     outlives the editor. settledPageSaves() waits for it. A second close
-     before the editor opens again sends nothing more: a closing save with no
+  /* The editor closed. A draft not yet saved is sent now, once the edits on
+     their way into it are in it, and that save outlives the editor.
+     settledPageSaves() waits for it from the start. A second close before
+     the editor opens again sends nothing more: a closing save with no
      answer would otherwise post again, after the editor that opened next
      restored the draft it kept. */
   close = (): Promise<SaveOutcome> => {
@@ -299,7 +309,7 @@ class PageSaver {
     this.stopIdle();
     this.stopDraftFailures?.();
     this.stopDraftFailures = null;
-    this.closingRun ??= this.closing(this.closingSave()).then(() => this.outcome());
+    this.closingRun ??= this.closing(this.settings.afterEdits(() => this.closingSave())).then(() => this.outcome());
     return this.closingRun;
   };
 
@@ -571,16 +581,16 @@ class PageSaver {
  * the version that post made if it landed after all.
  */
 export function usePageSave({
-  pageId, baseVersion, baseBody = null, separator, bom, getText, idleMs = DRAFT_IDLE_MS, listedIn,
+  pageId, baseVersion, baseBody = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS, listedIn,
 }: UsePageSaveOptions): UsePageSave {
   const [saver, setSaver] = useState(() => new PageSaver(
-    pageId, baseVersion, baseBody, { separator, bom, getText, idleMs, listedIn }));
+    pageId, baseVersion, baseBody, { separator, bom, getText, afterEdits, idleMs, listedIn }));
   if (saver.pageId !== pageId) {
-    setSaver(new PageSaver(pageId, baseVersion, baseBody, { separator, bom, getText, idleMs, listedIn }));
+    setSaver(new PageSaver(pageId, baseVersion, baseBody, { separator, bom, getText, afterEdits, idleMs, listedIn }));
   }
   useLayoutEffect(() => {
-    saver.configure({ separator, bom, getText, idleMs, listedIn });
-  }, [saver, separator, bom, getText, idleMs, listedIn]);
+    saver.configure({ separator, bom, getText, afterEdits, idleMs, listedIn });
+  }, [saver, separator, bom, getText, afterEdits, idleMs, listedIn]);
   useEffect(() => {
     saver.open();
     return () => { void saver.close(); };

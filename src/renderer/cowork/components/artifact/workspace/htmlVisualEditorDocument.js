@@ -9,6 +9,7 @@ import {
   HTML_COMPARISON_ACTIVE_ATTRIBUTE,
   HTML_COMPARISON_ATTRIBUTE,
 } from './htmlComparisonRuntime';
+import { decodeLiteral, escapeForLiteral, scanStringLiterals } from './htmlScriptText';
 
 const PRIMARY_TEXT_TAGS = new Set([
   'address', 'blockquote', 'button', 'caption', 'dd', 'dt', 'figcaption',
@@ -55,7 +56,8 @@ const EDIT_MODE = 'html[data-cowork-editor-mode="edit"]';
 const EDITOR_STYLE = `
 ${EDIT_MODE} body, ${EDIT_MODE} body * { cursor: default !important; }
 ${EDIT_MODE} [${HTML_VISUAL_EDITOR_ATTRIBUTE}], ${EDIT_MODE} [${HTML_VISUAL_EDITOR_ATTRIBUTE}] * { cursor: text !important; }
-${EDIT_MODE} [${HTML_VISUAL_EDITOR_ATTRIBUTE}]:hover {
+${EDIT_MODE} [${HTML_VISUAL_EDITOR_ATTRIBUTE}]:hover,
+${EDIT_MODE} [${HTML_VISUAL_EDITOR_ATTRIBUTE}][data-cowork-editor-hover] {
   outline: 1px dashed rgba(52, 195, 222, .92) !important;
   outline-offset: 4px !important;
 }
@@ -124,6 +126,9 @@ function collectEditableNodes(root) {
     for (const child of node.childNodes || []) {
       visit(child);
     }
+    // A <template>'s content (a deck that clones its slides from one) is
+    // parsed apart from its children; the page copies it with these marks.
+    if (node.content) visit(node.content);
   };
   visit(root);
   return candidates;
@@ -174,30 +179,114 @@ function insertIntoHead(html, markup) {
   return html.replace(/<head([^>]*)>/i, `<head$1>${markup}`);
 }
 
-function insertEditorRuntime(html, { baseUrl, token }) {
-  const runtime = createHtmlVisualEditorRuntime(token);
+function insertEditorRuntime(html, { baseUrl, token, scriptTexts = [] }) {
+  const runtime = createHtmlVisualEditorRuntime(token, scriptTexts);
   return insertIntoHead(
     html,
     headMarkup(baseUrl, `<script>${runtime}</script><style>${EDITOR_STYLE}</style>`),
   );
 }
 
+// Scripts whose string literals can hold the page's text: JavaScript, and
+// JSON data a script reads.
+const SCRIPT_TYPES = new Set(['', 'text/javascript', 'application/javascript', 'module', 'application/json']);
+const HTML_IN_LITERAL = /<[a-z][\s\S]*>/i;
+
+function scriptTextNodes(root) {
+  const found = [];
+  const visit = (node) => {
+    if (isElement(node) && node.tagName === 'script') {
+      const type = (getAttribute(node, 'type') || '').trim().toLowerCase();
+      const text = node.childNodes?.[0];
+      if (SCRIPT_TYPES.has(type) && !getAttribute(node, 'src') && text?.sourceCodeLocation) found.push(text);
+      return;
+    }
+    for (const child of node.childNodes || []) visit(child);
+    if (node.content) visit(node.content);
+  };
+  visit(root);
+  return found;
+}
+
+/**
+ * Text the page's scripts write onto it, where the source holds it once
+ * (htmlScriptText.js). Each is `{ text, start, end, kind, quote }`:
+ * `script-html`, an element written as HTML inside a literal, its range the
+ * element's inside; `script-text`, a literal that is plain text, its range
+ * the literal's content. Text found more than once, or also in the page's
+ * own HTML, is left out: an edit could not tell which place it meant.
+ */
+function collectScriptCandidates(content, document, staticTexts) {
+  const found = [];
+  for (const textNode of scriptTextNodes(document)) {
+    const base = textNode.sourceCodeLocation.startOffset;
+    const code = content.slice(base, textNode.sourceCodeLocation.endOffset);
+    for (const literal of scanStringLiterals(code)) {
+      const value = decodeLiteral(literal.raw);
+      if (value == null || !value.trim()) continue;
+      const start = base + literal.start;
+      if (HTML_IN_LITERAL.test(value)) {
+        // Offsets in the HTML are offsets in the source only with no escapes.
+        if (literal.raw.includes('\\')) continue;
+        const fragment = parseFragment(value, { sourceCodeLocationInfo: true });
+        for (const node of collectEditableNodes(fragment)) {
+          found.push({
+            text: normalizedText(node),
+            start: start + node.sourceCodeLocation.startTag.endOffset,
+            end: start + node.sourceCodeLocation.endTag.startOffset,
+            kind: 'script-html',
+            quote: literal.quote,
+          });
+        }
+        continue;
+      }
+      // A piece of a template literal beside a hole is part of some text, and
+      // markup the HTML parse above didn't take is no text to edit.
+      if (!literal.whole || /[<>]/.test(value)) continue;
+      const text = value.replace(/\s+/g, ' ').trim();
+      // Words a person reads, not a key, a class or a selector.
+      if (text.length < 2 || !/\p{L}/u.test(text) || !/\s/.test(text) && /^[\w$.#:-]+$/.test(text) && !/^\p{Lu}/u.test(text)) continue;
+      found.push({ text, start, end: base + literal.end, kind: 'script-text', quote: literal.quote });
+    }
+  }
+  const counts = new Map();
+  for (const candidate of found) counts.set(candidate.text, (counts.get(candidate.text) || 0) + 1);
+  return found.filter((candidate) => counts.get(candidate.text) === 1 && !staticTexts.has(candidate.text));
+}
+
+function scriptEditorId(index) {
+  return `cowork-edit-s${index}`;
+}
+
 export function createHtmlVisualEditorDocument(content, { baseUrl = '', token }) {
-  const document = parse(String(content || ''), { sourceCodeLocationInfo: true });
+  const source = String(content || '');
+  const document = parse(source, { sourceCodeLocationInfo: true });
   const candidates = collectEditableNodes(document);
+  const staticTexts = new Set(candidates.map(normalizedText));
+  const scripted = collectScriptCandidates(source, document, staticTexts);
   candidates.forEach((node, index) => {
     setAttribute(node, HTML_VISUAL_EDITOR_ATTRIBUTE, editorId(index));
     if (getAttribute(node, 'tabindex') == null) setAttribute(node, 'tabindex', '0');
   });
+  const scriptTexts = scripted.map((candidate, index) => ({ id: scriptEditorId(index), text: candidate.text }));
 
   return {
-    content: insertEditorRuntime(serialize(document), { baseUrl, token }),
-    editableCount: candidates.length,
-    elements: candidates.map((node, index) => ({
-      id: editorId(index),
-      start: node.sourceCodeLocation.startTag.endOffset,
-      end: node.sourceCodeLocation.endTag.startOffset,
-    })),
+    content: insertEditorRuntime(serialize(document), { baseUrl, token, scriptTexts }),
+    editableCount: candidates.length + scripted.length,
+    elements: [
+      ...candidates.map((node, index) => ({
+        id: editorId(index),
+        start: node.sourceCodeLocation.startTag.endOffset,
+        end: node.sourceCodeLocation.endTag.startOffset,
+      })),
+      ...scripted.map((candidate, index) => ({
+        id: scriptEditorId(index),
+        start: candidate.start,
+        end: candidate.end,
+        kind: candidate.kind,
+        quote: candidate.quote,
+      })),
+    ],
   };
 }
 
@@ -375,9 +464,26 @@ function replaceElementHtml(content, elements, elementId, html) {
   };
 }
 
+/* The text an edit leaves, for a literal that holds plain text: line breaks
+   kept, markup dropped. */
+function editText(html) {
+  const fragment = parseFragment(String(html || '').replace(/<br\s*\/?>/gi, '\n'));
+  const text = (node) => (node.nodeName === '#text' ? node.value : (node.childNodes || []).map(text).join(''));
+  return text(fragment);
+}
+
 export function applyHtmlVisualEditAtRanges(content, elements, elementId, html) {
   if (htmlVisualElementHtml(content, elements, elementId) == null) {
     throw new Error(i18n.t('htmlEditor.blockGone', { ns: 'artifacts' }));
+  }
+  const element = elements.find((item) => item.id === elementId);
+  // Text a script writes goes back into its literal, escaped so the script
+  // still parses and shows exactly what was typed.
+  if (element.kind === 'script-html') {
+    return replaceElementHtml(content, elements, elementId, escapeForLiteral(sanitizeHtmlVisualEdit(html), element.quote));
+  }
+  if (element.kind === 'script-text') {
+    return replaceElementHtml(content, elements, elementId, escapeForLiteral(editText(html), element.quote));
   }
   return replaceElementHtml(content, elements, elementId, sanitizeHtmlVisualEdit(html));
 }

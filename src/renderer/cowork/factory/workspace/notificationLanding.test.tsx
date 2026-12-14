@@ -97,10 +97,15 @@ const KINDS: Record<string, Partial<FactoryAsk>> = {
   'work_item_change': { kind: 'work_item_change', summary: 'Split this work item?' },
 };
 
-/* The asks a hosted Claude Code agent's page shows above its Terminal. */
-const AGENT_PAGE = new Set(['permission', 'terminal question', 'ask_user question', 'terminal plan review', 'sign-off hand-off']);
-/* A Codex tab agent's page shows the same above its Terminal, except its
-   ask_user questions, which only a page that shows the Terminal alone lists. */
+/* The asks a hosted Claude Code agent's page shows above its Terminal. Its
+   own questions and plans, which its hook opens, show there too, whether the
+   Inbox can answer them or not. */
+const AGENT_PAGE = new Set(['permission', 'terminal question', 'window question', 'ask_user question', 'terminal plan review',
+  'window plan review', 'sign-off hand-off']);
+/* A Codex tab agent's page shows the same above its Terminal, except the
+   window question and plan review, which only a Claude Code agent's hook
+   opens, and its ask_user questions, which only a page that shows the
+   Terminal alone lists. */
 const CODEX_TAB_PAGE = new Set(['permission', 'terminal question', 'terminal plan review', 'sign-off hand-off']);
 const opensAgent = (harness: Harness, kind: string) =>
   (harness === 'claude_code' && AGENT_PAGE.has(kind)) || (harness === 'codex_tab' && CODEX_TAB_PAGE.has(kind));
@@ -108,8 +113,11 @@ const opensAgent = (harness: Harness, kind: string) =>
 function clicked(harness: Harness, kind: string, fields: Partial<FactoryAsk> = {}): FactoryAsk {
   /* A Codex · MindsHub agent's own broker sends its approvals and its questions. */
   const engine = harness === 'codex_engine' && ['permission', 'terminal question', 'window question'].includes(kind);
+  /* A Claude Code agent's hook opens its own questions and plans. */
+  const hook = harness === 'claude_code' && ['window question', 'window plan review'].includes(kind);
   return ask('clicked', { session_id: 'b1', work_item_id: workItemUuid(2), opened_seq: 39, opened_at: minutesAgo(2),
-    ...(harness !== 'unknown' && { harness }), ...(engine && { source: 'engine' as const }), ...KINDS[kind], ...fields });
+    ...(harness !== 'unknown' && { harness }), ...(engine && { source: 'engine' as const }),
+    ...(hook && { source: 'hook' as const }), ...KINDS[kind], ...fields });
 }
 
 /* The agent's earlier hand-off, still open: both pages show it, so the

@@ -166,6 +166,19 @@
     "draftFull": "La tua bozza non viene conservata su questo computer perché lo spazio di archiviazione di questa finestra è pieno. Salva per conservare le modifiche.",
     "draftUnavailable": "La tua bozza non viene conservata su questo computer perché questa finestra non può usare il suo spazio di archiviazione. Salva per conservare le modifiche.",
     "closingNotSaved": "Impossibile salvare le modifiche a «{title}». Cowork conserva la bozza e la ripristina quando riapri la pagina.",
+    "image": {
+      "saving": "Salvataggio dell’immagine…",
+      "tooLarge": "Questa immagine pesa {size}. In una pagina si possono incollare immagini fino a {limit}.",
+      "unsupported": "In una pagina si possono incollare solo immagini PNG, JPEG, GIF e WebP.",
+      "failed": "Impossibile salvare l’immagine: {reason}.",
+      "folderLink": "la cartella delle immagini del progetto è un collegamento simbolico",
+      "folderReadOnly": "la cartella delle immagini del progetto è di sola lettura",
+      "folderNotAFolder": "la cartella delle immagini del progetto è un file, non una cartella",
+      "inCode": "Le immagini si possono incollare solo fuori dal codice.",
+      "pasted": "{name} · incollata · {size}",
+      "kilobytes": "{size} KB",
+      "megabytes": "{size} MB"
+    },
     "baseByline": "Tu · la tua modifica parte da qui",
     "baseSide": "Versione {version} · tu",
     "phrases": {
@@ -312,5 +325,26 @@
     "edit": "fai clic per modificare",
     "done": "Fine",
     "versions": "Versioni"
+  },
+  "traySent": {
+    "needsAttention": "Richiede attenzione: {reason}",
+    "needsAttentionPlain": "Richiede attenzione",
+    "finishedUnanswered": "{agent} ha finito senza rispondere",
+    "attention": {
+      "typed_not_sent": "digitato, non inviato",
+      "queued_too_long": "in coda da 10 minuti",
+      "tab_gone": "il suo terminale non c’è più",
+      "writer_stopped": "{agent} è stato fermato",
+      "writer_interrupted": "{agent} è stato interrotto",
+      "writer_failed": "{agent} non è riuscito",
+      "writer_limited": "{agent} ha raggiunto un limite di utilizzo",
+      "turn_error": "Il turno di {agent} è terminato con un errore",
+      "writer_ended": "{agent} è terminato"
+    },
+    "retry": "Riprova",
+    "askAgain": "Chiedi di nuovo",
+    "resolvedCount": "Risolti ({count})",
+    "retryFailed": "Impossibile inviarlo di nuovo. Riprova tra un momento.",
+    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio."
   }
 }

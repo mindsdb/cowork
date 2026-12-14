@@ -178,7 +178,7 @@ function SearchWorkspace() {
   const searchStore = useFactorySearchStore('alice');
   return <>
     <button onClick={() => panes.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchStore={searchStore}
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
       startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
     <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}
       searchStore={searchStore} />
@@ -233,17 +233,18 @@ it('keeps Factory\'s query through a visit to Cowork search, which keeps its own
   expect(input()).toHaveValue('login');
 });
 
-it('opens from a pane bar\'s search field, which shows the query typed last', async () => {
+it('opens again on Cmd-K with the query typed last', async () => {
   authFetch.mockImplementation(async () => json([page]));
   render(<SearchWorkspace />);
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Search' }));
+  const origin = screen.getByRole('textbox', { name: 'Welcome input' });
+  await user.click(origin);
+  fireEvent.keyDown(origin, { key: 'k', metaKey: true });
   await waitFor(() => expect(input()).toHaveFocus());
   query('login');
   await user.keyboard('{Escape}');
-  const field = await screen.findByRole('button', { name: 'Search, last search: login' });
-  expect(field).toHaveTextContent('Search: login');
-  await user.click(field);
+  await waitFor(() => expect(origin).toHaveFocus());
+  fireEvent.keyDown(origin, { key: 'k', metaKey: true });
   await waitFor(() => expect(input()).toHaveFocus());
   expect(input()).toHaveValue('login');
 });
@@ -290,7 +291,7 @@ function LibraryWorkspace() {
   const inbox = { latest: [], load: { snapshot: null } };
   return <ToastProvider>
     <button onClick={() => panes.open({ kind: 'library' })}>Open the Library</button>
-    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)} searchStore={searchStore}
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
       renderRoute={(route, context) => <FactoryViewContent route={route} context={context} inbox={inbox} requests={requests}
         loadProjects={async () => [{ id: 'auth', name: 'Auth' }]} serverOnline />} />
     <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)}

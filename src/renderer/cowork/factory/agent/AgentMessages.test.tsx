@@ -36,6 +36,15 @@ describe('the Messages tab', () => {
     expect(await screen.findByRole('button', { name: /From Review.*Retry limit/ })).toBeVisible();
   });
 
+  it('shows forwarded peer mail as incoming and attributes a wake to its receiving session', async () => {
+    read.mockResolvedValue(result([{ ...message, to_session: 'previous', to_name: 'Previous coordinator',
+      wake_recipient: { session_id: 'build', name: 'Build' } }]));
+    render(<AgentMessages {...props} />);
+    expect(await screen.findByRole('button', { name: /From Review.*Retry limit.*woke Build/ })).toBeVisible();
+    expect(screen.getByText('This message woke Build.')).toBeVisible();
+    expect(screen.getByText(/Review.*Previous coordinator/)).toBeVisible();
+  });
+
   it('reads in both directions, shows the selected body as text, and never marks a read', async () => {
     read.mockResolvedValue(result([message, reply]));
     render(<AgentMessages {...props} />);

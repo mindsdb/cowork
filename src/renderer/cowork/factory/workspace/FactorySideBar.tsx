@@ -48,6 +48,7 @@ export interface FactoryRowItem {
   current: boolean;
   /** Shown only when there is something to count. */
   count: number | null;
+  waiting?: boolean;
   countTone: 'warning' | 'muted';
 }
 
@@ -82,7 +83,8 @@ export function useFactoryRows({
     {
       row: 'coordinator',
       label: labels.coordinator,
-      name: labels.coordinator,
+      name: counts?.coordinatorWaiting ? t('coordinator.waitsOnYou') : labels.coordinator,
+      waiting: counts?.coordinatorWaiting,
       glyph: FACTORY_ROW_GLYPHS.coordinator,
       onClick: onOpenCoordinator,
       current: rowActive?.coordinator ?? false,
@@ -151,6 +153,7 @@ export function FactorySideBar(props: FactorySideBarProps) {
             >
               <span className="nav-row__icon inline-flex shrink-0 items-center"><Icon of={item.glyph} size={16} /></span>
               <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{item.label}</span>
+              {item.waiting && <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warning" />}
               {item.count !== null && (
                 <Badge variant={item.countTone} size="xs">{badgeText(item.count)}</Badge>
               )}

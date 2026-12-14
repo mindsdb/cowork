@@ -140,26 +140,22 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__question legend { margin-bottom: 4px; padding: 0; }
 .factory-ask__choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .factory-ask__choices .btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+/* The board's labels sit at the right of the button row. Options that carry
+   a description read as a list instead: one per row, each as wide as the
+   card, from its left edge, so long descriptions never stagger. */
+.factory-ask__choices:has(.factory-ask__option small) { flex-direction: column; align-items: stretch; }
+.factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
 /* An option's label, with the engine's description of it on a second line in
    smaller, quieter text. The description takes --ink-2, since --ink-3 falls
    to 4.49:1 on a picked option's light tinted fill, below WCAG AA. */
 .factory-ask__option { display: grid; justify-items: start; gap: 2px; min-width: 0; text-align: start; }
 .factory-ask__choices .factory-ask__option { padding: 4px 0; }
 .factory-ask .factory-ask__option small { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.35; }
-.factory-ask__question label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; }
-.factory-ask__question textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 38px;
-  padding: 6px 8px;
-  resize: vertical;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-0);
-  color: var(--ink);
-  font: 400 13px/1.4 var(--font-sans);
-}
-.factory-ask__question textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A question's Your answer, alone or in a set: R7-Asks-v3's 12px label over
+   the plan input's box. A set's options keep their own margins, so its
+   answer keeps the lone question's 10px gap above. */
+.factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
 /* D-Expiry's closed row: a fainter frame sets it apart from an open card,
    and its text and button keep full strength. Dimming the whole row would
    drop its 12px --ink-3 line below WCAG AA contrast in both themes. */
@@ -243,6 +239,97 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 
 /* A hand-off's question, at the board's size and weight. */
 .factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }
+
+/* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-Agent's input
+   field): the plan, the effort, the input, then the buttons on a row of
+   their own, aligned right, and the keys' line under them. The plan's box
+   is the card's only scroller, so the tray takes the card's whole height
+   and its buttons show under the box without a second scroll. */
+.factory-ask--plan > .code-decision-tray { max-height: none; overflow: visible; }
+.factory-ask--plan > .code-decision-tray .factory-ask__body { flex-basis: 100%; }
+.factory-ask__plan {
+  max-height: 18rem;
+  overflow-y: auto;
+  color: var(--ink-2);
+  font: 400 13px/1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+/* Each edge of the plan with more of it past that edge fades (PlanBox). A
+   short box fades less, so most of it stays readable. */
+.factory-ask__plan.is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
+}
+.factory-ask__plan.is-cut-start {
+  -webkit-mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
+          mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
+}
+.factory-ask__plan.is-cut-start.is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
+          mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
+}
+/* R7-Asks-v2 draws the plan at the card's body size, 13px on a 1.45 line,
+   so the plan's markdown takes the box's type over its own 12.5px, and its
+   top headings keep their weight at that size. */
+.factory-ask__plan :is(.markdown-content, p, ol, ul, li) { font-size: inherit; line-height: inherit; }
+.factory-ask__plan :is(h1, h2) { font-size: inherit; line-height: inherit; }
+/* The mask clips the box's own outline, so the frame around it draws the
+   focus ring of a box the keyboard focused to scroll. */
+.factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible) {
+  border-radius: var(--r);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-ask__plan:focus-visible { outline: none; }
+.factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+/* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own
+   fill. A question's Your answer takes the same box (R7-Asks-v3). */
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) {
+  min-height: 38px;
+  padding: 8px 12px;
+  border-color: var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-0);
+  font: 400 13.5px/1.5 var(--font-sans);
+  resize: none;
+}
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: var(--ink-3); }
+.factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+.factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__untyped textarea { min-height: 38px; }
+/* The alert under a plan's row, which stays in view while Details is closed. */
+.factory-ask-row__untyped { padding: 0 12px 10px; }
+/* "With your input", or the input's bound, beside a plan's line or row. */
+.factory-ask__plan-input-state { color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* An input past its bound reads in the danger color, on the line and on the
+   row. The selector weighs three classes, so it wins over the light theme's
+   line color below. */
+:is(.factory-ask, .factory-ask-row) .factory-ask__plan-input-state[data-over] { color: var(--danger-text); }
+.factory-ask-row .factory-ask__plan-input-state { flex: none; white-space: nowrap; }
+
+/* The plan as one line (WI-Linear-a5, H-Review and R14-AgentTerm): what is
+   ready over the plan's first line and the wait, with Open the plan and
+   Approve plan at the right, which wrap under the text on a narrow card. */
+.factory-ask--plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+}
+.factory-ask__plan-line { display: grid; flex: 1 1 16rem; gap: 2px; min-width: 0; }
+.factory-ask__plan-line b { color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); overflow-wrap: anywhere; }
+.factory-ask__plan-line > span { color: var(--ink-3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+/* A queued plan's link to the earlier ask, in place of the input's state. */
+.factory-ask__plan-line > .factory-ask__link { justify-self: start; font-size: 12px; line-height: 1.45; text-align: start; }
+.factory-ask__plan-line p { margin: 0; }
+.factory-ask__plan-actions { flex: none; margin-left: auto; white-space: nowrap; }
+.factory-ask__wait { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* --ink-3 falls below WCAG AA on the amber tint in the light theme, as the
+   Anton wait's line does, so these lines take --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__plan-line > span,
+body:not([data-theme="dark"]) .factory-ask__keys { color: var(--ink-2); }
+body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { color: var(--ink-2); }
 
 /* The agent page's and the work item page's open asks and errors, one row
    each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
@@ -401,7 +488,9 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details__panel::-webkit-scrollbar-thumb { background: var(--ink-4); border-radius: 4px; }
 /* The hand-off as Markdown: headings, numbered and bulleted lists, code and links. */
 .factory-ask-details__text { color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
-.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+/* MarkdownContent gives a ## heading .s-h3's 1.3 line, so each heading
+   takes the text's own line. */
+.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: inherit; }
 .factory-ask-details__text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 /* MarkdownContent sets .text-body's 14 px on its wrapper and on each
    paragraph and item. */

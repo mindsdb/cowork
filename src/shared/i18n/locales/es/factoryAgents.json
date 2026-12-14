@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "Abrir",
+    "openPage": "Abrir {title}",
+    "artifacts": "Artefactos:",
+    "separator": " · ",
     "menu": "Más acciones para {agent}",
     "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
@@ -93,6 +96,7 @@
     "codexMayRetry": "Falló la solicitud al modelo, puede que Codex vuelva a intentarlo",
     "endedByUser": "Finalizado",
     "starting": "Iniciando…",
+    "wrotePage": "Escribió una página: {title}",
     "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
     "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
     "waitingOutside": "Espera {reason}",
@@ -112,7 +116,8 @@
     "taskDeleted": "Se eliminó su tarea",
     "chatDeleted": "Se eliminó su chat",
     "archived": "Se archivó su tarea",
-    "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan"
+    "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan",
+    "trayWorking": "Trabajando en tus notas, desde la bandeja · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex aún no confía en los hooks de Cowork; confía en ellos en /hooks",

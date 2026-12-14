@@ -211,7 +211,14 @@
       "pr_not_yours": "This PR is someone else’s: use PR review."
     },
     "editInSkills": "Edit in Skills",
-    "forThisProject": "for this project"
+    "forThisProject": "for this project",
+    "coordinator": {
+      "starts": "Start also starts {project}’s coordinator.",
+      "resumes": "Start also resumes {project}’s coordinator.",
+      "missed": "{project}’s coordinator didn’t start.",
+      "openPage": "Open its page to start it.",
+      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start again."
+    }
   },
   "trySample": {
     "title": "Try it on a sample",
@@ -285,7 +292,8 @@
       "details": "Details",
       "startOff": "Start is off",
       "error": "Error",
-      "retry": "Retry"
+      "retry": "Retry",
+      "answer": "Answer"
     },
     "details": {
       "handoff": "Hand-off",
@@ -414,6 +422,51 @@
       "moreTimeFailed": "Cowork could not add more time.",
       "expiredQuestion": "Expired at {time} · Anton was told no answer came",
       "expiredApproval": "Expired at {time} · Anton went on without the change"
+    },
+    "questionCount": "{count, plural, one {# question} other {# questions}}",
+    "plan": {
+      "keepPlanning": "Keep planning",
+      "approveFix": "Approve fix plan",
+      "fixQuestion": "Approve {agent}’s fix plan?",
+      "questionNoAgent": "Approve the plan?",
+      "ready": "{agent}’s plan is ready",
+      "fixReady": "{agent}’s fix plan is ready",
+      "readyNoAgent": "A plan is ready",
+      "effort": "Effort for the build: {effort}",
+      "input": "Add your input (optional)",
+      "keys": "Tab moves between the buttons · Esc closes it without answering",
+      "openPlan": "Open the plan",
+      "waiting": "Waiting {time}",
+      "noteNotTyped": "{agent} has your go on the plan, but Cowork didn’t type your input into its Terminal.",
+      "yourInput": "Your input",
+      "withInput": "With your input",
+      "untyped": {
+        "refused": {
+          "command": "Cowork doesn’t type a line that starts with / or !. Type your input in {agent}’s Terminal yourself.",
+          "empty": "Cowork found no words to type. To add input, type it in {agent}’s Terminal.",
+          "too_long": "Your input is too long for Cowork to type. Type it in {agent}’s Terminal yourself.",
+          "no_agent": "{agent} isn’t running in a Cowork tab. Type your input in its Terminal once it runs again.",
+          "dialog_open": "A dialog was open in {agent}’s Terminal. Answer it there, then type your input yourself.",
+          "not_queued": "Your input left {agent}’s queue before Cowork typed it. Type it in its Terminal yourself."
+        },
+        "failed": {
+          "not_main_frame": "Cowork types only from its own window. Type your input in {agent}’s Terminal yourself.",
+          "unavailable": "Cowork couldn’t reach {agent}’s Terminal. Type your input there yourself.",
+          "not_delivered": "{agent} was stopped while Cowork typed, so some of your input may already be in its Terminal. Press Ctrl+U there until its input line is empty, then type your input yourself."
+        },
+        "returned": {
+          "removed_by_user": "You removed your input from {agent}’s queue. To send it, type it in its Terminal yourself.",
+          "restarted": "Cowork restarted before it typed your input. Type it in {agent}’s Terminal yourself.",
+          "switched_accounts": "Cowork switched accounts before it typed your input. Type it in {agent}’s Terminal yourself.",
+          "agent_ended": "{agent} ended before Cowork typed your input. If you resume it, type your input in its Terminal yourself.",
+          "not_delivered": "{agent} was stopped while Cowork typed, so some of your input may already be in its Terminal. Press Ctrl+U there until its input line is empty, then type your input yourself."
+        },
+        "answerRefused": {
+          "moved_on": "{agent}’s plan was answered in its Terminal first, so Cowork didn’t type your input. Type it there yourself.",
+          "hold_lost": "{agent}’s plan now waits in its Terminal, so Cowork didn’t type your input. Answer the plan there, then type your input yourself."
+        },
+        "answerFailed": "Cowork couldn’t confirm that {agent} has your go on the plan, so it didn’t type your input. Once {agent} has your go, type your input in its Terminal yourself."
+      }
     }
   },
   "reader": {
@@ -799,8 +852,6 @@
     "back": "Back",
     "forward": "Forward",
     "search": "Search",
-    "searchPrefix": "Search:",
-    "searchLast": "Search, last search: {query}",
     "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",
@@ -1067,6 +1118,17 @@
     "itemNotes": "{count, plural, one {# note} other {# notes}}"
   },
   "coordinator": {
+    "afterStopped": "After it stopped",
+    "contextFull": "When it’s stuck or its context is full",
+    "waitsOnYou": "Coordinator, waits on you",
+    "restartTitle": "Restart the coordinator from its note?",
+    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "replaceTitle": "Replace the coordinator?",
+    "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
+    "replace": "Replace",
+    "openNote": "Open its note",
+    "writing": "Waiting for the coordinator to write its note and stop.",
+    "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1411,7 +1473,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
-    "costPending": "Claude · MindsHub will be available when Cowork can record the model and cost of each request.",
+    "costPending": "Cowork couldn’t record the model and cost of each request on the previous attempt. Retry uses the selected payer.",
     "nothingRan": "No agent started. No key was put in the terminal.",
     "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
     "ownSignIn": "Use your own sign-in"
@@ -1442,6 +1504,7 @@
       "not_now": "Not now",
       "sign_off": "Signed off",
       "send_back": "Sent back",
+      "plan_accepted": "Plan approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
       "keep": "Kept",
@@ -1452,5 +1515,12 @@
       "edit": "Edited and saved",
       "drop": "Dropped"
     }
+  },
+  "sendRecord": {
+    "list": "Your messages to {agent}",
+    "working": "{agent} is working on your message · {time}",
+    "retryClosed": "This message can’t go again. Resolve it.",
+    "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
+    "reconnecting": "Reconnecting… your messages as of {time}"
   }
 }

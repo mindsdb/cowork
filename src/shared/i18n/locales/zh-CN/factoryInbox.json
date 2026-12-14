@@ -9,7 +9,6 @@
     "changesTitle": "丢弃本地更改？",
     "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
-    "stopNowAgent": "立即停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
     "dropAnyway": "仍然放弃",

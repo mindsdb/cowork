@@ -394,6 +394,25 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
   });
 
+  it("reads the latest page an agent's session wrote, none from a sidecar older than the field, and a malformed page as an error", () => {
+    const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+    const read = (latest: unknown) => {
+      const row: Record<string, unknown> = { ...agent('a1', null, { harness: 'anton' }) };
+      if (latest === undefined) delete row.latest_page;
+      else row.latest_page = latest;
+      return parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [row] }).sessions[0].latest_page;
+    };
+    expect(read(page)).toEqual(page);
+    expect(read(null)).toBeNull();
+    expect(read(undefined)).toBeNull();
+    for (const malformed of [
+      { title: 'No id' }, { page_id: '', title: 'Empty id' }, { page_id: 'page-7' }, { page_id: 'page-7', title: '' },
+      { page_id: 'page-7', title: 7 }, 'page-7',
+    ]) {
+      expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
+  });
+
   it('reads a work item that carries no number, by its ID alone', () => {
     const item = workItem(1);
     expect(item).not.toHaveProperty('number');
@@ -719,6 +738,16 @@ describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () =
     ])).toEqual(['held', 'tab-only', 'mcp-tool', 'plan-mode']);
   });
 
+  it("takes each question and plan the agent's hook opened, which the Inbox may answer too", () => {
+    expect(ids([
+      own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan-restarted', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['tab'] }),
+      own('sidecar-plan', { kind: 'plan_review', source: 'sidecar', answerable_in: ['inbox', 'tab'],
+        handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }),
+    ])).toEqual(['hook-question', 'hook-plan', 'hook-plan-restarted']);
+  });
+
   it("leaves out another store's, another project's, another work item's and another harness's asks", () => {
     expect(ids([
       own('older-store', { storeEpoch: 0 }),
@@ -783,6 +812,12 @@ describe("the asks an agent's page shows above its Terminal", () => {
     ], { ...scope, agent: codexAgent, showsPrompts: true, terminalOnly: false });
     expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
+  });
+
+  it("shows its own hook question and plan above its Terminal, answerable there or in the Inbox", () => {
+    const hook = [own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] })];
+    expect(agentPageAsks(hook, scope).prompts.map(row => row.ask_id)).toEqual(['hook-question', 'hook-plan']);
   });
 
   it("shows no terminal prompt before the agent's row arrives", () => {

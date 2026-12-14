@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "打开",
+    "openPage": "打开 {title}",
+    "artifacts": "产物：",
+    "separator": " · ",
     "menu": "{agent} 的更多操作",
     "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
@@ -93,6 +96,7 @@
     "codexMayRetry": "模型请求失败，Codex 可能会重试",
     "endedByUser": "已结束",
     "starting": "正在启动…",
+    "wrotePage": "撰写了页面：{title}",
     "waitingOnTrust": "请在其终端中回应信任提示",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
     "waitingOutside": "正在等待 {reason}",
@@ -112,7 +116,8 @@
     "taskDeleted": "其任务已被删除",
     "chatDeleted": "其聊天已被删除",
     "archived": "其任务已被归档",
-    "recordsDeleted": "记录已删除 · 其发现和 PR 会保留"
+    "recordsDeleted": "记录已删除 · 其发现和 PR 会保留",
+    "trayWorking": "正在处理托盘中的笔记 · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex 尚未信任 Cowork 的钩子；请在 /hooks 中信任它们",

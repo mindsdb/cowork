@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "Ouvrir",
+    "openPage": "Ouvrir {title}",
+    "artifacts": "Artefacts :",
+    "separator": " · ",
     "menu": "Plus d’actions pour {agent}",
     "actions": "Actions de l’agent",
     "tabLater": "Cet agent s’ouvrira dans son onglet d’agent quand Factory aura des onglets.",
@@ -93,6 +96,7 @@
     "codexMayRetry": "Échec de la requête au modèle, Codex peut réessayer",
     "endedByUser": "Terminé",
     "starting": "Démarrage…",
+    "wrotePage": "A rédigé une page : {title}",
     "waitingOnTrust": "Répondez à la demande de confiance dans son terminal",
     "waitingOnApproval": "Approuvez les paramètres gérés de votre organisation dans son terminal",
     "waitingOutside": "Attend {reason}",
@@ -112,7 +116,8 @@
     "taskDeleted": "Sa tâche a été supprimée",
     "chatDeleted": "Son chat a été supprimé",
     "archived": "Sa tâche a été archivée",
-    "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent"
+    "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent",
+    "trayWorking": "Travaille sur vos notes, depuis le panier · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex n’approuve pas encore les hooks de Cowork ; approuvez-les dans /hooks",

@@ -9,7 +9,6 @@
     "changesTitle": "¿Descartar los cambios locales?",
     "changesHelp": "Factory retira el árbol de trabajo gestionado y conserva sus archivos en la carpeta de recuperación retained-worktrees. La limpieza puede eliminar la rama local aunque contenga commits sin enviar. Nunca modifica las ramas remotas.",
     "stopAgent": "Detener a {name}",
-    "stopNowAgent": "Detener a {name} ahora",
     "keep": "Mantener en ejecución",
     "closeAnyway": "Cerrar de todos modos",
     "dropAnyway": "Descartar de todos modos",

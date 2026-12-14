@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
 import Button from '../../components/ui/Button';
 import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
@@ -45,13 +46,15 @@ interface Props {
   startProps: StartProps;
   onOpenMemories: () => void;
   canOpenCoordinator?: (projectId: string) => boolean;
+  /* Opens an artifact in Cowork's Artifacts view, from an Anton agent's row. */
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
   onOutcome: (route: WorkspaceRoute, report: Report) => void;
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
 /** The view a pane shows for one step of its history. */
 export function FactoryViewContent({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
-  models, modelMeta, projectName, startProps, onOpenMemories, canOpenCoordinator, onOutcome, receipt }: Props) {
+  models, modelMeta, projectName, startProps, onOpenMemories, canOpenCoordinator, onOpenArtifact, onOutcome, receipt }: Props) {
   const { t } = useTranslation('factory');
   const { visible, back, open } = context;
   const isItem = route.kind === 'workItem';
@@ -95,7 +98,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       </>;
     case 'agents':
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
-        models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
+        onOpenPage={onPage} onOpenArtifact={onOpenArtifact} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
         harnessFilter={route.harnessFilter} />;
     case 'coordinator':
       return route.projectId && <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}
@@ -116,7 +119,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       </InboxEntriesProvider></InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
-        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
+        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -9,19 +9,30 @@ import type { StartState } from '../start/HostedStartComposer';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
 import { useWorkItemActions } from '../keys/workItemActions';
-import type { ActionBarProps } from '../../components/ui/ActionBar';
+import { effortLabel } from '../../code/reasoning';
+import { ActionBar, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
+import { Textarea } from '../../components/ui/Input';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { PLAN_NOTE_MAX_CHARS } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
-  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply, type RuleItem,
+  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
+  type QuestionReply, type RuleItem,
 } from './types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
-import { askHeadings, askTabOnly, oneLine, oneLineText, showsPlan } from './askHeading';
-import { AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from './AskRow';
+import { askHeadings, askTabOnly, buildsAfterPlan, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow } from './askHeading';
+import {
+  answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
+  useKeptContent,
+} from './AskRow';
+import { PlanBox, PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
+import { useAskDraft } from './askDrafts';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
@@ -35,13 +46,17 @@ export interface AskCardProps extends StartCatalog {
    * hand-off to that agent (`coordinatorRoute`): the card's Start answers it. */
   route?: FactoryAsk | null;
   agent?: string;
+  /** The asking agent's row, where the caller holds it: a Claude Code agent's
+   * own plan reads its kind for its buttons and its picks for its effort. */
+  agentRow?: AskAgentRow;
   workItem?: string;
   onAnswer: AnswerAsk;
   onStarted?: (agent: FactoryAgentInfo) => void;
   onOutcome?: (result: LaunchResult) => void;
   onOpenTerminal: (sessionId: string, projectId: string) => void;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
-  /** Set by the agent's own views, where the card offers no Open the agent beside its buttons. */
+  /** Set by the agent's own views, where the card offers no Open the agent
+   * beside its buttons. */
   inAgentView?: boolean;
   /** On a queued ask, brings the earlier ask that holds it into view, where
    * the same list shows that ask: the line that says why its answers are off
@@ -247,6 +262,7 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
    holds or redoes the work, and red for a refusal. */
 const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   allow_once: 'go', allow_rule: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
+  plan_accepted: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
 };
@@ -361,13 +377,40 @@ function optionNaming(id: string, option: AskOption) {
   return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
 }
 
-export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+/* Whether `text` holds more than `max` code points, as the sidecar's models
+   count them. */
+function overLimit(text: string, max: number): boolean {
+  return text.length > max && Array.from(text).length > max;
+}
+
+/* The input added to a Claude Code plan as Approve plan and Keep planning
+   send it, and whether it runs past the sidecar's bound. */
+interface PlanInput {
+  text: string;
+  tooLong: boolean;
+}
+
+/* Bounds the input as it is sent, trimmed, so the bound that holds the
+   answers is the one the sidecar applies to the words it gets. */
+function planInput(note: string): PlanInput {
+  const text = note.trim();
+  return { text, tooLong: overLimit(text, PLAN_NOTE_MAX_CHARS) };
+}
+
+/* The most choices a Claude Code agent's own question offers on its row. */
+const ROW_CHOICES_MAX = 4;
+
+export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
   const [folded, setFolded] = useState(false);
+  /* Escape or the summary button folded a Claude Code agent's plan into its
+     line, or Open the plan unfolded it: the card that draws next takes the
+     focus. */
+  const focusPlanCard = useRef(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('text');
   const [startState, setStartState] = useState<StartState | null>(null);
@@ -376,10 +419,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* The answer Retry sends again after it failed to send. */
   const lastAnswer = useRef<AskAnswer | null>(null);
   const [remember, setRemember] = useState(false);
-  const [note, setNote] = useState('');
+  /* Every copy of the card shares its note (askDrafts). */
+  const [note, setNote] = useAskDraft(ask);
   const [editingNote, setEditingNote] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
-  const noteTooLong = note.length > 4_000 && Array.from(note).length > 4_000;
+  const noteTooLong = overLimit(note, PLAN_NOTE_MAX_CHARS);
   useEffect(() => { if (editingNote) noteInput.current?.focus(); }, [editingNote]);
   const [busy, setBusy] = useState(false);
   /* A refused answer raises no alert, so the live region reads the status the
@@ -436,7 +480,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const label = ask.handoff?.kind === 'final' ? t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' })
     : agent ? t('asks.agentKind', { agent, kind }) : kind;
   /* The card's headings, which the Inbox's Needs you row repeats (askHeadings). */
-  const headings = askHeadings(ask, t);
+  const headings = askHeadings(ask, t, agentRow);
   const { ended: endedSummary, summary, asked, anton: antonHeading } = headings;
   /* A Codex tab asks to run a shell command when the command needs more than
      its sandbox allows, such as network for curl, and an Allow then lets
@@ -450,7 +494,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const sandboxLineId = radioGroupId + '-sandbox';
   /* The line under the question that says why a queued ask's answers are
      off, which Allow once and Deny point at before the sandbox line, as a
-     row's note does. */
+     row's note does, and Approve plan and Keep planning too. A plan's folded
+     line shows it in place of the input's state. */
   const queuedLineId = radioGroupId + '-queued';
   /* A row's note beside its buttons, which they point at (rowNote). */
   const rowNoteId = radioGroupId + '-row-note';
@@ -459,6 +504,28 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
+  /* A Claude Code agent's own plan and question, which its hook opened. */
+  const hookPlan = isHookPlan(ask);
+  const hookQuestion = isHookQuestion(ask);
+  const planWords = hookPlan ? hookPlanWords(t, agentRow) : null;
+  const planLive = hookPlan && open && !tabOnly && !ask.secret;
+  /* A card shows the plan in full, and Escape or the summary button folds it
+     into its line. Where asks show as rows, the row is the line, and its
+     Details holds the full plan. */
+  const planLine = planLive && folded;
+  const planNote = planInput(note);
+  const planNoteTooLong = hookPlan && planNote.tooLong;
+  /* A failed Approve plan keeps its input in the plan's note, which stays
+     hidden while the plan waits, since the field still holds the words. A
+     copy that mounts after the last copy went puts them back in the field. */
+  const failedInput = planLive && ask.untypedNote?.outcome.kind === 'answer_failed' ? ask.untypedNote.note : '';
+  const restoreFailedInput = useEffectEvent(() => { if (failedInput && !note) setNote(failedInput); });
+  useEffect(() => { restoreFailedInput(); }, [failedInput]);
+  const mac = usesMacShortcuts();
+  const answerShortcut = mac ? 'Meta+Enter' : 'Control+Enter';
+  /* A question's and a Claude Code plan's chord works from any field of the
+     card, since a typed answer or the plan's input holds the focus. */
+  const chordAnywhere = ask.kind === 'question' || hookPlan;
 
   /* Closing or sending the ask clears what the user picked. The reset
      follows the props during render, React's pattern for state that follows
@@ -493,6 +560,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     }
     finally { sending.current = false; setBusy(false); }
   }
+
+  /* Approve plan or Keep planning, with the input the user added, if any. */
+  function planAnswer(decision: PlanAnswer['decision']): PlanAnswer {
+    return planNote.text ? { decision, note: planNote.text } : { decision };
+  }
+  /* Both answers send the input, so an input past its bound holds both. */
+  const planAnswerOff = !canAnswer || planNoteTooLong;
 
   function replyAt(index: number): QuestionReply {
     return replies.find(reply => reply.index === index) ?? { index, values: [], text: null };
@@ -573,10 +647,25 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
   } else if (open && !tabOnly && !ask.secret && pageQuestion) {
-    actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: 'Meta+Enter', disabled: !canAnswer || !pageAnswer.trim(),
+    actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: answerShortcut, disabled: !canAnswer || !pageAnswer.trim(),
       onClick: sendPageAnswer };
+  } else if (planLive && planWords) {
+    actions.primary = { label: planWords.approve, shortcut: answerShortcut, disabled: planAnswerOff,
+      describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('plan_accepted')) };
+    const asker = ask.session_id;
+    const openAgent = !inAgentView && asker
+      ? { label: t('asks.openAgent'), outlined: true, onClick: () => onOpenAgent(asker, ask.project_id) } : null;
+    /* A card puts Keep planning first, outside this bar, so it takes a row
+       of its own when the three buttons don't fit, and Open the agent stays
+       just left of Approve plan. Details puts Keep planning in the bar, left
+       of Approve plan, and Open the agent left of both. */
+    if (row) {
+      actions.secondary = { label: t('asks.plan.keepPlanning'), outlined: true, disabled: planAnswerOff,
+        describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('send_back')) };
+      actions.tertiary = openAgent;
+    } else if (openAgent) actions.secondary = openAgent;
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
-    actions.primary = { label: t('asks.sendAnswer'), disabled: !complete || !canAnswer,
+    actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
       onClick: () => void send({ answers: ask.questions.map((_, index) => replyAt(index)) }) };
     /* More time sits beside the answer while Anton still waits, bordered as
        D-Expiry draws it. */
@@ -619,15 +708,18 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const card = cardElement.current;
     if (event.key === 'Escape') {
-      /* In Details, Esc closes the popup (Modal). */
-      if (row) return;
+      /* In Details, Esc closes the popup (Modal). A plan's line is the plan
+         folded: Escape there has nothing to close. */
+      if (row || planLine) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
-      summaryButton.current?.focus();
-    } else if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-      && !event.repeat && canAnswer) {
-      if (actions.primary?.shortcut && !actions.primary.disabled && (ask.kind === 'permission' || event.target === card)) {
+      if (planLive) focusPlanCard.current = true;
+      else summaryButton.current?.focus();
+    } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
+      && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
+      if (actions.primary?.shortcut && !actions.primary.disabled
+        && (ask.kind === 'permission' || chordAnywhere || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -678,6 +770,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     const words = refusalNote || announcement.current;
     if (region && region.textContent !== words) region.textContent = words;
   }, [announce, open, agent, label, minute, minuteAhead, t, ask, summary, refusalNote, row]);
+  useLayoutEffect(() => {
+    if (!focusPlanCard.current) return;
+    focusPlanCard.current = false;
+    cardElement.current?.focus();
+  });
   /* A row shows an answer that failed to send, or a kept Start's failure, as
      an error, which the list puts first. */
   const failedAnswer = keptError === null && open && !ask.sent_at ? failure : null;
@@ -716,7 +813,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     || (ask.kind === 'permission' && ask.harness === 'claude_code'));
   /* Claude Code's own dialog stays up in the Terminal, and the first answer
      wins. A Codex tab's Terminal takes no answer while the Inbox holds its ask. */
-  const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed && ask.kind === 'permission' && ask.harness !== 'codex_tab';
+  const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed
+    && ((ask.kind === 'permission' && ask.harness !== 'codex_tab') || hookQuestion || hookPlan);
   /* An engine or Anton ask the Inbox can't answer goes to the agent's Chat in
      Factory: neither agent has a Terminal. So does a Codex · MindsHub agent's
      plan, since its Chat holds the plan turn in full. The agent's own views
@@ -750,6 +848,47 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       </div>
       {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
     </article>;
+  }
+  /* Only a writer's go starts a build, so only its plan says the build's effort. */
+  const effort = buildsAfterPlan(agentRow) && agentRow?.pick?.effort ? effortLabel(agentRow.pick.effort) : null;
+  /* The agent a note that didn't type names, by its kind where the row is known. */
+  const noteAgent = agentRow ? agentTitle(t, agentRow) : agent ?? ask.agent_name ?? '';
+  /* A failed Approve plan leaves the plan live, its input in the field and
+     the failure under it, so its note shows once the plan stops waiting. */
+  const untypedShown = ask.untypedNote && !(planLive && ask.untypedNote.outcome.kind === 'answer_failed') ? ask.untypedNote : null;
+  const untypedAlert = untypedShown ? <UntypedNoteAlert untyped={untypedShown} agent={noteAgent} /> : null;
+  /* The line and the row send the plan's input with Approve plan while the
+     input itself is out of view, so they say an input waits, or why Approve
+     plan is off once the input runs past its bound. */
+  const planInputState = planLive && planNote.text
+    ? <span className="factory-ask__plan-input-state" data-over={planNoteTooLong || undefined}>
+      {t(planNoteTooLong ? 'handoff.noteLimit' : 'asks.plan.withInput')}</span> : null;
+  /* A Claude Code agent's plan as one line: what is ready, the plan's first
+     line and the wait, with Open the plan and Approve plan. */
+  if (planLine && planWords) {
+    const openPlan = () => {
+      focusPlanCard.current = true;
+      setFolded(false);
+    };
+    const firstLine = planFirstLine(ask.plan ?? '');
+    return <div role="presentation" className="contents" onKeyDown={keyDown}>
+      <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[planWords.ready, workItem].filter(Boolean).join(' · ')}
+        className="factory-ask factory-ask--plan-line">
+        <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
+        <div className="factory-ask__plan-line">
+          <b>{planWords.ready}</b>
+          <span>{firstLine && <>{firstLine}{' · '}</>}<PlanLineWait openedAt={ask.opened_at} /></span>
+          {status !== 'open' && <span>{t('asks.states.' + status)}</span>}
+          {queued ? (onShowEarlierAsk
+            ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
+            : <span id={queuedLineId}>{earlierAskFirst}</span>) : planInputState}
+          {untypedAlert}
+          {failure && <p role="alert">{t(failureMessages[failure])}</p>}
+        </div>
+        <ActionBar className="factory-ask__plan-actions" menuSide="top"
+          secondary={{ label: t('asks.plan.openPlan'), outlined: true, onClick: openPlan }} primary={actions.primary} />
+      </article>
+    </div>;
   }
   /* An answered page question folds into one line. */
   if (!history && pageQuestion && ask.state === 'answered') {
@@ -807,6 +946,17 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
               {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
+            {planLive && <>
+              {/* Details shows the plan as its text, above. */}
+              {!row && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
+              {effort && <p className="factory-ask__effort">{t('asks.plan.effort', { effort })}</p>}
+              {/* Code mode's Revise field, which Keep planning hands to the
+                  agent and Approve plan types into its Terminal. */}
+              <Textarea className="factory-ask__plan-input text-sm" rows={1} value={note} onChange={setNote} disabled={!canAnswer}
+                aria-label={t('asks.plan.input')} placeholder={t('asks.plan.input')} aria-invalid={planNoteTooLong}
+                aria-describedby={planNoteTooLong ? radioGroupId + '-note-limit' : undefined} />
+              {planNoteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
+            </>}
             {editingNote && sendsBack && <>
               <label className="factory-ask__question">{t('handoff.note')}
                 <textarea ref={noteInput} rows={2} aria-invalid={noteTooLong} aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined}
@@ -828,12 +978,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
               const reply = replyAt(index);
               /* The summary heading already shows a first question that repeats
                  it, so the heading names its group instead of a second legend. */
-              const samePrompt = index === 0 && Boolean(ask.summary) && ask.summary === question.text;
+              const samePrompt = index === 0 && ((Boolean(ask.summary) && ask.summary === question.text)
+                || (hookQuestion && ask.questions.length === 1));
               /* An engine or Anton question takes one value, as an MCP question
                  does, so its options are the same buttons. A pick sends a single
                  question; in a set, each pick stays marked until Send answer. A
                  pick names the option's value where Anton gives one. */
-              if ((engine || anton || (agentQuestion && ask.questions.length === 1)) && !question.multi_select) {
+              if ((engine || anton || ((agentQuestion || hookQuestion) && ask.questions.length === 1)) && !question.multi_select) {
                 const sendsOnPick = ask.questions.length === 1;
                 return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
                   aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
@@ -848,15 +999,15 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
                         if (sendsOnPick) void send({ answers: [selected] });
                       }}><OptionText id={optionId} option={option} /></Button>;
                   })}</div>}
-                  {takesTypedAnswer(question) && <label>{t('asks.yourAnswer')}
-                    <textarea rows={2} value={reply.text ?? ''} onChange={event =>
-                      setReply({ index, values: [], text: event.target.value })} />
+                  {takesTypedAnswer(question) && <label className="factory-ask__answer-label">{t('asks.yourAnswer')}
+                    <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
+                      onChange={text => setReply({ index, values: [], text })} />
                   </label>}
                 </fieldset>;
               }
               return <fieldset key={index} disabled={!canAnswer} className="code-question">
                 {/* The card's heading already shows a lone question's text. */}
-                <legend className={question.text === ask.summary ? 'sr-only' : undefined}>{question.text}</legend>
+                <legend className={samePrompt || question.text === ask.summary ? 'sr-only' : undefined}>{question.text}</legend>
                 {question.options.map((option, optionIndex) => {
                   const optionId = `${radioGroupId}-${index}-${optionIndex}`;
                   return <label key={option.label} className="code-question__option flex items-start gap-2">
@@ -875,10 +1026,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
                     <OptionText id={optionId} option={option} />
                   </label>;
                 })}
-                {takesTypedAnswer(question) && <label className="code-question__custom">
+                {takesTypedAnswer(question) && <label className="factory-ask__answer-label">
                   <span>{t('asks.yourAnswer')}</span>
-                  <textarea className="field-textarea min-h-[64px] text-sm" value={reply.text ?? ''}
-                    onChange={event => setReply({ index, values: [], text: event.target.value })} />
+                  <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
+                    onChange={text => setReply({ index, values: [], text })} />
                 </label>}
               </fieldset>;
             })}
@@ -910,7 +1061,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     const answer = historyAnswer(ask, t, models);
     const sentBackNote = ask.handoff?.note?.trim();
     const at = closedAt(ask);
-    const shownText = handoff && !planShown ? summary : null;
+    /* A Claude Code agent's own plan shows in Details as it was approved or
+       sent back, and its row, like a question's, reads the plan's first line
+       or the question, never the tool. */
+    const shownText = handoff && !planShown ? summary : hookPlan ? ask.plan || null : null;
+    const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
@@ -923,8 +1078,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
         <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={oneLineText(asked ?? summary) || undefined}>
-            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? asked ?? summary)}
+          <p className="factory-answer__question" title={oneLineText(hookAsked ?? asked ?? summary) || undefined}>
+            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
           {note}
         </div>
@@ -957,9 +1112,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   }
 
   if (row) {
-    /* The text the popup's first tab shows: the hand-off, the plan, or a
-       proposal's summary, as Markdown with its line breaks as written. */
-    const detailsText = planShown ? planText : handoff || proposalShown ? summary : null;
+    /* The text the popup's first tab shows: the hand-off, the plan, a Claude
+       Code agent's own plan while it waits, or a proposal's summary, as
+       Markdown with its line breaks as written. */
+    const detailsText = planShown ? planText : planLive && ask.plan ? ask.plan : handoff || proposalShown ? summary : null;
     const textTab = detailsText !== null || Boolean(planParts);
     const checksTab = proposalShown;
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
@@ -970,9 +1126,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       {noReport}
     </div>;
     const rowKind = errorMessage !== null ? t('asks.rows.error') : headings.next ?? kind;
+    /* A Claude Code agent's own plan and question name their tool in the
+       summary, so the row says what is ready, or asks the question. */
+    const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;
     const rowText: ReactNode = errorMessage ?? (ask.kind === 'permission' && headings.grant ? headings.grant
-      : antonHeading ?? oneLine(detailsText ?? asked ?? summary));
-    const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined : antonHeading ?? oneLineText(detailsText ?? asked ?? summary));
+      : antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary));
+    const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined
+      : antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
        on the Before tab, and an answer's beside the answer. */
     function openDetails() {
@@ -980,10 +1140,19 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       setDetailsOpen(true);
     }
     /* A row carries the answers that need nothing typed: a question's fields,
-       a send-back's note and Remember's rule wait in Details. */
+       a send-back's note and Remember's rule wait in Details. A Claude Code
+       agent's plan offers Approve plan, with the input the user typed in
+       Details, and Keep planning waits in Details. */
     const typed = pageQuestion || ask.kind === 'question';
     const showPrimary = !typed && !proposalShown;
-    const showSecondary = !sendsBack && ask.kind !== 'question';
+    const showSecondary = !sendsBack && ask.kind !== 'question' && !hookPlan;
+    /* A Claude Code agent's own question of one choice among a few takes a
+       click on the row. Any other waits in Details, which the row's Answer
+       opens, for its several picks, its typed answer and Send answer. */
+    const answerable = hookQuestion && open && !tabOnly && !ask.secret && !ask.sent_at;
+    const [onlyQuestion] = ask.questions;
+    const rowChoices = answerable && ask.questions.length === 1 && !onlyQuestion.multi_select
+      && onlyQuestion.options.length > 0 && onlyQuestion.options.length <= ROW_CHOICES_MAX ? onlyQuestion.options : null;
     const startOff = proposalShown && startState !== null && !startState.canStart && !startState.busy && startState.refused > 0;
     /* Retry sends a failed answer again when sending again can work. A
        Start's Retry is in Details, and a refusal that stands has only
@@ -995,33 +1164,42 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
        Codex tab may run the command outside its sandbox. The note gives way
        before the line does (ask-cards.css) and shows whole on hover, and the
        buttons point at it. */
-    const rowNote = errorMessage === null && !startOff && status === 'open'
+    const rowNoteText = errorMessage === null && !startOff && status === 'open'
       ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
+    const describedBy = rowNoteText ? rowNoteId : undefined;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
-        <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={rowNote ? rowNoteId : undefined} />
+        <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />
+        {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
+          aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
+        {answerable && !rowChoices && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
       </>;
-    const note = errorMessage !== null ? null : startOff ? <StartOffNote />
+    /* The note that says why the answers are off, or what Allow lets Codex
+       do, shows in place of a Claude Code plan's input state. */
+    const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : rowNote ? (queued && onShowEarlierAsk
-        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNote} onClick={onShowEarlierAsk}>{rowNote}</button>
-        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNote}>{rowNote}</span>) : null;
+      : rowNoteText ? (queued && onShowEarlierAsk
+        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNoteText} onClick={onShowEarlierAsk}>{rowNoteText}</button>
+        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNoteText}>{rowNoteText}</span>) : planInputState;
+    /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
+       takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
-      if (!isRowStartKey(event)) return;
+      if (!(hookPlan ? isRowKey(event, mac) : isRowStartKey(event))) return;
       if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} note={note} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        kind={rowKind} text={rowText} title={rowTitle} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={cardIdentity} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
+      {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
@@ -1070,22 +1248,32 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} className={anton && !open ? 'factory-ask factory-ask--closed' : 'factory-ask'} tabIndex={-1}>
+    <article {...cardIdentity} ref={cardElement} tabIndex={-1}
+      className={anton && !open ? 'factory-ask factory-ask--closed' : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask'}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
-          <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
-            className="factory-ask__line">{line}</button>
+          {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
+          <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
+            if (planLive && !folded) focusPlanCard.current = true;
+            setFolded(!folded);
+          }} className="factory-ask__line">{line}</button>
           {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
-          {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}          </div>}
+          {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
+          {/* The words Cowork didn't type stay in view, folded or closed. */}
+          {untypedAlert}
         </div>
+        {planLive && !folded && <Button size="sm" className="factory-ask__terminal" disabled={planAnswerOff}
+          aria-describedby={queued ? queuedLineId : undefined}
+          onClick={() => void send(planAnswer('send_back'))}>{t('asks.plan.keepPlanning')}</Button>}
         {/* Beside the ActionBar, which holds three buttons: the permission card's Allow once, Deny and Allow and remember. */}
         {showTerminal && !folded && <Button size="sm" className="factory-ask__terminal"
           onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && !folded && <Button size="sm" className="factory-ask__terminal"
           onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
       </DecisionTray>
+      {planLive && canAnswer && !folded && <p className="factory-ask__keys">{t('asks.plan.keys')}</p>}
     </article>
     {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>

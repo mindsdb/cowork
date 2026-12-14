@@ -72,6 +72,9 @@
   },
   "row": {
     "open": "Apri",
+    "openPage": "Apri {title}",
+    "artifacts": "Artefatti:",
+    "separator": " · ",
     "menu": "Altre azioni per {agent}",
     "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
@@ -93,6 +96,7 @@
     "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
     "endedByUser": "Terminato",
     "starting": "Avvio…",
+    "wrotePage": "Ha scritto una pagina: {title}",
     "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
     "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
     "waitingOutside": "Attende {reason}",
@@ -112,7 +116,8 @@
     "taskDeleted": "La sua attività è stata eliminata",
     "chatDeleted": "La sua chat è stata eliminata",
     "archived": "La sua attività è stata archiviata",
-    "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
+    "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano",
+    "trayWorking": "Sta lavorando alle tue note, dal vassoio · {time}"
   },
   "watch": {
     "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",

@@ -4,10 +4,13 @@
    Terminal replays a short Claude Code screen. ?case=exited shows the
    agent after its process exited with code 0, and ?case=exited-alone after
    its process was killed without Cowork asking (code 137), so the tab
-   offers Resume. ?case=codex-trust shows a Codex tab's trust step. The
+   offers Resume. ?case=codex-trust shows a Codex tab's trust step, and
+   ?case=plan and ?case=fix-plan run Build and Review in plan mode, on a
+   Claude Code whose plan the Inbox answers. The
    folder picker answers `window.fixturePick`, so a capture can pick an
    Extra folder. */
 
+import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 
 const params = new URLSearchParams(window.location.search);
@@ -15,12 +18,18 @@ const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
 const codexTrust = params.get('case') === 'codex-trust';
+/* ?case=plan and ?case=fix-plan: Build's and Review's own plan wait above the Terminal. */
+export const planAgent = params.get('case') === 'plan' ? 'build' as const : params.get('case') === 'fix-plan' ? 'review' as const : null;
+/* A plan's case runs in plan mode on the oldest Claude Code whose asks an
+   Inbox answer decides, since the sidecar keeps an older release's asks in
+   its Terminal. */
+const cliVersion = planAgent ? CLAUDE_CODE_INBOX_ANSWERS_VERSION : '2.1.336';
 
 const E = '\x1b[';
 const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
 const SCREEN = [
   '',
-  ` ${E}38;5;174m▐▛███▜▌${E}0m   ${E}1mClaude Code${E}0m v2.1.336`,
+  ` ${E}38;5;174m▐▛███▜▌${E}0m   ${E}1mClaude Code${E}0m v${cliVersion}`,
   `${E}38;5;174m▝▜█████▛▘${E}0m  Haiku 5.5 with low effort`,
   `  ${E}38;5;174m▘▘ ▝▝${E}0m    ~/.cowork-factory/factory/worktrees/workspaces/7f3c2a1e/invoice-app`,
   '',
@@ -38,7 +47,7 @@ const SCREEN = [
   RULE,
   `${E}2m❯${E}0m `,
   RULE,
-  `  ${E}36m⏸ manual mode on${E}0m ${E}2m(shift+tab to cycle)${E}0m`,
+  `  ${E}36m⏸ ${planAgent ? 'plan' : 'manual'} mode on${E}0m ${E}2m(shift+tab to cycle)${E}0m`,
   '',
 ].join('\r\n');
 const CODEX_SCREEN = [
@@ -52,14 +61,14 @@ const CODEX_SCREEN = [
 export const fixtureAgent: HostedAgentInfo = {
   ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
   sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
-  name: codexTrust ? 'build-c4e8a2f6' : 'start-work-c4e8a2f6',
-  flowAgent: codexTrust ? 'build' : 'start_work',
+  name: planAgent ? planAgent + '-c4e8a2f6' : codexTrust ? 'build-c4e8a2f6' : 'start-work-c4e8a2f6',
+  flowAgent: planAgent ?? (codexTrust ? 'build' : 'start_work'),
   workItemId: 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c',
-  cliVersion: '2.1.336',
+  cliVersion,
   model: 'claude-haiku-5-5',
   effort: 'low',
   ultracode: false,
-  permissionMode: 'default',
+  permissionMode: planAgent ? 'plan' : 'default',
   cwd: '/Users/someone/.cowork-factory/factory/worktrees/workspaces/7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f/invoice-app',
   commit: '6f700e054ec29209fd1bd33d1d39b8d77c6404f4',
   running: !exited,

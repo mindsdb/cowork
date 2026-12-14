@@ -5,7 +5,7 @@ import type { LifecycleOperation } from './workItemLifecycleJournal';
 
 export type CloseAction = 'done' | 'drop';
 type ScopedFinding = { work_item_id: string };
-export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | 'now' | null }
+export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | null }
 export interface CloseCheck {
   kind: 'transition' | 'cleanup' | 'stale';
   closed: boolean;
@@ -41,7 +41,7 @@ function checkedAgents(value: unknown): CheckedAgent[] {
     const seq = row.launch_seq;
     if (seq !== null && (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq <= 0)) throw new MalformedBody();
     const capability = row.stop_capability;
-    if (capability !== null && capability !== 'graceful' && capability !== 'now') throw new MalformedBody();
+    if (capability !== null && capability !== 'graceful') throw new MalformedBody();
     return { stop_capability: capability, work_item_id: text(row.work_item_id), session_id: text(row.session_id),
       name: text(row.name), harness: text(row.harness), launch_seq: seq };
   });
