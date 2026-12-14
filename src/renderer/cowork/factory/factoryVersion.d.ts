@@ -19,7 +19,11 @@ export const FACTORY_API_MARKERS: readonly string[];
  * for anything else.
  */
 export type FactoryVersionResult =
-  | { kind: 'version'; version: string; markers: string[] | null; branch: string | null; commit: string | null; rule_cards?: true }
+  | {
+    kind: 'version'; version: string; markers: string[] | null; branch: string | null; commit: string | null; rule_cards?: true;
+    /** The sidecar saves a project lesson or a new repository fact on its own under Autopilot. */
+    autopilot_saves?: true;
+  }
   | { kind: 'missing' }
   | { kind: 'failed' };
 

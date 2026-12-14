@@ -1,6 +1,6 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
-import type { FlowAgent, SourceLink, WorkKind } from '../../../shared/factory-contract';
+import { FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, type FlowAgent, type SourceLink, type WorkKind } from '../../../shared/factory-contract';
 
 export type { WorkKind };
 
@@ -9,6 +9,13 @@ export interface WorkItemRepository {
   repo: string;
   base_branch: string;
   branch_created_at: string | null;
+  /** The key of the repository's facts tier, such as
+      "github.com/mindsdb/cowork-server", which an outside edit of those facts
+      names as its `memory_change.repo`. cowork-server derives both from
+      repository_key in cowork/factory/repository_memory.py, which lowercases
+      them. Null when the Project no longer holds the repository or its
+      remote names no tier. */
+  tier_key: string | null;
 }
 
 export interface WorkItemPart {
@@ -107,7 +114,7 @@ export async function patchWorkItem(id: string, patch: WorkItemPatch): Promise<W
     if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
       code ??= body.error;
     }
-    if (message === 'work_item_not_found' || message === 'signed_in_account_required') code ??= message;
+    if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) code ??= message;
     throw new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
   }
   return response.json();

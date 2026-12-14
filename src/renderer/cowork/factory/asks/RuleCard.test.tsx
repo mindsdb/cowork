@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { RuleCard } from './RuleCard';
-import type { RuleItem } from './types';
+import type { AskAnswer, RuleItem } from './types';
+import { postFactoryAnswer } from './useFactoryAsks';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 afterEach(() => { vi.resetAllMocks(); });
@@ -23,6 +24,7 @@ it('edits one rule and drops the deselected one while preserving the original qu
   const user = userEvent.setup();
   render(<RuleCard {...view} />);
   expect(screen.getByRole('heading', { name: 'Build wants to remember 2 rules' })).toBeVisible();
+  expect(screen.getByText('from what you typed · blocks nothing')).toBeVisible();
   expect(screen.getByText('Build has ended. You can still review these rules.')).toBeVisible();
   expect(screen.getByText('Messages from your other agents arrive unchecked here.')).toBeVisible();
   expect(screen.getByText('Retry indefinitely', { selector: 'del' })).toBeVisible();
@@ -121,4 +123,189 @@ it('marks the old and new kinds when a replacement keeps the same wording', () =
   render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...rule, rule_kind: 'never', replaces: rule.text, replaces_kind: 'always' }] }} />);
   expect(screen.getByText('Never', { selector: 'ins' })).toBeVisible();
   expect(screen.getByText('Always', { selector: 'del' })).toBeVisible();
+});
+
+const fact: RuleItem = {
+  slot: 'lessons', text: 'Run the server tests with uv run pytest -x.', rule_kind: null, scope: 'repository',
+  repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: 'uv run pytest -x tests/factory', evidence_seq: 41,
+  quote: null, quote_turn_id: null, quote_at: null, replaces: null, learned_by_anton: false,
+};
+
+it('shows a repository fact with the command it came from, and saves an edit of it', async () => {
+  const view = props();
+  const user = userEvent.setup();
+  const { container } = render(<RuleCard {...view} ask={{ ...card, rules: [fact, rule] }} />);
+  expect(screen.getByText('Repository · cowork-server')).toBeVisible();
+  // A fact has no rule kind, so it shows no "Lesson" chip; its repository heads the row.
+  expect(screen.queryByText('Lesson')).toBeNull();
+  expect(screen.getAllByText('New Claude, Codex and Anton agents will follow this.')).toHaveLength(1);
+  // The command sits in its chip after the label, as R12-Rules draws it.
+  const command = screen.getByText('uv run pytest -x tests/factory', { selector: 'code' });
+  expect(command).toHaveClass('inline-code-chip');
+  expect(command.previousElementSibling).toHaveTextContent('From a command it ran:');
+  expect(container.querySelectorAll('blockquote')).toHaveLength(1);
+  expect(screen.queryByText('Command not recorded')).toBeNull();
+  await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  expect(screen.queryByRole('combobox', { name: 'Rule kind' })).toBeNull();
+  await user.clear(screen.getByRole('textbox', { name: 'Fact text' }));
+  await user.type(screen.getByRole('textbox', { name: 'Fact text' }), 'Run uv run pytest -x first.');
+  await user.click(screen.getByRole('checkbox', { name: 'Use a retry limit.' }));
+  await user.click(screen.getByRole('button', { name: 'Save selected' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [
+    { index: 0, decision: 'save', text: 'Run uv run pytest -x first.' },
+    { index: 1, decision: 'drop' },
+  ] });
+});
+
+/* The sidecar refuses a Save whose facts would run past what memory_read returns, so a fact would hide from
+   every agent. */
+it('explains a Save the sidecar refuses because the facts no longer fit, and keeps the edit', async () => {
+  vi.mocked(authFetch).mockResolvedValue(new Response('{"detail":"repository_facts_full"}', { status: 409 }));
+  const view = { ...props(), onAnswer: vi.fn(async (askId: string, body: AskAnswer) => {
+    if (!('items' in body)) throw new Error('A rule card answers with its items.');
+    await postFactoryAnswer(askId, body, new AbortController().signal);
+  }) };
+  const user = userEvent.setup();
+  render(<RuleCard {...view} ask={{ ...card, rules: [fact] }} />);
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await user.type(screen.getByRole('textbox', { name: 'Fact text' }), ' Then run make lint.');
+  await user.click(screen.getByRole('button', { name: 'Save selected' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'These facts no longer fit in what agents read. Remove a fact in Memories, or shorten your edit.');
+  expect(screen.getByRole('textbox', { name: 'Fact text' })).toHaveValue(`${fact.text} Then run make lint.`);
+  expect(screen.getByRole('button', { name: 'Save selected' })).toBeEnabled();
+});
+
+it('names the owner of a fact\'s repository when another shares its name, and titles it with the full key', () => {
+  const fork: RuleItem = { ...fact, repo: 'github.com/alice/cowork-server', text: 'Lint with make lint.' };
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [fact, fork] }} />);
+  expect(screen.getByText('Repository · mindsdb/cowork-server')).toHaveAttribute('title', 'github.com/mindsdb/cowork-server');
+  expect(screen.getByText('Repository · alice/cowork-server')).toHaveAttribute('title', 'github.com/alice/cowork-server');
+  view.unmount();
+  const alone = render(<RuleCard {...props()} ask={{ ...card, rules: [fork] }} />);
+  expect(screen.getByText('Repository · cowork-server')).toHaveAttribute('title', 'github.com/alice/cowork-server');
+  alone.unmount();
+  // A repository the page lists beside the card counts too.
+  render(<RuleCard {...props()} ask={{ ...card, rules: [fork] }} repositoryKeys={['github.com/mindsdb/cowork-server']} />);
+  expect(screen.getByText('Repository · alice/cowork-server')).toBeVisible();
+});
+
+it('draws the code spans in a fact as chips, and edits the text as written', async () => {
+  const user = userEvent.setup();
+  render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...fact, text: 'Run `make test`; the suite needs `docker` up.' }] }} />);
+  expect(screen.getByText('make test', { selector: 'code.inline-code-chip' })).toBeVisible();
+  expect(screen.getByText('docker', { selector: 'code.inline-code-chip' })).toBeVisible();
+  expect(screen.queryByText(/`/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('textbox', { name: 'Fact text' })).toHaveValue('Run `make test`; the suite needs `docker` up.');
+});
+
+it('draws a replacing fact with chips, and strikes the fact it replaces whole', () => {
+  const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...fact,
+    text: 'Run `make test-fast` first.', replaces: 'Run `make test` first.' }] }} />);
+  expect(screen.getByText('make test-fast', { selector: 'code.inline-code-chip' })).toBeVisible();
+  const replaces = container.querySelector<HTMLElement>('.factory-rule-item__replaces')!;
+  expect(replaces).toHaveTextContent('Replaces: Run make test first.');
+  expect(within(replaces).getByText('make test', { selector: 'del code.inline-code-chip' })).toBeVisible();
+  expect(container.querySelector('ins')).toBeNull();
+  expect(screen.queryByText(/`/)).toBeNull();
+});
+
+it('keeps backticks in a rule as typed', () => {
+  render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...rule, text: 'Never run `rm -rf` here.', replaces: null }] }} />);
+  expect(screen.getByText('Never run `rm -rf` here.')).toBeVisible();
+  expect(document.querySelector('code.inline-code-chip')).toBeNull();
+});
+
+it('says so when a fact has no recorded command, and names its repository on the receipt', async () => {
+  const view = props();
+  render(<RuleCard {...view} ask={{ ...card, rules: [{ ...fact, command: null }] }} />);
+  expect(screen.getByText('Command not recorded')).toBeVisible();
+  expect(screen.queryByText(/From a command it ran/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Drop all' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [{ index: 0, decision: 'drop' }] });
+  render(<RuleCard {...view} ask={{ ...card, rules: [{ ...fact, decision: 'save' }], state: 'answered',
+    answered_at: new Date().toISOString(), undoAvailable: true }} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Fact saved. Run the server tests with uv run pytest -x. (Repository · cowork-server)');
+});
+
+it('counts the rules and the facts a receipt names', () => {
+  const answered = { state: 'answered' as const, answered_at: new Date().toISOString(), undoAvailable: true };
+  const { unmount } = render(<RuleCard {...props()} ask={{ ...card, ...answered,
+    rules: [{ ...rule, decision: 'save' }, { ...fact, decision: 'save' }, { ...fact, text: 'Lint with make lint.', decision: 'edit' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 rule and 2 facts saved\./);
+  unmount();
+  render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...rule, decision: 'save' }, { ...fact, decision: 'drop' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Rule saved\./);
+});
+
+it('draws the code spans of a saved fact as chips on the receipt, and keeps a rule as typed', () => {
+  render(<RuleCard {...props()} ask={{ ...card, state: 'answered', answered_at: new Date().toISOString(), undoAvailable: true,
+    rules: [{ ...rule, text: 'Never run `rm -rf` here.', decision: 'save' }, { ...fact, text: 'Run `make test` first.', decision: 'save' }] }} />);
+  const receipt = screen.getByRole('status');
+  expect(within(receipt).getByText('make test', { selector: 'code' })).toHaveClass('inline-code-chip');
+  expect(receipt).toHaveTextContent('Never run `rm -rf` here. (This project) · Run make test first. (Repository · cowork-server)');
+});
+
+it('keeps a rule row as it was: quote, kind and scope, with no command line', () => {
+  const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
+  expect(container.querySelector('blockquote')).toHaveTextContent(rule.quote!);
+  expect(container.querySelector('code')).toBeNull();
+  expect(screen.getByText('This project')).toBeVisible();
+  expect(screen.queryByText('Command not recorded')).toBeNull();
+  expect(screen.queryByText(/Repository/)).toBeNull();
+});
+
+it('counts rules and facts apart in the heading, and names the commands in the context line', () => {
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [rule, { ...rule, text: 'Skip retries for writes.' }, fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 2 rules and 1 fact' })).toBeVisible();
+  expect(screen.getByText('from what you typed and the commands it ran · blocks nothing')).toBeVisible();
+  view.unmount();
+  render(<RuleCard {...props()} ask={{ ...card, rules: [fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 fact' })).toBeVisible();
+  // Nothing was typed for a fact-only card: its context names only the commands.
+  expect(screen.getByText('from the commands it ran · blocks nothing')).toBeVisible();
+});
+
+it('names a card with facts by what it holds: Open Memories, what it wants to remember, and Fact text', async () => {
+  const view = props();
+  const user = userEvent.setup();
+  render(<RuleCard {...view} ask={{ ...card, rules: [fact, rule] }} />);
+  expect(screen.queryByRole('button', { name: 'Edit rules in Memories' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Open Memories' }));
+  expect(view.onOpenMemories).toHaveBeenCalledOnce();
+  expect(screen.getByText('Build has ended. You can still review what it wants to remember.')).toBeVisible();
+  expect(screen.queryByText(/these rules/)).toBeNull();
+  await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  const input = screen.getByRole('textbox', { name: 'Fact text' });
+  fireEvent.change(input, { target: { value: '' } });
+  expect(screen.getByRole('checkbox', { name: 'Fact text' })).toBeChecked();
+  fireEvent.change(input, { target: { value: 'x'.repeat(2049) } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Shorten the fact to 2,048 characters or fewer.');
+  // The rule beside the fact keeps its own label.
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('textbox', { name: 'Rule text' })).toBeVisible();
+});
+
+it('counts lessons apart from rules on the heading and the receipt', () => {
+  const lesson: RuleItem = { ...rule, slot: 'lessons', text: 'The suite needs Docker running.', rule_kind: null, replaces: null };
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [lesson] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 lesson' })).toBeVisible();
+  view.unmount();
+  const mixed = render(<RuleCard {...props()} ask={{ ...card, rules: [rule, lesson, fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 rule, 1 lesson, and 1 fact' })).toBeVisible();
+  mixed.unmount();
+  const answered = { state: 'answered' as const, answered_at: new Date().toISOString(), undoAvailable: true };
+  const saved = render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...lesson, decision: 'save' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Lesson saved\./);
+  saved.unmount();
+  render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...lesson, decision: 'save' }, { ...fact, decision: 'save' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 lesson and 1 fact saved\./);
+});
+
+it('keeps a rules-only heading and context line as they were', () => {
+  render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
+  expect(screen.getByText('from what you typed · blocks nothing')).toBeVisible();
+  expect(screen.queryByText(/fact|commands it ran/)).toBeNull();
 });

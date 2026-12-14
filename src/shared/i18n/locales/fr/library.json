@@ -344,13 +344,31 @@
     "draftChanged": "Cette entrée a changé pendant la modification. Comparez votre brouillon au fichier actuel ci-dessous avant d’enregistrer.",
     "reviewed": "J’ai vérifié le fichier actuel",
     "listingTimedOut": "Le chargement des mémoires a pris trop de temps.",
+    "reloadFailed": "Impossible de recharger vos mémoires. Cette page n’est peut-être plus à jour.",
     "title": "Mémoire",
     "subtitle": "Profil, règles et leçons que l’agent peut réutiliser d’une tâche à l’autre.",
     "scope": {
       "global": "Globale",
       "deployment": "Déploiement",
       "projectMemory": "Mémoire du projet",
-      "project": "Projet · {name}"
+      "project": "Projet · {name}",
+      "repository": "Dépôt · {name}"
+    },
+    "repository": {
+      "noFacts": "Aucun fait pour l’instant.",
+      "unreadable": "{product} ne peut pas lire le fichier de faits de ce dépôt.",
+      "remove": "Retirer",
+      "removeFailed": "Impossible de retirer ce fait. Réessayez.",
+      "removeLessonFailed": "Impossible de retirer cette leçon. Réessayez.",
+      "outside": "Ajouté en dehors de {product}",
+      "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts et vos projets.",
+      "savedAutomatically": "Enregistré automatiquement",
+      "facts": "Faits",
+      "lessons": "Leçons",
+      "origin": "{agent} sur {workItem}",
+      "fromCommand": "d’après {command}",
+      "removeLabel": "Retirer le fait : {text}",
+      "removeLessonLabel": "Retirer la leçon : {text}"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

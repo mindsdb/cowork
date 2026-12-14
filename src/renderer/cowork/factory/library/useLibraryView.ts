@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { defaultPreferences, listPages, type LibraryPreferences, type PageSummary } from './pages';
+import { defaultPreferences, type LibraryPreferences } from './pages';
 import type { LibraryRequests, PageMark } from './libraryRequests';
 
 type PreferencePatch = Partial<LibraryPreferences>;
@@ -41,63 +41,6 @@ export function useLibraryPreferences(
   const picks = pending.reduce<LibraryPreferences>((view, update) => ({ ...view, ...update }), saved ?? defaultPreferences);
   return { picks, change, ready: Boolean(saved), error: loadFailed || Boolean(failedChanges),
     retry: () => { if (failedChanges) change(failedChanges); else reload(); } };
-}
-
-export function useLibrarySearch(
-  project: string | null, query: string, pages: PageSummary[], online: boolean, picks: LibraryPreferences, includeReminded = false,
-) {
-  const { kind_tab, work_item_id, unread_only } = picks;
-  const key = JSON.stringify([project, query, kind_tab, work_item_id, unread_only, includeReminded]);
-  const hasPages = pages.length > 0;
-  const [result, setResult] = useState<{ key: string; ids: Set<string> } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [attempt, retry] = useReducer(n => n + 1, 0);
-  const refresh = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (!project || !query || !online || !hasPages) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const projectId = project;
-    const filters = { kind_tab, work_item_id, unread_only };
-    let reading = false;
-    let dirty = false;
-    async function search() {
-      if (reading) { dirty = true; return; }
-      reading = true;
-      do {
-        dirty = false;
-        try {
-          const rows = await listPages(projectId, signal, query, filters, includeReminded);
-          if (signal.aborted) return;
-          setResult({ key, ids: new Set(rows.map(row => row.page_id)) });
-          setFailed(null);
-        } catch {
-          if (signal.aborted) return;
-          setFailed(key);
-        }
-      } while (dirty);
-      reading = false;
-    }
-    /* Only new input is debounced. Once searching, coalesce list events that
-     * arrive during a request and publish its result before the follow-up. */
-    const timer = setTimeout(() => {
-      refresh.current = () => { void search(); };
-      void search();
-    }, 150);
-    return () => { refresh.current = null; clearTimeout(timer); controller.abort(); };
-  }, [project, query, online, hasPages, kind_tab, work_item_id, unread_only, includeReminded, key, attempt]);
-  useEffect(() => { refresh.current?.(); }, [pages]);
-
-  const matches = result?.key === key ? result.ids : null;
-  const active = Boolean(project && query && hasPages);
-  return {
-    ids: matches,
-    loading: active && online && !matches && failed !== key,
-    error: active && online && failed === key,
-    offline: active && !online && !matches,
-    retry,
-  };
 }
 
 export function useLibraryMarks(requests: LibraryRequests, invalidate: () => void, epoch?: number) {
