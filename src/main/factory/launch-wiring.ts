@@ -90,7 +90,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
-import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
+import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
@@ -563,6 +563,8 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
   return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.hostedProjectId === undefined || (typeof value.hostedProjectId === 'string' && value.hostedProjectId.length > 0
+      && value.hostedProjectId.length <= PROJECT_ID_MAX_CHARS))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
@@ -783,12 +785,18 @@ export function createAppFactoryLauncher(
       mainCheckoutRoot: root,
       managedDir: managedSettingsDir(),
     }),
-    telemetryChoice: async (env) => {
-      const read = await readTelemetryChoice({
-        tabEnv: env,
-        configDir: claudeConfigLocations(env, homedir()).configDir,
-        managedDir: managedSettingsDir(),
-      });
+    telemetryChoice: async (env, projectId) => {
+      const sources = { tabEnv: env, configDir: claudeConfigLocations(env, homedir()).configDir, managedDir: managedSettingsDir() };
+      if (projectId) {
+        try {
+          const home = activeAccountDataRoot();
+          const dir = home && hostedClaudeConfigDir(home, projectId);
+          return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
+        } catch {
+          return TELEMETRY_WHEN_UNREADABLE;
+        }
+      }
+      const read = await readTelemetryChoice(sources);
       return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
     },
     writeFolder: writeSessionFolder,
@@ -816,11 +824,14 @@ export function createAppFactoryLauncher(
       if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir, proxyPort);
+      const personalDir = claudeConfigLocations(env, homedir()).configDir;
+      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
+        tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
+      }, configDir);
       const lease = await hosted.mint(sessionId, sessionId, proxyPort);
-      const hostedEnv = { ...env };
       applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
-      return { lease, env: hostedEnv };
+      return { lease, env: hostedEnv, telemetryChoice };
     },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,

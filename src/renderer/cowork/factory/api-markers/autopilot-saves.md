@@ -1,0 +1,1 @@
+Under Autopilot, the sidecar saves a project lesson or a new repository fact at once, with no card, and GET /api/v1/factory/version answers `autopilot_saves`. GET /api/v1/factory/memory/repositories also lists each project's saved lessons in `projects`, and its Remove takes a lesson's `project_id` in place of `key`.

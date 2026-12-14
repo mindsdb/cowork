@@ -1431,7 +1431,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",
-    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "costPending": "Beim letzten Versuch konnte Cowork das Modell und die Kosten nicht für jede Anfrage erfassen. Beim erneuten Versuch werden die Kosten dem ausgewählten Konto berechnet.",
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"

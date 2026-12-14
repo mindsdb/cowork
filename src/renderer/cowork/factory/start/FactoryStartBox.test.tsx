@@ -804,6 +804,7 @@ describe('Factory Start', () => {
     render(<FactoryStartBox {...props} />);
     const switchPayer = await screen.findByRole('button', { name: 'Use your own sign-in' });
     expect(screen.getByRole('button', { name: 'Agents Claude · MindsHub' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t record the model and cost of each request on the previous attempt. Retry uses the selected payer.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(start()).toBeDisabled();
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
@@ -817,6 +818,8 @@ describe('Factory Start', () => {
     await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledOnce());
     expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({ opened_seq: 4, pick: { launch_mode: payer } });
     expect(createStartWorkItem).toHaveBeenCalledOnce();
+    expect(host.launch.mock.calls[0][2]).toHaveProperty('hostedProjectId', alpha.id);
+    expect(host.launch.mock.calls[1][2]?.hostedProjectId).toBe(payer === 'mindshub' ? alpha.id : undefined);
     expect(host.launch).toHaveBeenCalledTimes(2);
   });
 

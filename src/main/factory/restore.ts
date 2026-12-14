@@ -213,7 +213,10 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
         }
       }
       if (row.inspect_only) continue;
-      const result = await deps.relaunch(row.session_id, { intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq });
+      const result = await deps.relaunch(row.session_id, {
+        intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq,
+        ...(row.launch_mode === 'mindshub' && row.project_id && { hostedProjectId: row.project_id }),
+      });
       back.set(row.session_id, result.ok);
     }
     if (cut()) return 'cut';

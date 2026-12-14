@@ -37,6 +37,7 @@ export async function launchNoteContinuation(
     const writer = writesCode(target.flow_agent);
     if (writer && !target.work_item_id) return null;
     const result = await launcher.launch(answer.ask_id, undefined, {
+      ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
       expectedOpenedSeq: answer.opened_seq, harness: target.harness,
       ...(makesBranch(target.flow_agent, answer.work_kind) && target.work_item_id && { branchApproval: 'approved',
         branch: { workItemId: target.work_item_id, workKind: answer.work_kind, flowAgent: target.flow_agent, name: null } }),

@@ -1431,7 +1431,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
-    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "costPending": "前回の試行では、Cowork はリクエストごとのモデルと費用を記録できませんでした。再試行には選択した請求先が使われます。",
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"
