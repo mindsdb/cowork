@@ -20,6 +20,8 @@ import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
+import { flowFor } from '../renderer/cowork/factory/flow';
+import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
@@ -84,6 +86,9 @@ import {
   type SessionState,
   COORDINATOR_RUNNING,
   FIRST_AGENTS,
+  firstAgentFor,
+  PR_FIX_REFUSALS,
+  type SourceLink,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH,
   FACTORY_BACKUP_SUFFIX,
@@ -384,8 +389,8 @@ describe('the factory contract with the sidecar', () => {
   });
 
   it("pins a first Start's agents as cowork/factory/contract.py's FIRST_AGENTS names them", () => {
-    expect(FIRST_AGENTS).toEqual(['start_work', 'pr_review']);
-    expectTypeOf<FirstAgent>().toEqualTypeOf<'start_work' | 'pr_review'>();
+    expect(FIRST_AGENTS).toEqual(['start_work', 'pr_review', 'review']);
+    expectTypeOf<FirstAgent>().toEqualTypeOf<'start_work' | 'pr_review' | 'review'>();
   });
 
   it("pins an agent's states as cowork/factory/contract.py's SessionState names them", () => {
@@ -478,6 +483,41 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([[...CODE_FIRST_FLOW_AGENTS].sort(), [...NO_CODE_FLOW_AGENTS].sort()]);
+  }, 30_000);
+
+  /* Fix my PR: which agent's start takes a branch, a kind's first agent and
+     its flow, the branch states and blocked errors of its PR branch, the
+     Start's refusals, and a PR source's kind, as the sidecar decides them. */
+  it.skipIf(!sidecar)('matches the paired sidecar on Fix my PR', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.first_start import first_agent',
+      'from cowork.factory.handoffs import flow_agents',
+      'from cowork.factory.pr_fix_start import PrFixRefusal',
+      'from cowork.factory.work_item_branch import BlockedError, CheckState, CreateState',
+      'from cowork.factory.work_item_contracts import FlowAgent, SourceLink, WorkKind, makes_branch',
+      'kinds = get_args(WorkKind)',
+      'branches = sorted([agent, kind] for kind in kinds for agent in get_args(FlowAgent) if makes_branch(flow_agent=agent, work_kind=kind))',
+      'sources = [SourceLink(provider="github", ref="o/r#7", url="https://github.com/o/r/pull/7", kind=kind).model_dump(mode="json")',
+      '           for kind in ("issue", "pull_request")]',
+      'print(json.dumps([branches, {kind: first_agent(kind) for kind in kinds}, {kind: list(flow_agents(kind)) for kind in kinds},',
+      '                  list(get_args(CheckState)), list(get_args(CreateState)), list(get_args(BlockedError)), list(get_args(PrFixRefusal)),',
+      '                  sources]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [branches, firstAgents, flows, checkStates, createStates, blocked, refusals, sources] = JSON.parse(output);
+    expect(branches).toEqual(WORK_KINDS.flatMap(kind => FLOW_AGENTS.filter(agent => makesBranch(agent, kind)).map(agent => [agent, kind])).sort());
+    expect(firstAgents).toEqual(Object.fromEntries(WORK_KINDS.map(kind => [kind, firstAgentFor(kind)])));
+    expect(flows).toEqual(Object.fromEntries(WORK_KINDS.map(kind => [kind, [...flowFor(kind)]])));
+    expect(checkStates).toEqual([...BRANCH_CHECK_STATES]);
+    expect(createStates).toEqual([...BRANCH_CREATE_STATES]);
+    expect(blocked).toEqual([...BRANCH_BLOCKED_ERRORS]);
+    expect(refusals).toEqual([...PR_FIX_REFUSALS]);
+    /* An issue's kind stays out of the JSON, which the window reads as an issue. */
+    expect(sources).toEqual([
+      { provider: 'github', ref: 'o/r#7', url: 'https://github.com/o/r/pull/7' },
+      { provider: 'github', ref: 'o/r#7', url: 'https://github.com/o/r/pull/7', kind: 'pull_request' },
+    ] satisfies SourceLink[]);
   }, 30_000);
 
   /* Code mode's PermissionMode sits outside the Factory contract, so a change
@@ -1391,7 +1431,7 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify(mismatched), encoding: 'utf8', timeout: 25_000 });
     const [[claude, codex, anton, engine], refused, modes, codexEfforts] = JSON.parse(output);
     expect(parseAskProposal(claude)).toEqual({
-      flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
+      flow_agent: 'start_work', work_kind: 'small_fix', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
       start_line: 'Fix the flaky login test.', repositories: [], proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
     });
     expect(parseAskProposal(codex)).toMatchObject({ harness: 'codex_tab', effort: 'ultra', proposed_by_name: null });
@@ -1734,7 +1774,8 @@ describe('the factory launch contract with the sidecar', () => {
   const windowWorkItem = {
     id: WORK_ITEM_ID, item_type: 'work_item', title: 'Fix the flaky login test', state: 'in_progress', flow_step: 'build',
     agent_step: 'code', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
-    sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' }],
+    sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' },
+      { provider: 'github', ref: 'example/auth#7', url: 'https://github.com/example/auth/pull/7', kind: 'pull_request' }],
     origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 3 },
     repositories: [{ resource_id: 'r1', repo: 'example/auth', base_branch: 'main', branch_created_at: '2026-12-04T11:00:00Z' }],
     work_kind: 'small_fix', owner_user_id: 'owner', session_ids: ['s1'], parts_requested: 1,
@@ -1783,7 +1824,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.work_item_contracts import Origin, Part, PullRequestRef, SavedPrompt, SourceLink, WorkItem, WorkItemRepository',
       'item, page = json.load(sys.stdin)',
       'WorkItem.model_validate(item)',
-      'for model, body in [(WorkItem, item), (SourceLink, item["sources"][0]), (Origin, item["origin"]),',
+      'for model, body in [(WorkItem, item), (SourceLink, item["sources"][1]), (Origin, item["origin"]),',
       '                    (WorkItemRepository, item["repositories"][0]), (Part, item["parts"][0]), (PullRequestRef, item["prs"][0]),',
       '                    (SavedPrompt, item["prompts"][0]), (PageReminder, page["remind_later"])]:',
       '    assert set(body) == set(model.model_fields), (model.__name__, sorted(body), sorted(model.model_fields))',

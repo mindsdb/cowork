@@ -250,6 +250,7 @@
     "small_fix": "小規模な修正",
     "debug": "デバッグ",
     "pr_review": "PRレビュー",
+    "pr_fix": "自分のPRを修正",
     "refactor": "リファクタリング",
     "tests": "テスト",
     "docs": "ドキュメント",
