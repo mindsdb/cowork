@@ -23,10 +23,11 @@ export default function CodingAgentSettingsSection({
 }) {
   const { t } = useTranslation('settingsTools');
   const [engines, setEngines] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const reads = !host.isWeb && !!enabled;
+  const [loading, setLoading] = useState(reads);
   const [error, setError] = useState('');
   const [shells, setShells] = useState([]);
-  const [shellLoading, setShellLoading] = useState(false);
+  const [shellLoading, setShellLoading] = useState(reads);
   const [shellError, setShellError] = useState('');
   const [shellPreference, setShellPreference] = useState(getTerminalShellPreference);
   const engineId = settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE;
@@ -50,11 +51,20 @@ export default function CodingAgentSettingsSection({
     });
   }, [modelId, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
 
+  // Both reads start over, shown as loading, each time the section turns on.
+  const [seenReads, setSeenReads] = useState(reads);
+  if (seenReads !== reads) {
+    setSeenReads(reads);
+    if (reads) {
+      setLoading(true);
+      setError('');
+      setShellLoading(true);
+      setShellError('');
+    }
+  }
   useEffect(() => {
     if (host.isWeb || !enabled) return undefined;
     let active = true;
-    setLoading(true);
-    setError('');
     codingApi.engines()
       .then((nextEngines) => {
         if (!active) return;
@@ -70,8 +80,6 @@ export default function CodingAgentSettingsSection({
   useEffect(() => {
     if (host.isWeb || !enabled) return undefined;
     let active = true;
-    setShellLoading(true);
-    setShellError('');
     codingApi.terminalShells()
       .then((inventory) => {
         if (!active) return;
