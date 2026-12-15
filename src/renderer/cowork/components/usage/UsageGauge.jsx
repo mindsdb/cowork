@@ -65,9 +65,11 @@ function useGaugeCopy() {
     if (gauge.state === 'loading') return { title: t('usageGauge.loading'), sub: '' };
     if (gauge.state === 'error') return { title: t('usageGauge.error.title'), sub: '' };
     // Nothing can pay for the next task: say so, never "paying from your balance".
-    if (gauge.willStop && (gauge.reason === 'outside_plan' || gauge.reason === 'no_allowance')) {
+    if (gauge.willStop && (gauge.reason === 'no_allowance' || (gauge.reason === 'outside_plan' && gauge.cantPayKnown))) {
       return { title: t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
     }
+    // The wallet's state is unknown: name the model, and claim nothing about the balance.
+    if (gauge.willStop && gauge.reason === 'outside_plan') return { title: reasonLine(gauge), sub: '' };
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
       return {
@@ -77,7 +79,7 @@ function useGaugeCopy() {
       };
     }
     if (!gauge.tightest) return { title: t('usageGauge.noLimits'), sub: '' };
-    if (gauge.mixed) {
+    if (gauge.mixed && !gauge.willStop) {
       return { title: t('usageGauge.limitLeft', { window: windowName(gauge.tightest.window), left: left(gauge.tightest.fractionLeft) }), sub: mixedLine(gauge) };
     }
     return {
@@ -107,6 +109,10 @@ function useGaugeCopy() {
   function mixedLine(gauge) {
     const model = names(gauge.paidModels);
     if (gauge.mixedBlocked) return t('usageGauge.reason.mixedBlocked', { model });
+    // Unknown whether the balance can pay: say only that the plan doesn't cover it.
+    if (!gauge.balanceCanPay && !gauge.cantPayKnown) {
+      return reasonLine({ ...gauge, reason: 'outside_plan' });
+    }
     return t(gauge.tier === 'free' ? 'usageGauge.reason.mixedFree' : 'usageGauge.reason.mixedPlan', { model });
   }
   return { t, left, windowName, summary, reasonLine, mixedLine, names, amount, showsMoney };
@@ -207,7 +213,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   // Nothing can run the next task, or one side of a comparison.
   const stops = gauge.willStop || gauge.mixedBlocked;
   let source;
-  if (outside && gauge.willStop) source = t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty');
+  if (outside && gauge.willStop && gauge.cantPayKnown) source = t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty');
   else if (gauge.source === 'mixed') source = t(gauge.tier === 'free' ? 'usageGauge.source.freeAndBalance' : 'usageGauge.source.planAndBalance', { tier: gauge.tier });
   else if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
   else if (gauge.source === 'plan') source = t('usageGauge.source.plan', { tier: gauge.tier });
@@ -230,7 +236,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
   const offerBalanceUse = stops && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
   // Money is what's missing: the shortcut to add it, for anyone allowed to.
-  const offerAddFunds = stops && !gauge.balanceUseOff && copy.showsMoney && !asksAdmin && mayTakeBillingAction(hubRead, 'addFunds');
+  const offerAddFunds = stops && gauge.cantPayKnown && !gauge.balanceUseOff && copy.showsMoney && !asksAdmin && mayTakeBillingAction(hubRead, 'addFunds');
   /* Who is asked to have someone else act. With balance use off (ENG-4707),
      money alone won't help: anyone but the plan's owner asks an owner to turn
      it on. Otherwise a member who can't add funds asks an admin to. */

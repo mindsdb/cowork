@@ -18,7 +18,7 @@ vi.mock('../../api', () => apiMock);
 
 import { UsageGaugeBar, UsageGaugeRail } from './UsageGauge';
 import { HubUsageContext } from '../../lib/hubUsageContext';
-import { MINDS_ADD_FUNDS_URL } from '../../../lib/mindsUrls';
+import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL } from '../../../lib/mindsUrls';
 import { useHubUsage } from '../../hooks/useHubUsage';
 
 const SOON = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
@@ -514,5 +514,55 @@ describe('A model outside the plan, Add funds, and comparisons', () => {
     expect(document.querySelector('.usage-gauge__coin')).not.toBeNull();
     await open();
     expect(await screen.findByText("Claude Opus 5.5 and GPT-5.5 aren't in the free allowance")).toBeInTheDocument();
+  });
+
+  it('makes a mixed comparison a full stop when the limit is used up and the balance is empty', async () => {
+    renderRail(freeRead({ weekUsed: 100, usd: 0 }), compare(AIR, OPUS));
+    expect(screen.getByRole('button', { name: /^Usage:/ }).getAttribute('aria-label')).not.toMatch(/Claude Opus 5\.5/);
+    await open();
+    expect(await screen.findByText(/^Tasks pause until/)).toBeInTheDocument();
+    expect(screen.queryByText(/still runs/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
+  });
+
+  it('claims nothing about the balance when the read says nothing about the wallet', async () => {
+    const usage = { reachable: true, isBillingOwner: true, freeTokens: null, plan: null, balance: null, autoTopUp: null, walletCanConsume: null, billingAccess: null };
+    renderRail(usage, opus);
+    expect(screen.getByRole('button', { name: /^Usage:/ }).getAttribute('aria-label')).not.toMatch(/Balance empty/);
+    await open();
+    expect((await screen.findAllByText("Claude Opus 5.5 isn't in the free allowance")).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Balance empty')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('names a model once when both sides of a comparison use it', async () => {
+    renderRail(freeRead(), compare(OPUS, OPUS));
+    await open();
+    expect(await screen.findByText("Claude Opus 5.5 isn't in the free allowance")).toBeInTheDocument();
+  });
+
+  it('offers Use balance and no Add funds when balance use is off for a model outside the plan', async () => {
+    const r = { ...freeRead({ usd: 0 }), isBillingOwner: true, plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: false, windows: freeRead().plan.windows } };
+    renderRail(r, { ...opus, coveredByTier: 'pro' });
+    await open();
+    expect(await screen.findByText('Balance use is off')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use balance' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('hides Add funds in the mobile app', async () => {
+    hostMock.host.isMobileShell = true;
+    renderRail(freeRead({ usd: 0 }), opus);
+    await open();
+    await screen.findByText(/isn't in the free allowance/);
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('sends someone who may add funds but is not the billing owner to the billing page', async () => {
+    renderRail({ ...freeRead({ usd: 0 }), isBillingOwner: false }, opus);
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add funds' }));
+    const url = hostMock.host.openExternal.mock.calls.at(-1)[0];
+    expect(url).toContain(MINDS_BILLING_URL);
   });
 });

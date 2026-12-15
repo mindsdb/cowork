@@ -1762,6 +1762,13 @@ describe('the usage gauge on a new comparison', () => {
     unmount();
     expect(setCompareModels).toHaveBeenLastCalledWith(null);
   });
+
+  it('reports an open comparison\'s two models to the gauge', async () => {
+    const setCompareModels = vi.fn();
+    await openDetail(comparison(), { 'conv-a': session('conv-a', finishedTurn('p')), 'conv-b': session('conv-b', finishedTurn('p')) }, { ...usage(LOW), setCompareModels });
+    const cmp = comparison();
+    expect(setCompareModels).toHaveBeenLastCalledWith([cmp.sides[0].model, cmp.sides[1].model]);
+  });
 });
 
 describe('filterComparisons', () => {

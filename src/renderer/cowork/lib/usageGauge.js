@@ -14,7 +14,7 @@
 
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { isPaidPlan, planOf, tierCovers } from './subscriptionPlan';
-import { balanceCarriesNextTask, formatResetTime, isBalanceEmpty, walletCanPay } from './usageWarnings';
+import { balanceCarriesNextTask, balanceKnownEmpty, formatResetTime, isBalanceEmpty, walletCanPay } from './usageWarnings';
 
 /* At or below this share left, the limit is getting low: amber, with a time. */
 export const GAUGE_LOW_FRACTION = 0.2;
@@ -114,7 +114,10 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   // Balance use off (ENG-4707): past the plan, the balance never pays.
   const balanceUseOff = paid && plan.useBalanceBeyondPlan === false;
   const canPay = !balanceUseOff && walletCanPay(usage);
-  const picks = models?.length ? models : [{ id: pickedModelId(model), coveredByTier }];
+  // A read that says nothing about the wallet is not an empty one.
+  const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage);
+  // A comparison can run one model on both sides: it is still one model.
+  const picks = models?.length ? models.filter((p, i) => models.findIndex((q) => q.id === p.id) === i) : [{ id: pickedModelId(model), coveredByTier }];
   const paidModels = noAllowance ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
   // A comparison may run one model on the allowance and the other on the
   // balance: the limits still apply, and the balance pays for the other side.
@@ -165,8 +168,13 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     // In a mixed run, the models the allowance or plan covers.
     coveredModels: mixed ? picks.map((p) => p.id).filter((id) => !paidModels.includes(id)) : [],
     mixed,
-    // One side of a mixed run can't start: the balance can't pay for it.
-    mixedBlocked: mixed && !canPay,
+    // Nothing pays, and the read says so: the wallet is known empty, or balance use is off.
+    cantPayKnown,
+    // The balance can take the next task (known funded, or auth's yes for a member).
+    balanceCanPay: canPay,
+    // One side of a mixed run can't start while the other still can. With a
+    // used-up limit neither side runs: that is a full stop, not a mixed one.
+    mixedBlocked: mixed && !spent && !canPay && cantPayKnown,
     // The "$" badge's colour: how the balance stands, whatever the limits say.
     badgeTone: balanceTone,
     tone,
