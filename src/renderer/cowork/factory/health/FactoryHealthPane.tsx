@@ -5,10 +5,11 @@
  *
  * Each part shows from the build that carries it: a snapshot with no
  * `sessions` part leaves out Open agents, one with no `work_items` part names
- * each agent alone, and a 404 from the coverage route leaves out the coverage
- * line and each row's share and telemetry state. None of these is an error.
+ * each agent alone, and a 404 from the coverage route, or its 401 while the
+ * window is signed out, leaves out the coverage line and each row's share and
+ * telemetry state. None of these is an error.
  */
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 
 import Button from '../../components/ui/Button';
 import { dateLocale } from '../../lib/scheduleWhen';
@@ -25,6 +26,8 @@ import {
 import { compareFactoryApiMarkers, type FactoryVersionResult } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
 import { useCliVersions } from '../useCliVersions';
+import { host } from '../../../platform/host';
+import { Card } from './Card';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
 import type { OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
@@ -79,16 +82,6 @@ function Row({ label, value, status, detail }: { label: string; value: string; s
         <dd className="col-start-2 col-span-2 text-[12px] m-0 min-w-0 break-words"><StatusText status={detail} /></dd>
       ) : null}
     </div>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  const titleId = useId();
-  return (
-    <section aria-labelledby={titleId} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-      <h3 id={titleId} className="font-body text-base font-semibold text-ink mb-0.5 mt-3.5">{title}</h3>
-      {children}
-    </section>
   );
 }
 
@@ -322,9 +315,12 @@ function Coverage({ t, coverage }: { t: Translate; coverage: FactoryCoverage }) 
   );
 }
 
-/* The versions only the window reads, for the usage summary. A CLI that
-   isn't installed or couldn't be read sends nothing. */
-function windowVersions(cli: FactoryCliVersions | null): WindowVersions {
+/* The versions only the window reads, for the usage summary, or null while
+   desktop main still reads the CLIs' versions, so an early export can't leave
+   them out. A CLI that isn't installed or couldn't be read sends nothing, and
+   so does a shell with no bridge to read them. */
+function windowVersions(cli: FactoryCliVersions | null): WindowVersions | null {
+  if (host.factoryHealth && cli === null) return null;
   const read = (value: CliVersionRead | undefined) => (value?.kind === 'version' ? value.version : null);
   const app = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
   return { app: app || null, claude: read(cli?.claude), codex: read(cli?.codex) };

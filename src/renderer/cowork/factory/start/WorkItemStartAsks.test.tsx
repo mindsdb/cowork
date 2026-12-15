@@ -1486,7 +1486,7 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);
   await waitFor(() => expect(notNow).toBeEnabled());
   await user.click(notNow);
-  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
+  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51, memory_level: null });
   expect(host.launch).not.toHaveBeenCalled();
 });
 

@@ -2,7 +2,7 @@ import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
   isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type DraftPr,
-  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -590,7 +590,14 @@ export interface QuestionReply {
 }
 
 export type { LaunchAnswer } from '../../../../shared/factory-launch';
-export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
+/** A hand-off ask's answer, mirrored as HandoffAnswer and FactoryPlanAnswer
+    in cowork-server's cowork/factory/handoff_answers.py. A next-agent ask's
+    Not now, and an ended card's Start and Rerun, carry the memory pressure
+    the window read, as a proposal's Start does, so the usage summary counts
+    each answer at its level. The level is null when the window had no
+    reading. */
+export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
+  | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number }
   | { decision: 'send_back'; opened_seq: number; note: string };
 
 /** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan

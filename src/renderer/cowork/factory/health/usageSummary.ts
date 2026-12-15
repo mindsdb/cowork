@@ -5,11 +5,12 @@
  * the answer's bytes through downloadBlob, as Cowork's other saves do.
  *
  * cowork-server's `cowork/factory/usage_summary_routes.py` serves the route,
- * and `FACTORY_USAGE_SUMMARY_PATH` there names the same path.
+ * and `FACTORY_USAGE_SUMMARY_PATH` in its `cowork/factory/schemas.py` names
+ * the same path relative to its factory router.
  */
-import { authFetch, BASE } from '../../api';
-import { FactoryReadFailed } from '../factoryRead';
+import { readFactoryRoute, type FactoryRead } from '../factoryRead';
 
+/* Relative to BASE (/api/v1), so the route is /api/v1/factory/usage-summary. */
 export const FACTORY_USAGE_SUMMARY_PATH = '/factory/usage-summary';
 
 /* Building the file reads every record once, so it gets longer than a
@@ -43,27 +44,23 @@ export function usageSummaryQuery(versions: WindowVersions): string {
   return text ? `?${text}` : '';
 }
 
-/* `file` for a 200, with the .zip's bytes; `missing` for a 404, where the
-   sidecar predates the export. */
-export type UsageSummaryRead = { kind: 'file'; blob: Blob } | { kind: 'missing' };
+/** A 200's .zip, and its Content-Disposition, which names the file for the
+ * local date the sidecar built it on. */
+export interface UsageSummaryFile {
+  blob: Blob;
+  disposition: string | null;
+}
 
 /**
- * GET the usage summary. Any status other than 200 or 404 throws
- * FactoryReadFailed; a network failure or an abort rejects as fetch does.
+ * GET the usage summary through the shared bounded GET: `missing` for a 404,
+ * where the sidecar predates the export. Any status other than 200 or 404
+ * throws FactoryReadFailed with the refusal's detail, such as
+ * `signed_in_account_required`; a network failure, a timeout or an abort
+ * rejects as fetch does.
  */
-export async function fetchUsageSummary(versions: WindowVersions, signal: AbortSignal): Promise<UsageSummaryRead> {
-  const request = new AbortController();
-  const abort = () => request.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  const timer = setTimeout(abort, USAGE_SUMMARY_TIMEOUT_MS);
-  try {
-    const response = await authFetch(BASE + FACTORY_USAGE_SUMMARY_PATH + usageSummaryQuery(versions), { signal: request.signal });
-    if (response.status === 404) return { kind: 'missing' };
-    if (response.status !== 200) throw new FactoryReadFailed(String(response.status), response.status);
-    return { kind: 'file', blob: await response.blob() };
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', abort);
-  }
+export function fetchUsageSummary(versions: WindowVersions, signal: AbortSignal): Promise<FactoryRead<UsageSummaryFile>> {
+  return readFactoryRoute(FACTORY_USAGE_SUMMARY_PATH + usageSummaryQuery(versions), signal, {
+    timeoutMs: USAGE_SUMMARY_TIMEOUT_MS,
+    read: async (response) => ({ blob: await response.blob(), disposition: response.headers.get('content-disposition') }),
+  });
 }

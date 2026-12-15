@@ -715,6 +715,7 @@
       "waits": "La exportación espera hasta que Cowork se vuelva a conectar.",
       "failed": "No se pudo exportar el resumen de uso. Inténtalo de nuevo.",
       "missing": "Este servicio de Cowork todavía no puede exportar un resumen de uso.",
+      "signedOut": "Inicia sesión para exportar un resumen de uso.",
       "unavailable": "Esta app no puede guardar archivos. Exporta desde Cowork en tu computadora."
     },
     "states": {

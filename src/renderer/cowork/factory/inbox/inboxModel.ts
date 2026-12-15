@@ -203,7 +203,9 @@ export interface TodayTotals {
   usd_priced: number;
   unpriced_requests: number;
   working_seconds: number;
-  /* The listed agents whose cost is unavailable, so the total leaves them out. */
+  /* The listed agents whose cost is unavailable and that were active since
+     `since` (a first launch, a turn or a request), so today's total leaves
+     their spend out. */
   agents_without_cost: number;
 }
 
@@ -603,7 +605,7 @@ function todayTotals(value: unknown): TodayTotals {
     usd_priced: number(row.usd_priced),
     unpriced_requests: number(row.unpriced_requests),
     working_seconds: number(row.working_seconds),
-    agents_without_cost: number(row.agents_without_cost),
+    agents_without_cost: optionalNumber(row.agents_without_cost, 0),
   };
 }
 

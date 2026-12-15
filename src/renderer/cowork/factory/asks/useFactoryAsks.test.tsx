@@ -958,7 +958,9 @@ it.each(['start', 'rerun', 'not_now', 'sign_off'] as const)('records a decision-
     ? json({ ask_id: row.ask_id, state: 'answered' }) : json(snapshot([row])));
   const view = renderHook(() => useFactoryAsks('store'));
   await openStream();
-  await act(async () => { await view.result.current.answer(row.ask_id, { decision, opened_seq: 12 }); });
+  /* Start, Rerun and Not now carry the window's memory reading, here none. */
+  const body = decision === 'sign_off' ? { decision, opened_seq: 12 } : { decision, opened_seq: 12, memory_level: null };
+  await act(async () => { await view.result.current.answer(row.ask_id, body); });
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 
