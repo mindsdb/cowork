@@ -706,6 +706,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "用量摘要",
+      "title": "导出用量摘要",
+      "line": "一个 .zip 文件，包含你到目前为止每天的 Factory 记录：时间、费用、询问和回答。不含对话记录，也不含代码。",
+      "button": "导出…",
+      "exporting": "正在导出…",
+      "waits": "导出会等到 Cowork 重新连接。",
+      "failed": "无法导出用量摘要。请重试。",
+      "missing": "此 Cowork 服务暂时无法导出用量摘要。",
+      "unavailable": "此应用无法保存文件。请在电脑上的 Cowork 中导出。"
+    },
     "states": {
       "reconnecting": "正在重新连接… 截至 {time}",
       "stale": "无法刷新。截至 {time}。",

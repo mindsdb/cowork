@@ -20,6 +20,7 @@ import {
   MIN_RECORDED_CLAUDE_CODE_VERSION,
   MIN_RECORDED_CODEX_VERSION,
   type CliVersionRead,
+  type FactoryCliVersions,
 } from '../../../../shared/factory-cli';
 import { compareFactoryApiMarkers, type FactoryVersionResult } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
@@ -27,6 +28,8 @@ import { useCliVersions } from '../useCliVersions';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
 import type { OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
+import { UsageSummaryCard } from './UsageSummaryCard';
+import type { WindowVersions } from './usageSummary';
 
 const DASH = '—';
 const SHORT_COMMIT = 7;
@@ -119,10 +122,9 @@ function apiStatus(t: Translate, result: Extract<FactoryVersionResult, { kind: '
   return { status: { text: t('health.versions.current'), tone: 'ok' } };
 }
 
-function Versions({ t, connected }: { t: Translate; connected: boolean }) {
+function Versions({ t, connected, cli }: { t: Translate; connected: boolean; cli: FactoryCliVersions | null }) {
   const { result } = useFactoryVersion();
   const backend = useBackendVersions(connected);
-  const cli = useCliVersions();
   /* The service's and Anton's values come from the same read and assembly
      Settings, Updates and the copied diagnostics use, so every readout
      agrees. */
@@ -320,11 +322,21 @@ function Coverage({ t, coverage }: { t: Translate; coverage: FactoryCoverage }) 
   );
 }
 
+/* The versions only the window reads, for the usage summary. A CLI that
+   isn't installed or couldn't be read sends nothing. */
+function windowVersions(cli: FactoryCliVersions | null): WindowVersions {
+  const read = (value: CliVersionRead | undefined) => (value?.kind === 'version' ? value.version : null);
+  const app = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+  return { app: app || null, claude: read(cli?.claude), codex: read(cli?.codex) };
+}
+
 /** The Health pane. `connected` is whether Cowork's service answers now. */
 export function FactoryHealthPane({ connected = true }: { connected?: boolean }) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const { load, retry } = useFactoryHealth(connected);
+  /* Read once here, so the Versions card and the export send the same values. */
+  const cli = useCliVersions();
   const reading = load.kind === 'ready' ? load.reading : null;
   /* An older reading on screen says how old it is: while the service is
      down, and after a refresh that failed while it was up. */
@@ -341,7 +353,7 @@ export function FactoryHealthPane({ connected = true }: { connected?: boolean })
           <p role="status" className="font-body text-xs text-ink-3 m-0 mt-1">{asOfLine}</p>
         ) : null}
       </div>
-      <Versions t={t} connected={connected} />
+      <Versions t={t} connected={connected} cli={cli} />
       {load.kind === 'failed' ? (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="font-body text-sm font-medium text-danger m-0">{t('health.states.failed')}</p>
@@ -353,6 +365,7 @@ export function FactoryHealthPane({ connected = true }: { connected?: boolean })
       ) : null}
       {reading ? <OpenAgents t={t} reading={reading} /> : null}
       {reading?.coverage ? <Coverage t={t} coverage={reading.coverage} /> : null}
+      <UsageSummaryCard connected={connected} versions={windowVersions(cli)} />
     </section>
   );
 }

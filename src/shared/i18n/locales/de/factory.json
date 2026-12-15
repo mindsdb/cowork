@@ -706,6 +706,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Nutzungsübersicht",
+      "title": "Nutzungsübersicht exportieren",
+      "line": "Eine .zip-Datei Ihrer Factory-Aufzeichnungen für jeden bisherigen Tag: Zeit, Kosten, Rückfragen und Antworten. Keine Transkripte und kein Code.",
+      "button": "Exportieren…",
+      "exporting": "Wird exportiert…",
+      "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
+      "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
+      "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
+    },
     "states": {
       "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
       "stale": "Aktualisierung fehlgeschlagen. Stand {time}.",

@@ -143,7 +143,7 @@ function steps(): InboxSnapshot {
     ],
     /* The totals count from the local midnight before the page's load, as the sidecar's do. */
     today: { since: new Date(new Date(LOADED).setHours(0, 0, 0, 0)).toISOString(), usd_priced: 5_620_000, unpriced_requests: 0,
-      working_seconds: 147 * 60 },
+      working_seconds: 147 * 60, agents_without_cost: 0 },
   });
 }
 
