@@ -1749,6 +1749,21 @@ describe('CompareView', () => {
 });
 
 
+describe('the usage gauge on a new comparison', () => {
+  it('reports both picked models to the gauge while on screen, and clears them when it leaves', () => {
+    mockHistory([]);
+    const setCompareModels = vi.fn();
+    const { unmount } = render(withUsage({ ...usage(LOW), setCompareModels }, <NewComparison />));
+    const [modelA, modelB] = screen.getAllByLabelText('model');
+    fireEvent.change(modelA, { target: { value: 'kimi' } });
+    expect(setCompareModels).toHaveBeenLastCalledWith(['kimi']);
+    fireEvent.change(modelB, { target: { value: 'qwen' } });
+    expect(setCompareModels).toHaveBeenLastCalledWith(['kimi', 'qwen']);
+    unmount();
+    expect(setCompareModels).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe('filterComparisons', () => {
   const rows = [
     // Newest-first and A–Z disagree here, so each sort is told apart.

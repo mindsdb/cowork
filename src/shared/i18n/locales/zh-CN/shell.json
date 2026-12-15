@@ -574,7 +574,12 @@
       "limitSpent": "你的额度暂时已用完",
       "limitSpentAt": "你的额度：{time} 有更多可用",
       "planLimitSpent": "你的套餐限额暂时已用完",
-      "planLimitSpentAt": "套餐限额：{time} 有更多可用"
+      "planLimitSpentAt": "套餐限额：{time} 有更多可用",
+      "outsideFreeNamed": "{count, plural, other {{models}不在免费额度中}}",
+      "outsidePlanNamed": "{count, plural, other {{models}不在你的{tier, select, plus {Plus 套餐} pro {Pro 套餐} other {套餐}}中}}",
+      "mixedFree": "{model}不在免费额度中，因此由余额支付",
+      "mixedPlan": "{model}不在你的套餐中，因此由余额支付",
+      "mixedBlocked": "{model}无法运行：余额无法支付"
     },
     "pausedUntil": "任务将暂停到 {time}。",
     "paused": "任务暂时已暂停。",
@@ -583,7 +588,9 @@
       "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
       "free": "你的免费额度",
       "balance": "你的余额",
-      "orgBalance": "你所在组织的余额"
+      "orgBalance": "你所在组织的余额",
+      "freeAndBalance": "你的免费额度和余额",
+      "planAndBalance": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}和余额"
     },
     "balance": "余额",
     "askOwner": "请让你所在组织的管理员充值。",
@@ -595,6 +602,9 @@
       "title": "无法加载用量",
       "body": "能够读取后会再次显示用量。",
       "tryAgain": "重试"
-    }
+    },
+    "mixedBlockedNote": "充值前{model}无法运行。{other}仍会运行。",
+    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。{other}仍会运行。",
+    "addFunds": "充值"
   }
 }
