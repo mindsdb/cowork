@@ -12,7 +12,7 @@
 // Hand-drawn SVG rather than chart.js (an app dependency): it draws the same
 // charts, from the same geometry, as the doc's page and the exports the
 // server renders, for every chart kind the doc format allows.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartArea, ChartBar, ChartBarStacked, ChartColumn, ChartLine, ChartPie, Table2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Menu, Tooltip } from '../ui';
@@ -20,7 +20,7 @@ import { ToggleGroup } from '../ui/ToggleGroup';
 import EditableText from './EditableText';
 import TableBlock from './TableBlock';
 import { chartData, sourceForTable } from './docModel';
-import { editOwnData, MAX_SERIES, tableOfOwnData, tableOfSource } from './chartTable';
+import { editOwnData, MAX_SERIES, tableOfOwnData, tableOfSource, takesName } from './chartTable';
 import { barPath, clip, donutArcs, formatter, niceScale, stackTotals, unitParts } from './chartGeometry';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -32,6 +32,9 @@ const KINDS = [
   { id: 'area', icon: ChartArea },
   { id: 'donut', icon: ChartPie },
 ];
+
+// Narrower than this, the kinds and the labelled switch leave the title no room.
+const COMPACT_BELOW = 470;
 
 const color = (i) => `var(--series-${(i % 8) + 1})`;
 
@@ -285,27 +288,25 @@ function SourceData({ table, columns, editable, onOps, onShowTable }) {
         {t('chart.editsTable')}{' '}
         <button type="button" className="doc-chart__link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</button>
       </div>
-      <TableBlock block={tableOfSource(table, columns)} editable={editable} onOps={onOps} fixedColumns />
+      <TableBlock block={tableOfSource(table, columns)} editable={editable} fixedColumns
+        onOps={(ops) => (ops.some((op) => takesName(table, op)) ? false : onOps(ops))} />
     </div>
   );
 }
 
+const ownData = (block) => ({ x: block.x || [], series: block.series || [] });
+
 /** The chart's own labels and numbers, edited in the chart. */
 function OwnData({ block, editable, onOps }) {
   const { t } = useTranslation('docs');
-  const own = { x: block.x || [], series: block.series || [] };
-  // The data as the last edit left it. One key can make two edits (Tab commits
-  // a cell, then adds a row) before the next render, and each sends all of the
-  // data: the second must build on the first, not on what was last drawn.
-  const data = useRef(null);
-  useLayoutEffect(() => { data.current = own; });
-
-  const run = ([op]) => {
-    const next = editOwnData(data.current, op);
-    if (!next || onOps([{ op: 'update', id: block.id, set: next }]) === false) return false;
-    data.current = next;
-    return true;
-  };
+  const own = ownData(block);
+  // Each edit sends all of the data, so it is made on the chart as it is when
+  // sent, not as last drawn: one key can make two edits before a render (Enter
+  // commits a cell, then adds a row), and the agent may have rewritten the
+  // chart, or drawn it from a table, since.
+  const run = ([op]) => (editOwnData(own, op)
+    ? onOps([{ op: 'update', id: block.id, set: (b) => (b.source ? null : editOwnData(ownData(b), op)) }])
+    : false);
   return (
     <div className="doc-chart__data">
       <TableBlock block={tableOfOwnData(own, t('chart.labelColumn'))} editable={editable} onOps={run}
@@ -369,10 +370,13 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
                 aria-label={t('chart.view.label')}
                 value={view}
                 onValueChange={setView}
-                options={[
-                  { value: 'chart', label: t('chart.view.chart'), icon: <Icon of={ChartColumn} size={14} /> },
-                  { value: 'data', label: t('chart.view.data'), icon: <Icon of={Table2} size={14} /> },
-                ]}
+                options={[['chart', ChartColumn], ['data', Table2]].map(([value, icon]) => {
+                  const name = t(`chart.view.${value}`);
+                  return {
+                    value, icon: <Icon of={icon} size={14} />,
+                    ...(width < COMPACT_BELOW ? { label: null, 'aria-label': name, tooltip: name } : { label: name }),
+                  };
+                })}
               />
             )}
           </div>

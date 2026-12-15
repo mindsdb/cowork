@@ -588,7 +588,7 @@ export default function DocCanvas({
       {toolbar && !askFor && toolbar.rect && !commenting && (
         <FloatingToolbar
           toolbar={toolbar}
-          canFormat={editable && !!toolbar.editable && !toolbar.blockIds.some((id) => locked.has(id))}
+          canFormat={editable && !!toolbar.editable && !toolbar.editable.dataset.plain && !toolbar.blockIds.some((id) => locked.has(id))}
           canAsk={!!onAskAgent}
           onLinkMode={() => setToolbar({ ...toolbar, mode: 'link' })}
           onClose={() => setToolbar(null)}

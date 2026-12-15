@@ -470,7 +470,7 @@ export function toIsoDate(value) {
 }
 
 /** A column name as names are compared: case and runs of spaces don't count. */
-const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+export const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * The table a chart draws from: its recorded id, else the nearest table above it
@@ -702,6 +702,21 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
     }
   }
   return work;
+}
+
+/**
+ * `ops` with each update whose `set` is a function given what that makes of
+ * the block as it now is, and left out when it makes null or the block is
+ * gone. A field that sends more than itself (a chart's cell sends all of the
+ * chart's numbers) uses it to build on every edit before its own.
+ */
+export function settleOps(doc, ops, { tab: tabId } = {}) {
+  return ops.flatMap((op) => {
+    if (op.op !== 'update' || typeof op.set !== 'function') return [op];
+    const block = findTab(doc, op.tab || tabId)?.blocks.find((b) => b.id === op.id);
+    const set = block && op.set(block);
+    return set ? [{ ...op, set }] : [];
+  });
 }
 
 // What only the server can work out: applyLocal leaves the copy as it is for

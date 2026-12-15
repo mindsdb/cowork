@@ -1,7 +1,7 @@
 // A chart's data as a table TableBlock can edit, and TableBlock's ops turned
 // back into edits of where the data lives: the chart's own numbers, or the
 // doc's table it draws from.
-import { positionOf, toNumber } from './docModel';
+import { normName, positionOf, toNumber } from './docModel';
 
 // The doc format's limit (the server refuses a chart with more).
 export const MAX_SERIES = 8;
@@ -11,8 +11,19 @@ const columnId = (i) => `y${i}`;
 const rowId = (i) => `r${i}`;
 const indexOf = (id) => Number(id.slice(1));
 
+/**
+ * A number typed in the chart's own data, null for other text. It is stored as
+ * a number, so this reads more than a doc table's cell may hold (toNumber):
+ * ".5", "12.", "1 500", "1,5" and "5e-7".
+ */
+export function readNumber(text) {
+  const s = text.trim().replace(/(\d)[\s\u00a0\u202f](?=\d{3}(?!\d))/g, '$1');
+  if (/^[+-]?\d+(\.\d+)?e[+-]?\d+$/i.test(s)) return toNumber(Number(s));
+  return toNumber(s.replace(/^(\D*)\.(?=\d)/, '$10.').replace(/(\d)\.$/, '$1').replace(/^(\D*\d+),(\d{1,2})(?=\D*$)/, '$1.$2'));
+}
+
 /** One number however it is written: "1,500" and 1500. */
-const sameNumber = (a, b) => toNumber(a) === toNumber(b);
+const sameNumber = (a, b) => readNumber(a) !== null && readNumber(a) === readNumber(b);
 
 /**
  * The chart's own data as a table. Its rows and columns have no ids of their
@@ -33,6 +44,13 @@ export function tableOfOwnData({ x, series }, labelName) {
     })),
   };
 }
+
+/**
+ * Whether an op gives a column the name another one has, the ones not shown
+ * included. A chart finds its columns by name, so the two would become one.
+ */
+export const takesName = (table, op) => op.op === 'update_column' && op.name != null
+  && table.columns.some((c) => c.id !== op.col && normName(c.name) === normName(op.name));
 
 /** The doc's table narrowed to the columns the chart draws; its ids are the table's own. */
 export const tableOfSource = (table, columns) => ({ ...table, columns: columns.map((c) => ({ ...c, tools: ['rename', 'sort'] })) });
@@ -59,7 +77,7 @@ export function editOwnData({ x, series }, op) {
       if (r >= x.length) return null;
       if (op.col === LABELS) return { x: withAt(x, r, op.value), series };
       const i = indexOf(op.col);
-      const value = toNumber(op.value);
+      const value = readNumber(op.value);
       if (!series[i] || (value == null && op.value.trim())) return null;
       return { x, series: withAt(series, i, { ...series[i], values: withAt(series[i].values, r, value) }) };
     }

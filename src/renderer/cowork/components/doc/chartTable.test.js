@@ -1,6 +1,6 @@
 // A chart's data as an editable table, and the table's ops back into the chart.
 import { describe, it, expect } from 'vitest';
-import { editOwnData, MAX_SERIES, tableOfOwnData } from './chartTable';
+import { editOwnData, MAX_SERIES, readNumber, tableOfOwnData } from './chartTable';
 
 const data = { x: ['Q1', 'Q2'], series: [{ name: 'Plan', values: [10, null] }, { name: 'Fact', values: [1500, -2] }] };
 const texts = (table) => table.rows.map((r) => table.columns.map((c) => r.cells[c.id]));
@@ -17,6 +17,17 @@ describe('tableOfOwnData', () => {
     expect(tools(1)).toEqual([[], ['rename', 'insert']]);
     expect(tools(2)[2]).toEqual(['rename', 'insert', 'delete']);
     expect(tools(MAX_SERIES)[1]).toEqual(['rename', 'delete']);
+  });
+});
+
+describe('readNumber', () => {
+  it.each([
+    ['1,500', 1500], ['$1.5K', 1500], ['-2', -2], ['.5', 0.5], ['-.5', -0.5], ['$.5', 0.5], ['12.', 12], ['1,5', 1.5], ['-12,25', -12.25],
+    ['1 500', 1500], ['1\u00a0234\u202f567', 1234567], ['5e3', 5000], ['5e-7', 5e-7],
+  ])('reads %s', (text, value) => { expect(readNumber(text)).toBe(value); });
+
+  it.each(['', ' ', '.', '-', 'many', '1 apple', '12-15', '1,5,2', '1 2', '1.2.3', '1e999'])('does not read "%s"', (text) => {
+    expect(readNumber(text)).toBeNull();
   });
 });
 

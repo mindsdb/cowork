@@ -1,11 +1,11 @@
 // ChartBlock draws every kind from its table or its own data, says what is
 // missing, and changes through ops.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChartBlock from './ChartBlock';
-import { applyLocal } from './docModel';
+import { applyLocal, settleOps } from './docModel';
 
 const table = {
   id: 'b_t', type: 'table',
@@ -83,7 +83,13 @@ describe('ChartBlock', () => {
     /** The chart in a doc that applies its edits, as useDoc does. */
     function Live({ start, onOps, ...rest }) {
       const [doc, setDoc] = useState({ tabs: [start] });
-      const run = (ops) => { onOps(ops); setDoc((d) => applyLocal(d, ops, { tab: start.id })); };
+      const now = useRef(doc);
+      const run = (asked) => {
+        const ops = settleOps(now.current, asked, { tab: start.id });
+        onOps(ops);
+        now.current = applyLocal(now.current, ops, { tab: start.id });
+        setDoc(now.current);
+      };
       return <ChartBlock block={doc.tabs[0].blocks.find((b) => b.type === 'chart')} tab={doc.tabs[0]} editable onOps={run} {...rest} />;
     }
     const open = async (start, props) => {
@@ -124,6 +130,31 @@ describe('ChartBlock', () => {
       await user.keyboard('{Enter}');
       expect(last(onOps)[0].set).toEqual({ x: ['Q1', 'Q2', ''], series: [{ name: 'Value', values: [12, 7, null] }] });
       expect(screen.getByRole('textbox', { name: 'Value, row 2' }).textContent).toBe('7');
+    });
+
+    it('drops an edit of a row the agent has since taken away, or of data now in a table', async () => {
+      const user = userEvent.setup();
+      const onOps = vi.fn();
+      const { rerender } = render(<ChartBlock block={own} tab={tab(own)} editable onOps={onOps} />);
+      await user.click(screen.getByRole('button', { name: 'Data' }));
+      await user.type(screen.getByRole('textbox', { name: 'Value, row 2' }), '7');
+      const shorter = { ...own, x: ['H1'], series: [{ name: 'Value', values: [5] }] };
+      rerender(<ChartBlock block={shorter} tab={tab(shorter)} editable onOps={onOps} />);
+      const [[op]] = onOps.mock.lastCall;
+      expect(op.set(own)).toEqual({ x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [12, 7] }] });
+      expect(op.set(shorter)).toBeNull();
+      expect(op.set(fromTable('bar'))).toBeNull();
+    });
+
+    it('refuses a name another column of the table has, shown or not', async () => {
+      const block = fromTable('bar', { source: { table: 'b_t', x: 'Vendor', y: ['Price'] } });
+      const { user, onOps } = await open(tab(block));
+      const header = screen.getAllByRole('textbox', { name: 'Column name' })[1];
+      await user.clear(header);
+      await user.type(header, 'quote');
+      await user.tab();
+      expect(onOps).not.toHaveBeenCalled();
+      expect(header.textContent).toBe('Price');
     });
 
     it('edits only the columns it draws of the doc\'s table, in that table', async () => {

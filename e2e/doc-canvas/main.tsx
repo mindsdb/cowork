@@ -5,10 +5,10 @@
 // "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
 // keeping each request on window.docAsks; window.agentWrite(id, text) stands in
 // for the agent's write landing on a block.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
-import { applyLocal } from '../../src/renderer/cowork/components/doc/docModel';
+import { applyLocal, settleOps } from '../../src/renderer/cowork/components/doc/docModel';
 import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
 import '../../src/renderer/lib/i18n';
@@ -86,9 +86,14 @@ const start = new URLSearchParams(window.location.search).get('doc') === 'charts
 function Live() {
   const [doc, setDoc] = useState<typeof initial | typeof charts>(start);
   const locked = useLockedBlocks(initial.id);
-  const apply = (ops: unknown[], opts: unknown) => {
+  // The newest copy, as useDoc holds it ahead of the render.
+  const now = useRef(doc);
+  const apply = (asked: unknown[], opts: unknown) => {
+    const ops = settleOps(now.current, asked, opts);
+    if (!ops.length) return Promise.resolve(null);
     window.docOps.push(ops);
-    setDoc((d) => applyLocal(d, ops, opts) || d);
+    now.current = applyLocal(now.current, ops, opts) || now.current;
+    setDoc(now.current);
     return Promise.resolve(null);
   };
   const askAgent = (ask: { blockIds: string[]; request: string }) => {
@@ -97,7 +102,8 @@ function Live() {
   };
   useEffect(() => {
     window.agentWrite = (id, text) => {
-      setDoc((d) => applyLocal(d, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || d);
+      now.current = applyLocal(now.current, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || now.current;
+      setDoc(now.current);
       releaseWritten(initial.id, { [id]: Date.now() });
     };
   }, []);

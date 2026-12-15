@@ -193,7 +193,7 @@ function ColumnHeader({ table, column, index, editable, onOps }) {
           ariaLabel={t('table.columnName')}
           onCommit={(name) => {
             if (!name.trim()) return false; // a column keeps a name: the old one comes back
-            set({ name: name.trim() });
+            return set({ name: name.trim() });
           }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
         />
@@ -239,7 +239,7 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
  * say what their header offers (`tools`), that their cells are plain text
  * (`plain`) and when two cell texts are one value (`same`); `fixedColumns`
  * leaves out the button that adds one. `onOps` may return false to refuse a
- * cell's text: the cell goes back to its last value.
+ * cell's text or a column's name: the field goes back to its last value.
  */
 export default function TableBlock({ block, editable, onOps, fixedColumns }) {
   const { t } = useTranslation('docs');

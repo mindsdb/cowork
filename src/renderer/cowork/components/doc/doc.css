@@ -486,11 +486,12 @@ body[data-theme="dark"] .doc-root {
 /* ─── Charts ──────────────────────────────────────────────────────────── */
 
 .doc-chart { margin: 12px 0; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
-.doc-chart__head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.doc-chart__titles { flex: 1; min-width: 0; }
+/* In a pane too narrow for both, the tools go under the title. */
+.doc-chart__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.doc-chart__titles { flex: 1 1 120px; min-width: 0; }
 .doc-chart__title { font-size: var(--text-base); font-weight: 620; color: var(--ink); outline: none; }
 .doc-chart__sub { font-size: var(--text-xs); color: var(--ink-3); }
-.doc-chart__tools { display: flex; gap: 2px; opacity: 0; transition: opacity 80ms; }
+.doc-chart__tools { display: flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity 80ms; }
 .doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within, .doc-chart__tools[data-shown="true"] { opacity: 1; }
 /* The rows' options handles stay inside the chart's border, and a long table
    scrolls under its header instead of stretching the chart. */

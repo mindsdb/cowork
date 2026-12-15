@@ -480,4 +480,42 @@ test.describe('a chart\'s data', () => {
     await expect(leaf(page, 'b_1')).toHaveText('Sales by month');
     await expect(block(page, 'linked').getByRole('textbox', { name: 'Owner, row 1' })).toHaveCount(0);
   });
+
+  test('a narrow chart keeps its title readable and its tools inside', async ({ page }) => {
+    for (const width of [400, 480, 560, 700]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/?doc=charts');
+      const chart = block(page, 'linked').locator('figure');
+      await chart.hover();
+      const title = (await chart.locator('.doc-chart__title').boundingBox())!;
+      const tools = (await chart.locator('.doc-chart__tools').boundingBox())!;
+      const box = (await chart.boundingBox())!;
+      expect(title.width).toBeGreaterThan(110);
+      expect(tools.x).toBeGreaterThanOrEqual(box.x);
+      expect(tools.x + tools.width).toBeLessThanOrEqual(box.x + box.width);
+      await chart.getByRole('button', { name: 'Data' }).click();
+      await expect(chart.getByRole('table')).toBeVisible();
+    }
+  });
+
+  test('a cell of plain text gets no formatting, a doc table\'s cell does', async ({ page }) => {
+    await openData(page, 'own');
+    const bold = page.getByRole('button', { name: 'Bold' });
+    const onTheWord = { position: { x: 20, y: 16 } };
+    await block(page, 'tbl').getByRole('textbox', { name: 'Owner, row 1', exact: true }).dblclick(onTheWord);
+    await expect(bold).toBeVisible();
+    await block(page, 'own').getByRole('textbox', { name: 'Label, row 1', exact: true }).dblclick(onTheWord);
+    expect(await page.evaluate(() => window.getSelection()!.toString())).toBe('Q1');
+    await expect(bold).toHaveCount(0);
+  });
+
+  test('a column renamed through another one\'s name keeps its header', async ({ page }) => {
+    await openData(page, 'linked');
+    const header = block(page, 'linked').getByRole('textbox', { name: 'Column name' }).nth(1);
+    await retype(page, header, 'Cost');
+    await page.waitForTimeout(700);
+    await page.keyboard.type(' 2');
+    await page.keyboard.press('Enter');
+    expect((await ops(page)).flat()).toEqual([{ op: 'update_column', table: 'tbl', col: 'c_r', name: 'Cost 2' }]);
+  });
 });

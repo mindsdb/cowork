@@ -195,6 +195,7 @@ const EditableText = forwardRef(function EditableText(
       data-placeholder={placeholder}
       data-block={dataBlock}
       data-doc-leaf={leaf}
+      data-plain={plain || undefined}
       {...(inRoot ? {} : {
         onInput: editable ? own.input : undefined,
         onKeyDown: editable ? own.keyDown : undefined,
