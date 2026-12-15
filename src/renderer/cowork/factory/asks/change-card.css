@@ -2,14 +2,14 @@
    Dark: one amber box, its heading in the amber ink, each row's sentence in
    the ink and its second line in the muted ink. The answered card keeps the
    box, as C-Change draws it, and mutes its heading. It keeps to the
-   replies' column, 94% of the panel, as the boards draw it inside the
-   coordinator's message. */
+   replies' column, 94% of the panel and 620px at most, as the boards draw it
+   inside the coordinator's message. */
 .factory-change-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  max-width: 94%;
+  max-width: min(620px, 94%);
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
   border-radius: 12px;

@@ -7934,7 +7934,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
-      onOpen={workspacePanes.open} online={serverOnline} />,
+      onOpen={workspacePanes.open} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
