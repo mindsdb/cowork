@@ -150,7 +150,8 @@ function steps(): InboxSnapshot {
 /* The closed hand-off asks of `steps`, as the answers route lists them: they
    say why each earlier attempt was replaced. The first Build of the test
    suite ended with no hand-off, the user sent the second one back with a
-   note, and the first Review of the login test was run again. */
+   note, which opened the redo that names it, and the first Review of the
+   login test was run again. */
 export function stepsAnswers(workItemId: string): FactoryAsk[] {
   const closed = (id: string, item: InboxWorkItem, sessionId: string, seq: number, minutes: number, fields: Partial<FactoryAsk>) =>
     ask(id, { session_id: sessionId, work_item_id: item.id, source: 'sidecar', state: 'answered', opened_seq: seq,
@@ -160,7 +161,9 @@ export function stepsAnswers(workItemId: string): FactoryAsk[] {
       handoff: { kind: 'ended', flow_agent: 'build', report_written: false } }),
     closed('suite-sent-back', suite, 'suite-build-2', 22, 13, { kind: 'sign_off', decision: 'send_back', summary: 'Sign off Build’s plan?',
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Keep the slow tests in their own job.' } }),
-    closed('login-signed', login, 'login-review-1', 23, 94, { kind: 'sign_off', decision: 'sign_off', summary: 'Sign off Review’s fix plan?',
+    closed('suite-redo', suite, 'suite-build-2', 23, 12, { kind: 'next_agent', decision: 'start', summary: '',
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, redo_of: 'suite-build-2' } }),
+    closed('login-signed', login, 'login-review-1', 24, 94, { kind: 'sign_off', decision: 'sign_off', summary: 'Sign off Review’s fix plan?',
       handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } }),
   ].filter(row => row.work_item_id === workItemId);
 }

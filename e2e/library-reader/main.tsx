@@ -26,6 +26,8 @@ import { createRoot } from 'react-dom/client';
 import { LibraryPage } from '../../src/renderer/cowork/factory/library/LibraryPage';
 import { changeLocale } from '../../src/renderer/lib/i18n';
 import { SUPPORTED_LOCALES } from '../../src/shared/i18n/locales';
+import { FactoryStartBox, type PageUpdateOpening } from '../../src/renderer/cowork/factory/start/FactoryStartBox';
+import { usePageUpdateStart } from '../../src/renderer/cowork/factory/start/pageUpdateStart';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import { mermaidFixture } from './mermaid-pages';
@@ -139,7 +141,7 @@ window.fetch = async (input, init) => {
     if (readsFail) return Response.json({}, { status: 500 });
     const body = mermaidFixture(params, head)?.body ?? imagesFixture(params, head)?.body ?? needsWordFixture(params)?.body
       ?? tray?.body ?? BODIES[head];
-    return Response.json({ ...SUMMARY, head_version: head, version: head, body_markdown: body, file_state: 'ok' });
+    return Response.json({ ...SUMMARY, writer_context: params.get('tray') === 'delivery' ? 'restarted' : undefined, head_version: head, version: head, body_markdown: body, file_state: 'ok' });
   }
   return realFetch(input, init);
 };
@@ -199,6 +201,13 @@ function Harness() {
     onMarkUnread={() => {}} markDisabled={false} markError={null} />;
 }
 
+function DeliveryHarness() {
+  const [start, setStart] = useState<{ project: string; opening: PageUpdateOpening | null } | null>(null);
+  usePageUpdateStart('reader-fixture', (project, opening) => setStart({ project, opening }));
+  return start ? <FactoryStartBox storeKey="reader-fixture" standalone initialProjectId={start.project}
+    projects={[{ id: SUMMARY.project_id, name: SUMMARY.project_name ?? SUMMARY.project_id }]} pageUpdate={start.opening} /> : <Harness />;
+}
+
 async function saved() {
   const before = await until(() => heading('Finding 9'));
   const container = scroller(before);
@@ -237,7 +246,9 @@ function render() {
       {params.get('scenario') === 'question-card' ? <QuestionCards /> : params.has('watcher') && clock ? <ToastProvider>
         <FactoryLibrary projects={[{ id: clock.summary.project_id, name: 'cowork' }]} serverOnline />
       </ToastProvider> : <InboxSnapshotProvider value={inbox}>
-        <WorkItemOpenerProvider value={withItem ? () => {} : null}><Harness /></WorkItemOpenerProvider>
+        <WorkItemOpenerProvider value={withItem ? () => {} : null}>
+          {params.get('tray') === 'delivery' ? <DeliveryHarness /> : <Harness />}
+        </WorkItemOpenerProvider>
       </InboxSnapshotProvider>}
     </main>,
   );

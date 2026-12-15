@@ -51,7 +51,7 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
-import { PanelCard, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
+import { PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
   canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry,
@@ -95,10 +95,6 @@ export const ACTIVITY_CARD_ENTRIES = 3;
 /* The title row's state: the entry's standing, with its dot. */
 const STANDING_DOTS: Readonly<Record<EntryStanding, DotState>> = {
   needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: 'idle', done: 'done', dropped: 'stopped', combined: 'stopped',
-};
-const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
-  needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'workItemPage.standing.todo',
-  done: 'state.done', dropped: 'state.dropped', combined: 'state.combined',
 };
 
 export interface WorkItemPageProps {
@@ -332,7 +328,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const meta = <>
     <span className="factory-wi-title__meta">{[ticket, t('workItemPage.agentCount', { count: entry.agents.length })].filter(Boolean).join(' · ')}</span>
     <span className="factory-wi-title__state" data-standing={entry.standing}>
-      <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(STANDING_WORDS[entry.standing])}
+      <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(entry.standing))}
     </span>
   </>;
   const details: [string, ReactNode][] = [

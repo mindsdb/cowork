@@ -83,7 +83,8 @@
     "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
     "stop": "Interrompi",
     "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento.",
-    "signedOff": "Approvato"
+    "signedOff": "Approvato",
+    "sentBack": "Rimandato indietro"
   },
   "time": {
     "noNewsSince": "nessuna novità da {day}",

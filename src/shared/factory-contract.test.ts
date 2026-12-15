@@ -272,6 +272,7 @@ import {
   FACTORY_QUEUED_SENDS_PATH, FACTORY_SEND_RECORDS_PATH, FACTORY_SEND_RECORD_PATH, SEND_BOXES, SEND_RECORD_ID_PATTERN,
   SEND_RECORD_REASONS, SEND_RECORD_REFUSALS, SEND_RECORD_STATES, SEND_RECORD_TEXT_MAX_CHARS, sendRecordPath,
   FACTORY_SEND_RECORD_TAKEN_PATH, TRAY_RELEASE_ATTEMPT_ID_PATTERN, SEND_QUEUE_ROUTES, sendRecordTakenPath,
+  FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, trayCoordinatorPath, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
   FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
   TRAY_QUEUED_CHECK_SECONDS, FACTORY_SEND_RECORD_RESOLVE_PATH, sendRecordResolvePath, SEND_RECORD_WRITE_STATES,
   SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
@@ -2915,6 +2916,7 @@ describe('the tray contract with the sidecar', () => {
     FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, FACTORY_TRAY_RELEASE_PATH,
     FACTORY_TRAY_SEND_NOTES_PATH, FACTORY_TRAY_RETRY_PATH, TRAY_TYPED_MAX_CHARS,
+    FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
     TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
     TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SUBMIT_CHECK_SECONDS, TRAY_QUEUED_CHECK_SECONDS,
   };
@@ -2932,6 +2934,12 @@ describe('the tray contract with the sidecar', () => {
       FACTORY_TRAY_RELEASE_PATH: '/api/v1/factory/library/tray/sends/{send_id}/release',
       FACTORY_TRAY_SEND_NOTES_PATH: '/api/v1/factory/library/tray/sends/{send_id}/notes',
       FACTORY_TRAY_RETRY_PATH: '/api/v1/factory/library/tray/sends/{send_id}/retry',
+      FACTORY_TRAY_ANTON_RESPONSE_PATH: '/api/v1/responses/factory-tray',
+      FACTORY_TRAY_ATTEMPT_HEADER: 'X-Cowork-Tray-Attempt',
+      FACTORY_TRAY_PREVIEW_PATH: '/api/v1/factory/library/tray/preview',
+      FACTORY_TRAY_COORDINATOR_PATH: '/api/v1/factory/library/tray/sends/{send_id}/coordinator',
+      TRAY_CODEX_ENGINE_MAX_CHARS: 200_000,
+      TRAY_CODEX_TAB_MAX_CHARS: 1_048_576,
       TRAY_TYPED_MAX_CHARS: 16_000,
       TRAY_NOTE_MAX_CHARS: 4_000,
       TRAY_SEND_MAX_NOTES: 200,
@@ -2952,6 +2960,7 @@ describe('the tray contract with the sidecar', () => {
     expect(trayTakeBackPath('s/1')).toBe('/api/v1/factory/library/tray/sends/s%2F1/take_back');
     expect(trayReleasePath("s$'1")).toBe("/api/v1/factory/library/tray/sends/s%24'1/release");
     expect(traySendNotesPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/notes');
+    expect(trayCoordinatorPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/coordinator');
     expect(trayRetryPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/retry');
   });
 
@@ -2976,7 +2985,7 @@ describe('the tray contract with the sidecar', () => {
     expect(TRAY_REASONS.slice(-8)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
     expect(TRAY_REFUSALS.slice(-4)).toEqual(['send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found']);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
-    expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held']);
+    expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched']);
     /* The queued report keeps its members: `not_delivered` and
        `open_sends_limit` still return the send. `stopped` comes last, for a
        send behind a queue that waits for Resume, so every hold reason is
@@ -2991,26 +3000,26 @@ describe('the tray contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof TraySendAnswer>().toEqualTypeOf<
       'send_id' | 'session_id' | 'agent_name' | 'harness' | 'delivered' | 'reason' | 'writer_state' | 'parts' | 'inline'
-      | 'asked_since_prompt' | 'recent_prompts'>();
+      | 'asked_since_prompt' | 'recent_prompts' | 'conversation_id' | 'project_id' | 'anton_attempt_id'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
-    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys'>();
+    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id'>();
     expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
       (typeof TRAY_QUEUED_REASONS)[number] | (typeof TRAY_REMOVED_REASONS)[number] | null>();
     expectTypeOf<keyof TraySendRowNote>().toEqualTypeOf<'note_id' | 'anchor' | 'note' | 'line'>();
-    expectTypeOf<keyof TrayRelease>().toEqualTypeOf<'screen' | 'send_now' | 'attempt_id'>();
+    expectTypeOf<keyof TrayRelease>().toEqualTypeOf<'screen' | 'send_now' | 'attempt_id' | 'recipient_session_id'>();
     expectTypeOf<keyof TrayNoteEdit>().toEqualTypeOf<'note_id' | 'note'>();
     expectTypeOf<keyof TrayNotesEdit>().toEqualTypeOf<'notes'>();
-    expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen'>();
+    expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen' | 'summary' | 'intent'>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
-    expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'returned'>();
-    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness'>();
+    expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
+    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
     expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id' | 'notes'>();
     expectTypeOf<keyof SendRecordChangedData>().toEqualTypeOf<'record_id' | 'box' | 'state' | 'reason'>();
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
-      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message'>();
+      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness'>();
     expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor' | 'number'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
@@ -3021,9 +3030,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayNote>().toEqualTypeOf<'note_id' | 'page_id' | 'project_id' | 'anchor' | 'note' | 'created_at'>();
     expectTypeOf<keyof TrayNoteCreate>().toEqualTypeOf<'page_id' | 'anchor' | 'note' | 'request_id'>();
     expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line' | 'number'>();
-    expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
+    expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab' | 'codex_engine' | 'anton'>();
     expectTypeOf<TraySendAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
-    expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer'>();
+    expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer' | 'coordinator'>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -3106,42 +3115,42 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.hook_input).toContain('started_at');
     expect(contract.refusals).toEqual([...TRAY_REFUSALS]);
     expect(contract.harnesses).toEqual([...TRAY_WRITER_HARNESSES]);
-    expect(contract.note_list).toEqual(['notes', 'returned', 'writer']);
-    expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id']);
+    expect(contract.note_list).toEqual(['coordinator', 'notes', 'returned', 'writer']);
+    expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id', 'state']);
     expect(contract.returned).toEqual(['agent_name', 'note_count', 'reason', 'returned_at', 'send_id']);
     expect(contract.results).toEqual([...TRAY_DELIVERY_RESULTS]);
     expect(contract.delivered).toEqual([...TRAY_DELIVERED]);
     expect(contract.parts).toEqual([...TRAY_PART_KINDS]);
     expect(contract.answer).toEqual([
-      'agent_name', 'asked_since_prompt', 'delivered', 'harness', 'inline', 'parts', 'reason', 'recent_prompts', 'send_id',
+      'agent_name', 'anton_attempt_id', 'asked_since_prompt', 'conversation_id', 'delivered', 'harness', 'inline', 'parts', 'project_id', 'reason', 'recent_prompts', 'send_id',
       'session_id', 'writer_state',
     ]);
     expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
     expect(contract.row).toEqual([
-      'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'note_count', 'notes', 'page_id',
+      'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'harness', 'intent', 'note_count', 'notes', 'page_id',
       'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes', 'session_id',
-      'state', 'updated_at', 'work_item_id',
+      'state', 'to', 'updated_at', 'work_item_id',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
     expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'number', 'resolved_version']);
     expect(contract.send_note).toEqual(['line', 'note_id', 'number', 'resolved_version']);
-    expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
-    expect(contract.delivery).toEqual(['after_keys', 'at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);
+    expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'to']);
+    expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
     expect(contract.record_changed).toEqual(['box', 'reason', 'record_id', 'state']);
     expect(contract.part).toEqual(['kind', 'text']);
     expect(contract.stale).toEqual(['notes']);
     expect(contract.send_list).toEqual(['sends']);
     expect(contract.anchor).toEqual(['block_id', 'block_line', 'end_quote', 'page_id', 'prefix', 'quote', 'suffix', 'version']);
-    expect(contract.answer_harness).toEqual(['claude_code', 'codex_tab']);
+    expect(contract.answer_harness).toEqual([...TRAY_WRITER_HARNESSES].sort());
     expect(contract.writer_state).toEqual(['idle', 'working']);
-    expect(contract.request_to).toEqual(['writer']);
+    expect(contract.request_to).toEqual(['writer', 'coordinator']);
     expect(contract.hold).toEqual([...TRAY_HOLD_REASONS]);
     expect(contract.removed).toEqual([...TRAY_REMOVED_REASONS]);
     expect(contract.delivery_reason).toEqual([...new Set([...TRAY_QUEUED_REASONS, ...TRAY_REMOVED_REASONS])].sort());
     expect(contract.row_note).toEqual(['anchor', 'line', 'note', 'note_id']);
-    expect(contract.release).toEqual(['attempt_id', 'screen', 'send_now']);
+    expect(contract.release).toEqual(['attempt_id', 'recipient_session_id', 'screen', 'send_now']);
     expect(contract.retry).toEqual(['attempt_id', 'notes', 'screen']);
     expect(contract.retry_states).toEqual([...TRAY_RETRY_STATES].sort());
     expect(contract.attention).toEqual([...TRAY_ATTENTION_REASONS]);
@@ -3155,7 +3164,7 @@ describe('the tray contract with the sidecar', () => {
      on one side turns a release, an Edit or a Send now's report into a 422. */
   it.skipIf(!sidecar)('accepts the desktop release, notes edit and queued delivery bodies in the paired sidecar', () => {
     const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle' } satisfies TrayScreenRead;
-    const release = { screen, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
+    const release = { screen, recipient_session_id: screen.session_id, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
     const edit = { notes: [{ note_id: 'tn_1', note: 'Is this cached?' }, { note_id: 'tn_2', note: null }] } satisfies TrayNotesEdit;
     const sendNow = {
       result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, send_now: true,
@@ -3165,7 +3174,7 @@ describe('the tray contract with the sidecar', () => {
     /* A hold after Cowork's first key, which returns the send: every field
        of the model, so a field renamed on either side fails here. */
     const afterKeys = {
-      result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true,
+      result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true, recipient_session_id: screen.session_id, anton_attempt_id: null,
     } satisfies TrayDelivery;
     const anchor = {
       page_id: 'pg_0123456789abcdef0123456789abcdef', version: 3, block_line: 11, quote: 'adds about 24 ms', end_quote: null,
@@ -3173,6 +3182,7 @@ describe('the tray contract with the sidecar', () => {
     } satisfies TrayAnchor;
     const row = {
       send_id: 'ts_1', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
+      to: 'writer', intent: 'discuss', harness: 'claude_code',
       state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],

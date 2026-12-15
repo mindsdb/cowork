@@ -17,7 +17,7 @@ import {
   type TrayPart,
   type TrayRelease,
   type TrayScreenRead,
-  type TraySendAnswer,
+  type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
   type TrayRefusal,
   type TrayWriterHarness,
@@ -83,7 +83,7 @@ class FakeSidecar implements SendQueueSidecar {
   );
   takeWith: (recordId: string) => SidecarAnswer<SendRecordState> = () => answered('removed');
   resolveWith: (recordId: string) => SidecarAnswer<SendRecordState> = () => answered('resolved');
-  queuedWith: () => SidecarAnswer<QueuedAtStart> = () => answered({ traySendIds: [], records: [], returned: [] });
+  queuedWith: () => SidecarAnswer<QueuedAtStart> = () => answered({ traySends: [], records: [], returned: [] });
   wordsWith: (sessionId: string, recordId: string) => SidecarAnswer<RecordWords | null> = () => answered(null);
   /* Each release waits for this first, to hold a check mid-call. */
   gate: Promise<void> = Promise.resolve();
@@ -393,7 +393,7 @@ describe('the type IPC', () => {
     before.queue.stop();
     const after = harness();
     after.state.ids = 1;
-    after.sidecar.queuedWith = () => answered({ traySendIds: [], records: [{
+    after.sidecar.queuedWith = () => answered({ traySends: [], records: [{
       recordId: RECORD_1, sessionId: mail.sessionId, agentName: 'build-7', box: mail.box, text: mail.text,
     }], returned: [] });
     await after.queue.startRead();
@@ -661,7 +661,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h)).toEqual([]);
     expect(released(h)).toEqual([kind === 'tray'
-      ? { screen: TURN, send_now: false, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }
+      ? { recipient_session_id: SESSION, screen: TURN, send_now: false, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }
       : expect.objectContaining({ screen: TURN, send_now: false })]);
     if (kind === 'tray') {
       expect(h.typing.trays).toEqual([expect.objectContaining({ pageId: 'pg_1', sendNow: false, sendAnyway: false, target: TARGET })]);
@@ -1076,7 +1076,7 @@ describe('Send now', () => {
     expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'typed', state: 'next_step' });
     expect(items(h)).toEqual([]);
     if (kind === 'tray') {
-      expect(h.sidecar.of('release')).toEqual([{ screen: TURN, send_now: true, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }]);
+      expect(h.sidecar.of('release')).toEqual([{ recipient_session_id: SESSION, screen: TURN, send_now: true, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }]);
       expect(h.typing.trays[0]).toMatchObject({ sendNow: true });
     } else {
       expect(h.sidecar.of('writeRecord')).toEqual([
@@ -1247,7 +1247,7 @@ describe('Remove', () => {
     h.join(trayJoin({ reason: 'stopped' }));
     expect(await h.queue.act({ action: 'remove', id: 'ts_1' })).toEqual({ kind: 'removed', text: null });
     expect(h.sidecar.calls).toEqual([{ route: 'deliver', id: 'ts_1', body: {
-      result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null,
+      result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null,
     } }]);
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
@@ -1529,7 +1529,7 @@ describe('the drains', () => {
     const { h, id } = await filled();
     await h.queue.agentEnded(SESSION, false);
     expect(h.sidecar.calls).toEqual(expect.arrayContaining([
-      { route: 'deliver', id: 'ts_1', body: { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null } },
+      { route: 'deliver', id: 'ts_1', body: { result: 'tab_gone', reason: null, at: null, entered_at: null, recipient_session_id: SESSION, evidence: null } },
       { route: 'writeRecord', id, body: expect.objectContaining({ state: 'tab_gone', reason: null, text: null }) },
     ]));
     expect(h.sidecar.calls).toHaveLength(2);
@@ -1567,8 +1567,8 @@ describe('the drains', () => {
     await h.queue.drainForSwitch();
     const reports = h.sidecar.calls.filter((call) => call.route !== 'release' && (call.body as { state?: string }).state !== 'queued');
     expect(reports).toEqual(expect.arrayContaining([
-      { route: 'deliver', id: 'ts_1', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null } },
-      { route: 'deliver', id: 'ts_9', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null } },
+      { route: 'deliver', id: 'ts_1', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null } },
+      { route: 'deliver', id: 'ts_9', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: OTHER, evidence: null } },
       { route: 'writeRecord', id, body: expect.objectContaining({ state: 'removed', reason: 'switched_accounts' }) },
     ]));
     /* The switch replaces the window, so the record keeps the words for
@@ -1587,8 +1587,8 @@ describe('the drains', () => {
     await settle();
     expect(h.typing.trays).toEqual([]);
     expect(h.sidecar.calls.filter((call) => call.route === 'deliver').map((call) => call.body)).toEqual([
-      { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null },
-      { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null },
+      { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null },
+      { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null },
     ]);
   });
 
@@ -1644,7 +1644,7 @@ describe('the drains', () => {
 describe('the restart return', () => {
   function startAnswer(): QueuedAtStart {
     return {
-      traySendIds: ['ts_old'],
+      traySends: [{ id: 'ts_old', sessionId: SESSION }],
       records: [{ recordId: RECORD_2, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'left from the last run' }],
       returned: [],
     };
@@ -1656,7 +1656,7 @@ describe('the restart return', () => {
     await h.queue.startRead();
     expect(h.sidecar.calls).toEqual([
       { route: 'queuedSends', id: null, body: null },
-      { route: 'deliver', id: 'ts_old', body: { result: 'removed', reason: 'restarted', at: null, entered_at: null, evidence: null } },
+      { route: 'deliver', id: 'ts_old', body: { result: 'removed', reason: 'restarted', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null } },
       { route: 'writeRecord', id: RECORD_2, body: {
         state: 'removed', session_id: SESSION, box: 'dock', text: null, reason: 'restarted', screen: null, send_now: false, entered_at: null, retry: false,
       } },
@@ -1671,7 +1671,7 @@ describe('the restart return', () => {
     const h = harness();
     h.sidecar.queuedWith = () => UNAVAILABLE;
     await h.queue.startRead();
-    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [] });
+    h.sidecar.queuedWith = () => answered({ traySends: [], records: [], returned: [] });
     await h.queue.startRead();
     await h.queue.startRead();
     expect(h.sidecar.of('queuedSends')).toHaveLength(2);
@@ -1687,7 +1687,7 @@ describe('the restart return', () => {
   it('leaves the items this run already queues, and keeps words whose record no sidecar closed out of the list', async () => {
     const h = harness();
     h.join(trayJoin());
-    h.sidecar.queuedWith = () => answered({ ...startAnswer(), traySendIds: ['ts_1', 'ts_old'] });
+    h.sidecar.queuedWith = () => answered({ ...startAnswer(), traySends: [{ id: 'ts_1', sessionId: SESSION }, { id: 'ts_old', sessionId: SESSION }] });
     h.sidecar.recordWith = () => UNAVAILABLE;
     await h.queue.startRead();
     expect(h.sidecar.of('deliver')).toEqual([expect.objectContaining({ reason: 'restarted' })]);
@@ -1753,9 +1753,9 @@ describe("the queue's sidecar calls", () => {
 
   it('reads the queued sends at start, with the closed records whose words no box took and the cause each comes back with', async () => {
     const back = { ...ROW, record_id: RECORD_2, state: 'tab_gone', reason: null, text: 'ended' };
-    const f = fetched(() => Response.json({ tray: [{ send_id: 'ts_old', state: 'queued' }], records: [ROW], returned: [back] }));
+    const f = fetched(() => Response.json({ tray: [{ send_id: 'ts_old', session_id: SESSION, state: 'queued' }], records: [ROW], returned: [back] }));
     expect(await f.sidecar.queuedSends()).toEqual(answered({
-      traySendIds: ['ts_old'], records: [{ recordId: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'hi' }],
+      traySends: [{ id: 'ts_old', sessionId: SESSION }], records: [{ recordId: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'hi' }],
       returned: [{ recordId: RECORD_2, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'ended', cause: 'agent_ended' }],
     }));
     expect(f.calls[0]).toMatchObject({ url: `${TARGET.origin}${FACTORY_QUEUED_SENDS_PATH}`, method: 'GET', body: null });
@@ -2083,7 +2083,7 @@ describe("the store an item belongs to", () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
     await h.queue.drainForSwitch();
     expect(storeA.calls).toEqual([
-      { route: 'deliver', id: 'ts_1', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null } },
+      { route: 'deliver', id: 'ts_1', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null } },
       { route: 'writeRecord', id, body: expect.objectContaining({ state: 'removed', reason: 'switched_accounts', text: null }) },
     ]);
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
@@ -2100,7 +2100,7 @@ describe("the store an item belongs to", () => {
     h.state.scope = STORE_B;
     await h.queue.startRead();
     h.state.scope = STORE_A;
-    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+    h.sidecar.queuedWith = () => answered({ traySends: [], records: [], returned: [
       { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
     ] });
     await h.queue.startRead();
@@ -2119,7 +2119,7 @@ describe("the store an item belongs to", () => {
     const RECORD_3 = `rec_${'3'.padStart(32, '0')}`;
     const RECORD_4 = `rec_${'4'.padStart(32, '0')}`;
     h.sidecar.queuedWith = () => answered({
-      traySendIds: [],
+      traySends: [],
       records: [
         { recordId: RECORD_3, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'queued at the quit' },
         { recordId: own, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again' },
@@ -2146,7 +2146,7 @@ describe("the store an item belongs to", () => {
     const id = await queueText(h, 'needs_you');
     await h.queue.drainForSwitch();
     expect(h.queue.snapshot().returned).toEqual([]);
-    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+    h.sidecar.queuedWith = () => answered({ traySends: [], records: [], returned: [
       { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
     ] });
     await h.queue.startRead();
@@ -2162,7 +2162,7 @@ describe("the store an item belongs to", () => {
     h.typing.textWith = () => new Promise((resolve) => { finish = resolve; });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     await h.queue.drainForSwitch();
-    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+    h.sidecar.queuedWith = () => answered({ traySends: [], records: [], returned: [
       { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
     ] });
     const reading = h.queue.startRead();
@@ -2267,7 +2267,7 @@ describe('a drain that meets a typing or a join in flight', () => {
     finish({ kind: 'queued', sendId: 'ts_1', agentName: 'build-7', reason: 'no_input_state' });
     await settle();
     expect(h.sidecar.calls).toEqual([{ route: 'deliver', id: 'ts_1', body: {
-      result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null,
+      result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null,
     } }]);
   });
 
@@ -2285,7 +2285,7 @@ describe('a drain that meets a typing or a join in flight', () => {
     expect(cancelled()).toBe(true);
     finish({ kind: 'queued', sendId: 'ts_1', agentName: 'build-7', reason: 'no_input_state' });
     await draining;
-    expect(h.sidecar.of('deliver')).toEqual([{ result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }]);
+    expect(h.sidecar.of('deliver')).toEqual([{ result: 'tab_gone', reason: null, at: null, entered_at: null, recipient_session_id: SESSION, evidence: null }]);
     expect(items(h)).toEqual([]);
   });
 
@@ -2316,8 +2316,8 @@ describe('a drain that meets a typing or a join in flight', () => {
   });
 
   it.each<[string, (h: Harness) => Promise<void>, TrayDelivery]>([
-    ['a switch drain', (h) => h.queue.drainForSwitch(), { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null }],
-    ['End agent', (h) => h.queue.agentEnded(SESSION, false), { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
+    ['a switch drain', (h) => h.queue.drainForSwitch(), { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, recipient_session_id: SESSION, evidence: null }],
+    ['End agent', (h) => h.queue.agentEnded(SESSION, false), { result: 'tab_gone', reason: null, at: null, entered_at: null, recipient_session_id: SESSION, evidence: null }],
   ])('returns a tray send that started before %s and joins after it, and never queues it', async (_name, end, delivery) => {
     const h = harness();
     const fence = h.queue.fence();

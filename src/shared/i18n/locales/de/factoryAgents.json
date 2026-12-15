@@ -83,7 +83,8 @@
     "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)",
     "stop": "Stoppen",
     "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen.",
-    "signedOff": "Freigegeben"
+    "signedOff": "Freigegeben",
+    "sentBack": "Zurückgeschickt"
   },
   "time": {
     "noNewsSince": "keine Neuigkeiten seit {day}",
