@@ -88,11 +88,13 @@ const fieldSelectStyle = {
   borderRadius: 7,
 };
 
+const NO_PROJECTS = [];
+
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
   initial = null,          // new schedule only: what to start from (startingForm)
-  projects = [],
+  projects = NO_PROJECTS,
   models = [],
   modelMeta = {},
   connectors = [],         // the account's connections; a task can leave some out
