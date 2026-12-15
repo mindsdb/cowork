@@ -25,11 +25,19 @@ import type { FactoryInbox, InboxLoad } from './useFactoryInbox';
 export const REMIND_ANCHOR_ATTRIBUTE = 'data-remind-anchor';
 
 /* The menu opens beside what had focus: the row for Z, the selection bar's
-   button for its click. Z on a page with nothing focused opens it beside the
-   shown page's reminder spot. */
+   button for its click. An item of another menu, as the work item page's
+   More, leaves the page as that menu closes, so the menu opens beside that
+   menu's button, which names the closing menu in `aria-controls` (Base UI's
+   Menu.Trigger), and a pick puts focus back on it. Z on a page with nothing
+   focused opens it beside the shown page's reminder spot. */
 function menuAnchor(): HTMLElement | null {
   const focused = document.activeElement;
-  if (focused instanceof HTMLElement && focused !== document.body) return focused;
+  if (focused instanceof HTMLElement && focused !== document.body) {
+    const menu = focused.closest('[role="menu"]');
+    if (!menu) return focused;
+    const trigger = menu.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null;
+    if (trigger) return trigger;
+  }
   return document.querySelector<HTMLElement>(`[data-factory-key-view] [${REMIND_ANCHOR_ATTRIBUTE}]`);
 }
 

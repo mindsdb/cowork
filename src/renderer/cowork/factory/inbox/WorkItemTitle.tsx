@@ -1,17 +1,27 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { usePageAction } from '../keys/workItemActions';
 import { patchWorkItem, type WorkItem } from '../workItems';
 
-export function WorkItemTitle({ item, navigationActive, onSaved, meta }: {
+/* What the page's own controls ask of the title, such as the More menu's
+   Rename, which works whether or not the page holds the keys. */
+export interface WorkItemTitleHandle {
+  rename: () => void;
+}
+
+export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, ref }: {
   item: WorkItem;
   navigationActive?: boolean;
   onSaved?: () => void;
   /* What follows the title in its row: the ticket, the agent count and the
      state. The field takes the row while the title is edited. */
   meta?: ReactNode;
+  /* The buttons at the row's end, such as More, which the field's row
+     leaves out too. */
+  actions?: ReactNode;
+  ref?: Ref<WorkItemTitleHandle>;
 }) {
   const { t } = useTranslation('factoryInbox');
   const [draft, setDraft] = useState<string | null>(null);
@@ -29,6 +39,7 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta }: {
     setDraft(current => current ?? item.title);
   }
   usePageAction('rename', item.id, navigationActive, open);
+  useImperativeHandle(ref, () => ({ rename: open }));
   useLayoutEffect(() => {
     if (editing) {
       field.current?.focus();
@@ -72,6 +83,7 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta }: {
         title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
     </h1>
     {meta}
+    {actions && <span className="factory-wi-title__actions">{actions}</span>}
   </div>;
   return <div className="factory-wi-title factory-wi-title--editing">
     <Input ref={field} value={draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}

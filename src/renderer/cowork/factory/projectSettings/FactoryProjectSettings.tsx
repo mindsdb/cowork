@@ -56,6 +56,8 @@ export interface OpenProjectSettingsOptions {
   /** Called once the dialog closes, or another opening replaces it, so the
    *  view that opened it can read the project again. */
   onClose?: () => void;
+  /** A repository resource's id: its GitHub account picker scrolls into view and takes the focus. */
+  repositoryId?: string;
 }
 
 interface FactoryProjectSettingsOpeners {
@@ -64,10 +66,12 @@ interface FactoryProjectSettingsOpeners {
   openSkill: OpenFactorySkill;
 }
 
-/* One project's open settings: where they show, and who to tell when they close. */
+/* One project's open settings: where they show, the repository whose
+   account picker opens in view, and who to tell when they close. */
 interface OpenSettings {
   projectId: string;
   workspace: ProjectSettingsWorkspace;
+  repositoryId: string | null;
   onClose?: () => void;
 }
 
@@ -121,7 +125,12 @@ export function FactoryProjectSettingsProvider({
     openBackendSettings: sources.onOpenBackendSettings,
     openProjectSettings: (id, options = {}) => {
       setSkill(null);
-      setOpened({ projectId: id, workspace: options.workspace ?? 'factory', onClose: options.onClose });
+      setOpened({
+        projectId: id,
+        workspace: options.workspace ?? 'factory',
+        repositoryId: options.repositoryId ?? null,
+        onClose: options.onClose,
+      });
     },
     openSkill: (label, { projectId: id, workspace: where = 'factory' }) => {
       if (where === 'factory') showFactory.current?.();
@@ -152,7 +161,8 @@ export function FactoryProjectSettingsProvider({
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
       {projectId && (
-        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} suspended={suspended || settingsAway || skill !== null}
+        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} repositoryId={opened?.repositoryId ?? null}
+          suspended={suspended || settingsAway || skill !== null}
           onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
       )}
       {skill && !suspended && !skillAway && (
@@ -189,7 +199,7 @@ export function useOpenBackendSettings() {
   return useOpeners('useOpenBackendSettings').openBackendSettings;
 }
 
-/** Opens Project settings for a Cowork project by id. */
+/** Opens Project settings for a Cowork project by id, with a repository's GitHub account picker in view and focused when the options name one. */
 export function useOpenFactoryProjectSettings(): FactoryProjectSettingsOpeners['openProjectSettings'] {
   return useOpeners('useOpenFactoryProjectSettings').openProjectSettings;
 }
@@ -216,6 +226,7 @@ export function useOpenFactorySkill(): OpenFactorySkill {
 
 function FactoryProjectSettingsDialog({
   projectId,
+  repositoryId,
   suspended = false,
   onClose,
   connections,
@@ -229,6 +240,8 @@ function FactoryProjectSettingsDialog({
   onOpenSkill,
 }: FactoryProjectSettingsSources & {
   projectId: string;
+  /** The repository whose GitHub account picker opens in view, with the focus. */
+  repositoryId: string | null;
   /** Hidden while a skill opened from it shows, keeping its draft. */
   suspended?: boolean;
   onClose: () => void;
@@ -264,6 +277,7 @@ function FactoryProjectSettingsDialog({
         requireBaseBranch
         cloneRepositories
         baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
+        repositoryAccounts={{ inView: repositoryId }}
         unified={projects.unified}
         project={project}
         connections={connections}

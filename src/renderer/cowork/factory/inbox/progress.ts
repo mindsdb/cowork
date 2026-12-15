@@ -59,7 +59,7 @@ function currentState(agent: FlowAgent, asks: readonly FactoryAsk[], agents: rea
    its kind's flow shows no bar. */
 function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressSegment[] {
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
-  const flow: readonly FlowAgent[] = item.work_kind ? flowFor(item.work_kind) : ['start_work'];
+  const flow = flowFor(item.work_kind);
   const current = flow.indexOf(item.flow_step);
   if (current < 0) return [];
   return flow.map((agent, index) => ({

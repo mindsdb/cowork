@@ -554,6 +554,13 @@ export function isHookQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
 }
 
+/** An agent's ended card: the hand-off ask the sidecar opens when the work
+ * item's current agent ends without a hand-off, with Rerun (agent_ended in
+ * cowork-server's cowork/factory/handoffs.py). */
+export function isEndedCard(ask: FactoryAsk): boolean {
+  return ask.handoff?.kind === 'ended';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
     || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);

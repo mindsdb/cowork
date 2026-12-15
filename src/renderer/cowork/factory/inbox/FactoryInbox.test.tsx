@@ -32,7 +32,9 @@ import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workIte
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
+  BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
   AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
 }));
@@ -1076,6 +1078,9 @@ describe('the side bar', () => {
     await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await sidebar.findByText(/^Reconnecting… showing the Inbox as of /)).toBeVisible();
+    /* The page says when it last loaded and what waits, as ST-Pages' work item cell does. */
+    const page = within(screen.getByRole('article', { name: 'A asks' }));
+    expect(page.getByText(/^Reconnecting… as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
@@ -1532,8 +1537,40 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
     act(() => Stream.instances[0].onerror?.());
-    expect(page.getByText(/^Reconnecting… showing the Inbox/)).toBeVisible();
+    expect(page.getByText(/^Reconnecting… as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+  });
+
+  /* Review's open ended card says what its agent's end entry says, so the
+     Activity view leaves its card out even while another ask's cards sit
+     under that ask's entry, and Overview keeps the card's Rerun. */
+  it("leaves an open ended card out of the Activity view beside another open ask, and keeps it on Overview", async () => {
+    state.work_items[0] = workItem(1, { title: 'A asks', session_ids: ['a1', 'r1'], work_kind: 'feature', flow_step: 'review' });
+    state.sessions.push(agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended',
+      state_since: minutesAgo(9) }));
+    const ended = ask('ended-review', { kind: 'next_agent', session_id: 'r1', agent_name: 'Review', work_item_id: workItemUuid(1),
+      opened_seq: 38, opened_at: minutesAgo(9), summary: 'Review ended without a hand-off.',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    const question = ask('agent-question', {
+      kind: 'question', summary: 'Which task comes first?', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 35,
+      source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', answerable_in: ['inbox'],
+      questions: [{ text: 'Which task comes first?', options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }],
+    });
+    state.open_asks = [ended, question];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByRole('button', { name: 'Rerun' })).toBeVisible();
+    await userEvent.click(page.getByRole('tab', { name: 'Activity' }));
+    const view = page.getByRole('tabpanel');
+    /* The end entry says it once, and no card heads itself with it. */
+    expect(view.textContent?.match(/Review ended without a hand-off/g)).toHaveLength(1);
+    expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
+      .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
+    expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
+    expect(within(view).getByRole('group', { name: /Which task comes first\?/ })).toBeVisible();
+    await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
+    expect(page.getByRole('button', { name: 'Rerun' })).toBeVisible();
   });
 
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
@@ -1903,6 +1940,8 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
     titleOf={() => undefined} models={undefined} />);
+  expect(screen.getByRole('heading', { name: 'Couldn’t load this work item.' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this work item.');
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: false, snapshot: snapshot(), retry }}
@@ -2213,6 +2252,59 @@ describe("a to-do's page", () => {
     await waitFor(() => expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull());
     expect(main.getByRole('heading', { name: 'D to-do' })).toBeVisible();
     expect(main.queryByText(/^To-do · /)).toBeNull();
+  });
+
+  /* A to-do's comments stay on the record when Start makes it a work item
+     (cowork-server's cowork/factory/todos.py), and the work item's page lists
+     them with its history. */
+  it("lists the to-do's comments in the work item's Activity once Start makes it a work item, and reads them again on a comment frame", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    const comments = [
+      { id: 'c1', work_item_id: todoId, body: 'Seen twice on CI.', created_at: minutesAgo(30) },
+      { id: 'c2', work_item_id: todoId, body: 'Fails on Linux only.', created_at: minutesAgo(20) },
+    ];
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      const { pathname, searchParams } = new URL(String(url));
+      if (pathname.endsWith(`/factory/work-items/${todoId}/comments`)) return json({ comments });
+      if (pathname.endsWith(`/factory/work-items/${todoId}/events`)) {
+        return json({ items: [], as_of_seq: state.as_of_seq, epoch: Number(searchParams.get('epoch')), more: false });
+      }
+      if (searchParams.get('work_item_id') === todoId) return json({ sends: [] });
+      return original(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByText('Fails on Linux only.')).toBeInTheDocument();
+
+    const started = state.work_items.map((item, index) => index === todo
+      ? { ...item, item_type: 'work_item' as const, state: 'in_progress' as const } : item);
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: started }, 'work_item.changed');
+    /* The panel's Activity card: each comment one line, newest first, with no words. */
+    const panel = await main.findByRole('complementary');
+    const cardLines = () => Array.from(panel.querySelectorAll('[data-type="todoComment"] .factory-wi-event__text'), row => row.textContent);
+    await waitFor(() => expect(cardLines()).toEqual(['You commented · 20 min ago', 'You commented · 30 min ago']));
+    expect(panel.querySelector('.factory-wi-event__body')).toBeNull();
+    await userEvent.click(main.getByRole('tab', { name: 'Activity' }));
+    const view = main.getByRole('tabpanel');
+    const bodies = () => Array.from(view.querySelectorAll('[data-type="todoComment"] .factory-wi-event__body'), row => row.textContent);
+    expect(bodies()).toEqual(['Fails on Linux only.', 'Seen twice on CI.']);
+    expect(view).not.toHaveTextContent('Couldn’t load this work item’s activity.');
+
+    /* A comment another window added just before Start reaches this window after it. */
+    comments.push({ id: 'c3', work_item_id: todoId, body: 'Pinned the seed.', created_at: minutesAgo(10) });
+    state = { ...state, as_of_seq: state.as_of_seq + 1 };
+    await act(async () => {
+      for (const stream of Stream.instances) stream.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'work_item.comment_added', seq: state.as_of_seq, work_item_id: todoId, project_id: 'p1', data: { comment_id: 'c3' },
+      }) }));
+    });
+    await waitFor(() => expect(bodies()).toEqual(['Pinned the seed.', 'Fails on Linux only.', 'Seen twice on CI.']));
   });
 
   it("opens Capture's to-do as a to-do before the Inbox lists it, and shows it once the Inbox reads it", async () => {

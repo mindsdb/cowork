@@ -962,7 +962,7 @@ describe('an Agents row while the agent reads a tray send', () => {
     return {
       send_id: id, page_id: 'pg', project_id: 'p1', session_id: 'n1', agent_name: 'build-1', state, reason: null, note_count: 2,
       created_at: minutesAgo(9), updated_at: minutesAgo(4), read_at: null, answered_at: null, resolved_at: null, reply: null,
-      answered_version: null, closed: false, notes: [], ...more,
+      answered_version: null, closed: false, notes: [], work_item_id: null, sent_notes: [], sent_message: null, ...more,
     };
   }
   /* The window's open sends, as the store answers them. */

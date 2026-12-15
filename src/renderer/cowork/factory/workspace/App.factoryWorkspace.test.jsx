@@ -269,7 +269,12 @@ beforeEach(() => {
   spies.stopNow.mockReset();
   spies.stopAllNow.mockReset();
   window.localStorage.clear();
-  vi.stubGlobal('EventSource', class extends EventTarget { close() {} });
+  /* The window's stream opens on a later tick, as a connected Cowork's does,
+     so Close and Drop can start. A test of a down stream installs its own. */
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    constructor() { super(); setTimeout(() => this.onopen?.(), 0); }
+    close() {}
+  });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -802,7 +807,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await user.type(field, 'Updated import');
       expect(field).toHaveValue('Updated import');
       expect(screen.queryByRole('menuitemradio')).toBeNull();
-      expect(pane.queryByLabelText('Due')).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Due date' })).toBeNull();
       await user.keyboard('{Enter}');
       const renamed = await pane.findByRole('heading', { name: 'Updated import' });
       expect(patches).toEqual([[workItemUuid(2), { title: 'Updated import' }]]);
@@ -816,7 +821,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await user.keyboard('{Escape}');
       act(() => within(renamed).getByRole('button').focus());
       await user.keyboard('d');
-      expect(pane.getByLabelText('Due')).toBeVisible();
+      /* The Due calendar opens in a popover, which renders outside the pane. */
+      await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
       expect(pane.getByTitle('Rename (F2)')).toBeVisible();
@@ -855,6 +861,76 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await checkLifecycleKeys(row);
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
         ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
+    });
+  });
+
+  it('starts no Close or Drop from E or X while the stream is down or open without a fresh read, and starts them once it is live', async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() { super(); streams.push(this); }
+      close() {}
+    });
+    const user = userEvent.setup();
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const lifecycleRequests = [];
+    /* The read that follows the open waits until the test releases it, so
+       the stream is open but not yet live in between. */
+    let holdRead = false;
+    let releaseRead;
+    spies.inboxState = fourGroups();
+    const itemId = spies.inboxState.work_items[0].id;
+    await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (holdRead && path.endsWith('/factory/state')) {
+        holdRead = false;
+        const read = answer(spies.inboxState);
+        return new Promise(resolve => { releaseRead = () => resolve(read); });
+      }
+      if (options?.method === 'POST' && ['/done', '/drop'].some(action => path.endsWith('/factory/work-items/' + itemId + action))) {
+        lifecycleRequests.push(path);
+        return answer({
+          kind: 'transition', needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
+          running_agents: [{ work_item_id: itemId, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'checked-a', undo_token: null,
+        });
+      }
+      return normalRead(url, options);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      fireEvent.click(inboxRow());
+      const row = await within(await screen.findByTestId('factory-work-items')).findByRole('button', { name: 'A asks' });
+      await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+
+      for (const key of ['e', 'x']) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+      }
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lifecycleRequests).toEqual([]);
+
+      holdRead = true;
+      await act(async () => { for (const stream of streams) stream.onopen?.(); });
+      await waitFor(() => expect(releaseRead).toBeTypeOf('function'));
+      for (const key of ['e', 'x']) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+      }
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lifecycleRequests).toEqual([]);
+
+      await act(async () => { releaseRead(); });
+      for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+        const dialog = await screen.findByRole('dialog', { name: action + ' A asks?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      }
+      expect(lifecycleRequests).toEqual(['done', 'drop'].map(action => '/api/v1/factory/work-items/' + itemId + '/' + action));
     });
   });
 

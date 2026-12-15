@@ -43,6 +43,7 @@ function sendsRow(notes: readonly TraySendRowNote[] = NOTES, state: TraySendRow[
     send_id: 'send-1', page_id: 'pg', project_id: 'auth', session_id: SESSION, agent_name: 'Build', state,
     reason: 'input_not_clear', note_count: notes.length, created_at: '2026-12-09T10:01:00Z', updated_at: '2026-12-09T10:01:00Z',
     read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false, notes,
+    work_item_id: null, sent_notes: notes, sent_message: null,
   };
 }
 

@@ -6,7 +6,8 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, canMoveWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
+  agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
@@ -969,5 +970,13 @@ describe('canMoveWorkItem', () => {
     const item = workItem(30, { item_type, state });
     expect(canMoveWorkItem(item, 'done')).toBe(done);
     expect(canMoveWorkItem(item, 'drop')).toBe(drop);
+  });
+});
+
+describe('isOpenWorkItem', () => {
+  it('counts a Draft and an item in progress as open, and Remind me later takes just those', () => {
+    const states = ['draft', 'in_progress', 'done', 'dropped', 'combined'] as const;
+    expect(states.map(state => isOpenWorkItem({ state }))).toEqual([true, true, false, false, false]);
+    expect(states.map(state => canRemindWorkItem({ state }))).toEqual([true, true, false, false, false]);
   });
 });
