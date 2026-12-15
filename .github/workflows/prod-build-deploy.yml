@@ -105,10 +105,28 @@ jobs:
       shell_version: ${{ needs.auto-release.outputs.version }}
     secrets: inherit
 
+  publish-apt-repo:
+    # Adds this release's two Linux .debs to the signed apt repository. It needs
+    # both installer uploads, so a failed architecture publishes nothing. No job
+    # but notify waits on it: a failed apt publish alerts the channel, and never
+    # holds the UI bundle or the release smoke.
+    needs: [auto-release, build-installers]
+    permissions:
+      contents: read
+      id-token: write # the installer upload role, assumed over OIDC by its prepare and upload jobs
+    uses: ./.github/workflows/publish-apt-repo.yml
+    with:
+      amd64_download_url: ${{ needs.build-installers.outputs.linux_amd64_download_url }}
+      arm64_download_url: ${{ needs.build-installers.outputs.linux_arm64_download_url }}
+    # The one secret it reads. Its value lives in the `apt-publish` environment
+    # only, which wins over the caller's; the caller passes just the name.
+    secrets:
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+
   notify:
     # Alert the eng channel if ANY job in the prod pipeline fails — the tag, the
-    # image, the installers, the public-download smoke, the UI publish, or the
-    # document preview suite. A called workflow reports failure when any job
+    # image, the installers, the public-download smoke, the UI publish, the apt
+    # repository, or the document preview suite. A called workflow reports failure when any job
     # inside it failed, so the entries below cover the whole graph.
     # One job covers both outcomes: a `uses:` job cannot branch on status, so
     # the aggregate result picks the failed or recovered message, and a
@@ -117,7 +135,7 @@ jobs:
     # It cannot cover a run that never started (`startup_failure`, zero jobs) —
     # there is no job to put it in. pipeline-watchdog.yml covers that from outside.
     needs:
-      [run-unit-tests, document-preview, build-deploy, auto-release, build-installers, release-smoke, publish-ui]
+      [run-unit-tests, document-preview, build-deploy, auto-release, build-installers, release-smoke, publish-ui, publish-apt-repo]
     if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') }}
     permissions:
       contents: read

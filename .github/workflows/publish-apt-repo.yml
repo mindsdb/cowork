@@ -31,7 +31,8 @@ on:
         type: string
     secrets:
       # The value lives only in the `apt-publish` environment, which the sign
-      # job names. A caller passes the name with `secrets: inherit`. Optional,
+      # job names. A caller passes the name, as
+      # `APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}`. Optional,
       # because sign-release.sh already refuses an empty key, while a failed
       # `required` check would reject the whole calling run at startup.
       APT_SIGNING_KEY:
