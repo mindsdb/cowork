@@ -31,7 +31,9 @@ import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
+import {
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
+} from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { suggestedPick, suggestionHolds } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
@@ -78,6 +80,10 @@ interface StartDraft {
    *  suggestion for the to-do leaves as they are, even one that arrives
    *  while the box is open. */
   ownPicks?: OwnPicks;
+  /** The box is typing the prepare line for the receipt's work item: it
+   *  saves this right before the line goes, and drops the draft right after,
+   *  so a draft that still holds it can't say whether the line went. */
+  prepareTyped?: boolean;
 }
 
 interface OwnPicks {
@@ -313,6 +319,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         kindPicked: draft.kindPicked === true || undefined,
+        prepareTyped: draft.prepareTyped === true || undefined,
         ownPicks: draft.ownPicks && typeof draft.ownPicks === 'object'
           ? { ...(draft.ownPicks.model === true && { model: true }), ...(draft.ownPicks.effort === true && { effort: true }) } : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
@@ -462,6 +469,10 @@ function StartDraftForm({
   const shownKind = opening ? opening.work_kind : draftKind;
   const flow = shownKind ? flowFor(shownKind) : [];
   const firstAgent = flow[0] ?? 'start_work';
+  /* Only Start work's card waits while the coordinator prepares the work
+     item: PR review's first agent and Fix my PR's Review start on the box's
+     click, as the sidecar records their go whatever the box sends. */
+  const startsStartWork = firstAgent === 'start_work';
   /* Fix my PR's first agent, Review, takes the PR's branch at its launch
      (makesBranch). The work item exists only once the click's create
      answers, so the box checks the branch only after the branch route
@@ -600,8 +611,10 @@ function StartDraftForm({
         || (changes.pick.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login'))) {
         const selectedHarness = changes.pick.harness ?? 'claude_code';
         const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
+        /* A switch of sign-in keeps the harness and the picks, so the model
+           and the effort the user picked stay over a suggestion. */
         if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening ? changes.pick : DEFAULT_START_PICK,
-          manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: undefined,
+          manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : undefined,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
       } else if (changes.pick && draftOpening) {
         save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening,
@@ -677,23 +690,39 @@ function StartDraftForm({
       signal.throwIfAborted();
     }
     /* The coordinator prepares the new work item when it runs after the
-       step and takes typed text, and the box doesn't start a to-do it
-       already suggested picks for. Otherwise Start work starts at once. */
-    const prepares = confirmed !== null && brought && suggestion === null
+       step and takes typed text, the first agent is Start work, and the box
+       doesn't start a to-do it already suggested picks for. Otherwise the
+       first agent starts at once. */
+    const prepares = confirmed !== null && brought && startsStartWork && suggestion === null
       && coordinatorTakesLine(confirmed, watchLevelOf(confirmed.coordinator?.session_id));
     const prepareTo = prepares ? confirmed.coordinator?.session_id ?? await coordinatorSession(projectId, signal) : null;
     signal.throwIfAborted();
-    const request = latest.request ?? startRequestBody({
+    let request = latest.request ?? startRequestBody({
       projectId, text: latest.text, kind: draftKind, pick, opening: draftOpening, memoryLevel: memory_level,
       updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
       coordinatorPrepares: prepareTo !== null,
     });
-    const preparing = request.coordinator_prepares === true;
+    /* Whether this click sends again the request an earlier click sent. */
+    let replay = latest.request !== null;
     let receipt = latest.receipt;
     if (!receipt) {
-      if (!latest.request) save({ ...latest, projectId, pick, request, kind: request.work_kind });
+      if (!replay) save({ ...latest, projectId, pick, request, kind: request.work_kind });
+      const label = project ? project.display_name || project.name : '';
       try {
-        receipt = await createStartWorkItem(request, signal, project ? project.display_name || project.name : '');
+        try {
+          receipt = await createStartWorkItem(request, signal, label);
+        } catch (error) {
+          /* The project has no coordinator session at all, so none can
+             prepare the work item, and the sidecar made nothing. The click
+             starts Start work at once, as when the coordinator can't start:
+             one new request that records the go takes the refused one's
+             place in the draft, so no later click sends the refused body. */
+          if (signal.aborted || !(error instanceof NoCoordinatorRefused) || !request.coordinator_prepares) throw error;
+          request = withoutPreparing(request);
+          replay = false;
+          save({ ...latest, projectId, pick: request.pick, request, kind: request.work_kind });
+          receipt = await createStartWorkItem(request, signal, label);
+        }
       } catch (error) {
         /* Only a definitive refusal releases this submission for editing. A
            lost success reply must replay precisely the same request,
@@ -703,10 +732,11 @@ function StartDraftForm({
            closed stays, with Start off, so the next click can't make a new
            work item beside it. */
         if (!signal.aborted) {
-          if (!latest.request && error instanceof StartCreateRefused) {
+          if (!replay && error instanceof StartCreateRefused) {
             const refusal = error.refusal;
-            save(refusal === 'todo_gone' ? withoutTodo(latest)
-              : isOneOf(UPDATE_PAGE_REFUSALS, refusal) ? { ...latest, updatePageId: undefined } : latest);
+            const released = { ...latest, request: null };
+            save(refusal === 'todo_gone' ? withoutTodo(released)
+              : isOneOf(UPDATE_PAGE_REFUSALS, refusal) ? { ...released, updatePageId: undefined } : released);
             if (refusal === 'not_a_draft_todo' && latest.workItemId !== undefined) {
               setRefusedTodo(latest.workItemId);
               return null;
@@ -730,8 +760,9 @@ function StartDraftForm({
       // An ambiguous request can have been accepted and reopened elsewhere.
       // Render that opening before a new click authorizes it, even with identical picks.
       // A request the coordinator prepares records no go, so its card waits either way.
-      if (latest.request && !preparing) throw new StartRequestError(t('startBox.proposalChanged'));
+      if (replay && !request.coordinator_prepares) throw new StartRequestError(t('startBox.proposalChanged'));
     }
+    const preparing = request.coordinator_prepares === true;
     try {
       const actual = await readFirstStart(receipt.id, signal);
       signal.throwIfAborted();
@@ -740,16 +771,26 @@ function StartDraftForm({
         throw new StartRequestError(t('startBox.proposalChanged'));
       }
       /* The sidecar opened Start work's card with no go: the coordinator
-         gets the prepare line once, and the user's Start on the card starts
-         Start work. An answered ask means the sidecar recorded the go, as
-         for a to-do that holds a suggestion, so Start work starts here. */
-      if (preparing && actual.state === 'open' && !opening) {
-        const sessionId = prepareTo ?? await coordinatorSession(projectId, signal);
-        if (sessionId) void askCoordinator({ sessionId, box: 'coordinator_prepare', workItemId: receipt.id });
+         gets the prepare line once, the box opens the work item, and the
+         user's Start on the card starts Start work. A click that lost this
+         read, or a box that opens again on its saved receipt, finishes the
+         step on its next click. The box types the line and drops the draft
+         in one step, so a saved draft with the receipt and no `prepareTyped`
+         never typed it. A draft with `prepareTyped` lost its drop, so the
+         box can't know whether the line went: it opens the work item and
+         types nothing. A card whose go the work item's page recorded since
+         needs no line either. On a first click, an answered ask means the
+         sidecar recorded the go, so the first agent starts here. */
+      if (preparing && (actual.state === 'open' || replay)) {
+        if (actual.state === 'open' && !current.current.prepareTyped) {
+          const sessionId = prepareTo ?? await coordinatorSession(projectId, signal);
+          signal.throwIfAborted();
+          save({ ...current.current, prepareTyped: true });
+          if (sessionId) void askCoordinator({ sessionId, box: 'coordinator_prepare', workItemId: receipt.id });
+        }
         prepared(receipt.id);
         return null;
       }
-      if (preparing && latest.request) throw new StartRequestError(t('startBox.proposalChanged'));
       if (actual.state === 'open') {
         if (!opening || opening.state !== 'open' || action) throw new StartRequestError(t('startBox.proposalChanged'));
         await postFirstStartAnswer(receipt.id, actual.ask_id, {
@@ -808,8 +849,9 @@ function StartDraftForm({
     ? t(coordinatorStep.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
     : null;
   /* Whenever the coordinator will prepare the new work item: it takes typed
-     text, and the to-do this box starts holds no suggestion of its. */
-  const prepareLine = coordinator.read && !draft.request && suggestion === null
+     text, the first agent is Start work, and the to-do this box starts holds
+     no suggestion of its. */
+  const prepareLine = coordinator.read && !draft.request && startsStartWork && suggestion === null
     && coordinatorTakesLine(coordinator.read, watchLevelOf(coordinator.read.coordinator?.session_id))
     ? t('startBox.coordinator.prepares', { project: projectLabel }) : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
@@ -878,7 +920,7 @@ function StartDraftForm({
         </span>}
         {/* A to-do's Start turns that to-do into the work item, and its note
             lives in its project, so the box offers that project alone. */}
-        {kindTagged && <span id={kindTagId} hidden>{t('startBox.suggested') + '. ' + suggestionTip}</span>}
+        {kindTagged && <span id={kindTagId} hidden>{t('startBox.suggestedTip', { tip: suggestionTip })}</span>}
         <span className="factory-start__project">
           <ProjectPicker projects={draft.workItemId && project ? [project] : projects} project={project}
             onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />

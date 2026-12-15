@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Vorgeschlagen",
+    "suggestedTip": "Vorgeschlagen. {tip}",
+    "selectedSuggested": "Ausgewählt: {level} · Vorgeschlagen",
+    "selectedSuggestedTip": "Ausgewählt: {level} · Vorgeschlagen. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Vorgaben für diese Arbeitsart",
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",

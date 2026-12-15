@@ -45,7 +45,7 @@ import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLa
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { isAntonReopenReason } from '../../../../shared/factory-contract';
+import { isOneOf } from '../../../../shared/factory-contract';
 import './ask-cards.css';
 import '../start/start-box.css';
 
@@ -699,8 +699,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const proposalShown = proposal !== null && !tabOnly && !ask.secret && !history;
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
-  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && !isAntonReopenReason(ask.launch_failure_reason)
-    && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
+  const launchNote = open && ask.kind === 'next_agent' && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;

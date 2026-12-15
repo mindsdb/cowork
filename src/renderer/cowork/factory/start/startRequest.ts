@@ -1,7 +1,7 @@
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
+  FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
   type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
 } from '../../../../shared/factory-contract';
@@ -34,6 +34,14 @@ export class StartSignInRequired extends StartCreateRefused {
 
 export class MindsHubCostRecordsPending extends StartCreateRefused {
   constructor() { super(t('mindsHubLaunch.costPending')); }
+}
+
+/* The sidecar refused a Start that asks for no go, since the project has no
+   coordinator session at all to prepare the work item, and made nothing. The
+   Start box sends the Start again without the wait, as when the coordinator
+   can't start. */
+export class NoCoordinatorRefused extends StartCreateRefused {
+  constructor(project: string) { super(t('startBox.coordinator.missed', { project })); }
 }
 
 /* The sidecar refused a Fix my PR because of the pasted PR. The Start box
@@ -77,6 +85,12 @@ export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest 
   };
 }
 
+/** The same Start as `request` with no wait for the coordinator: a new
+    request id, so the sidecar takes it as a new click, and the go recorded. */
+export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequest {
+  return { ...request, request_id: crypto.randomUUID(), coordinator_prepares: false };
+}
+
 /* With no kind, cowork-server's `resolve_start_prefill` skips the
    kind-of-work table and answers the project's, the user's or the harness's
    defaults. */
@@ -103,7 +117,7 @@ export async function readStartPrefill(projectId: string, kind: WorkKind | null,
    its note's. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | 'mindshub_cost_records_pending' | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
+  | 'mindshub_cost_records_pending' | typeof NO_COORDINATOR | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
 
 export function startRefusal(status: number, text: string, todoStart = false): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
@@ -112,6 +126,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   const noteRefusal = TODO_NOTE_REFUSALS.find(code => code === reason);
   if (todoStart && status === 409 && noteRefusal) return noteRefusal;
   if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
+  if (status === 409 && reason === NO_COORDINATOR) return NO_COORDINATOR;
   const prRefusal = PR_FIX_REFUSALS.find(code => code === reason);
   if (status === 409 && prRefusal) return prRefusal;
   if (reason === 'start_request_conflict') return 'request_conflict';
@@ -127,6 +142,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
 
 const CREATE_REFUSALS: Record<StartRefusal, string> = {
   mindshub_cost_records_pending: 'mindsHubLaunch.costPending',
+  no_coordinator: 'startBox.coordinator.missed',
   request_conflict: 'startBox.errors.existingItem',
   sign_in: 'startBox.errors.signIn',
   reopen: 'startBox.errors.reopen',
@@ -158,6 +174,7 @@ function createRefusal(status: number, text: string, project: string, todoStart:
   const refusal = startRefusal(status, text, todoStart);
   if (refusal === 'sign_in') return new StartSignInRequired();
   if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
+  if (refusal === NO_COORDINATOR) return new NoCoordinatorRefused(project);
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));
   const prRefusal = PR_FIX_REFUSALS.find(code => code === refusal);

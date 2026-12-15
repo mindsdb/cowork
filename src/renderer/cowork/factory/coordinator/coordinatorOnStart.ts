@@ -142,8 +142,9 @@ export async function bringCoordinator(projectId: string, step: CoordinatorStep,
 }
 
 export interface CoordinatorOnStart {
-  /* What the last read found, or null before it answers, after a read that
-     failed, in a shell that runs no Claude Code tab, and with no project. */
+  /* What the last read found, or null before it answers, in a shell that
+     runs no Claude Code tab, and with no project. A read that fails reads as
+     no step and no coordinator. */
   readonly read: CoordinatorRead | null;
   /* Reads the coordinator again, as after a Start. */
   readonly reload: () => void;
@@ -151,9 +152,10 @@ export interface CoordinatorOnStart {
      only on the step the tooltip shows, so when the step changed since, the
      tooltip shows the new one and the answer is null. A read that fails
      answers the tooltip's step with no coordinator, so the click brings what
-     the tooltip named and prepares nothing. With no project, or in a shell
-     that runs no Claude Code tab, it answers no step at once, so such a Start
-     waits on no read. */
+     the tooltip named, and the coordinator prepares the work item only when
+     that step starts one (coordinatorTakesLine): a resume, or no step,
+     prepares nothing. With no project, or in a shell that runs no Claude Code
+     tab, it answers no step at once, so such a Start waits on no read. */
   readonly confirm: (shown: CoordinatorStep | null, signal: AbortSignal) => Promise<CoordinatorRead | null>;
 }
 

@@ -34,20 +34,34 @@ export function modelMenu(models: readonly ModelPickerSource[], meta: StartCatal
   };
 }
 
-/* True when the sidecar stored the menu (204). A refusal or a failed send is
-   logged, and the next catalog change or stream open sends it again. */
+/* How long a PUT waits for the sidecar's answer before it gives up, so a
+   PUT the sidecar never answers doesn't hold every later menu. */
+export const MODEL_MENU_PUT_TIMEOUT_MS = 30_000;
+
+/* True when the sidecar stored the menu (204). A refusal, a failed send or
+   one with no answer in time is logged, and the next catalog change or
+   stream open sends it again. */
 export async function putModelMenu(menu: FactoryModelMenu): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MODEL_MENU_PUT_TIMEOUT_MS);
   try {
     const response = await authFetch(factoryRouteUrl(FACTORY_MODEL_MENU_PATH).href, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu), signal: controller.signal,
     });
     if (response.ok) return true;
     diagnostic(LOGGER, 'WARNING', 'factory_model_menu_refused', { status: response.status });
   } catch {
     diagnostic(LOGGER, 'WARNING', 'factory_model_menu_unsent');
+  } finally {
+    clearTimeout(timer);
   }
   return false;
 }
+
+/* The window's PUTs, one after another: the sidecar keeps the menu it
+   stores last, so each PUT goes only once the one before it answered, and a
+   later menu always wins over an earlier one. putModelMenu never throws. */
+let sending: Promise<unknown> = Promise.resolve();
 
 /* Sends the menu while Factory is on and the shell runs Claude Code tabs:
    once for each list of models and levels, and again at each stream open
@@ -59,6 +73,7 @@ export function useModelMenuSync({ enabled, models, modelMeta, streamOpens }: St
   const body = enabled && factoryLaunch.supportsHostedClaude() ? JSON.stringify(modelMenu(models ?? [], modelMeta)) : null;
   useEffect(() => {
     if (body === null) return;
-    void putModelMenu(JSON.parse(body) as FactoryModelMenu);
+    const menu = JSON.parse(body) as FactoryModelMenu;
+    sending = sending.then(() => putModelMenu(menu));
   }, [body, streamOpens]);
 }

@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggerito",
+    "suggestedTip": "Suggerito. {tip}",
+    "selectedSuggested": "Selezionato: {level} · Suggerito",
+    "selectedSuggestedTip": "Selezionato: {level} · Suggerito. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Impostazioni predefinite per questo tipo di lavoro",
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",

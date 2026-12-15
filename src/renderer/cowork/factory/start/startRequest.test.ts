@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, startRequestBody } from './startRequest';
+import {
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody,
+} from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -130,6 +132,23 @@ it.each([
   expect(error.message).toBe(message);
   expect(error.refusal).toBeNull();
   expect(authFetch).toHaveBeenCalledOnce();
+});
+
+/* The sidecar refuses a Start that asks for no go on a project with no
+   coordinator session, and makes nothing, so the refusal is definite: the
+   Start box sends the Start again without the wait. Another status with the
+   same reason stays an ambiguous failure. */
+it('reads a 409 no_coordinator as a definite refusal that made nothing', async () => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(NoCoordinatorRefused);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.message).toBe('Alpha’s coordinator didn’t start.');
+  expect(startRefusal(409, JSON.stringify({ reason: 'no_coordinator' }))).toBe('no_coordinator');
+  expect(startRefusal(500, JSON.stringify({ reason: 'no_coordinator' }))).toBeNull();
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 500 }));
+  const other = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(other).not.toBeInstanceOf(StartCreateRefused);
 });
 
 it('reads a PR refusal only from a 409', async () => {

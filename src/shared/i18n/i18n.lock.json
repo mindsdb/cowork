@@ -152183,6 +152183,74 @@
       "text": "50c889fa2194"
     }
   },
+  "factory:startBox.selectedSuggested": {
+    "de": {
+      "from": "2b90b4f396b9",
+      "text": "25f522afd9b0"
+    },
+    "es": {
+      "from": "2b90b4f396b9",
+      "text": "070872fa7c59"
+    },
+    "fr": {
+      "from": "2b90b4f396b9",
+      "text": "dc5bc3b98a37"
+    },
+    "it": {
+      "from": "2b90b4f396b9",
+      "text": "4b9aaa6ed70f"
+    },
+    "ja": {
+      "from": "2b90b4f396b9",
+      "text": "f072c5f5d6cb"
+    },
+    "ko": {
+      "from": "2b90b4f396b9",
+      "text": "50d6a96c68dd"
+    },
+    "pt-BR": {
+      "from": "2b90b4f396b9",
+      "text": "3793c45d0f4d"
+    },
+    "zh-CN": {
+      "from": "2b90b4f396b9",
+      "text": "b11d2c82accb"
+    }
+  },
+  "factory:startBox.selectedSuggestedTip": {
+    "de": {
+      "from": "36a5ccb1f784",
+      "text": "4789e3750d0a"
+    },
+    "es": {
+      "from": "36a5ccb1f784",
+      "text": "57faa6ced9b5"
+    },
+    "fr": {
+      "from": "36a5ccb1f784",
+      "text": "be59ff9bf528"
+    },
+    "it": {
+      "from": "36a5ccb1f784",
+      "text": "f236345ad7b0"
+    },
+    "ja": {
+      "from": "36a5ccb1f784",
+      "text": "8e67a1e766e7"
+    },
+    "ko": {
+      "from": "36a5ccb1f784",
+      "text": "d6469bb0a347"
+    },
+    "pt-BR": {
+      "from": "36a5ccb1f784",
+      "text": "119fb9b79480"
+    },
+    "zh-CN": {
+      "from": "36a5ccb1f784",
+      "text": "7312080f0c12"
+    }
+  },
   "factory:startBox.start": {
     "de": {
       "from": "e4bb9f1ece9a",
@@ -152249,6 +152317,40 @@
     "zh-CN": {
       "from": "93b63bab4c3a",
       "text": "abee4974732a"
+    }
+  },
+  "factory:startBox.suggestedTip": {
+    "de": {
+      "from": "b2082812f936",
+      "text": "0da3fd6acadb"
+    },
+    "es": {
+      "from": "b2082812f936",
+      "text": "a047c728ca39"
+    },
+    "fr": {
+      "from": "b2082812f936",
+      "text": "46ec8cd7f87f"
+    },
+    "it": {
+      "from": "b2082812f936",
+      "text": "880e5f6f1165"
+    },
+    "ja": {
+      "from": "b2082812f936",
+      "text": "15f592d4cb65"
+    },
+    "ko": {
+      "from": "b2082812f936",
+      "text": "34af9c7d962f"
+    },
+    "pt-BR": {
+      "from": "b2082812f936",
+      "text": "a047c728ca39"
+    },
+    "zh-CN": {
+      "from": "b2082812f936",
+      "text": "5773a033b4e4"
     }
   },
   "factory:startBox.title": {

@@ -221,16 +221,16 @@ export function EffortPill({ label, labelledBy, shown, selected, suggested, tip,
 }) {
   const { t } = useTranslation('factory');
   const description = useId();
-  const tag = suggested ? t('startBox.suggested') : null;
   return <>
     <Menu ariaLabel={label} side="bottom" items={items}
       trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={disabled}
         aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} aria-describedby={description}>
         <span>{shown}</span>
-        {tag && <SuggestedTag tip={tip} />}<ChevronDown size={12} aria-hidden />
+        {suggested && <SuggestedTag tip={tip} />}<ChevronDown size={12} aria-hidden />
       </button>} />
     {/* The button's description: hidden, so it stays out of the button's own text. */}
-    <span id={description} hidden>{t('shell:ui.select.selected', { label: selected + (tag ? ' · ' + tag : '') })}{tag && tip ? ' ' + tip : ''}</span>
+    <span id={description} hidden>{!suggested ? t('shell:ui.select.selected', { label: selected })
+      : tip ? t('startBox.selectedSuggestedTip', { level: selected, tip }) : t('startBox.selectedSuggested', { level: selected })}</span>
   </>;
 }
 
@@ -386,7 +386,8 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
           changeModel(value === DEFAULT ? null : value);
         }
       }} />
-    {modelTagged && <span id={modelDescription} hidden>{t('startBox.suggested') + (coordinatorTags?.tip ? '. ' + coordinatorTags.tip : '')}</span>}
+    {modelTagged && <span id={modelDescription} hidden>
+      {coordinatorTags?.tip ? t('startBox.suggestedTip', { tip: coordinatorTags.tip }) : t('startBox.suggested')}</span>}
     {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
     {(levels.length > 0 || pick.effort || harnessLocked) && <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
       shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}

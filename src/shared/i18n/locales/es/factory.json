@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Sugerido",
+    "suggestedTip": "Sugerido. {tip}",
+    "selectedSuggested": "Seleccionado: {level} · Sugerido",
+    "selectedSuggestedTip": "Seleccionado: {level} · Sugerido. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Valores predeterminados para este tipo de trabajo",
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",

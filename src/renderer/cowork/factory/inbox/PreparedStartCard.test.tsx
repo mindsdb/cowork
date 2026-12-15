@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactorySkillPreview, WorkItemSuggestion, WorkKind } from '../../../../shared/factory-contract';
+import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
 import type { ResolvedStartPrefill } from '../start/firstStart';
@@ -12,6 +13,7 @@ const host = vi.hoisted(() => ({
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(), projectChecks: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
   heldSetup: vi.fn(async () => null), launch: vi.fn(), onOpened: vi.fn(() => () => {}), agents: async () => [],
   readPermission: vi.fn<() => Promise<ClaudePermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
+  mindshubNotices: vi.fn(async () => []),
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 /* The Project's repositories, which the card's Start reads first. */
@@ -35,6 +37,8 @@ vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../wor
 vi.mock('../coordinator/askCoordinator', () => ({ askCoordinator: vi.fn() }));
 
 import { authFetch } from '../../api';
+import { checksTab, openDetails } from '../asks/askRowsTesting';
+import { forgetSpawnChecks } from '../start/spawnChecks';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { readStartPrefill } from '../start/startRequest';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
@@ -94,6 +98,7 @@ const line = () => within(card()).queryByText('coord-auth suggests these picks')
 
 beforeEach(() => {
   resetFactoryVersionStoreForTests();
+  forgetSpawnChecks();
   openSettings.mockReset();
   openLibrary.mockReset();
   preview = CLEAR;
@@ -333,17 +338,98 @@ describe('Start work’s card on a prepared work item', () => {
     expect(answer).not.toHaveBeenCalled();
   });
 
-  it('sends the go to the ask that reopened on the suggested kind', async () => {
+  /* The main flow: a Start with no kind, the coordinator suggests Small fix,
+     and the user's Start sets it. The sidecar reopens the ask on Small fix
+     with `launch_failure_reason` "work_kind_changed", and the card stays to
+     send the go it held. */
+  it('sends the go on the suggested picks to the ask the sidecar reopened on the suggested kind', async () => {
     const view = show(null, suggestion());
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
+    expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledOnce());
-    const reopened = firstStart('small_fix', { opened_seq: 13 });
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { work_kind: 'small_fix' }));
+    expect(answer).not.toHaveBeenCalled();
+    const reopened = firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' });
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
       workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: suggestion() }} live />);
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
       pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false, ask_first: true } }, checked));
+    /* The reopened ask is still the card, never a row beside it. */
+    expect(card()).toBeVisible();
+    expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
+  });
+
+  /* Start work picks the kind as it hands off, so "Start work picks" clears
+     the kind the Start box set before the go, and the go waits for the ask
+     the sidecar reopens with no kind. */
+  it('clears the work item’s kind when the user picks no kind, and sends the go to the ask that reopened with none', async () => {
+    const user = userEvent.setup();
+    const view = show('debug', null);
+    await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
+    await user.click(kindPill());
+    await user.click(await screen.findByRole('option', { name: 'Start work picks' }));
+    await waitFor(() => expect(effort()).toHaveTextContent(/^High$/));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { work_kind: null }));
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender(<WorkItemStartAsks asks={[firstStart(null, { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })]} answer={answer}
+      storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
+      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: null, suggestion: null }} live />);
+    await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
+      pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, ask_first: true } }, checked));
+  });
+
+  /* A Codex tab's spawn reads the config of the folder Codex starts in, after
+     the go, and the checks before the go never read it. When the spawn
+     refuses, the sidecar reopens the ask as `spawn_failed`, which shows as
+     the ask's row, and the row shows the checks and holds Start until a Retry. */
+  it('keeps the checks a Codex tab’s spawn refused after its go, for the reopened ask’s row', async () => {
+    const codexRow: ResolvedStartPrefill = { prefill_source: 'kind_of_work_table',
+      prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(codexRow);
+    const refused: LaunchResult = { ok: false, refusal: { code: 'spawn_checks',
+      checks: [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }] } };
+    answer.mockResolvedValue(refused);
+    const view = show('small_fix', null);
+    await waitFor(() => expect(within(card()).getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible());
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toMatchObject({ harness: 'codex_tab' });
+    const reopened = firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'spawn_failed',
+      proposal: { flow_agent: 'start_work', work_kind: 'small_fix', harness: 'codex_tab', launch_mode: null, model: null, effort: null,
+        ultracode: false, start_line: 'Start work on the work item.', proposed_by_session_id: null, proposed_by_name: null } });
+    view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
+      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Start work' })).toBeNull());
+    const details = await openDetails();
+    checksTab();
+    expect(await details.findByText('Codex’s config.toml has its own server named cowork')).toBeVisible();
+    await act(async () => { await Promise.resolve(); });
+    expect(details.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  /* The user's own login or MindsHub wins over the row's, as in the Start box. */
+  it.each([
+    ['from the row’s own login to MindsHub', 'own_login', 'Claude · your sign-in', 'Claude · MindsHub', { launch_mode: 'mindshub' }],
+    ['from the row’s MindsHub to the user’s own login', 'mindshub', 'Claude · MindsHub', 'Claude · your sign-in', {}],
+  ] as const)('shows a switch %s and starts on the picked path', async (_label, rowMode, shown, picked, sent) => {
+    const user = userEvent.setup();
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...ROWS.small_fix, prefill: { ...ROWS.small_fix.prefill, launch_mode: rowMode } });
+    show('small_fix', null);
+    await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
+    await user.click(within(card()).getByRole('button', { name: `Agents ${shown}` }));
+    await user.click(await screen.findByRole('menuitemradio', { name: picked }));
+    expect(within(card()).getByRole('button', { name: `Agents ${picked}` })).toBeVisible();
+    expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
+    expect(effort()).toHaveTextContent(/^Medium$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false, ask_first: true, ...sent });
   });
 
   it('says so when the kind change fails, turns Start on again, and leaves nothing waiting once the page closes', async () => {
@@ -371,12 +457,16 @@ describe('Start work’s card on a prepared work item', () => {
     expect(answer).not.toHaveBeenCalled();
   });
 
-  /* A reopened ask after a failed launch keeps its row, which says why. */
+  /* A reopened ask after a failed launch keeps its row, which says why. A
+     kind change reopens the ask with no go, so it stays the card. */
   it.each([
     ['a failed launch', { launch_failure_reason: 'permission_changed' as const }, false],
+    ['a spawn that failed', { launch_failure_reason: 'spawn_failed' as const }, false],
+    ['a reopen for a reason this build doesn’t know', { launch_failure_reason: 'other' as const }, false],
     ['a hand-off', { handoff: { kind: 'next' as const } as FactoryAsk['handoff'] }, false],
     ['an answered ask', { state: 'answered' as const }, false],
     ['the Start box’s own open first start', {}, true],
+    ['the first start reopened on a new kind', { launch_failure_reason: 'work_kind_changed' as const }, true],
   ])('takes %s as a prepared Start: %s', (_label, fields, prepared) => {
     expect(isPreparedStart(firstStart(null, fields))).toBe(prepared);
   });

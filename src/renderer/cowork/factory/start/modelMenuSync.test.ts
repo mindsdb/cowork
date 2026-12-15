@@ -9,7 +9,7 @@ vi.mock('../../../platform/host', async importOriginal => ({
 }));
 
 import { FACTORY_MODEL_MENU_PATH } from '../../../../shared/factory-contract';
-import { useModelMenuSync } from './modelMenuSync';
+import { MODEL_MENU_PUT_TIMEOUT_MS, useModelMenuSync } from './modelMenuSync';
 
 const URL = 'http://127.0.0.1:26866/api/v1/factory/model-menu';
 const CATALOG = [
@@ -80,6 +80,55 @@ describe('the model menu sync', () => {
     view.rerender({ models: [...CATALOG, HAIKU], streamOpens: 2 });
     await vi.waitFor(() => expect(puts()).toHaveLength(3));
     expect(puts()[2]).toEqual(puts()[1]);
+  });
+
+  /* The sidecar keeps the menu of the PUT it stores last. A slow first PUT
+     answers after a later one would, so each PUT waits for the one before it
+     to answer, and the later menu always wins. */
+  it('sends each menu only after the PUT before it answered, so the later menu is the one the sidecar keeps', async () => {
+    let kept: unknown = null;
+    const held: (() => void)[] = [];
+    api.authFetch.mockImplementation((_url: string, init: RequestInit) => new Promise(resolve => {
+      held.push(() => {
+        kept = JSON.parse(String(init.body));
+        resolve({ ok: true, status: 204 });
+      });
+    }));
+    /* The sidecar answers the PUTs it holds, the newest first. */
+    const answerHeld = () => { for (const answer of held.splice(0).reverse()) answer(); };
+    const view = renderHook((props: { models: typeof CATALOG }) => useModelMenuSync({ enabled: true, streamOpens: 1, ...props }),
+      { initialProps: { models: CATALOG } });
+    await vi.waitFor(() => expect(puts()).toHaveLength(1));
+    view.rerender({ models: [...CATALOG, HAIKU] });
+    await new Promise(resolve => { setTimeout(resolve, 0); });
+    answerHeld();
+    await vi.waitFor(() => expect(puts()).toHaveLength(2));
+    answerHeld();
+    await vi.waitFor(() => expect(kept).toEqual(puts()[1]));
+    expect(puts()[1].models).toContainEqual({ id: 'claude-haiku-5-5', efforts: [] });
+  });
+
+  /* A PUT the sidecar never answers gives up in time, so it never holds the
+     later menus behind it. */
+  it('sends the next menu once a PUT the sidecar never answers gives up', async () => {
+    vi.useFakeTimers();
+    try {
+      api.authFetch.mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      }));
+      const view = renderHook((props: { models: typeof CATALOG }) => useModelMenuSync({ enabled: true, streamOpens: 1, ...props }),
+        { initialProps: { models: CATALOG } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(puts()).toHaveLength(1);
+      view.rerender({ models: [...CATALOG, HAIKU] });
+      await vi.advanceTimersByTimeAsync(MODEL_MENU_PUT_TIMEOUT_MS - 1);
+      expect(puts()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(puts()).toHaveLength(2);
+      expect(puts()[1].models).toContainEqual({ id: 'claude-haiku-5-5', efforts: [] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends Claude Code's own aliases while the catalog holds no Claude model, as the menu lists them", async () => {

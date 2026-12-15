@@ -1,14 +1,18 @@
+import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinatorSession } from '../../../../shared/factory-contract';
 
-const host = vi.hoisted(() => ({ launch: vi.fn(), resumeStopped: vi.fn() as ReturnType<typeof vi.fn> | undefined }));
+const host = vi.hoisted(() => ({
+  launch: vi.fn(), resumeStopped: vi.fn() as ReturnType<typeof vi.fn> | undefined,
+  supportsHostedClaude: vi.fn(), agents: vi.fn(), onOpened: vi.fn(),
+}));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
 vi.mock('./coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
 
-import { startCoordinator } from './coordinatorApi';
-import { bringCoordinator, coordinatorStep, coordinatorTakesLine, sameCoordinatorStep } from './coordinatorOnStart';
+import { readCoordinator, startCoordinator } from './coordinatorApi';
+import { bringCoordinator, coordinatorStep, coordinatorTakesLine, sameCoordinatorStep, useCoordinatorOnStart } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
 
 const PROJECT = '09aca8eb-f48a-46a9-8771-b97447cbd320';
@@ -67,6 +71,34 @@ describe('coordinatorTakesLine', () => {
      says nothing about its input. */
   it('takes the line from a Claude Code coordinator at any watch level', () => {
     expect(coordinatorTakesLine({ step: null, coordinator: { ...claude, state: 'idle' } }, 'telemetry')).toBe(true);
+  });
+});
+
+describe('useCoordinatorOnStart', () => {
+  beforeEach(() => {
+    host.supportsHostedClaude.mockReturnValue(true);
+    host.agents.mockResolvedValue([]);
+    host.onOpened.mockReturnValue(() => {});
+    vi.mocked(readCoordinator).mockRejectedValue(new Error('offline'));
+  });
+
+  /* A failed read at the click answers the tooltip's step with no
+     coordinator: the click brings that step, and only a start of one
+     prepares the work item. */
+  it.each([
+    ['a start', { kind: 'start' as const }, true],
+    ['a resume', { kind: 'resume' as const, session }, false],
+    ['no step', null, false],
+  ])('answers the tooltip’s %s with no coordinator when the read at the click fails', async (_label, shown, prepares) => {
+    const { result } = renderHook(() => useCoordinatorOnStart(PROJECT));
+    const answer = await result.current.confirm(shown, new AbortController().signal);
+    expect(answer).toEqual({ step: shown, coordinator: null });
+    expect(coordinatorTakesLine(answer!, null)).toBe(prepares);
+  });
+
+  it('reads a failed read as no step and no coordinator', async () => {
+    const { result } = renderHook(() => useCoordinatorOnStart(PROJECT));
+    await waitFor(() => expect(result.current.read).toMatchObject({ step: null, coordinator: null }));
   });
 });
 

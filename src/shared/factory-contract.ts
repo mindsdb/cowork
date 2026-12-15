@@ -3638,6 +3638,11 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start whose `coordinator_prepares` asks for no go on a project that
+   has no coordinator session at all. The sidecar makes nothing for it. */
+export const NO_COORDINATOR = 'no_coordinator';
+
 /* The depths the coordinator's suggestion names. A depth shapes Start work
    only: `lean` runs it at the lowest effort its model takes from `low` up,
    with Ultracode off, and `thorough` at the kind's row's effort, or the

@@ -21,8 +21,11 @@
  * to warn of, the card sends "Ask in the Inbox for this agent" as the Start
  * box does: on for Claude Code, off for Codex. The go goes through the
  * Inbox's answer, the next-agent Start every card uses, with the checks it
- * showed. A kind other than the work item's is set first, which reopens the
- * ask on that kind, and the go goes to the reopened ask.
+ * showed. A kind other than the work item's, or no kind where the work item
+ * holds one, is set first, which reopens the ask on that kind or with none,
+ * and the go goes to the reopened ask. A go whose launch fails leaves the
+ * checks a Codex tab's spawn refused, or Anton's refusal, for the reopened
+ * ask's row.
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
@@ -35,9 +38,10 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import type { FactoryAsk } from '../asks/types';
-import { hasOpeningSequence } from '../asks/types';
+import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
 import { suggestedPick, suggestionHolds } from '../start/coordinatorSuggestion';
 import { menuPick } from '../start/firstStart';
+import { keepSpawnChecks } from '../start/spawnChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
@@ -52,12 +56,16 @@ import './prepared-start-card.css';
 
 /* Whether `ask` is the Start box's own first start of Start work, open with
    no go and no failed launch: the card the coordinator's preparation leaves
-   waiting. A reopened ask after a failed launch keeps its row, which says
-   why. */
+   waiting. The sidecar reopens it with "work_kind_changed" when the work
+   item's kind changes, as the card's own Start does before its go, and it
+   stays this card. A reopened ask after a failed launch keeps its row, which
+   says why. */
 export function isPreparedStart(ask: FactoryAsk): boolean {
   const { proposal } = ask;
+  const reopened = ask.launch_failure_reason ?? null;
   return ask.state === 'open' && ask.kind === 'next_agent' && !ask.handoff && proposal?.flow_agent === 'start_work'
-    && proposal.proposed_by_session_id === null && !ask.launch_failure_reason && hasOpeningSequence(ask.opened_seq);
+    && proposal.proposed_by_session_id === null && (reopened === null || reopened === KIND_CHANGED_REOPEN)
+    && hasOpeningSequence(ask.opened_seq);
 }
 
 /* The kind menu's value for no kind: Start work picks one as it hands off. */
@@ -72,10 +80,11 @@ interface OwnPicks {
   readonly effort?: boolean;
 }
 
-/* The go a kind change waits to send once the ask reopens on that kind. */
+/* The go a kind change waits to send once the ask reopens on that kind, or
+   with none. */
 interface HeldGo {
   readonly afterSeq: number;
-  readonly kind: WorkKind;
+  readonly kind: WorkKind | null;
   readonly send: (reopened: FactoryAsk) => void;
 }
 
@@ -108,7 +117,10 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     ...(row.prefill.harness === 'claude_code' && row.prefill.launch_mode === 'mindshub' && { launch_mode: 'mindshub' as const }),
     model: row.prefill.model, effort: row.prefill.effort, ultracode: row.prefill.ultracode,
   } : null;
-  /* The row, the suggestion over it, then the picks the user changed here. */
+  /* The row, the suggestion over it, then the picks the user changed here:
+     a harness of the user's own takes the user's whole pick, and on the
+     row's harness the user's own login or MindsHub wins, as in the Start
+     box. */
   let pick: FactoryStartPick | null = null;
   if (rowPick) {
     const userPick = own.pick;
@@ -116,6 +128,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     const suggested = suggestion ? suggestedPick(base, own.model ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
     pick = own.effort && userPick ? { ...suggested, effort: userPick.effort, ultracode: userPick.ultracode } : suggested;
     if (userPick && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')) pick = userPick;
+    else if (userPick) pick = menuPick({ ...pick, launch_mode: userPick.launch_mode });
   }
   /* The user's own permission setting for the picked harness, which the
      card shows only while it warns or stops Start. */
@@ -145,11 +158,11 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
 
   /* The Start useHostedStart sends once the checks allow it: on the ask
      that reopened on the card's kind when the kind changed, else on this
-     one. */
+     one. "Start work picks" clears a kind the work item holds. */
   async function go(chosen: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, _action: unknown,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
     let target = ask;
-    if (kind !== null && kind !== item.work_kind) {
+    if (kind !== item.work_kind) {
       const reopened = reopenedAsk(ask.opened_seq!, kind, signal);
       /* After a failed patch nothing awaits the wait, so its abort at
          unmount must not surface as an unhandled rejection. */
@@ -167,13 +180,17 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     const result = await (codexCheckouts ? onAnswer(target.ask_id, body, shownChecks, undefined, undefined, codexCheckouts)
       : onAnswer(target.ask_id, body, shownChecks));
     if (!result) return null;
+    /* The ask the sidecar reopens for a failed spawn shows as its row, which
+       shows the checks a Codex tab's spawn refused, or Anton's refusal, and
+       holds Start until a Retry, as after any next-agent card's go. */
+    keepSpawnChecks(target.ask_id, result);
     onOutcome?.(result);
     return result;
   }
 
-  /* The ask once it reopens on `kind` after `afterSeq`, or the abort of the
-     card's Start. */
-  function reopenedAsk(afterSeq: number, kind: WorkKind, signal: AbortSignal): Promise<FactoryAsk> {
+  /* The ask once it reopens on `kind`, or with no kind, after `afterSeq`, or
+     the abort of the card's Start. */
+  function reopenedAsk(afterSeq: number, kind: WorkKind | null, signal: AbortSignal): Promise<FactoryAsk> {
     return new Promise((resolve, reject) => {
       held.current = { afterSeq, kind, send: resolve };
       signal.addEventListener('abort', () => {
@@ -186,7 +203,8 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
   /* The ask reopened on the kind the click set: the held go goes to it. */
   const sendHeld = useEffectEvent((target: FactoryAsk) => {
     const waiting = held.current;
-    if (!waiting || !hasOpeningSequence(target.opened_seq) || target.opened_seq <= waiting.afterSeq || target.proposal?.work_kind !== waiting.kind) return;
+    if (!waiting || !hasOpeningSequence(target.opened_seq) || target.opened_seq <= waiting.afterSeq
+      || (target.proposal?.work_kind ?? null) !== waiting.kind) return;
     held.current = null;
     waiting.send(target);
   });

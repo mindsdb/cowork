@@ -115,6 +115,7 @@ import {
   type FirstAgent,
   type SessionState,
   COORDINATOR_RUNNING,
+  NO_COORDINATOR,
   FIRST_AGENTS,
   firstAgentFor,
   PR_FIX_REFUSALS,
@@ -619,6 +620,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
+    expect(NO_COORDINATOR).toBe('no_coordinator');
     expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
@@ -2290,12 +2292,13 @@ describe('the factory launch contract with the sidecar', () => {
       '    except ValidationError:',
       '        continue',
       '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
-      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING]))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.NO_COORDINATOR]))',
     ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
-    const [firstAgents, states, running] = JSON.parse(output);
+    const [firstAgents, states, running, noCoordinator] = JSON.parse(output);
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
+    expect(noCoordinator).toBe(NO_COORDINATOR);
   }, 30_000);
 
   /* The coordinator read's session, validated by the sidecar model that

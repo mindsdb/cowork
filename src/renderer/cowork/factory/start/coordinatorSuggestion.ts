@@ -18,8 +18,8 @@
  * start on the picks the box opened on reads as the suggestion taken.
  */
 import {
-  CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick, type StartHarness, type SuggestionDepth,
-  type WorkItemSuggestion,
+  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick,
+  type StartHarness, type SuggestionDepth, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
@@ -62,16 +62,29 @@ export function depthEffort(depth: SuggestionDepth, levels: readonly string[], r
   return { effort: below.at(-1) ?? null, ultracode: row.ultracode };
 }
 
+/* The levels a depth maps onto for `pick`: the ones the effort menu offers
+   its model, or, where the window knows none for the model, the harness's
+   own, as the sidecar maps them (`_levels` in cowork-server's
+   cowork/factory/coordinator_suggestions.py): every Claude level for Claude
+   Code, and every Codex level for a Codex tab and Anton. The engine's levels
+   come from its own catalog on both sides, so its empty list stays. */
+function depthLevels(pick: FactoryStartPick, levelsFor: (pick: FactoryStartPick) => readonly string[]): readonly string[] {
+  const levels = levelsFor(pick);
+  const harness = pick.harness ?? 'claude_code';
+  if (levels.length > 0 || harness === 'codex_engine') return levels;
+  return harness === 'claude_code' ? CLAUDE_EFFORT_LEVELS : CODEX_EFFORT_LEVELS;
+}
+
 /* The picks a start opens on: the kind's row with the suggested model and
    the depth's effort and Ultracode in their places, or with no depth the
    row's effort as Thorough maps it onto the pick's model. The model applies
    only on the harness whose menu it came from. `levelsFor` answers the
-   levels the effort menu offers for a pick. */
+   levels the effort menu offers for a pick (depthLevels). */
 export function suggestedPick(row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'>,
   levelsFor: (pick: FactoryStartPick) => readonly string[]): FactoryStartPick {
   const onMenu = (row.harness ?? 'claude_code') === SUGGESTION_HARNESS;
   const pick = suggestion.model !== null && onMenu ? { ...row, model: suggestion.model } : row;
-  return { ...pick, ...depthEffort(suggestion.depth ?? 'thorough', levelsFor(pick), row) };
+  return { ...pick, ...depthEffort(suggestion.depth ?? 'thorough', depthLevels(pick, levelsFor), row) };
 }
 
 /* Which of a start's picks still hold the suggestion, for their "Suggested"
@@ -86,7 +99,7 @@ export interface SuggestionHolds {
 export function suggestionHolds(pick: FactoryStartPick, row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'>,
   levelsFor: (pick: FactoryStartPick) => readonly string[]): SuggestionHolds {
   const onMenu = (pick.harness ?? 'claude_code') === SUGGESTION_HARNESS;
-  const depth = suggestion.depth ? depthEffort(suggestion.depth, levelsFor(pick), row) : null;
+  const depth = suggestion.depth ? depthEffort(suggestion.depth, depthLevels(pick, levelsFor), row) : null;
   return {
     model: suggestion.model !== null && onMenu && pick.model === suggestion.model,
     effort: depth !== null && pick.effort === depth.effort && pick.ultracode === depth.ultracode,

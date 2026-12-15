@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "建议",
+    "suggestedTip": "建议。{tip}",
+    "selectedSuggested": "已选择：{level} · 建议",
+    "selectedSuggestedTip": "已选择：{level} · 建议。{tip}",
     "prefillSource": {
       "kind_of_work_table": "此工作类型的默认设置",
       "project_default": "此项目代码模式的默认设置",

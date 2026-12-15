@@ -190,6 +190,9 @@
   },
   "startBox": {
     "suggested": "추천",
+    "suggestedTip": "추천. {tip}",
+    "selectedSuggested": "선택됨: {level} · 추천",
+    "selectedSuggestedTip": "선택됨: {level} · 추천. {tip}",
     "editInSkills": "스킬에서 편집",
     "forThisProject": "이 프로젝트용",
     "prefillSource": {

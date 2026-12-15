@@ -54,6 +54,29 @@ describe('suggestedPick', () => {
   });
 });
 
+/* A model whose catalog entry lists no efforts: the sidecar maps the depth
+   on the harness's own levels (`_levels` in cowork-server's
+   cowork/factory/coordinator_suggestions.py), so the window does too, and
+   the start's `recommended` reads the same on both sides. The engine's
+   levels come from its own catalog on both sides, so its empty list stays. */
+describe('a depth on a model with no known efforts', () => {
+  const none = () => [];
+  const codexTab: FactoryStartPick = { harness: 'codex_tab', launch_mode: null, model: 'gpt-sol-6-1', effort: 'ultra', ultracode: false };
+  const engine: FactoryStartPick = { harness: 'codex_engine', launch_mode: null, model: 'gpt-other', effort: 'high', ultracode: false };
+  it.each([
+    ['Lean on Claude Code', SMALL_FIX, 'lean', { effort: 'low', ultracode: false }],
+    ['Thorough on Claude Code', DEBUG, 'thorough', { effort: 'xhigh', ultracode: true }],
+    ['Lean on a Codex tab', codexTab, 'lean', { effort: 'low', ultracode: false }],
+    ['Thorough on a Codex tab', codexTab, 'thorough', { effort: 'ultra', ultracode: false }],
+    ['Lean on Anton', { ...codexTab, harness: 'anton' }, 'lean', { effort: 'low', ultracode: false }],
+    ['Lean on the engine', engine, 'lean', { effort: null, ultracode: false }],
+  ] as const)('maps %s on the harness’s own levels', (_label, row, depth, expected) => {
+    const pick = suggestedPick(row, { model: null, depth }, none);
+    expect(pick).toEqual({ ...row, ...expected });
+    expect(suggestionHolds(pick, row, { model: null, depth }, none).effort).toBe(true);
+  });
+});
+
 describe('suggestionHolds', () => {
   it('marks the effort and not the model when only a depth was suggested', () => {
     const pick = suggestedPick(SMALL_FIX, { model: null, depth: 'lean' }, levels);

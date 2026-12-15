@@ -514,6 +514,28 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(body({ proposed_by_session_id: undefined }))).toThrow(MalformedBody);
   });
 
+  /* The sidecar sends the reason as free text: the window keeps the reasons
+     its cards name, a kind change and Anton's refusals, and reads any other
+     as `other`, so the ask still reads as reopened. */
+  it.each([
+    ['a launch failure', 'spawn_failed', 'spawn_failed'],
+    ['a permission change', 'permission_changed', 'permission_changed'],
+    ['a kind change', 'work_kind_changed', 'work_kind_changed'],
+    ['Anton’s refusal', 'anton_too_old', 'anton_too_old'],
+    ['a reason this build doesn’t know', 'repositories_changed', 'other'],
+    ['another reason this build doesn’t know', 'mode_changed', 'other'],
+    ['no reason', null, null],
+  ])("reads an ask's launch_failure_reason for %s", (_label, sent, read) => {
+    const body = { epoch: 1, as_of_seq: 3, open_asks: [ask('next', { kind: 'next_agent', launch_failure_reason: sent as never })] };
+    expect(parseInboxSnapshot(body).open_asks[0].launch_failure_reason).toBe(read);
+  });
+
+  it("leaves out a launch_failure_reason the sidecar leaves out, and refuses one that isn't text", () => {
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('plain')] }).open_asks[0]).not.toHaveProperty('launch_failure_reason');
+    const body = { epoch: 1, as_of_seq: 3, open_asks: [ask('next', { kind: 'next_agent', launch_failure_reason: 7 as never })] };
+    expect(() => parseInboxSnapshot(body)).toThrow(MalformedBody);
+  });
+
   it.each([
     { parts: undefined }, { parts: [null] }, { repositories: [null] }, { prs: [{}] },
     { sources: [{ ref: 'design', url: {} }] }, { origin: { url: {} } }, { combined_from: {} },

@@ -190,6 +190,9 @@
   },
   "startBox": {
     "suggested": "おすすめ",
+    "suggestedTip": "おすすめ。{tip}",
+    "selectedSuggested": "選択中：{level} · おすすめ",
+    "selectedSuggestedTip": "選択中：{level} · おすすめ。{tip}",
     "editInSkills": "スキルで編集",
     "forThisProject": "このプロジェクト用",
     "prefillSource": {
