@@ -137,9 +137,9 @@ function versionIcon(version: PageVersion) {
 }
 
 /* The page's latest versions: who saved each, what it did, and when. A
-   version that names what it did reads as the Versions list's byline, the
-   saver then the detail, such as "Build · Add the cause", and one that names
-   nothing as "Build saved version 5". The saver shows in bold, in each
+   version that names what it did reads as the saver then the detail, such
+   as "Build Add the cause", as the reader boards draw the card, and one that
+   names nothing as "Build saved version 5". The saver shows in bold, in each
    language's own word order. */
 function RecentVersions({ versions, labels }: { versions: VersionList; labels: VersionLabels }) {
   const { t } = useTranslation('factoryLibrary');
@@ -149,7 +149,7 @@ function RecentVersions({ versions, labels }: { versions: VersionList; labels: V
   function what(version: PageVersion): ReactNode {
     const detail = labels.detail(version);
     const line = detail === null ? t('pageView.savedVersion', { who: TEXT_SLOT, version: version.version })
-      : t('history.byline', { who: TEXT_SLOT, detail });
+      : t('pageView.activityLine', { who: TEXT_SLOT, detail });
     return withTextSlot(line, <b>{labels.who(version)}</b>);
   }
   return <ul className="library-activity">

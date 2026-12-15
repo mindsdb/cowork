@@ -134,9 +134,9 @@ describe('reviewing and confirming a stopped agent', () => {
     await open();
     const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
     const headings = dialog.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
-    expect(headings[0]).toMatch(/coordinator stopped at/i);
+    expect(headings[0]).toMatch(/^The coordinator stopped (today, |[A-Z])/);
     expect(dialog.getByTitle('coord-main')).toHaveTextContent('Written by Coordinator');
-    expect(headings[1]).toMatch(/Build stopped at/);
+    expect(headings[1]).toMatch(/^Build stopped (today, |[A-Z])/);
     expect(dialog.queryByRole('button', { name: 'Resume' })).toBeNull();
     const edit = () => userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
     await edit();

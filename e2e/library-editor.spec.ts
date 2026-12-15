@@ -669,6 +669,55 @@ for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 
   });
 }
 
+/* In the 3,133 px main column a 3,840-point window gives beside the right
+   panel, a table and a code block's frame run the text column's width, and
+   an image keeps its own size at the column's left edge, as
+   R8-Reader-UltraWide draws them. library-mermaid.spec.ts holds the same
+   check for a diagram, which only its build draws. */
+test('a table and a code block run the text column\'s width, and an image keeps its own size at its left edge, in a 3,133 px main column', async ({ page }) => {
+  await page.goto('/?editor=blocks&frame=3493x900');
+  const column = page.locator('.library-reader-column');
+  await expect(column.locator('table')).toBeVisible();
+  const text = await box(column);
+  expect((await box(page.locator('.library-page__col'))).width).toBe(3133);
+  expect(text.width).toBe(2841);
+  const code = column.locator('[data-line]').filter({ has: page.locator('pre', { hasText: 'await retry' }) });
+  for (const block of [column.locator('table'), code]) {
+    const at = await box(block);
+    expect(at.x).toBe(text.x);
+    expect(at.width).toBe(text.width);
+  }
+  const picture = column.getByRole('img', { name: 'CI trace' });
+  await expect(picture).toBeVisible();
+  const natural = await picture.evaluate(async element => {
+    await (element as HTMLImageElement).decode();
+    return (element as HTMLImageElement).naturalWidth;
+  });
+  const drawn = await box(picture);
+  expect(drawn.x).toBe(text.x);
+  expect(drawn.width).toBe(natural);
+});
+
+/* A page with no heading draws no outline, so Read's text takes the
+   outline's room too, and Edit's box keeps Read's width there. */
+test('Edit\'s box keeps Read\'s width on a page with no heading, which draws no outline', async ({ page }) => {
+  await page.goto('/?editor=note&frame=1573x782');
+  await expect(page.locator('.library-reader')).toBeVisible();
+  const outline = page.getByRole('navigation', { name: 'On this page' });
+  await expect(outline).toHaveCount(0);
+  const main = await box(page.locator('.library-page__col'));
+  const column = await box(page.locator('.library-reader-column'));
+  expect(column.x - main.x).toBe(22);
+  expect(column.width).toBe(main.width - 22 - 40);
+
+  await option(page, 'Edit').click();
+  await expect(editorBox(page)).toBeFocused();
+  await expect(outline).toHaveCount(0);
+  const editColumn = await box(page.locator('.library-page-edit'));
+  expect(editColumn.x).toBe(column.x);
+  expect(editColumn.width).toBe(column.width);
+});
+
 /* In Read, the title row holds the title, which ends in an ellipsis, the
    page's kind 10 px after it, and Mark unread, the switch and More, 10 px
    apart, at the row's end, as R8-Reader-Linear-v3 draws it, all inside the

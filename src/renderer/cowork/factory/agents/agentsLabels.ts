@@ -14,7 +14,7 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
+import { ANTON_NAME, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -109,7 +109,7 @@ export function harnessModel(t: Translate, agent: InboxAgent, models: readonly M
  * or "Dec 8, 11:30 PM" on another local day. A reset the sidecar doesn't
  * know, or one already past, leaves the line without a time. An agent that
  * wrote its note at Stop names when it stopped, its state_since, as a clock
- * time in `locale`: "Stopped at 9:41 PM · wrote its note". A wrap-up that
+ * time in `locale`, as dayLabel writes it: "Stopped today, 9:41 PM · wrote its note". A wrap-up that
  * didn't finish names what kept it, from line_args.cause.
  */
 export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string | null {
@@ -144,7 +144,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
         ? t('stop.wrapUpCauses.' + args.cause, { ns: 'factory' })
         : t('stop.lines.stop_wrap_up_unfinished', { ns: 'factory' });
     case 'stopped_wrote_note':
-      return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: clockTime(agent.state_since, locale) });
+      return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: dayLabel(agent.state_since, now, locale) });
     case 'transcript_missing': return t('resumeNote.replacement');
     case 'interrupted': case 'interrupted_step': return t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
@@ -318,19 +318,20 @@ export interface StateTime {
    24 hours on the day the state began (dayLabel). Two rows say something
    else in its place: one whose records the user deleted reads "records
    deleted", and an agent at a usage limit that sent nothing for an hour says
-   when it last did, "no news since 9:40 PM". */
+   when it last did, "no news since today, 9:40 PM", and hovers that time. */
 export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
   const since = agent.state_since;
   const word = stateWord(t, agent);
-  const title = dateTitle(since, locale);
   const elapsed = now - Date.parse(since);
+  const lastNews = agent.last_signal_at ?? since;
+  if (agent.line_code === 'limit_reached' && !agent.records_deleted && now - Date.parse(lastNews) >= HOUR) {
+    return { word, time: t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }), title: dateTitle(lastNews, locale) };
+  }
   let time: string;
   if (agent.records_deleted) time = t('time.recordsDeleted');
-  else if (agent.line_code === 'limit_reached' && now - Date.parse(agent.last_signal_at ?? since) >= HOUR) {
-    time = t('time.noNewsSince', { day: dayLabel(agent.last_signal_at ?? since, now, locale) });
-  } else if (elapsed < MINUTE) time = inbox('common.justNow', { ns: 'app' });
+  else if (elapsed < MINUTE) time = inbox('common.justNow', { ns: 'app' });
   else time = elapsed < DAY ? duration(inbox, since, now) : dayLabel(since, now, locale);
-  return { word, time, title };
+  return { word, time, title: dateTitle(since, locale) };
 }
 
 /* The step column's words: the agent's step, such as "Fix plan", in the

@@ -185,7 +185,7 @@
     "whyText": "Cowork définit les commutateurs de sécurité de son serveur local au démarrage du serveur, donc un commutateur de sécurité écrit dans .env ne les modifie pas. Cowork a démarré normalement. Supprimez la ligne de .env."
   },
   "restoreCard": {
-    "header": "Cowork s’est fermé de façon inattendue à {time}. {count, plural, one {# agent était ouvert.} other {# agents étaient ouverts.}}",
+    "header": "Cowork s’est fermé de façon inattendue ({time}). {count, plural, one {# agent était ouvert.} other {# agents étaient ouverts.}}",
     "dismiss": "Ignorer",
     "back": "De retour",
     "backIdle": "De retour, inactif",

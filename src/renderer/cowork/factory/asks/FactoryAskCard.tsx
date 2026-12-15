@@ -38,6 +38,7 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { isAntonReopenReason } from '../../../../shared/factory-contract';
@@ -338,8 +339,16 @@ function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { s
   return record.session_id ? { ...record, session_id: record.session_id } : null;
 }
 
-function clockTime(at: string) {
-  return new Date(at).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
+/* A past time on an ask card, as dayLabel writes it, with the full date and
+   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025". It reads
+   the clock each minute, so a card that stays open past midnight moves
+   "today" to the weekday. `words` puts the day in a line, such as "Expired
+   {time}". */
+function PastTime({ at, className, words }: { at: string; className?: string; words?: (day: string) => string }) {
+  const now = useNow(60_000);
+  const locale = currentLocale();
+  const day = dayLabel(at, now, locale);
+  return <time className={className} dateTime={at} title={dateTitle(at, locale)}>{words ? words(day) : day}</time>;
 }
 
 /* An Anton ask's lines, by what Anton does once its wait runs out. On a
@@ -410,8 +419,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
-  /* When the card first drew, which a history row's date reads from. */
-  const [drawnAt] = useState(Date.now);
   const [folded, setFolded] = useState(false);
   /* Escape or the summary button folded a Claude Code agent's plan into its
      line, or Open the plan unfolded it: the card that draws next takes the
@@ -867,10 +874,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
           ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
           : antonHeading ?? (asked || kind)}</h3>
         {expiredAt
-          ? <time dateTime={expiredAt}>{t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'),
-            { time: clockTime(expiredAt) })}</time>
+          ? <PastTime at={expiredAt}
+            words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
           : ask.expires_at
-            ? <time dateTime={ask.expires_at}>{t('asks.expiredAt', { time: clockTime(ask.expires_at) })}</time>
+            ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
             : <span>{t('asks.states.expired')}</span>}
       </div>
       {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
@@ -1106,7 +1113,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
-        <time className="factory-answer__time" dateTime={at} title={dateTitle(at, currentLocale())}>{dayLabel(at, drawnAt, currentLocale())}</time>
+        <PastTime className="factory-answer__time" at={at} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
@@ -1136,7 +1143,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             </div>}
           </div>
           <footer className="factory-answer__footer">
-            <time dateTime={at} title={dateTitle(at, currentLocale())}>{dayLabel(at, drawnAt, currentLocale())}</time>
+            <PastTime at={at} />
             <div>{note}</div>
             {chip}
           </footer>

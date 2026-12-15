@@ -185,7 +185,7 @@
     "whyText": "Cowork imposta gli interruttori di sicurezza del proprio server locale quando avvia il server, quindi un interruttore di sicurezza scritto in .env non li modifica. Cowork si è avviato normalmente. Rimuovi la riga da .env."
   },
   "restoreCard": {
-    "header": "Cowork si è chiuso in modo imprevisto. Ora della chiusura: {time}. {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
+    "header": "Cowork si è chiuso in modo imprevisto ({time}). {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
     "dismiss": "Ignora",
     "back": "Tornato",
     "backIdle": "Tornato, inattivo",

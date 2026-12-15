@@ -185,7 +185,7 @@
     "whyText": "Cowork sets its local server’s security switches when it starts the server, so a security switch written into .env doesn’t change them. Cowork started as usual. Remove the line from .env."
   },
   "restoreCard": {
-    "header": "Cowork closed unexpectedly at {time}. {count, plural, one {# agent was open.} other {# agents were open.}}",
+    "header": "Cowork closed unexpectedly {time}. {count, plural, one {# agent was open.} other {# agents were open.}}",
     "dismiss": "Dismiss",
     "back": "Back",
     "backIdle": "Back, idle",

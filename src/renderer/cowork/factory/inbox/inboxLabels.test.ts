@@ -78,6 +78,23 @@ describe('dayLabel', () => {
     expect(dayLabel(localTime(2026, 11, 8, 23, 59), TUESDAY_EVENING, 'en')).toBe('Dec 8');
   });
 
+  it('counts calendar days across a clock change, where one day is 23 hours long', () => {
+    // New York moves its clocks forward on Sunday 8 March 2026, so Saturday
+    // evening to Monday morning is under two 24-hour spans.
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const mondayMorning = new Date(2026, 2, 9, 0, 30).getTime();
+      expect(dayLabel(localTime(2026, 2, 7, 23, 45), mondayMorning, 'en')).toBe('Sat, Mar 7');
+      expect(dayLabel(localTime(2026, 2, 8, 0, 15), mondayMorning, 'en')).toBe('Sun, Mar 8');
+      expect(dayLabel(localTime(2026, 2, 3, 0, 15), mondayMorning, 'en')).toBe('Tue, Mar 3');
+      expect(dayLabel(localTime(2026, 2, 2, 23, 45), mondayMorning, 'en')).toBe('Mar 2');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   it('reads seven days back and older days of this year as the month and day', () => {
     expect(dayLabel(localTime(2026, 11, 8, 21, 2), TUESDAY_EVENING, 'en')).toBe('Dec 8');
     expect(dayLabel(localTime(2026, 11, 5), TUESDAY_EVENING, 'en')).toBe('Dec 5');

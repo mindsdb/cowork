@@ -38,6 +38,7 @@
     "updated": "更新时间",
     "seeAll": "查看全部",
     "savedVersion": "{who} 保存了版本 {version}",
+    "activityLine": "{who} {detail}",
     "openVersion": "打开版本 {version}",
     "notesInTray": "托盘中的笔记",
     "sendTo": "发送给 {agent}"

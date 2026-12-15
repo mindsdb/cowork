@@ -686,7 +686,7 @@ it('moves focus into the Activity view after See all', async () => {
   expect(activity).toHaveFocus();
 });
 
-it('reads a version that names what it did as the saver, bold, then what it did, in the Activity card', async () => {
+it('reads a version that names what it did as the saver, bold, then what it did with no dot between, in the Activity card, as the reader boards draw it', async () => {
   const state = sidecar(summary, 'ok');
   state.head = 2;
   state.summaries[2] = 'Add the cause';
@@ -695,7 +695,7 @@ it('reads a version that names what it did as the saver, bold, then what it did,
   const card = screen.getByRole('group', { name: 'Activity' });
   await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(2));
   const lines = within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!);
-  expect(lines.map(line => line.textContent)).toEqual(['Build · Add the cause', 'Build saved version 1']);
+  expect(lines.map(line => line.textContent)).toEqual(['Build Add the cause', 'Build saved version 1']);
   for (const line of lines) expect(line.querySelector('b')).toHaveTextContent(/^Build$/);
 });
 

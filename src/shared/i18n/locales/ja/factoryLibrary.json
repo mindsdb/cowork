@@ -38,6 +38,7 @@
     "updated": "更新日時",
     "seeAll": "すべて表示",
     "savedVersion": "{who} がバージョン{version}を保存",
+    "activityLine": "{who} {detail}",
     "openVersion": "バージョン{version}を開く",
     "notesInTray": "トレイのメモ",
     "sendTo": "{agent}に送信"

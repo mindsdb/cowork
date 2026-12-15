@@ -316,8 +316,8 @@
     "refused": "Uma resposta veio de fora desta janela. O Cowork a recusou.",
     "planRefused": "Uma aprovação para este plano veio de fora desta janela. O Cowork a recusou, e o plano ainda aguarda sua decisão.",
     "openAgent": "Abrir o agente",
-    "expiredAt": "Expirou às {time}",
-    "engineDenied": "Expirou às {time} · o mecanismo a negou por conta própria",
+    "expiredAt": "Expirou ({time})",
+    "engineDenied": "Expirou ({time}) · o mecanismo a negou por conta própria",
     "engineAskedToRun": "O Codex pediu para executar {command}",
     "hunksUnavailable": "Nenhum trecho em conflito disponível.",
     "hunksIncomplete": "A prévia do conflito está incompleta.",
@@ -429,8 +429,8 @@
       "waitsApproval": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois continua sem a alteração · Mais tempo adiciona 5 minutos",
       "moreTime": "Mais tempo",
       "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
-      "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
-      "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
+      "expiredQuestion": "Expirou ({time}) · Anton foi informado de que não houve resposta",
+      "expiredApproval": "Expirou ({time}) · Anton continuou sem a alteração"
     },
     "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
     "plan": {
@@ -721,7 +721,7 @@
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Você aprovou às {time}, e {agent} ainda não começou o próximo turno.",
+      "head": "Você aprovou ({time}), e {agent} ainda não começou o próximo turno.",
       "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
       "button": "Continuar",
       "failed": "Continuar não chegou a {agent}. Tente de novo."
@@ -1061,7 +1061,7 @@
       "stop_wrap_up_waits_draft": "O encerramento aguarda seu texto não enviado no terminal do agente",
       "stop_wrap_up_typed_not_sent": "Encerramento digitado, não enviado. Pressione Enter no terminal do agente ou use Parar agora.",
       "stop_wrap_up_waits_outside": "Escreve sua nota e para quando a espera terminar",
-      "stopped_wrote_note": "Parou às {time} · escreveu sua nota",
+      "stopped_wrote_note": "Parou ({time}) · escreveu sua nota",
       "stopped_no_note": "Parado, sem nota"
     },
     "wrapUpCauses": {
@@ -1270,7 +1270,7 @@
     "contextFull": "Quando está travado ou o contexto está cheio",
     "waitsOnYou": "Coordenador aguardando sua resposta",
     "restartTitle": "Reiniciar o coordenador a partir da nota?",
-    "restartBody": "Ele parou às {time} e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "restartBody": "Ele parou ({time}) e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
     "replaceTitle": "Substituir o coordenador?",
     "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
     "replace": "Substituir",

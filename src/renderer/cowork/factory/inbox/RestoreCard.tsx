@@ -22,7 +22,8 @@ import { displayFolder } from '../../terminal/userTerminalLabels';
 import { useAgentResume } from '../resume/AgentResume';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
-import type { Translate } from './inboxLabels';
+import { dateTitle, dayLabel, type Translate } from './inboxLabels';
+import { useNow } from './useNow';
 import './RestoreCard.css';
 
 const LOGGER = 'renderer.factory';
@@ -178,6 +179,7 @@ export function RestoreCard({ noticeAgent }: {
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const [card, setCard] = useRestoreCard();
+  const now = useNow();
   const { requestResume, popover } = useAgentResume();
   const { notices, retrying, dismiss: dismissNotices, retry } = useExtraFolderNotices();
   const headerId = useId();
@@ -217,11 +219,11 @@ export function RestoreCard({ noticeAgent }: {
       .map((notice) => ({ sessionId: notice.sessionId, agent: null, listed: noticeAgent?.(notice.sessionId) })),
   ];
   const header = card
-    ? t('restoreCard.header', { time: new Date(card.closedAt).toLocaleTimeString(i18n.language, { hour: 'numeric', minute: '2-digit' }), count: card.agentCount })
+    ? t('restoreCard.header', { time: dayLabel(card.closedAt, now, i18n.language), count: card.agentCount })
     : t('restoreCard.notBack', { count: shown.length });
   return <section ref={section} className="factory-restore" aria-labelledby={headerId}>
     <div className="factory-restore__header">
-      <p id={headerId} className="factory-restore__title">{header}</p>
+      <p id={headerId} className="factory-restore__title" title={card ? dateTitle(card.closedAt, i18n.language) : undefined}>{header}</p>
       <button type="button" className="factory-restore__dismiss" aria-label={t('restoreCard.dismiss')} title={t('restoreCard.dismiss')}
         onClick={dismiss}>
         <X size={18} aria-hidden />

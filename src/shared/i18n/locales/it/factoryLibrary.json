@@ -38,6 +38,7 @@
     "updated": "Aggiornato",
     "seeAll": "Vedi tutto",
     "savedVersion": "{who} ha salvato la versione {version}",
+    "activityLine": "{who} {detail}",
     "openVersion": "Apri la versione {version}",
     "notesInTray": "Note nel vassoio",
     "sendTo": "Invia a {agent}"

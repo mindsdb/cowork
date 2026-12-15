@@ -1413,7 +1413,7 @@ describe('Work items and the work item page', () => {
     });
     const view = render(<Window />);
     const main = within(screen.getByRole('main'));
-    const header = await main.findByText(/^Cowork closed unexpectedly at .+\. 1 agent was open\.$/);
+    const header = await main.findByText(/^Cowork closed unexpectedly today, .+\. 1 agent was open\.$/);
     expect(header.compareDocumentPosition(await main.findByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(read).toHaveBeenCalledOnce();
     view.rerender(<Window storeKey="account-2" />);

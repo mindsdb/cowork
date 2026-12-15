@@ -1918,7 +1918,7 @@ describe("an agent's sign-off on its page", () => {
     historyEvents = signedOff();
     const view = renderPage(idleReview);
     const card = await screen.findByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off today, ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
     expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
     expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
     const go = within(card).getByRole('button', { name: 'Continue' });

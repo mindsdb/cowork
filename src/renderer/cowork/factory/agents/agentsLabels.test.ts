@@ -339,6 +339,12 @@ describe('rowStateTime', () => {
     /* With no signal yet, its news is its entry into the state. */
     expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${today(minutesAgo(90))}`);
   });
+
+  it('hovers the time of the last news on a "no news since" row, not the time the state began', () => {
+    const lastNews = minutesAgo(75);
+    expect(read(atLimit(null, { state_since: minutesAgo(300), last_signal_at: lastNews })).title)
+      .toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(lastNews)));
+  });
 });
 
 describe('stepText and rowLabel', () => {
@@ -442,15 +448,15 @@ describe("the lines of Stop's wrap-up", () => {
   });
   const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
 
-  it('says when an agent that wrote its note stopped, as a clock time on its line', () => {
+  it('says when an agent that wrote its note stopped, as the date rule writes it', () => {
     const wrote = stopped({ line_code: 'stopped_wrote_note' });
-    expect(line(wrote)).toBe(`Stopped at ${clock(stoppedAt)} · wrote its note`);
+    expect(line(wrote)).toBe(`Stopped ${today(stoppedAt)} · wrote its note`);
   });
 
-  it('names the clock time of a stop on an earlier day, where the row\'s time names its day', () => {
+  it('names the day of a stop on an earlier day, as the row\'s time does', () => {
     const monday = minutesAgo(3 * 24 * 60);
     const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
-    expect(line(wrote)).toBe(`Stopped at ${clock(monday)} · wrote its note`);
+    expect(line(wrote)).toBe('Stopped Tue, Dec 1 · wrote its note');
     expect(rowStateTime(t, inbox, wrote, NOW, 'en').time).toBe('Tue, Dec 1');
   });
 

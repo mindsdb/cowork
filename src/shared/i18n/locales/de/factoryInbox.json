@@ -185,7 +185,7 @@
     "whyText": "Cowork legt die Sicherheitsschalter seines lokalen Servers fest, wenn es den Server startet. Ein in .env eingetragener Sicherheitsschalter ändert sie deshalb nicht. Cowork ist wie gewohnt gestartet. Entfernen Sie die Zeile aus .env."
   },
   "restoreCard": {
-    "header": "Cowork wurde um {time} unerwartet beendet. {count, plural, one {# Agent war geöffnet.} other {# Agenten waren geöffnet.}}",
+    "header": "Cowork wurde unerwartet beendet ({time}). {count, plural, one {# Agent war geöffnet.} other {# Agenten waren geöffnet.}}",
     "dismiss": "Ausblenden",
     "back": "Wieder da",
     "backIdle": "Wieder da, inaktiv",

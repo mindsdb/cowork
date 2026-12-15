@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { agentTitle } from '../agents/agentsLabels';
-import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
@@ -36,7 +36,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   const fields = useMemo(() => noteFields(markdown), [markdown]);
   const [values, setValues] = useState<string[]>([]);
   const start = target.replacement || target.state === 'done';
-  const time = clockTime(target.stopped_at, i18n.language);
+  const time = dayLabel(target.stopped_at, now, i18n.language);
   const title = target.state === 'interrupted' ? 'interrupted' : target.state === 'done' ? 'ended' : first ? 'coordinatorStopped' : 'stopped';
   const closeEdit = (value?: string) => {
     onFinish(value);
@@ -44,7 +44,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   };
   return <section className="resume-note__section" aria-labelledby={heading}>
     <div className="resume-note__top">
-      <h3 id={heading}>{t('resumeNote.' + title, { agent: name, time })}</h3>
+      <h3 id={heading} title={dateTitle(target.stopped_at, i18n.language)}>{t('resumeNote.' + title, { agent: name, time })}</h3>
       {note && canEdit && <button ref={editButton} type="button" className="resume-note__edit"
         aria-label={t('resumeNote.editLabel', { agent: name })} onClick={() => { setValues(fields.map(f => f.value)); onEdit(); }}>
         {t('resumeNote.edit')}

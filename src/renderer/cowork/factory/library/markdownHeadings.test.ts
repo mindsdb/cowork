@@ -49,6 +49,53 @@ describe('markdownHeadings', () => {
     expect(listed('Intro.\n\n    # Code\n\t# Tabbed code\n    ```\n# Real')).toEqual(['6 1 Real']);
   });
 
+  it('lists a setext heading at its first line, with its lines joined by a line break, as Read labels it', () => {
+    const page = [
+      'Title', // 1
+      '=====', // 2: level 1
+      '', // 3
+      'Two lines', // 4
+      'of *words*', // 5
+      '  ---  ', // 6: level 2, with spaces around the run
+      'Short', // 7
+      '-', // 8: one character is enough
+      '# After', // 9
+    ].join('\n');
+    expect(markdownHeadings(page, '\n').map(({ line, level, label }) => [line, level, label])).toEqual([
+      [1, 1, 'Title'], [4, 2, 'Two lines\nof words'], [7, 2, 'Short'], [9, 1, 'After'],
+    ]);
+    expect(listed('Title\r\n===\r\n', '\r\n')).toEqual(['1 1 Title']);
+  });
+
+  it('reads a --- under a blank line, a list item or a quote as a rule, and a === there as text', () => {
+    const page = [
+      'Intro.', // 1
+      '', // 2
+      '---', // 3: a rule
+      '- An item', // 4
+      '---', // 5: a rule
+      '> A quote', // 6
+      '===', // 7: goes on the quote
+      '', // 8
+      '1. A numbered item', // 9
+      '===', // 10: goes on the item
+      '', // 11
+      '- - -', // 12: a rule, with spaces inside
+      '***', // 13
+      '===', // 14: starts a paragraph of its own
+    ].join('\n');
+    expect(listed(page)).toEqual([]);
+  });
+
+  it('keeps a numbered line that does not start at 1, and an empty marker, on the paragraph above it', () => {
+    expect(listed('The year\n1999. was long\n===')).toEqual(['1 1 The year\n1999. was long']);
+    expect(listed('Lead\n-\n')).toEqual(['1 2 Lead']);
+  });
+
+  it('never reads a setext underline inside fenced or indented code', () => {
+    expect(listed('```\nCode\n---\n```\n\n    Code\n    ===\nReal\n===')).toEqual(['8 1 Real']);
+  });
+
   it('reads a # with no space after it as text, such as a hashtag', () => {
     expect(listed('#hashtag\n#5 on the list\n####### Seven\n# Real')).toEqual(['4 1 Real']);
   });

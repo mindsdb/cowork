@@ -185,7 +185,7 @@
     "whyText": "O Cowork define os interruptores de segurança do servidor local quando inicia o servidor, então um interruptor de segurança escrito no .env não os altera. O Cowork iniciou normalmente. Remova a linha do .env."
   },
   "restoreCard": {
-    "header": "O Cowork fechou inesperadamente. Horário do fechamento: {time}. {count, plural, one {# agente estava aberto.} other {# agentes estavam abertos.}}",
+    "header": "O Cowork fechou inesperadamente ({time}). {count, plural, one {# agente estava aberto.} other {# agentes estavam abertos.}}",
     "dismiss": "Dispensar",
     "back": "De volta",
     "backIdle": "De volta, inativo",

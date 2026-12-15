@@ -57,8 +57,8 @@ export interface PageEditView {
   /* Saves the draft, and answers what the save left. */
   save: () => Promise<SaveOutcome>;
   /* The outline of the editor's text, for the page's "On this page" beside
-     the editor. Null while the editor loads, and while a diff or the clash
-     view shows in its place. */
+     the editor. Null while a draft the window holds is checked, and while a
+     diff or the clash view shows in the editor's place. */
   outline: PageEditOutline | null;
 }
 
@@ -487,13 +487,6 @@ export function PageEditSession({
      merge read as its base. */
   const baseBody = useRef<StoredBody | null>({ version: opened.version, body: opened.body_markdown });
   const editor = useRef<MarkdownEditorHandle>(null);
-  /* Whether the editor's code has loaded and its handle exists, so the
-     outline shows with the editor it reveals lines in. */
-  const [editorLoaded, setEditorLoaded] = useState(false);
-  const editorHandle = useCallback((handle: MarkdownEditorHandle | null) => {
-    editor.current = handle;
-    if (handle) setEditorLoaded(true);
-  }, []);
   const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
@@ -971,7 +964,7 @@ export function PageEditSession({
       <Suspense fallback={loading}>
         {/* Only the first document opens at the reader's line. A version or
             a merge that opens a new one starts at its top. */}
-        <MarkdownEditor ref={editorHandle} docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
+        <MarkdownEditor ref={editor} docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
           initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
           separator={opening.file.separator} onChange={changed} onSave={() => save()}
           ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
@@ -988,7 +981,10 @@ export function PageEditSession({
     </div>}
   </>;
 
-  const outline: PageEditOutline | null = isOpen && body.kind === 'editor' && editorLoaded
+  /* The outline reads the document's own text, so it shows while the
+     editor's code still loads, and the editor's box keeps its width from the
+     first paint. A heading pressed before the editor shows reveals nothing. */
+  const outline: PageEditOutline | null = isOpen && body.kind === 'editor'
     ? { headings: documentOutline.headings, current: documentOutline.current, reveal: documentOutline.reveal } : null;
 
   return children({ statusText, notices, body: editorBody, afterBody, baseVersion, save, outline });

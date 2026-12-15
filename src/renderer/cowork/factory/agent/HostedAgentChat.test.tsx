@@ -357,23 +357,44 @@ const marked = () => entries().filter(entry => entry.getAttribute('aria-current'
 
 describe("a hosted agent's Prompts rail", () => {
   it('lists each prompt once, in seq order, with its first line and its time, and no Cowork line', () => {
-    history({ events: OUTLINE_EVENTS });
-    render(<HostedAgentChat {...props} />);
-    expect(within(rail()).getByRole('heading', { name: 'Prompts' })).toBeVisible();
-    expect(entries().map(entry => [
-      entry.querySelector('.factory-chat-outline__line')?.textContent,
-      entry.querySelector('.factory-chat-outline__time')?.textContent,
-    ])).toEqual([
-      ['Fix the flaky login test', expect.stringMatching(/^3:01\sPM$/)],
-      ['Run the tests again', expect.stringMatching(/^3:07\sPM$/)],
-      ['Look at these notes from the tray', expect.stringMatching(/^3:08\sPM$/)],
-      ['Write it up', expect.stringMatching(/^3:10\sPM$/)],
-    ]);
-    /* The line and the time read as two words in the entry's name. */
-    expect(entries()[1]).toHaveAccessibleName(/^Run the tests again 3:07\sPM$/);
-    /* Wrap-up, prompt-less and mail turns show in the Chat, never in the rail. */
-    expect(screen.getByText('Review asks: does it cover CI?')).toBeVisible();
-    expect(rail()).not.toHaveTextContent(/resume card|Review asks|without its prompt|Mail/);
+    /* The same Saturday evening, so each time reads "today". */
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-12T18:00:00Z'));
+    try {
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      expect(within(rail()).getByRole('heading', { name: 'Prompts' })).toBeVisible();
+      expect(entries().map(entry => [
+        entry.querySelector('.factory-chat-outline__line')?.textContent,
+        entry.querySelector('.factory-chat-outline__time')?.textContent,
+      ])).toEqual([
+        ['Fix the flaky login test', expect.stringMatching(/^today, 3:01\sPM$/)],
+        ['Run the tests again', expect.stringMatching(/^today, 3:07\sPM$/)],
+        ['Look at these notes from the tray', expect.stringMatching(/^today, 3:08\sPM$/)],
+        ['Write it up', expect.stringMatching(/^today, 3:10\sPM$/)],
+      ]);
+      /* The line and the time read as two words in the entry's name. */
+      expect(entries()[1]).toHaveAccessibleName(/^Run the tests again today, 3:07\sPM$/);
+      /* Wrap-up, prompt-less and mail turns show in the Chat, never in the rail. */
+      expect(screen.getByText('Review asks: does it cover CI?')).toBeVisible();
+      expect(rail()).not.toHaveTextContent(/resume card|Review asks|without its prompt|Mail/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dates a prompt from an earlier day by its weekday, with its full date and time on hover', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-15T12:00:00Z'));
+    try {
+      history({ events: OUTLINE_EVENTS });
+      render(<HostedAgentChat {...props} />);
+      const time = entries()[0].querySelector('.factory-chat-outline__time');
+      expect(time).toHaveTextContent(/^Sat, Dec 12$/);
+      expect(time).toHaveAttribute('title', expect.stringMatching(/^Saturday, December 12, 2026(?:,| at) 3:01\sPM$/));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('cuts an entry’s line with an ellipsis on one line, and scrolls on its own', () => {

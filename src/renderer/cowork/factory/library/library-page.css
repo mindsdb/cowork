@@ -94,6 +94,9 @@
   padding-top: 4px;
 }
 .library-page-edit { flex: none; margin-inline-end: 40px; }
+/* A text with no heading draws no outline, and Read's text then takes the
+   outline's room too, so Edit's box does the same. */
+.library-page-edit[data-outline="none"] { width: calc(100cqi - 62px); }
 .library-page-lines:empty {
   display: none;
 }

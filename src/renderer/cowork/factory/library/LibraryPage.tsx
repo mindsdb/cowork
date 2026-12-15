@@ -910,7 +910,10 @@ export function LibraryPage({
       return <div className="library-reader-layout">
         {/* The 2 px top and the body's 12 px margin put the editor's box 14 px
             into the column, where Read's text starts (R8-Editor-Wide-v2). */}
-        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5">
+        {/* A text with no heading has no outline, so the box takes the
+            outline's room too, as Read's text does. */}
+        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5"
+          data-outline={outline && outline.headings.length === 0 ? 'none' : undefined}>
           <div className="shrink-0">{editView.statusText}</div>
           {pageLines && <div className="mt-3 grid shrink-0 gap-2 select-text">
             {watcherNotice}
