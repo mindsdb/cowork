@@ -291,6 +291,8 @@ describe('the tray send IPC', () => {
     registerFactoryLaunchIpc(() => null);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_SEND)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_RETRY)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_TRANSFER)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_ANTON_RECEIPT)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_LAUNCH)).toBe(true);
   });
 

@@ -1123,6 +1123,10 @@
       "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
     },
     "reasons": {
+      "no_coordinator": "Aucun coordinateur n’est actif pour ce projet Cowork.",
+      "message_too_long": "Le message formaté dépasse la limite du destinataire. Raccourcissez les notes et réessayez.",
+      "queue_full": "Le moteur a déjà 20 instructions en attente. Vos notes sont revenues dans le bac.",
+      "engine_unavailable": "Le moteur n’a pas pu recevoir les notes. Réessayez.",
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert",
       "input_not_clear": "Non envoyé : dans {agent}, fermez menus et dialogues, videz la saisie avec Ctrl+U, au moins une fois, faites un Retour arrière et envoyez un message. Dans vim, tout en mode insertion après G et A. Puis renvoyez vos notes.",

@@ -159,6 +159,8 @@ export interface InboxAgent {
   owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
+  /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
+  codex_telemetry_missing: boolean;
   /* Set when the agent started without Cowork's skills and tools. */
   tools_cause: ToolsCause | null;
   line_code: LineCode | null;
@@ -527,6 +529,7 @@ function agent(value: unknown): InboxAgent {
     owes_start_line: row.owes_start_line === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
+    codex_telemetry_missing: row.codex_telemetry_missing === true,
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
     line_args: lineArgs(row.line_args),

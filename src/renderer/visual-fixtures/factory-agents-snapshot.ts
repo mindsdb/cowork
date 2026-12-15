@@ -12,7 +12,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
 import type { InboxAgent, InboxSnapshot, InboxWorkItem, SessionCost } from '../cowork/factory/inbox/inboxModel';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 
-export type AgentsCase = 'list' | 'deleted' | 'mail' | 'steps';
+export type AgentsCase = 'list' | 'deleted' | 'mail' | 'steps' | 'codex-cost';
 
 const LOADED = Date.now();
 
@@ -150,7 +150,8 @@ function steps(): InboxSnapshot {
 /* The closed hand-off asks of `steps`, as the answers route lists them: they
    say why each earlier attempt was replaced. The first Build of the test
    suite ended with no hand-off, the user sent the second one back with a
-   note, and the first Review of the login test was run again. */
+   note, which opened the redo that names it, and the first Review of the
+   login test was run again. */
 export function stepsAnswers(workItemId: string): FactoryAsk[] {
   const closed = (id: string, item: InboxWorkItem, sessionId: string, seq: number, minutes: number, fields: Partial<FactoryAsk>) =>
     ask(id, { session_id: sessionId, work_item_id: item.id, source: 'sidecar', state: 'answered', opened_seq: seq,
@@ -160,13 +161,29 @@ export function stepsAnswers(workItemId: string): FactoryAsk[] {
       handoff: { kind: 'ended', flow_agent: 'build', report_written: false } }),
     closed('suite-sent-back', suite, 'suite-build-2', 22, 13, { kind: 'sign_off', decision: 'send_back', summary: 'Sign off Build’s plan?',
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Keep the slow tests in their own job.' } }),
-    closed('login-signed', login, 'login-review-1', 23, 94, { kind: 'sign_off', decision: 'sign_off', summary: 'Sign off Review’s fix plan?',
+    closed('suite-redo', suite, 'suite-build-2', 23, 12, { kind: 'next_agent', decision: 'start', summary: '',
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, redo_of: 'suite-build-2' } }),
+    closed('login-signed', login, 'login-review-1', 24, 94, { kind: 'sign_off', decision: 'sign_off', summary: 'Sign off Review’s fix plan?',
       handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } }),
   ].filter(row => row.work_item_id === workItemId);
 }
 
 export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
   if (which === 'steps') return steps();
+  if (which === 'codex-cost') {
+    const tray = workItem(4, { title: 'Document the Library tray' });
+    return snapshot({
+      work_items: [tray],
+      sessions: [coordinator(), agent('codex-cost', tray.id, {
+        name: handle('start-work', tray), harness: 'codex_tab', flow_agent: 'start_work',
+        state: 'idle', group: 'idle', line_code: null, state_since: ago(31),
+        pick: { model: 'gpt-6.1-sol', effort: 'low' }, codex_telemetry_missing: true,
+      })],
+      session_costs: [{ session_id: 'codex-cost', usd_priced: 210_000, unpriced_requests: 1, usd_list: null,
+        working_seconds: 1860, served_by: [], cost_unavailable: false }],
+      today: { since: ago(720), usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860, agents_without_cost: 0 },
+    });
+  }
   if (which === 'mail') {
     const sync = workItem(2, { title: 'Add retry to the sync job' });
     const login = workItem(1, { title: 'Fix the flaky login test' });

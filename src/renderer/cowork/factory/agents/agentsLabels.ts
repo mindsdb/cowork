@@ -334,11 +334,13 @@ export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, 
 }
 
 /* The step column's words: the agent's step, such as "Fix plan", in the
-   Inbox's step words, or "Signed off" for a step the work item has moved
-   past. Null for an agent that names no step. */
+   Inbox's step words, "Signed off" for a step the work item has moved past,
+   or "Sent back" for a step the work item went back before. Null for an
+   agent that names no step. */
 export function stepText(t: Translate, step: RowStep): string | null {
   if (step === null) return null;
   if (step.kind === 'signed_off') return t('row.signedOff');
+  if (step.kind === 'sent_back') return t('row.sentBack');
   return t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 
@@ -361,8 +363,7 @@ export function costAlone(cost: Pick<SessionCost, 'usd_priced'>): string {
    so once: in the watch line when that line names it, else on its own line. A
    row whose records the user deleted shows none either, even the empty
    record the sidecar starts again for a live agent: its cell reads "records
-   deleted" in place of its time and cost. `t` and `inbox` name nothing in
-   the cell now; the callers still pass them. */
+   deleted" in place of its time and cost. */
 export type CostCell =
   | { kind: 'none' }
   | { kind: 'unavailable' }

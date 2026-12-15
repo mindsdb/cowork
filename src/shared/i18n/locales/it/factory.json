@@ -1123,6 +1123,10 @@
       "laterHarness": "Gli invii dal vassoio a questo ambiente arriveranno in una versione successiva"
     },
     "reasons": {
+      "no_coordinator": "Nessun coordinatore è attivo per questo progetto Cowork.",
+      "message_too_long": "Il messaggio formattato supera il limite del destinatario. Accorcia le note e riprova.",
+      "queue_full": "Il motore ha già 20 istruzioni in coda. Le note sono tornate nel vassoio.",
+      "engine_unavailable": "Il motore non ha potuto ricevere le note. Riprova.",
       "needs_you": "Non inviato: {agent} ha bisogno di te. Rispondi alla sua richiesta, poi reinvia le note.",
       "unsent_text": "{agent} potrebbe avere tuo testo non inviato o un menu aperto",
       "input_not_clear": "Non inviato: in {agent}, chiudi menu e dialoghi, premi Ctrl+U almeno una volta e finché l’input è vuoto, poi Backspace, e invia un messaggio. In vim, dopo G e A, tutto in modalità inserimento. Poi reinvia le note.",

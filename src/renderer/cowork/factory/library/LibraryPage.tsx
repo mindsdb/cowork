@@ -35,6 +35,7 @@ import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
 import { PagePanel } from './PagePanel';
 import { TrayCardBody } from './TrayPanel';
+import { clockTime } from './versionLabels';
 import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -62,6 +63,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   const fileMissing = summary?.file_missing ?? false;
   const [page, setPage] = useState<PageDetail | null>(opened ?? null);
   const [error, setError] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [location, setLocation] = useState({ pageId, opened });
   if (location.pageId !== pageId || location.opened !== opened) {
     setLocation({ pageId, opened });
@@ -81,6 +83,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
     readPage(pageId, controller.signal, projectId).then(result => {
       if (!controller.signal.aborted) {
         setPage(result);
+        if (result) setLoadedAt(Date.now());
         setError(!result);
         if (!result) missing.current?.(pageId);
       }
@@ -91,7 +94,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
     setError(false);
     requestAgain();
   }
-  return { page, error, retry };
+  return { page, error, retry, loadedAt };
 }
 
 /* Reads the page a link on the shown page names. A newer read, another page,
@@ -512,7 +515,7 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, error, retry } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, error, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
   const stopped = watcherStopped === undefined ? page?.watcher_stopped : watcherStopped;
   const [firstVersion] = useState(initial.head_version);
   const summary = listed || !page ? initial : page;
@@ -647,7 +650,8 @@ export function LibraryPage({
   const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
     requestResume,
-    pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
+    pageId: initial.page_id, projectId: initial.project_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
+    writerContext: page?.writer_context,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
     panelOpen, onShowPanel: () => setChosenPanel(true),
   });
@@ -975,12 +979,18 @@ export function LibraryPage({
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} writer={writer || null} agent={agent || null} versions={versionList}
+      writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
+        {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
+          : error || !page?.writer_context || page.writer_context === 'unknown'
+          ? <>{t('trayDelivery.unknown')} <button type="button" className="library-props__link" onClick={retry}>{t('retry')}</button></>
+          : t('trayDelivery.' + page.writer_context, { agent: agent || writer })}
+      </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {
         noteCount: tray.noteCount,
         /* Open the thread shows the send in the text and keeps the panel
            open, so the user can go on to the next send. */
-        tray: <TrayCardBody tray={tray} path={summary.path}
+        tray: <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id} workItem={summary.work_item_title || summary.work_item_id}
           onOpenThread={sendId => {
             showView('page');
             showThread(sendId);

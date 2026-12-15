@@ -1123,6 +1123,10 @@
       "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
+      "no_coordinator": "Für dieses Cowork-Projekt läuft kein Koordinator.",
+      "message_too_long": "Die formatierte Nachricht ist für den Empfänger zu lang. Kürzen Sie die Notizen und versuchen Sie es erneut.",
+      "queue_full": "Die Engine hat bereits 20 Anweisungen in der Warteschlange. Ihre Notizen sind wieder in der Ablage.",
+      "engine_unavailable": "Die Engine konnte die Notizen nicht annehmen. Versuchen Sie es erneut.",
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü",
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",

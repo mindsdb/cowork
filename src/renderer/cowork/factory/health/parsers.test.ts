@@ -45,7 +45,7 @@ describe('the coverage contract', () => {
     /* EngineerCount.harness in cowork/factory/schemas.py. */
     expect(ENGINEER_HARNESSES).toEqual(['claude_code', 'codex', 'anton']);
     /* UnpricedReason in cowork/factory/prices.py, with ProxyMiss's two. */
-    expect(UNPRICED_REASONS).toEqual(['no_row', 'price_ambiguous', 'fast_tier', 'served_unknown', 'not_proxied']);
+    expect(UNPRICED_REASONS).toEqual(['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied']);
     expect(ANTON_PAYERS).toEqual(['mindshub']);
   });
 
@@ -74,6 +74,15 @@ describe('the coverage contract', () => {
     })?.groups[0]).toMatchObject({
       harness_version: null, requests_by_maker: {}, unpriced_requests_by_reason: {}, anton_requests_by_payer: { mindshub: 2 },
     });
+  });
+
+  it('keeps Codex hook coverage when a request has no measured service tier', () => {
+    const group = {
+      agent: 'codex_tab', user_id: 'u-1', launch_path: 'codex_tab', harness_version: '0.177.4', source: 'hook',
+      turns: 1, turns_with_requests: 1, incomplete_turns: 0, requests_by_maker: { session: 2 },
+      priced_requests: 1, unpriced_requests_by_reason: { tier_unknown: 1 }, anton_requests_by_payer: {},
+    };
+    expect(parseFactoryCoverage({ groups: [group] })?.groups).toEqual([group]);
   });
 
   it.each([
