@@ -109,10 +109,6 @@
   },
   "inbox": "Caixa de entrada",
   "sidebar": {
-    "agentsOn": "Agentes de {title}",
-    "findings": "Resultados",
-    "findingsFrom": "Resultados de {title}",
-    "showAll": "Mostrar tudo",
     "openInSplit": "Abrir na visualização dividida"
   },
   "workItems": "Itens de trabalho",
@@ -302,21 +298,6 @@
     "interrupted": "Interrompido",
     "failed": "Falhou",
     "done": "Concluído"
-  },
-  "sideBarAgentStates": {
-    "starting": "iniciando",
-    "waiting_on_trust": "aguardando confiança",
-    "waiting_on_approval": "aguardando aprovação",
-    "working": "trabalhando",
-    "needs_you": "precisa de você",
-    "waiting_outside": "aguardando externamente",
-    "limit_reached": "limite de uso",
-    "idle": "inativo",
-    "stopping": "parando",
-    "stopped": "parado",
-    "interrupted": "interrompido",
-    "failed": "falhou",
-    "done": "concluído"
   },
   "partStates": {
     "proposed": "Proposta",

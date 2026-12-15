@@ -94,7 +94,10 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    window, with its Codex tab's shell permission held for the Inbox;
    ?codex=tab the same ask left to the Terminal, and ?codex=plan a Plan mode
    question. Add &layout=card for the ask's card alone, 358 px wide as
-   R7-Asks-v4 draws it, and ?lng=de for another language. */
+   R7-Asks-v4 draws it, and ?lng=de for another language. ?startbox draws the
+   Start box as C-StartBox-k7 does, in the Normal style with Claude on the
+   user's sign-in, Opus 5.5 and Medium picked in the project cowork-server:
+   ?startbox=480 sets the box's width in px, and &project= names the project. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -115,6 +118,8 @@ const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ?
 const layersParam = params.get('layers');
 const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
 
+// The Start box's width in px with ?startbox: the board's 680 unless the value names another.
+const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
 const board = params.get('board');
 const linear = board !== null && LINEAR_BOARDS.includes(board);
 const todoBoard = board !== null && TODO_BOARDS.includes(board);
@@ -123,7 +128,7 @@ const loadCase = todoBoard ? params.get('load') : null;
 // default for the rest. The Linear and to-do boards name it "general", as
 // they draw it, and ?layers names it auth.
 const project = layersCase ? { ...AUTH, resources: [] }
-  : { id: 'p1', name: linear || todoBoard ? 'general' : 'engineering', resources: [] };
+  : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
 /* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
 const codeProject: CodeProject = {
   schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
@@ -137,6 +142,15 @@ if (params.has('draft') || layersCase === 'start') {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
     projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
+  }));
+} else if (startBoxWidth) {
+  sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
+    projectId: project.id, text: '', kind: null,
+    pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
+  }));
+  /* The column holds the box between its two 24px gutters. */
+  document.head.append(Object.assign(document.createElement('style'), {
+    textContent: `.factory-start-column { max-width: ${startBoxWidth + 48}px; }`,
   }));
 } else {
   sessionStorage.removeItem('factory.startBox.fixture');
@@ -164,7 +178,7 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
 // The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
-if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+if (linear || todoBoard || codexCase || startBoxWidth) document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -486,10 +500,11 @@ function Fixture() {
     onOpenCoordinator: navigation ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} online={!inbox.load.stale} />,
+      selection={selection} onOpen={open} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
-    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey) });
+    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
+    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }] }) });
   const startBox = <FactoryStartBox {...startProps('welcome')} />;
   const modeSwitch = collapsed ? (
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />

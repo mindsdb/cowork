@@ -160,6 +160,7 @@
     "projectReadFailedBody": "Iniciar seguirá desactivado hasta que Cowork pueda leerlos.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "runsOn": "Se ejecuta con",
     "retry": "Reintentar",
     "flows": {
       "feature": "Tres agentes para una funcionalidad",
@@ -1265,6 +1266,7 @@
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
     "noMessages": "Todavía no hay mensajes.",
+    "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
     "replyFrom": "{sender} · {time}",

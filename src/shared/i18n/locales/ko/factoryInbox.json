@@ -109,10 +109,6 @@
   },
   "inbox": "받은 편지함",
   "sidebar": {
-    "agentsOn": "{title}의 에이전트",
-    "findings": "조사 결과",
-    "findingsFrom": "{title}의 조사 결과",
-    "showAll": "모두 보기",
     "openInSplit": "분할 보기로 열기"
   },
   "workItems": "작업 항목",
@@ -289,21 +285,6 @@
     "auto": "자동"
   },
   "agentStates": {
-    "starting": "시작 중",
-    "waiting_on_trust": "신뢰 대기 중",
-    "waiting_on_approval": "승인 대기 중",
-    "working": "작업 중",
-    "needs_you": "응답 필요",
-    "waiting_outside": "외부 대기 중",
-    "limit_reached": "사용 한도",
-    "idle": "대기 중",
-    "stopping": "중지하는 중",
-    "stopped": "중지됨",
-    "interrupted": "중단됨",
-    "failed": "실패",
-    "done": "완료"
-  },
-  "sideBarAgentStates": {
     "starting": "시작 중",
     "waiting_on_trust": "신뢰 대기 중",
     "waiting_on_approval": "승인 대기 중",

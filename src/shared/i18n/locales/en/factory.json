@@ -158,6 +158,7 @@
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
     "start": "Start",
+    "runsOn": "Runs on",
     "retry": "Try again",
     "flows": {
       "feature": "Three agents for a feature",
@@ -1265,6 +1266,7 @@
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
     "noMessages": "No messages yet.",
+    "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",

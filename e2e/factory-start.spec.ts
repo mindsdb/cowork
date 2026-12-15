@@ -1,0 +1,173 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/* The Start box and the coordinator's chat at the widths their boards draw.
+   happy-dom has no layout, so whether a label is cut, a pick leaves its box
+   or two edges line up needs a real browser. Set FACTORY_START_SHOTS=<dir>
+   to also save a screenshot of each case. */
+
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+
+async function shot(name: string, locator: Locator) {
+  const dir = process.env.FACTORY_START_SHOTS;
+  if (dir) await locator.screenshot({ path: `${dir}/${name}.png` });
+}
+
+async function openStartBox(page: Page, width: number, project = 'cowork-server') {
+  await page.goto(`/factory-workspace-fixture.html?theme=dark&startbox=${width}&project=${encodeURIComponent(project)}`);
+  const frame = page.locator('.factory-start__frame');
+  await expect(frame.getByRole('button', { name: /Claude · your sign-in/ })).toBeVisible();
+  expect(Math.round((await box(frame)).width)).toBe(width);
+  return frame;
+}
+
+/* The Start box's picks, by the whole label each must show. */
+const picks = (frame: Locator, project: string) => [
+  { label: project, pick: frame.locator('.factory-start__project .meta-pill') },
+  { label: 'Start work picks', pick: frame.locator('.factory-start__kind') },
+  { label: 'Claude · your sign-in', pick: frame.getByRole('button', { name: /Claude · your sign-in/ }) },
+  { label: 'Opus 5.5', pick: frame.getByRole('combobox', { name: 'Model' }) },
+  { label: 'Medium', pick: frame.getByRole('button', { name: 'Effort' }) },
+];
+
+/* The parts of the element whose text is cut: a box narrower than its
+   content, which is what an ellipsis or a clip leaves. A label for screen
+   readers alone is a 1px box by design. */
+const cuts = (locator: Locator) => locator.evaluate(element => [element, ...element.querySelectorAll('*')]
+  .filter(node => node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible')
+  .map(node => `${node.tagName.toLowerCase()}.${node.className}: ${node.textContent}`));
+
+async function expectWholePicks(frame: Locator, project: string) {
+  const outer = await box(frame);
+  for (const { label, pick } of picks(frame, project)) {
+    await expect(pick, label).toContainText(label);
+    /* A label that just changed animates to its new width. */
+    await expect.poll(() => cuts(pick), `${label} is cut`).toEqual([]);
+    const own = await box(pick);
+    expect(own.x, `${label} starts inside the box`).toBeGreaterThanOrEqual(outer.x);
+    expect(own.x + own.width, `${label} ends inside the box`).toBeLessThanOrEqual(outer.x + outer.width);
+  }
+  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  expect(start.x + start.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(start.y + start.height).toBeLessThanOrEqual(outer.y + outer.height);
+}
+
+test('a 680px Start box shows every pick whole: the project and the kind under the text, the rest in the foot after Runs on', async ({ page }) => {
+  const frame = await openStartBox(page, 680);
+  await shot('start-box-680', page.locator('.factory-start-column'));
+  await expectWholePicks(frame, 'cowork-server');
+
+  const text = await box(frame.getByRole('textbox'));
+  const [project, kind, harness, model, effort] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
+  const foot = await box(frame.locator('.factory-start__foot'));
+  const runsOn = await box(frame.getByText('Runs on', { exact: true }));
+  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  /* The body: the project and the kind on one line under the text, over the foot. */
+  expect(project.y).toBeGreaterThanOrEqual(text.y + text.height);
+  expect(kind.y).toBe(project.y);
+  expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
+  /* The foot: one line from edge to edge of the box, Runs on, the three picks, then Start at its right end. */
+  const outer = await box(frame);
+  expect(Math.round(foot.width)).toBe(678);
+  expect(Math.round(foot.y + foot.height)).toBe(Math.round(outer.y + outer.height) - 1);
+  for (const part of [harness, model, effort]) {
+    expect(part.y).toBeGreaterThanOrEqual(foot.y);
+    expect(part.y).toBe(harness.y);
+    expect(part.height).toBe(30);
+  }
+  expect(runsOn.x + runsOn.width).toBeLessThanOrEqual(harness.x);
+  expect(harness.x + harness.width).toBeLessThanOrEqual(model.x);
+  expect(model.x + model.width).toBeLessThanOrEqual(effort.x);
+  expect(effort.x + effort.width).toBeLessThanOrEqual(start.x);
+  expect(Math.round(outer.x + outer.width - (start.x + start.width))).toBe(15);
+  expect(Math.round(outer.height)).toBe(157);
+});
+
+test('a 480px Start box keeps its body and its foot, and the foot wraps with nothing cut', async ({ page }) => {
+  const frame = await openStartBox(page, 480);
+  await shot('start-box-480', page.locator('.factory-start-column'));
+  await expectWholePicks(frame, 'cowork-server');
+  const foot = await box(frame.locator('.factory-start__foot'));
+  const [project, , harness] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
+  const runsOn = await box(frame.getByText('Runs on', { exact: true }));
+  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
+  /* As a hand-off's card wraps: the label, the picks under it, and Start at the right of the last line. */
+  expect(runsOn.y + runsOn.height).toBeLessThanOrEqual(harness.y);
+  expect(start.y).toBeGreaterThanOrEqual(harness.y + harness.height);
+  expect(Math.round(foot.x + foot.width - (start.x + start.width))).toBe(14);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a project name wider than the Start box wraps inside its pick', async ({ page }) => {
+  const name = 'a-very-long-project-name-that-keeps-going-past-the-width-of-the-box-and-then-some-more-words';
+  const frame = await openStartBox(page, 480, name);
+  await shot('start-box-long-project', page.locator('.factory-start-column'));
+  await expectWholePicks(frame, name);
+  expect((await box(frame.locator('.factory-start__project .meta-pill'))).height).toBeGreaterThan(30);
+});
+
+for (const width of [1440, 3840]) {
+  test(`the coordinator's composer lines up with its messages at ${width} points`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const state of ['running', 'none']) {
+      await page.goto(`/coordinator-panel-fixture.html?style=normal&width=${width}&case=${state}`);
+      const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
+      const composer = await box(panel.locator('.composer-frame'));
+      await shot(`coordinator-${state}-${width}`, panel);
+      /* One column, 720px at most, centered in the chat. */
+      expect(Math.round(composer.width), state).toBe(720);
+      expect(Math.round(composer.x + composer.width / 2), state).toBe(width / 2);
+      const edge = state === 'none' ? panel.getByRole('heading', { name: 'Start a coordinator for general?' }).locator('xpath=..')
+        : panel.getByRole('list', { name: 'Messages' });
+      const column = await box(edge);
+      expect(Math.round(column.x), state).toBe(Math.round(composer.x));
+      expect(Math.round(column.x + column.width), state).toBe(Math.round(composer.x + composer.width));
+    }
+  });
+}
+
+test('with no coordinator the start card sits 8px over the composer, which holds the picks whole and Start the coordinator', async ({ page }) => {
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=none');
+  const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
+  const card = panel.getByRole('heading', { name: 'Start a coordinator for general?' }).locator('xpath=..');
+  const frame = panel.locator('.composer-frame');
+  await expect(card.getByRole('button')).toHaveText(['Not now']);
+  expect(Math.round((await box(frame)).y - ((await box(card)).y + (await box(card)).height))).toBe(8);
+  const start = frame.getByRole('button', { name: 'Start the coordinator' });
+  await expect(start).toBeEnabled();
+  await expect(frame.getByRole('button', { name: 'Send' })).toHaveCount(0);
+  const harness = frame.getByRole('button', { name: /Claude · your sign-in/ });
+  await expect.poll(() => cuts(harness)).toEqual([]);
+  /* One row: the picks, then Start the coordinator at the row's right end. */
+  const row = [await box(harness), await box(frame.getByRole('combobox', { name: 'Model' })), await box(frame.getByRole('button', { name: 'Effort' })), await box(start)];
+  for (let index = 1; index < row.length; index += 1) {
+    expect(row[index].x).toBeGreaterThanOrEqual(row[index - 1].x + row[index - 1].width);
+    expect(Math.abs(row[index].y + row[index].height / 2 - (row[0].y + row[0].height / 2))).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const state of ['none', 'running']) {
+  test(`a 360px coordinator chat (${state}) gives the picks a line of their own, over + and the button, with nothing cut`, async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 900 });
+    await page.goto(`/coordinator-panel-fixture.html?style=normal&width=360&case=${state}`);
+    const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
+    const frame = panel.locator('.composer-frame');
+    const button = frame.getByRole('button', { name: state === 'none' ? 'Start the coordinator' : 'Send' });
+    await expect(button).toBeVisible();
+    await shot(`coordinator-${state}-360`, panel.locator('footer'));
+    const outer = await box(frame);
+    const picks = frame.locator('.factory-coordinator-picks');
+    await expect(picks).toContainText('Claude · your sign-in');
+    await expect.poll(() => cuts(picks)).toEqual([]);
+    for (const pick of await picks.locator('> .meta-pill, > [role="combobox"]').all()) {
+      const own = await box(pick);
+      expect(own.x).toBeGreaterThanOrEqual(outer.x);
+      expect(own.x + own.width).toBeLessThanOrEqual(outer.x + outer.width);
+    }
+    const row = await box(picks);
+    const send = await box(button);
+    expect(send.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(send.x + send.width).toBeLessThanOrEqual(outer.x + outer.width);
+    expect((await box(frame.locator('.composer-icon').first())).y).toBeGreaterThanOrEqual(row.y + row.height);
+  });
+}

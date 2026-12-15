@@ -160,6 +160,7 @@
     "projectReadFailedBody": "Démarrer reste désactivé tant que Cowork ne peut pas les lire.",
     "preparing": "Préparation",
     "start": "Démarrer",
+    "runsOn": "S’exécute avec",
     "retry": "Réessayer",
     "flows": {
       "feature": "Trois agents pour une fonctionnalité",
@@ -1265,6 +1266,7 @@
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
     "noMessages": "Aucun message pour l’instant.",
+    "terminalWaits": "Le terminal du coordinateur s’affiche ici dès qu’il démarre.",
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",

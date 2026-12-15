@@ -160,6 +160,7 @@
     "projectReadFailedBody": "Avvia resta disattivato finché Cowork non riesce a leggerli.",
     "preparing": "Preparazione",
     "start": "Avvia",
+    "runsOn": "Funziona con",
     "retry": "Riprova",
     "flows": {
       "feature": "Tre agenti per una funzionalità",
@@ -1265,6 +1266,7 @@
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
     "noMessages": "Ancora nessun messaggio.",
+    "terminalWaits": "Il terminale del coordinatore compare qui appena si avvia.",
     "started": "{agent} avviato su {title}, dopo il tuo via libera",
     "messages": "Messaggi",
     "replyFrom": "{sender} · {time}",

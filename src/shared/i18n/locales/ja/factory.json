@@ -226,6 +226,7 @@
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
     "start": "開始",
+    "runsOn": "実行環境",
     "retry": "再試行",
     "flows": {
       "feature": "機能開発を担当する3つのエージェント",
@@ -1329,6 +1330,7 @@
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
     "noMessages": "メッセージはまだありません。",
+    "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",

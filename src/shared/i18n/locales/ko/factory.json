@@ -226,6 +226,7 @@
     "projectReadFailedBody": "Cowork가 저장소를 읽을 때까지 시작이 꺼져 있습니다.",
     "preparing": "준비 중",
     "start": "시작",
+    "runsOn": "실행 환경",
     "retry": "다시 시도",
     "flows": {
       "feature": "기능 개발을 위한 에이전트 3개",
@@ -1329,6 +1330,7 @@
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
     "noMessages": "아직 메시지가 없습니다.",
+    "terminalWaits": "코디네이터가 시작되면 터미널이 여기에 표시됩니다.",
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",
     "replyFrom": "{sender} · {time}",

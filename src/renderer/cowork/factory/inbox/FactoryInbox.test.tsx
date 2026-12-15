@@ -2122,8 +2122,8 @@ describe("the side bar's work item in view", () => {
   const pages = [
     finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),
     finding('f3', workItemUuid(2), '2026-12-03T10:00:00Z'), finding('f4', workItemUuid(2), '2026-12-03T11:00:00Z'),
-    finding('other', workItemUuid(1), '2026-12-03T13:00:00Z'),
   ];
+  /* The Library answers with B runs' findings, so a side bar that read them would have them to draw. */
   beforeEach(() => {
     const original = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) =>
@@ -2133,57 +2133,68 @@ describe("the side bar's work item in view", () => {
   function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
     const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
     return <nav aria-label="Test sidebar">
-      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} online />
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} />
     </nav>;
   }
-  const row = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name });
+  const sideBar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+  const row = (name: RegExp) => sideBar().getByRole('button', { name });
   const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
 
-  it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
-    const onOpen = vi.fn();
-    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
+  /* B runs has a working Build agent and four findings. The side bar draws no row for any of them, no group
+     for either kind and no "Show all", and never reads the Library's pages. */
+  function expectNoChildRows() {
+    expect(sideBar().queryByRole('group', { name: /^Agents on / })).toBeNull();
+    expect(sideBar().queryByRole('group', { name: /^Findings from / })).toBeNull();
+    expect(sideBar().queryByRole('button', { name: /^Build/ })).toBeNull();
+    expect(sideBar().queryByText(/^Finding /)).toBeNull();
+    expect(sideBar().queryByRole('button', { name: 'Show all' })).toBeNull();
+    expect(within(row(/^B runs/).closest('li')!).getAllByRole('button')).toHaveLength(1);
+    expect(vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/library/pages?'))).toEqual([]);
+  }
+
+  it('marks the open work item and draws no agent, finding or Show all under it', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveTextContent(/Build.*working/);
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Finding f2', 'Finding f4', 'Finding f3', 'Show all']);
-    expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
     expect(row(/A asks/)).not.toHaveAttribute('aria-current');
-    await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
-    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: workItemUuid(2) }, { otherPane: false });
-    await userEvent.click(within(agents).getByRole('button'));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
+    expectNoChildRows();
   });
 
-  it('lists three or fewer findings with no Show all', async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(1) }} onOpen={vi.fn()} />);
-    await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
-  });
-
-  it("marks the agent in view, and its work item's row as the current work item", async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
+  it('keeps the mark on the work item whose agent or finding is in view, with no row for either', async () => {
+    const view = render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveAttribute('aria-current', 'page');
+    expectNoChildRows();
+    view.rerender(<SideBar selection={{ workItemId: workItemUuid(2), pageId: 'f2' }} onOpen={vi.fn()} />);
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
+    expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    expectNoChildRows();
   });
 
-  it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
+  it('moves J and K from the open work item to the next work item and back, and Tab to the next group', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
+    await openStream();
+    const open = row(/^B runs/);
+    await act(async () => { open.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(3));
+    await userEvent.keyboard('k');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(2));
+    /* Nothing under the open row takes Tab: it goes on to the next group's heading. */
+    await act(async () => { open.focus(); });
+    await userEvent.tab();
+    expect(sideBar().getByRole('button', { name: /^Idle\s*1$/ })).toHaveFocus();
+  });
+
+  it('opens a row in the other pane on a modifier click, and from the right-click menu', async () => {
     const onOpen = vi.fn();
     render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: workItemUuid(2) }, { otherPane: true });
     fireEvent.click(row(/A asks/), otherPaneClick);
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true });
-    fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
+    fireEvent.contextMenu(row(/^B runs/));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(2) }, { otherPane: true });
   });
 });
 

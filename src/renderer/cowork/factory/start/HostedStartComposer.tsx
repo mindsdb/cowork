@@ -410,6 +410,8 @@ interface HostedStartProps extends StartCatalog {
   /** A retry replays the original request. An approval can launch only its saved picks. */
   savedPick?: 'request' | 'approval';
   children?: ReactNode;
+  /* The Start box's context picks, such as the project and the kind. With
+     them and no hand-off, the frame draws a body and a foot. */
   contextPills?: ReactNode;
   summary?: ReactNode;
   /* A hand-off's card: Start sits at the right of the picks row, Not now sits
@@ -502,6 +504,9 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       start.reread();
       onPick({ ...start.shownPick, launch_mode: 'own_login' });
     } : undefined} />;
+  const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
+    codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
+    models={models} modelMeta={modelMeta} />;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>
@@ -513,9 +518,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       <div className="factory-ask-details__actions">
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
-          <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
-            codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-            models={models} modelMeta={modelMeta} />
+          {startPicks}
         </div>
         <span className="factory-start__spacer" aria-hidden="true" />
         {[...refusals].flatMap(([id, fix]) => fix ? [<Button key={id} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>] : [])}
@@ -525,27 +528,44 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       </div>
     </div>
   </RefusalRegistryContext>;
+  /* The Start box is the surface that brings context picks, the project and
+     the kind. A card brings none: a hand-off's, or a first agent's proposal. */
+  const startBox = !handoff && Boolean(contextPills);
   return <RefusalRegistryContext value={null}><div role="presentation" className="flex flex-col gap-3" onKeyDown={startKey}>
-    <ComposerFrame className="factory-start__frame p-3">
+    <ComposerFrame className={startBox ? 'factory-start__frame factory-start__frame--box p-3' : 'factory-start__frame p-3'}>
       {children && <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy || freezeContext}>{children}</fieldset>}
-      {/* One row with Start at its right end: the context picks, then the agent's picks. In the
-          board's full-width column the Start box's row stays on one line, and a long pick shortens
-          with an ellipsis. In a narrower box, such as a split pane, the agent's picks move to a
-          line of their own, with Start at the right of the last line. A hand-off's picks start
-          the row and wrap the same way in a narrow card, as the boards draw them. */}
-      <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
+      {/* The Start box is a body and a foot at every width. The body's row holds the context
+          picks under the text. The foot runs from edge to edge of the frame under a rule, and
+          holds "Runs on", the agent's picks and Start at its right end. No pick shortens: the
+          body's row wraps, and a narrow box wraps the foot as a hand-off's card wraps its row,
+          with Start at the right of the last line.
+          A card's picks keep one row with Start at its right end. A hand-off's picks start the
+          row and wrap in a narrow card, as the boards draw them. Any other card's picks sit at
+          the right, and move to a line of their own in a frame narrower than the board's row. */}
+      {startBox ? <>
+        <div className="factory-start__context">
+          <fieldset className="factory-start__pick-group m-0 border-0 p-0" disabled={busy || freezeContext}>
+            {contextPills}
+          </fieldset>
+        </div>
+        <div className="factory-start__foot">
+          <div className="factory-start__agent-picks factory-start__pick-group">
+            <span className="factory-start__runs-on">{t('startBox.runsOn')}</span>
+            {startPicks}
+          </div>
+          {startButton}
+        </div>
+      </> : <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
         {contextPills && <fieldset className="factory-start__pick-group m-0 border-0 p-0" disabled={busy || freezeContext}>
           {contextPills}
         </fieldset>}
         {!handoff && <span className="factory-start__spacer" aria-hidden="true" />}
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
-          <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
-            codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-            models={models} modelMeta={modelMeta} />
+          {startPicks}
         </div>
         {startButton}
-      </div>
+      </div>}
     </ComposerFrame>
     {handoff && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
     {summary}

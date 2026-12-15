@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Spinner, Tooltip } from './ui';
+import { Button, Spinner, Tooltip } from './ui';
 import { ChatHarnessMenu, chatHarnessPickerEnabled } from '../factory/harness/ChatHarnessMenu';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -174,6 +174,11 @@ export default function Composer({
   /** In the model picker's place: New task in Compare's two pickers
       (ENG-5106). Null keeps the composer's own model and effort pills. */
   modelControl = null,
+  /** Words for a labeled primary button in Send's place, on a surface whose
+      box starts something before it can send (Factory's coordinator panel
+      with no coordinator). The button follows `canSend` and runs `onSend`,
+      as Send does, and so does Enter. Null keeps Send. */
+  sendLabel = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -1749,6 +1754,11 @@ export default function Composer({
                 {Ico.stop(14)}
               </button>
               </Tooltip>
+            ) : sendLabel ? (
+              /* As tall as Send, whose place it takes. */
+              <Button variant="primary" size="sm" className="!h-[30px] shrink-0 !px-3" disabled={disabled || !sendable || busy} onClick={handleSend}>
+                {sendLabel}
+              </Button>
             ) : (
               /* Send, or with nothing written yet, the voice call: one slot,
                  the two cross-fading as the box fills or empties (ENG-5106).

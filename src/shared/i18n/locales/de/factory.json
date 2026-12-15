@@ -160,6 +160,7 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
     "flows": {
       "feature": "Drei Agenten für eine Funktion",
@@ -1265,6 +1266,7 @@
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
     "noMessages": "Noch keine Nachrichten.",
+    "terminalWaits": "Das Terminal des Koordinators erscheint hier, sobald er startet.",
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
