@@ -203,9 +203,9 @@ describe('the go check', () => {
     await client(fetch).goCheck(request, null);
     await client(fetch).goCheck(request);
     const headers = fetch.mock.calls.map((call) => (call as unknown as [string, RequestInit])[1].headers as Record<string, string>);
-    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, [UI_LOCALE_HEADER]: 'pt-BR' });
+    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1', [UI_LOCALE_HEADER]: 'pt-BR' });
     expect(UI_LOCALE_HEADER).toBe('X-Cowork-UI-Locale');
-    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers });
+    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1' });
   });
 
   it('asks nothing of a sidecar that is not protected or whose child exited', async () => {
@@ -895,7 +895,7 @@ describe('the relaunch', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`${TARGET.origin}/api/v1/factory/hosted-tabs/${SESSION}/relaunch`);
     expect(init).toMatchObject({ method: 'POST', redirect: 'error' });
-    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Launch-Seq': '41' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1', 'X-Cowork-Launch-Seq': '41' });
     expect(JSON.parse(String(init.body))).toEqual(body);
   });
 

@@ -423,7 +423,7 @@ function StartDraftForm({
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const hasDependencies = useSkillDependenciesSupported();
-  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null });
+  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null && !hasDependencies });
   const projectLabel = project ? project.display_name || project.name : '';
   const coordinator = useCoordinatorOnStart(project?.id ?? null);
   /* The project whose coordinator the last Start couldn't start or resume. */

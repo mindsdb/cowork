@@ -21,7 +21,7 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({
 }));
 vi.mock('../../lib/skillsStore', async actual => ({ ...await actual<typeof import('../../lib/skillsStore')>(), useSkills: library }));
 vi.mock('../../code/api', () => ({
-  codingApi: { project: async () => ({ resources: [] }) }, projectResources: () => [],
+  codingApi: { project: async () => ({ resources: [] }), models: async () => ({ items: [] }) }, projectResources: () => [],
 }));
 vi.mock('../../../platform/host', async actual => ({
   ...await actual<typeof import('../../../platform/host')>(),
@@ -120,6 +120,30 @@ it('leaves Start on for an off-project skill and asks for a separate click on a 
   await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
 });
 
+it.each(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const)(
+  'reviews a changed final-go warning and sends the new revision on the next keyboard Start for %s', async harness => {
+    const revision = 'b'.repeat(64);
+    let preview: FactorySkillPreview = { ...base, warning_revision: null };
+    serve(() => preview);
+    const onStart = vi.fn(async () => {
+      preview = { ...base, warning_revision: revision, warnings: [{ code: 'skill_depth', name: 'far', parent: 'build-lite' }] };
+      return { ok: false as const, refusal: { code: 'go_refused' as const, go: 'skill_warnings_changed' as const } };
+    });
+    render(<HostedStartComposer projectId="auth" workKind="feature" flowAgent="build" agent="Build"
+      pick={{ ...DEFAULT_START_PICK, harness }} onPick={() => {}} ready onStart={onStart} failureMessage="Start failed" />);
+    const start = screen.getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    const confirm = await screen.findByRole('button', { name: 'Start anyway' });
+    expect(screen.getByText(/far is more than four steps away/)).toBeVisible();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(confirm, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
+    expect(onStart).toHaveBeenLastCalledWith(expect.anything(), null, expect.any(AbortSignal), undefined,
+      expect.objectContaining({ skillWarningRevision: revision }));
+  },
+);
+
 it('shows role edges, winning layers and shared requirements in the kind tree', async () => {
   serve(url => {
     const agent = url.searchParams.get('flow_agent');
@@ -131,6 +155,35 @@ it('shows role edges, winning layers and shared requirements in the kind tree', 
   expect(screen.getByText('review-lite')).toBeVisible();
   expect(screen.getAllByText('shared, loaded once')).toHaveLength(2);
   expect(screen.getAllByText(/Yours.*replaces the built-in/).length).toBeGreaterThan(1);
+});
+
+it('expands a shared helper reached closer to the Build root', async () => {
+  serve(url => {
+    const agent = url.searchParams.get('flow_agent');
+    const role = agent === 'build' ? 'build-lite' : agent === 'review' ? 'review-lite' : 'plan-lite';
+    const skills = agent === 'start_work'
+      ? [node(role, ['first']), node('first', ['second']), node('second', ['third']), node('third', ['shared-core']), node('shared-core', ['in-range'])]
+      : agent === 'build' ? [node(role, ['shared-core']), node('shared-core', ['in-range']), node('in-range')] : [node(role)];
+    return { ...base, roots: ['feature', role], skills: [node('feature'), ...skills] };
+  });
+  render(<KindSkillTree projectId="auth" revision={0} />);
+  const build = (await screen.findByText('build-lite')).closest('li')!;
+  expect(within(build).getByText('in-range')).toBeVisible();
+});
+
+it.each(['skill_cycle', 'skill_missing'] as const)('shows the %s under the affected agent in the kind tree', async code => {
+  serve(url => {
+    const agent = url.searchParams.get('flow_agent');
+    if (agent !== 'build') return { ...base, roots: ['feature', agent!], skills: [node('feature'), node(agent!)] };
+    const chain = code === 'skill_cycle' ? ['build-lite', 'helper', 'build-lite'] : ['build-lite', 'helper', 'missing-helper'];
+    return { ...base, skills: [node('feature'), node('build-lite', ['helper']), node('helper', [chain[2]])],
+      refusal: { code, name: chain[2], chain } };
+  });
+  render(<KindSkillTree projectId="auth" revision={0} />);
+  const row = within((await screen.findByText('build-lite')).closest('li')!);
+  expect(row.getByText(code === 'skill_cycle' ? /build-lite → helper → build-lite/ : /A required skill is missing: missing-helper/)).toBeVisible();
+  expect(row.queryByText('shared, loaded once')).toBeNull();
+  expect(row.getByRole('button', { name: 'Open the Skills library' })).toBeVisible();
 });
 
 it('opens the expanded project skill in the reader and excludes disabled and other-project entries', async () => {

@@ -31,7 +31,10 @@ function pin(value: unknown) {
 export function parseSkillPreview(value: unknown): FactorySkillPreview {
   const data = record(value);
   const refusal = data.refusal === null ? null : record(data.refusal);
+  const revision = data.warning_revision;
+  if (revision != null && (typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision))) throw new MalformedBody();
   return {
+    ...(revision !== undefined && { warning_revision: revision }),
     roots: list(data.roots, text),
     skills: list(data.skills, node => ({ ...pin(node), version: nullableText(record(node).version), requires: list(record(node).requires, text) })),
     warnings: list(data.warnings, value => {

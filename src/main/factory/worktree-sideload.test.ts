@@ -198,6 +198,30 @@ describe('Codex worktree skills', () => {
     expect(git(repo, 'status', '--porcelain')).toBe('');
   });
 
+  it('preserves uncommitted edits to a marked skill tracked under mixed-case parents on Start and End', async () => {
+    const worktree = join(root, 'wt1');
+    const prefix = `cowork-${SESSION_A}-`;
+    const indexed = join('.Agents', 'Skills', prefix + 'FINDINGS-FORMAT');
+    const folder = join(worktree, indexed);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, '.gitignore'), '*\n');
+    writeFileSync(join(folder, 'SKILL.md'), 'committed');
+    git(worktree, 'add', '-f', indexed);
+    git(worktree, 'commit', '-qm', 'track mixed-case helper');
+    writeFileSync(join(folder, 'SKILL.md'), 'unsaved edits');
+    const tabEnv = { ...env, GIT_INDEX_FILE: join(root, 'alternate-index'), GIT_LITERAL_PATHSPECS: '1' };
+    const input = { ...request(SESSION_A, worktree), env: tabEnv, skills: [SKILLS[0]] };
+    expect(await trackedSkillFolders(worktree, tabEnv, '.agents/skills')).toContain(prefix + 'findings-format');
+    const source = delivery();
+    expect(await source.codexSkills(input)).toBe(true);
+    const copy = join(worktree, '.agents/skills', prefix + 'findings-format-2');
+    expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(SKILLS[0].markdown);
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe('unsaved edits');
+    await source.end(SESSION_A);
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe('unsaved edits');
+    expect(existsSync(copy)).toBe(false);
+  });
+
   it('removes only the stopped tab’s folders with just the recorded worktree after restart', async () => {
     const worktree = join(root, 'wt1');
     await delivery().codexSkills(request(SESSION_A, worktree));

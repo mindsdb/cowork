@@ -7,7 +7,7 @@ import { factoryLaunch } from '../../../platform/host';
 /* What a Start click carries from the checks it showed into its launch
    options: the warnings the user starts past, and the context the checks ran
    with, so the go runs them the same way. */
-export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
+export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'skillWarningRevision' | 'checkContext' | 'hostedProjectId'>;
 
 /* One read that cards share, and the answer it keeps. */
 interface Read {

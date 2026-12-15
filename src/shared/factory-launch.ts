@@ -86,6 +86,7 @@ export interface LaunchOptions {
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
   readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  readonly skillWarningRevision?: string;
   /* The context the window ran the checks with, so the go runs them the same way. */
   readonly checkContext?: LaunchCheckContext;
   /* The work item's branch, for an agent whose first start makes it. Desktop
@@ -222,6 +223,7 @@ export type LaunchResult =
    so a Start surface freezes its picks until then. */
 export function isHeldRefusal(refusal: LaunchRefusal): boolean {
   return refusal.code === 'setup_failed' || refusal.code === 'row_pending' || refusal.code === 'checks'
+    || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed')
     || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed';
 }
 

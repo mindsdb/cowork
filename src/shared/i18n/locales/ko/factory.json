@@ -1000,6 +1000,8 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
+      "skill_files_unsupported": "Codex 탭은 스킬당 서로 다른 지원 경로에 있는 UTF-8 보조 파일을 최대 256개까지 복사할 수 있습니다. 스킬 파일을 수정하거나 Codex 엔진을 선택하세요.",
+      "skill_paging_required": "이 에이전트의 모든 스킬을 불러오려면 Cowork를 업데이트하세요.",
       "skill_unavailable": "{agent}을(를) 시작할 수 없습니다: 스킬 라이브러리, 코드 모드 스킬 라이브러리의 팀 소스 또는 내 조직의 관리 스킬에서 사용하는 스킬이 8 MB를 넘거나 읽을 수 없습니다. 해당 스킬을 수정하거나 끈 다음 다시 시도하세요.",
       "skillUnavailableYours": "{agent}을(를) 시작할 수 없습니다: 스킬 라이브러리의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 스킬 라이브러리에서 수정하거나 끈 다음 다시 시도하세요.",
       "skillUnavailableTeam": "{agent}을(를) 시작할 수 없습니다: 팀 소스 {source}의 스킬 {skill}이(가) 8 MB를 넘거나 읽을 수 없습니다. 해당 소스에서 수정하거나 코드 모드 스킬 라이브러리에서 이 프로젝트에서 뺀 다음 다시 시도하세요.",

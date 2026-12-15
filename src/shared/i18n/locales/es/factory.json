@@ -936,6 +936,8 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
+      "skill_files_unsupported": "Una pestaña de Codex puede copiar hasta 256 archivos auxiliares UTF-8 por habilidad en rutas compatibles distintas. Actualiza los archivos de la habilidad o elige el motor de Codex.",
+      "skill_paging_required": "Actualiza Cowork para cargar todas las habilidades de este agente.",
       "skill_unavailable": "{agent} no puede iniciarse: una habilidad que usa de tu biblioteca de Habilidades, de una fuente del equipo en la biblioteca de habilidades del modo Código o de las habilidades administradas de tu organización supera los 8 MB o no se puede leer. Corrige o desactiva esa habilidad y vuelve a intentarlo.",
       "skillUnavailableYours": "{agent} no puede iniciarse: {skill}, una habilidad de tu biblioteca de Habilidades, supera los 8 MB o no se puede leer. Corrígela o desactívala en la biblioteca de Habilidades y vuelve a intentarlo.",
       "skillUnavailableTeam": "{agent} no puede iniciarse: {skill}, una habilidad de la fuente del equipo {source}, supera los 8 MB o no se puede leer. Corrígela en esa fuente, o quítala de este proyecto en la biblioteca de habilidades del modo Código, y vuelve a intentarlo.",

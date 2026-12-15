@@ -359,7 +359,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   );
   if (refusal.code === 'row_pending') return <p role="status">{t('launch.refusals.row_pending')}</p>;
   /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
-  if (refusal.code === 'branch_refused') return null;
+  if (refusal.code === 'branch_refused' || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed')) return null;
   let text: string;
   if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
   else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'

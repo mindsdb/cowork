@@ -142,9 +142,9 @@
       "requires": "Loads with it",
       "requiresHelp": "Every agent that loads this skill also loads these. Separate names with commas.",
       "none": "None",
-      "invalidName": "Use up to 64 lowercase letters, digits or hyphens. Start with a letter or digit.",
+      "invalidName": "Use up to 64 lowercase letters and digits. Separate words with a single hyphen.",
       "invalidAgents": "Check the skill names assigned to the agents.",
-      "invalidRequires": "Enter valid skill names separated by commas. Each name must start with a lowercase letter or digit and contain up to 64 lowercase letters, digits or hyphens."
+      "invalidRequires": "Separate skill names with commas. Each name allows up to 64 lowercase letters and digits, with single hyphens between words."
     },
     "noEditPermission": "You do not have permission to edit this shared skill.",
     "unknownError": "unknown error",

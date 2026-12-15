@@ -22,7 +22,7 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
+  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, SKILL_PAGING_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
@@ -329,6 +329,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
+  if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
@@ -348,10 +350,12 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     mode: b.mode,
     permission_mode: b.permission_mode,
     start_line: b.start_line,
+    ...(typeof b.start_line_without_plugin === 'string' && { start_line_without_plugin: b.start_line_without_plugin }),
     memory_md: b.memory_md,
     auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
@@ -447,6 +451,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
@@ -462,6 +467,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     tab_open: b.tab_open, ports: { ...b.ports },
@@ -785,7 +791,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     async goCheck(request, uiLocale = null) {
       const sent = await callSidecar(deps, {
         method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs,
-        headers: uiLocale === null ? {} : { [UI_LOCALE_HEADER]: uiLocale },
+        headers: { [SKILL_PAGING_HEADER]: '1', ...(uiLocale !== null && { [UI_LOCALE_HEADER]: uiLocale }) },
       });
       if (sent.kind === 'no_sidecar') return { ok: false, no: { kind: 'sidecar_untrusted' } };
       if (sent.kind === 'failed') return { ok: false, no: writeNotAnswered(sent.error) };
@@ -891,7 +897,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       try {
         response = await deps.fetch(`${target.origin}${sessionPath(HOSTED_TAB_RELAUNCH_PATH, sessionId)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq) },
+          headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq), [SKILL_PAGING_HEADER]: '1' },
           body: JSON.stringify(body),
           redirect: 'error',
           signal: AbortSignal.timeout(goCheckTimeoutMs),
