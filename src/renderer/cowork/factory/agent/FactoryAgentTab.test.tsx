@@ -746,6 +746,24 @@ describe("an Anton agent's tab", () => {
     expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
   });
 
+  it('shows the estimate on its Anton plan approval and leaves ordinary questions on the same item unlabeled', () => {
+    launch.agents.mockResolvedValue([]);
+    const approval = { ...antonQuestion, ask_id: 'plan', question_id: 'ask:plan', summary: 'Approve the plan?',
+      questions: [{ text: 'Approve the plan?', multi_select: false, is_other: false,
+        options: [{ label: 'Approve', value: 'approve_plan', description: null }] }] };
+    const inbox = (estimate: string) => ({
+      ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })),
+      asks: [antonQuestion, { ...approval, estimate_text: estimate }],
+    });
+    const view = render(<FactoryAgentTab {...props} inbox={inbox('2 to 4 h')} />);
+    const card = (prompt: string) => screen.getByRole('heading', { name: 'Anton asks: ' + prompt }).closest('article')!;
+    expect(within(card(approval.summary)).getByText('Estimate: 2 to 4 h')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox('3 to 6 h')} />);
+    expect(within(card(approval.summary)).getByText('Estimate: 3 to 6 h')).toBeVisible();
+    expect(within(card(approval.summary)).queryByText('Estimate: 2 to 4 h')).toBeNull();
+    expect(within(card(antonQuestion.summary)).queryByText(/^Estimate:/)).toBeNull();
+  });
+
   it('ends from its header behind the same confirm body every harness shows', async () => {
     launch.agents.mockResolvedValue([]);
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] }))} />);
