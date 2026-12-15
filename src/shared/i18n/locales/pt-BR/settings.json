@@ -580,7 +580,7 @@
       "title": "Trabalho novo",
       "coordinator": {
         "label": "Usar um coordenador para trabalho novo",
-        "description": "Iniciar também inicia o coordenador do projeto, ou retoma um que foi parado, antes de Start work.",
+        "description": "Iniciar também inicia o coordenador do projeto, ou retoma um que foi parado, antes de Planejamento começar.",
         "readFailed": "Não foi possível ler a configuração do coordenador.",
         "retry": "Tentar novamente",
         "saveFailed": "Não foi possível salvar a configuração do coordenador. Tente novamente."

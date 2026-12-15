@@ -26,7 +26,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
-  askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow,
+  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow,
 } from './askHeading';
 import {
   answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
@@ -320,11 +320,9 @@ export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardPro
   return ask.answered_in === 'auto' ? { ...answer, text: t('history.byAuto', { answer: answer.text }) } : answer;
 }
 
-/* History's kind column: the card's kind, except Your sign-off reads
-   Sign-off, and a Start box's or a coordinator's proposal reads Picks, as
-   the boards draw them. */
+/* History's kind column: the card's kind, except that a Start box's or a
+   coordinator's proposal reads Picks, as the boards draw them. */
 function historyKind(ask: FactoryAsk, t: Translate): string {
-  if (ask.kind === 'sign_off') return t('history.kinds.sign_off');
   if (ask.kind === 'next_agent' && !ask.handoff) return t('history.kinds.picks');
   return t('asks.kinds.' + ask.kind);
 }
@@ -714,7 +712,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
     } else if (approvablePlan(ask, handoff)) {
-      actions.primary = { label: t('handoff.approvePlan'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      // The sidecar's plan stop of Review and Debug is their fix plan.
+      const fix = handoff.flow_agent === 'review' || handoff.flow_agent === 'debug';
+      actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, fix), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'ended') {
       if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
@@ -1128,7 +1128,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         </div>
         {chip}
         {hasDetails
-          /* Named after the row, "Details Review · Your sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
+          /* Named after the row, "Details Review · Sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
           ? <Button id={`${historyId}-details`} size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}
             aria-labelledby={`${historyId}-details ${historyId}-kind ${historyId}-asked`}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}

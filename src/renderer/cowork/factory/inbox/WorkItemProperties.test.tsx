@@ -52,9 +52,9 @@ describe("the work item page's Properties card", () => {
     expect(screen.getByText('· general')).toBeVisible();
   });
 
-  it("shows Start work's pick of kind as Kind's editor, with the project after it", () => {
+  it("shows Plan's pick of kind as Kind's editor, with the project after it", () => {
     render(<WorkItemProperties item={workItem(4, { flow_step: 'start_work', work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
-    expect(screen.getByRole('button', { name: 'Kind: Feature, picked by Start work' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Kind: Feature, picked by Plan' })).toBeVisible();
     expect(screen.getByText('· general')).toBeVisible();
   });
 
@@ -76,7 +76,7 @@ describe("the work item page's Properties card", () => {
     expect(created).toHaveTextContent(/^today, 12:00\sPM, by you$/);
     expect(created.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 12:00\sPM$/);
     rerender(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} creator={start} />);
-    expect(screen.getByText(/, by Start work$/)).toBeVisible();
+    expect(screen.getByText(/, by Plan$/)).toBeVisible();
   });
 
   it('opens the editor the page asks for, once', async () => {

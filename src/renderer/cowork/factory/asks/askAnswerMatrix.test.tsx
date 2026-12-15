@@ -110,8 +110,8 @@ function hookFixtures(): Record<string, FactoryAsk> {
 }
 
 const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
-  'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
-  'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan', 'Approve fix plan'];
+  'Approve plan', 'Approve build plan', 'Approve fix plan', 'Sign off', 'Send back', 'Run again', 'Start', 'Not now', 'Open Terminal',
+  'Open the agent', 'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan'];
 
 /* Each offered answer, with "off" when it shows but can't be clicked. */
 function answers(ask: FactoryAsk): string[] {
@@ -147,10 +147,10 @@ describe('the answers each ask card offers', () => {
     question: ['Send answer (off)'],
     agentQuestion: ['Send answer (off)', 'left', 'right'],
     multiQuestion: ['Send answer (off)'],
-    plan: ['Approve plan'],
-    codexPlan: ['Approve plan', 'Open the agent'],
+    plan: ['Approve build plan'],
+    codexPlan: ['Approve fix plan', 'Open the agent'],
     signOff: ['Sign off', 'Send back'],
-    ended: ['Rerun', 'Start'],
+    ended: ['Run again', 'Start'],
     final: [],
     antonQuestion: ['Send answer (off)', 'Postgres', 'MySQL', 'More time'],
     antonApproval: ['Deny', 'Send answer (off)', 'Approve', 'More time'],

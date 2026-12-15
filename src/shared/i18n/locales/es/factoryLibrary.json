@@ -67,7 +67,7 @@
     "sources": "Fuente"
   },
   "writers": {
-    "start_work": "Iniciar trabajo",
+    "start_work": "Planificación",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",
@@ -367,7 +367,7 @@
     "needs_you": "Necesita tu ayuda. Tus notas esperan en su cola de envío hasta que respondas.",
     "resume": "Está detenido. Al enviar se reanuda con tus notas.",
     "resumeWithCoordinator": "Está detenido. El envío reanuda primero al coordinador y luego al autor.",
-    "endedRecipient": "Ha terminado. Para reabrirlo hace falta tu confirmación.",
+    "endedRecipient": "Finalizado. Para reabrirlo hace falta tu aprobación.",
     "held": "Tus notas esperan hasta que pueda recibirlas.",
     "oversize": "El mensaje tiene {length} caracteres. El límite es {limit}.",
     "previewFailed": "No se pudo comprobar la longitud del mensaje.",

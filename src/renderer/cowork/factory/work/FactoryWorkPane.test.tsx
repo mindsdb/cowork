@@ -190,7 +190,7 @@ describe('Settings › Factory › Work › New work', () => {
     render(<FactoryWorkPane />);
     expect(await toggle()).toBeChecked();
     expect(screen.getByRole('region', { name: 'New work' })).toBeInTheDocument();
-    expect(await toggle()).toHaveAccessibleDescription('Start also starts the project’s coordinator, or resumes a stopped one, before Start work.');
+    expect(await toggle()).toHaveAccessibleDescription('Start also starts the project’s coordinator, or resumes a stopped one, before Plan starts.');
   });
 
   it('saves a flip with a PUT and shows what the sidecar stored', async () => {

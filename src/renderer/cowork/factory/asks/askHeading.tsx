@@ -166,8 +166,14 @@ export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): Hoo
   return {
     ready: t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent: name }),
     question: t(fix ? 'asks.plan.fixQuestion' : 'handoff.approvePlanQuestion', { agent: name }),
-    approve: t(fix ? 'asks.plan.approveFix' : 'handoff.approvePlan'),
+    approve: approvePlanLabel(t, agent.flow_agent, fix),
   };
+}
+
+/* The plan card's approve button names the plan it approves: a fix plan,
+   Build's plan, or with neither a plan. */
+export function approvePlanLabel(t: Translate, flowAgent: string, fix: boolean): string {
+  return t(fix ? 'asks.plan.approveFix' : flowAgent === 'build' ? 'handoff.approveBuildPlan' : 'handoff.approvePlan');
 }
 
 /* A Claude Code agent's own question names its tool in the summary, so the

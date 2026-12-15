@@ -226,7 +226,7 @@
     "capturedFrom": "Capturado de"
   },
   "agents": {
-    "start_work": "Iniciar trabalho",
+    "start_work": "Planejamento",
     "build": "Implementação",
     "review": "Revisão",
     "debug": "Depuração",
@@ -238,9 +238,9 @@
     "picks": "Escolhas",
     "draft": "Rascunho",
     "ticket_draft": "Rascunho do ticket",
-    "sign_off": "Sua aprovação",
+    "sign_off": "Aprovação final",
     "create_ticket": "Criar o ticket",
-    "plan": "Plano",
+    "plan": "Plano de implementação",
     "code": "Código",
     "fix_plan": "Plano de correções",
     "push_fixes": "Enviar correções",
@@ -273,7 +273,7 @@
     "general": "Geral"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, escolhido por Iniciar trabalho",
+    "pickedByStartWork": "{kind}, escolhido por Planejamento",
     "change": "Alterar",
     "named": "Tipo: {kind}",
     "fixed": "O tipo de trabalho não pode mais ser alterado."
@@ -301,7 +301,7 @@
     "stopped": "Parado",
     "interrupted": "Interrompido",
     "failed": "Falhou",
-    "done": "Concluído"
+    "done": "Encerrado"
   },
   "partStates": {
     "proposed": "Proposta",
@@ -446,13 +446,12 @@
     "standing": {
       "todo": "A fazer"
     },
-    "groupDone": "Concluído",
     "rowState": {
       "waiting": "Aguardando você",
       "working": "Trabalhando",
       "signed_off": "Aprovado {time}",
       "idle": "Inativo",
-      "done": "Concluído",
+      "done": "Encerrado",
       "stopped": "Parado",
       "failed": "Falhou"
     },
@@ -551,7 +550,6 @@
       "linePr": "{agent} abriu a PR #{number}. Inicie {next} quando estiver pronto.",
       "line": "Inicie {next} quando estiver pronto.",
       "lineAgain": "Inicie {agent} novamente quando estiver pronto.",
-      "lineAgainStartWork": "Inicie novamente quando estiver pronto.",
       "button": "Iniciar {agent}",
       "failed": "Não foi possível iniciar {agent}.",
       "notNext": "{agent} não é o próximo agente deste item de trabalho.",

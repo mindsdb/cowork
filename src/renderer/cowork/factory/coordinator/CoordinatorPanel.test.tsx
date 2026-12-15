@@ -686,7 +686,7 @@ describe('with a running coordinator', () => {
     expect(screen.queryByText('No coordinator yet.')).toBeNull();
     const messages = within(screen.getByRole('list', { name: 'Messages' }));
     const [first, second] = messages.getAllByRole('listitem');
-    expect(first).toHaveTextContent('Started Review on Add retry to the sync job, after your go');
+    expect(first).toHaveTextContent('Started Review on Add retry to the sync job, after your approval');
     expect(within(second).getByText('Review queue')).toBeVisible();
     expect(within(second).getByText('Two items wait on review.')).toBeVisible();
     expect(within(second).getByText('Coordinator')).toBeVisible();
@@ -714,7 +714,7 @@ describe('with a running coordinator', () => {
     }];
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Keep the newer title.');
+    expect(screen.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Keep the newer title.');
     expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Approve plan' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();

@@ -67,7 +67,7 @@
     "sources": "Quelle"
   },
   "writers": {
-    "start_work": "Arbeit starten",
+    "start_work": "Planung",
     "build": "Umsetzung",
     "review": "Prüfung",
     "debug": "Fehlersuche",
@@ -367,7 +367,7 @@
     "needs_you": "Benötigt Ihre Eingabe. Die Notizen warten in der Sendewarteschlange, bis Sie antworten.",
     "resume": "Gestoppt. Senden setzt den Agenten mit den Notizen fort.",
     "resumeWithCoordinator": "Gestoppt. Senden setzt zuerst den Koordinator und dann den Autor fort.",
-    "endedRecipient": "Beendet. Zum Wiederöffnen ist Ihre Zustimmung nötig.",
+    "endedRecipient": "Beendet. Zum Wiederöffnen ist Ihre Genehmigung nötig.",
     "held": "Ihre Notizen warten, bis Eingaben möglich sind.",
     "oversize": "Die Nachricht enthält {length} Zeichen. Das Limit beträgt {limit}.",
     "previewFailed": "Die Nachrichtenlänge konnte nicht geprüft werden.",

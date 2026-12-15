@@ -67,7 +67,7 @@
     "sources": "来源"
   },
   "writers": {
-    "start_work": "开始工作",
+    "start_work": "规划",
     "build": "构建",
     "review": "审查",
     "debug": "调试",
@@ -367,7 +367,7 @@
     "needs_you": "正在等你回应。你回复前，笔记将留在发送队列中。",
     "resume": "已停止。发送时将携带笔记恢复运行。",
     "resumeWithCoordinator": "已停止。发送时将先恢复协调员，再恢复作者。",
-    "endedRecipient": "已结束。重新打开需要你确认。",
+    "endedRecipient": "已结束。重新打开需要你的批准。",
     "held": "笔记将等待，直到可以接收输入。",
     "oversize": "消息共 {length} 个字符，上限为 {limit} 个。",
     "previewFailed": "无法检查消息长度。",

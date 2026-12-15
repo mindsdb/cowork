@@ -580,7 +580,7 @@
       "title": "Trabajo nuevo",
       "coordinator": {
         "label": "Usar un coordinador para el trabajo nuevo",
-        "description": "Iniciar también inicia el coordinador del proyecto, o reanuda uno detenido, antes de Start work.",
+        "description": "Iniciar también inicia el coordinador del proyecto, o reanuda uno detenido, antes de que empiece Planificación.",
         "readFailed": "No se pudo leer el ajuste del coordinador.",
         "retry": "Reintentar",
         "saveFailed": "No se pudo guardar el ajuste del coordinador. Inténtalo de nuevo."

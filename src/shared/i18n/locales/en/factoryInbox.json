@@ -226,7 +226,7 @@
     "capturedFrom": "Captured from"
   },
   "agents": {
-    "start_work": "Start work",
+    "start_work": "Plan",
     "build": "Build",
     "review": "Review",
     "debug": "Debug",
@@ -238,9 +238,9 @@
     "picks": "Picks",
     "draft": "Draft",
     "ticket_draft": "Ticket draft",
-    "sign_off": "Your sign-off",
+    "sign_off": "Sign-off",
     "create_ticket": "Create the ticket",
-    "plan": "Plan",
+    "plan": "Build plan",
     "code": "Code",
     "fix_plan": "Fix plan",
     "push_fixes": "Push fixes",
@@ -273,7 +273,7 @@
     "general": "General"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, picked by Start work",
+    "pickedByStartWork": "{kind}, picked by Plan",
     "change": "Change",
     "named": "Kind: {kind}",
     "fixed": "The kind of work can no longer change."
@@ -301,7 +301,7 @@
     "stopped": "Stopped",
     "interrupted": "Interrupted",
     "failed": "Failed",
-    "done": "Done"
+    "done": "Ended"
   },
   "partStates": {
     "proposed": "Proposed",
@@ -446,13 +446,12 @@
     "standing": {
       "todo": "To-do"
     },
-    "groupDone": "Done",
     "rowState": {
       "waiting": "Waiting on you",
       "working": "Working",
       "signed_off": "Signed off {time}",
       "idle": "Idle",
-      "done": "Done",
+      "done": "Ended",
       "stopped": "Stopped",
       "failed": "Failed"
     },
@@ -551,7 +550,6 @@
       "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
       "line": "Start {next} when you’re ready.",
       "lineAgain": "Start {agent} again when you’re ready.",
-      "lineAgainStartWork": "Start again when you’re ready.",
       "button": "Start {agent}",
       "failed": "Couldn’t start {agent}.",
       "notNext": "{agent} isn’t this work item’s next agent.",

@@ -23,7 +23,7 @@
     "missing": "A required skill is missing: {name}",
     "cycle": "A skill requires itself",
     "missingBody": "{agent}’s skill requires {name}, and this project’s Skills library doesn’t have it. Start stays off.",
-    "cycleBody": "{chain}. Fix one of them in the Skills library, then start again.",
+    "cycleBody": "{chain}. Fix one of them in the Skills library, then try again.",
     "openLibrary": "Open the Skills library",
     "checkFailed": "Couldn’t check the skills for this launch",
     "skill_disabled": "{parent}: {name} is off in this project.",

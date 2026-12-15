@@ -288,7 +288,7 @@ describe('the Agents list', () => {
     /* The default view lists no ended agent. */
     expect(row('e1')).toBeNull();
     await userEvent.click(pill(/^Ended\s*1$/));
-    expect(within(group(NOTES)).getByText('Start work')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Plan')).toBeVisible();
     /* An ended agent asks nothing: its row says only what Cowork can't see. */
     expect(row('e1')).toHaveTextContent('chat view unavailable');
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
@@ -436,7 +436,7 @@ describe('the Agents list', () => {
     expect(row('n1')).not.toHaveTextContent('build-1');
     /* The group's bar names the work item, so the row doesn't. */
     expect(row('n1')).not.toHaveTextContent('Fix the flaky login test');
-    expect(stepOf('n1')).toHaveTextContent(/^Plan$/);
+    expect(stepOf('n1')).toHaveTextContent(/^Build plan$/);
     /* An agent that is no step of its work item's kind has no step to show. */
     expect(stepOf('w2')).toHaveTextContent(/^$/);
     expect(within(row('n1')).getByText('Claude Code · Opus 5.5')).toBeVisible();
@@ -471,7 +471,7 @@ describe('the Agents list', () => {
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);
     await userEvent.click(within(row('w2')).getByRole('button', { name: 'Open Terminal' }));
-    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Plan · Claude Code · Opus 5.5' }));
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude Code · Opus 5.5' }));
     stop();
     expect(opened.mock.calls).toEqual([['w2'], ['n1']]);
   });
@@ -704,10 +704,10 @@ describe("the Agents list's work item bars", () => {
     /* The bar ends with a mark per step of the work item's kind and its current step in words, as its side bar row has them. */
     const end = bar.querySelector<HTMLElement>('.factory-group-bar__end')!;
     expect(bar.lastElementChild).toBe(end);
-    expect(within(end).getByRole('img', { name: 'Start work done, Build waits on you, Review next' })).toBeVisible();
+    expect(within(end).getByRole('img', { name: 'Plan done, Build waits on you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'waiting', 'next']);
-    expect(end).toHaveTextContent(/^Build · Plan$/);
-    expect(within(notes).getByRole('img', { name: 'Start work done, Build idle, Review next' })).toBeVisible();
+    expect(end).toHaveTextContent(/^Build · Build plan$/);
+    expect(within(notes).getByRole('img', { name: 'Plan done, Build idle, Review next' })).toBeVisible();
 
     /* The caret alone folds a linked bar. */
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
@@ -1098,7 +1098,7 @@ describe("the Agents list's saved view", () => {
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
-    expect(within(group(NOTES)).getByText('Start work')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Plan')).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(row('w1')).toBeNull();
@@ -1455,13 +1455,13 @@ describe("the Agents list's row menu", () => {
 
     /* All shows the stopped agent beside the ended one. */
     await userEvent.click(pill(/^All\s*8$/));
-    await userEvent.click(within(row('e1')).getByRole('button', { name: 'More for Start work' }));
+    await userEvent.click(within(row('e1')).getByRole('button', { name: 'More for Plan' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete records…' }));
-    await screen.findByRole('dialog', { name: 'Delete Start work’s records?' });
+    await screen.findByRole('dialog', { name: 'Delete Plan’s records?' });
 
     await act(async () => { answer(); });
     expect(await within(row('s1')).findByText('Records deleted · its findings and PRs stay')).toBeVisible();
-    expect(screen.getByRole('dialog', { name: 'Delete Start work’s records?' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Delete Plan’s records?' })).toBeVisible();
     expect(deletedRecords).toEqual(['s1']);
     expect(row('e1')).not.toHaveTextContent('Records deleted');
   });
@@ -1666,12 +1666,12 @@ describe("the Agents list's row menu", () => {
     });
     render(<Window />);
     await screen.findByRole('list', { name: /^Document the Library tray, / });
-    expect(row('sw')).toHaveTextContent('Start work');
+    expect(row('sw')).toHaveTextContent('Plan');
     expect(row('sw')).not.toHaveTextContent('start-work-12b');
-    await userEvent.click(within(row('sw')).getByRole('button', { name: 'More for Start work' }));
+    await userEvent.click(within(row('sw')).getByRole('button', { name: 'More for Plan' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'End agent' }));
-    const dialog = await screen.findByRole('dialog', { name: 'End Start work?' });
-    expect(within(dialog).getByText(/start a new Start work from its page/)).toBeVisible();
+    const dialog = await screen.findByRole('dialog', { name: 'End Plan?' });
+    expect(within(dialog).getByText(/start a new Plan from its page/)).toBeVisible();
     expect(await within(dialog).findByText('start-work-12b is mid-turn.')).toBeVisible();
   });
 });

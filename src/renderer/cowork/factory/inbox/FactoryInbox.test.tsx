@@ -952,11 +952,11 @@ describe('the side bar', () => {
     expect(needs.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
     /* What it waits for takes the step's place, and the bar names the agent and step on hover. */
     expect(needs.querySelector('[data-wait-line]')).toBeInTheDocument();
-    expect(within(needs).queryByText('Build · Plan')).toBeNull();
-    expect(within(needs).getByRole('img', { name: /^Build · Plan\. / })).toHaveAttribute('title', 'Build · Plan');
+    expect(within(needs).queryByText('Build · Build plan')).toBeNull();
+    expect(within(needs).getByRole('img', { name: /^Build · Build plan\. / })).toHaveAttribute('title', 'Build · Build plan');
     expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
     const running = within(group('In progress')).getByRole('button');
-    expect(within(running).getByText('Build · Plan')).toBeInTheDocument();
+    expect(within(running).getByText('Build · Build plan')).toBeInTheDocument();
     expect(running.querySelector('[data-wait-line]')).toBeNull();
     expect(within(running).getByText('Running 31 min')).toBeInTheDocument();
     expect(running.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
@@ -965,7 +965,7 @@ describe('the side bar', () => {
     expect(idle.querySelector('.factory-dot')).toHaveAttribute('data-state', 'idle');
     expect(within(idle).getByText(/^Idle /)).toBeInTheDocument();
     const todo = within(group('To-dos')).getByRole('button');
-    expect(todo).toHaveTextContent(/^D to-doStart workadded /);
+    expect(todo).toHaveTextContent(/^D to-doPlanadded /);
     /* A to-do has no agent, so no dot, and keeps its words for its time, with no icon. */
     expect(todo.querySelector('.factory-dot')).toBeNull();
     expect(todo.querySelector('.factory-time')).toHaveTextContent(/^added /);
@@ -1205,9 +1205,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Picks. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it.each([
@@ -1559,20 +1559,20 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(await page.findByRole('button', { name: 'Run again' })).toBeVisible();
     await userEvent.click(page.getByRole('tab', { name: 'Activity' }));
     const view = page.getByRole('tabpanel');
     /* The end entry says it once, and no card heads itself with it. */
     expect(view.textContent?.match(/Review ended without a hand-off/g)).toHaveLength(1);
     expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
       .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
-    expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
+    expect(within(view).queryByRole('button', { name: 'Run again' })).toBeNull();
     expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
     const right = page.getByRole('complementary', { name: /What waits on you/ });
-    expect(within(right).getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(within(right).getByRole('button', { name: 'Run again' })).toBeVisible();
     expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
     await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
-    expect(page.getAllByRole('button', { name: 'Rerun' })).toHaveLength(1);
+    expect(page.getAllByRole('button', { name: 'Run again' })).toHaveLength(1);
   });
 
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
@@ -1607,8 +1607,8 @@ describe('Work items and the work item page', () => {
   });
 
   it.each([
-    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
-    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+    ['fix_plan', 'Plan approval Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan approval Review’s plan is ready', 'Approve plan'],
   ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
     state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
     state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
@@ -1636,7 +1636,7 @@ describe('Work items and the work item page', () => {
     const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
     await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
     const page = await openFirstItem();
-    const row = await page.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    const row = await page.findByRole('group', { name: 'Plan approval Review’s plan is ready' });
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
   });
 
@@ -1655,8 +1655,8 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
-    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    const plan = await page.findByRole('group', { name: 'Plan approval Build’s plan is ready' });
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve build planCtrl↵', 'Details']);
     const question = page.getByRole('group', { name: /Which parser\?$/ });
     expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
     expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
@@ -1852,7 +1852,7 @@ describe('Work items and the work item page', () => {
     const rows = within(main).getByRole('region', { name: '1 waiting on you' });
     expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
     expect(rows.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Done']);
+    expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Ended']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
     expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
@@ -1932,7 +1932,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
   expect(open).toHaveBeenCalledWith(workItemUuid(12));
-  expect(within(properties).getByText('Start work')).toBeVisible();
+  expect(within(properties).getByText('Plan')).toBeVisible();
 });
 
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {

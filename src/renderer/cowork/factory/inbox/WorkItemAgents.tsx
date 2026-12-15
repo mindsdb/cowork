@@ -20,7 +20,7 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { agentTitle, harnessLabel } from '../agents/agentsLabels';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PageSummary } from '../library/pages';
-import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds } from '../parts';
+import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds, type PartTimeKind } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import type { AgentGroup, InboxAgent } from './inboxModel';
@@ -75,17 +75,23 @@ function rowTime(t: Translate, row: AgentRowView, now: number, locale: string): 
 
 /* The row's state in words: "Waiting on you", "Working", "Signed off
    2:16 PM" (the day, not the time, once the sign-off is older than today),
-   "Idle", "Done", "Stopped" or "Failed". */
+   "Idle", "Ended", "Stopped" or "Failed". */
 function stateWords(t: Translate, state: AgentRowState, now: number, locale: string): string {
   return state.kind === 'signed_off'
     ? t('workItemPage.rowState.signed_off', { time: dayLabel(state.at, now, locale) })
     : t('workItemPage.rowState.' + state.kind);
 }
 
-/* Each group bar's name: the Agents list's group words, except that Ended
-   reads Done, since the sidecar files only `done` there. */
+/* Each group bar's name: the Agents list's group words, Ended included,
+   since an agent ends and only a work item or a step is done. */
 function groupName(t: Translate, group: AgentGroup): string {
-  return group === 'ended' ? t('workItemPage.groupDone') : t('groups.' + group, { ns: 'factoryAgents' });
+  return t('groups.' + group, { ns: 'factoryAgents' });
+}
+
+/* An agent's time names its end Ended, as its state does; Done names a
+   work item's or a part's. */
+function agentTimeKind(time: AgentRowView['time']): PartTimeKind {
+  return time === 'done' ? 'ended' : time;
 }
 
 /* A row's name for a screen reader: the agent, its state, the words its
@@ -98,7 +104,7 @@ function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: {
   const mode = agent.permission_mode;
   const access = agent.harness === 'codex_engine' && mode && isPermissionMode(mode) ? PERMISSION_LABELS[mode] : null;
   const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
-  return [words.title, words.picks, effort, ultracode, access, asks, words.state, factoryT('parts.time.' + row.time, { value: words.time })]
+  return [words.title, words.picks, effort, ultracode, access, asks, words.state, factoryT('parts.time.' + agentTimeKind(row.time), { value: words.time })]
     .filter(Boolean).join(' · ');
 }
 
@@ -130,7 +136,7 @@ function AgentRow({ row, models, onOpenAgent }: {
   return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
       title={row.state.kind === 'signed_off' ? dateTitle(row.state.at, locale) : undefined}>{state}</span>}
-    time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
+    time={<PartTime kind={agentTimeKind(row.time)} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
 

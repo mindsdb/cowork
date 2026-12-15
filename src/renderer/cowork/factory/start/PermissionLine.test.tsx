@@ -162,7 +162,7 @@ describe('the Claude Code line', () => {
     ['the built-in default', claude(), 'Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).', false],
     ['the auto note', claude({ defaultMode: 'auto', source: 'user' }), 'In Claude Code’s auto permission mode, a classifier decides instead of asking you, '
       + 'so the Inbox shows few or no permission asks from this agent.', false],
-    ['the recommendation', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Recommended for Build: plan, then default after your go on the plan.', false],
+    ['the recommendation', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Recommended for Build: plan, then default once you approve the plan.', false],
     ['the folder row where the ask names no folder', claude({ defaultMode: 'plan', source: 'user' }),
       'Folder settings: unknown, since Cowork can’t tell which folder Build will start in.', true],
     ['the folder row where git couldn’t read the shared file', claude({ defaultMode: 'plan', source: 'user', sharedSettingsUnread: true }),
@@ -189,15 +189,15 @@ describe('the Claude Code line', () => {
 
   it.each([
     ['Build', 'build'],
-    ['Start work', 'start_work'],
+    ['Plan', 'start_work'],
     ['Answer', 'answer'],
   ] as const)('says plan holds until the go on %s’s plan, and recommends plan where the user set another mode', (agent, flowAgent) => {
     const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), flowAgent, agent);
-    expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
+    expect(row('Permissions: plan until you approve the plan, from your Claude Code settings.')).toBeVisible();
     expect(screen.queryByText(/^Recommended for/)).toBeNull();
     page.unmount();
     show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })), flowAgent, agent);
-    expect(row(`Recommended for ${agent}: plan, then default after your go on the plan.`)).toBeVisible();
+    expect(row(`Recommended for ${agent}: plan, then default once you approve the plan.`)).toBeVisible();
   });
 
   it('leads with the /config command, then the mode and the whole allow list for a file with no allow rules', async () => {
@@ -257,7 +257,7 @@ describe('the Claude Code line', () => {
 
   it('shows a Claude · MindsHub agent its line with no Copy setting', () => {
     show(reading(claude({ defaultMode: 'plan', source: 'user' }), false));
-    expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
+    expect(row('Permissions: plan until you approve the plan, from your Claude Code settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
@@ -364,8 +364,8 @@ describe('the Codex tab line', () => {
       approvalPolicy: 'never', defaultPermissions: ':read-only', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
     })), 'build', 'Build');
     expect(row('Recommended for Build: -c default_permissions=":read-only" --ask-for-approval on-request.')).toBeVisible();
-    expect(screen.queryByText(/after your go on the plan\./)).toBeNull();
-    expect(row('After your go on the plan, Codex still runs Build with default_permissions = ":read-only". '
+    expect(screen.queryByText(/once you approve the plan\./)).toBeNull();
+    expect(row('After you approve the plan, Codex still runs Build with default_permissions = ":read-only". '
       + '/etc/codex/managed_config.toml, which an administrator sets, outranks -c default_permissions=":workspace".')).toBeVisible();
     expect(screen.queryByText(/With “Ask in the Inbox for this agent”/)).toBeNull();
   });
@@ -375,7 +375,7 @@ describe('the Codex tab line', () => {
       approvalPolicy: 'never', sandboxMode: 'danger-full-access', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
     })), 'build', 'Build');
     expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
-    expect(row('After your go on the plan, Codex still runs Build read-only. An administrator sets sandbox_mode = "danger-full-access" in '
+    expect(row('After you approve the plan, Codex still runs Build read-only. An administrator sets sandbox_mode = "danger-full-access" in '
       + '/etc/codex/managed_config.toml, and Codex then runs any other sandbox as read-only.')).toBeVisible();
   });
 
@@ -384,8 +384,8 @@ describe('the Codex tab line', () => {
       approvalPolicy: 'never', sandboxMode: 'workspace-write', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
     })), 'build', 'Build');
     expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request, then --sandbox workspace-write --ask-for-approval on-request '
-      + 'after your go on the plan.')).toBeVisible();
-    expect(screen.queryByText(/^After your go on the plan/)).toBeNull();
+      + 'once you approve the plan.')).toBeVisible();
+    expect(screen.queryByText(/^After you approve the plan/)).toBeNull();
   });
 
   it('notes nothing more where Ask in the Inbox’s read-only sandbox outranks a managed built-in profile', () => {
@@ -500,7 +500,7 @@ describe('the Codex tab line', () => {
 describe('the Codex · MindsHub line', () => {
   it.each(['build', 'review'] as const)('warns for a %s on Full access that its gh and git push run with no ask', (flowAgent) => {
     show(engine({ engine_mode: 'full_access', skips_asks: true }), flowAgent, flowAgent === 'build' ? 'Build' : 'Review');
-    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
+    expect(row('Permissions: Read only (plan task mode) until you approve the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
     const warning = row('This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.');
     expect(warning.textContent).not.toContain('Linear');
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
@@ -517,18 +517,18 @@ describe('the Codex · MindsHub line', () => {
 
   it('shows Ask for approval with no warning', () => {
     show(engine({ engine_mode: 'supervised', skips_asks: false }));
-    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
+    expect(row('Permissions: Read only (plan task mode) until you approve the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
   });
 
   it('warns for a Debug on Full access, the third agent that writes code', () => {
     show(engine({ engine_mode: 'full_access', skips_asks: true }), 'debug', 'Debug');
-    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
+    expect(row('Permissions: Read only (plan task mode) until you approve the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
   });
 
   it.each([
-    ['start_work', 'Start work'],
+    ['start_work', 'Plan'],
     ['pr_review', 'PR review'],
     ['answer', 'Answer'],
   ] as const)('shows %s as read only with no warning', (flowAgent, agent) => {
@@ -548,7 +548,7 @@ describe('the Codex · MindsHub line', () => {
 describe('the Codex · MindsHub line with no setting on the ask', () => {
   it('shows Ask for approval, the mode an engine start with no shown mode runs in', () => {
     show(engine(null));
-    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
+    expect(row('Permissions: Read only (plan task mode) until you approve the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
   });
 });

@@ -260,8 +260,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   }, [hostedVisible, sessionId]);
   /* A Codex tab whose newest launch ran or owes a trust step, and whose
      process ended before Cowork restarted: this run holds no tab of it, and
-     its row stays in the stopped group, so the Terminal offers Start again
-     on the launch the row names, with the intent the row needs
+     its row stays in the stopped group, so the Terminal offers Start or
+     Resume on the launch the row names, with the intent the row needs
      (stoppedStartAgain()). */
   const stoppedTrustStep = !hosted && registry === 'loaded' && row ? stoppedStartAgain(row) : null;
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
@@ -292,7 +292,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
   const ends = hosted && !hosted.running;
   /* A Codex tab's trust step opened Codex with no start line, so its
-     Terminal offers Start again, running or exited, and never Resume. */
+     Terminal offers the trust step's button, running or exited, and never
+     the agent's own Resume. */
   const trustStep = hosted?.trustStep === true && row?.group !== 'ended';
   /* End agent shows while the agent runs, and also after its process exited
      without Cowork asking, or after its trust step's process exited, since

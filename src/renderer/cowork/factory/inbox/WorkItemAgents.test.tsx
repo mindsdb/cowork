@@ -63,7 +63,7 @@ describe("the work item page's agents", () => {
     renderAgents();
     const buildRow = screen.getByRole('button', { name: /^Build · .* · Waiting on you · / });
     expect(buildRow.querySelector('.factory-row__context')).toBeEmptyDOMElement();
-    expect(buildRow).not.toHaveTextContent('Plan');
+    expect(buildRow).not.toHaveTextContent('Build plan');
     expect(Array.from(buildRow.querySelectorAll('.factory-chip'), chip => chip.textContent))
       .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode', '1 ask']);
     const codexRow = screen.getByRole('button', { name: /^Review · .* · Working · / });
@@ -90,7 +90,7 @@ describe("the work item page's agents", () => {
     [{ kind: 'working' }, 'Working'],
     [{ kind: 'signed_off', at: minutesAgo(25) }, 'Signed off today, ' + new Date(Date.parse(minutesAgo(25))).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })],
     [{ kind: 'idle' }, 'Idle'],
-    [{ kind: 'done' }, 'Done'],
+    [{ kind: 'done' }, 'Ended'],
     [{ kind: 'stopped' }, 'Stopped'],
     [{ kind: 'failed' }, 'Failed'],
   ] as const)('reads %o as "%s" in the state column before the time', (state, words) => {
@@ -125,7 +125,7 @@ describe("the work item page's agents", () => {
     renderAgents(vi.fn(), [...GROUPS, ended]);
     const buildTime = screen.getByRole('button', { name: /^Build · / }).querySelector('.factory-time');
     expect(buildTime?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
-    const startTime = screen.getByRole('button', { name: /^Start work · / }).querySelector('.factory-time');
+    const startTime = screen.getByRole('button', { name: /^Plan · / }).querySelector('.factory-time');
     expect(startTime?.querySelector(':scope > span[aria-hidden="true"]')).toHaveTextContent(/^Thu, Dec 3$/);
     expect(startTime?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
   });

@@ -241,9 +241,9 @@ describe('RefusalCard', () => {
 describe('LaunchRefusalNote', () => {
   it.each<{ refusal: LaunchRefusal & { code: 'anton_too_old' }; title: string; body: string }>([
     { refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.1', required: '2.2' },
-      title: 'Anton 2.1 is too old for Factory', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then start again.' },
+      title: 'Anton 2.1 is too old for Factory', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
     { refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.2' },
-      title: 'Anton isn’t installed in Cowork’s service', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then start again.' },
+      title: 'Anton isn’t installed in Cowork’s service', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
     /* At or above the required version, without the support Factory needs. */
     { refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.3', required: '2.2' },
       title: 'Anton 2.3 doesn’t have the worktree support Factory needs', body: 'Install 2.2 or a later build that has it.' },
@@ -259,13 +259,13 @@ describe('LaunchRefusalNote', () => {
 
   it.each(['Build', 'Review'])('tells %s how to stage changes in the repository when its source is outside the Project', agent => {
     render(<LaunchRefusalNote agent={agent} harness="anton" refusal={{ code: 'go_refused', go: 'anton_git_source_unwritable' }} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Open that repository as the Project folder, then start again.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Open that repository as the Project folder, then try again.');
   });
 
   it('names the refused Anton port and tells the user where to change it', () => {
     render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' }} />);
     expect(screen.getByRole('alert')).toHaveTextContent('PYTHON_APP_PORT');
-    expect(screen.getByRole('alert')).toHaveTextContent('Rename it in Project settings, then start again.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Rename it in Project settings, then try again.');
   });
 
   /* Retry would meet Anton's standing refusals again, so their cards offer
@@ -418,10 +418,10 @@ describe('LaunchRefusalNote', () => {
     expect(bodyOf(screen.getByRole('alert'))).toBe(body);
   });
 
-  it('says a start without the sideload warning stopped, and to start again to see it', () => {
+  it('says a start without the sideload warning stopped, and to click Start to see it', () => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason: 'sideload_unconfirmed' }} />);
     expect(bodyOf(screen.getByRole('alert'))).toBe("Build didn't start: it would start without skills and Cowork’s tools, "
-      + 'and this start didn’t show why. Start again to see the warning.');
+      + 'and this start didn’t show why. Click Start to see the warning.');
   });
 
   it('names the step that failed', () => {

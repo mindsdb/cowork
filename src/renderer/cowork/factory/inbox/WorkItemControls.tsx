@@ -259,13 +259,11 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
 /* The Start card's two lines. The next agent's: "Build is done. Review is
    next." over the PR and the sign-off when the card has them. A run
    again's: the ended card's own "Review ended without a hand-off." over
-   "Start Review again when you're ready.", or "Start again when you're
-   ready." for Start work, whose title begins with the verb. */
+   "Start Review again when you're ready." */
 function startLines(t: Translate, view: StartCardView): { head: string; line: string } {
   const agent = agentTitle(t, view.current);
   if (view.kind === 'again') {
-    const line = view.start === 'start_work' ? t('workItemPage.start.lineAgainStartWork')
-      : t('workItemPage.start.lineAgain', { agent: flowAgentTitle(t, view.start) });
+    const line = t('workItemPage.start.lineAgain', { agent: flowAgentTitle(t, view.start) });
     return { head: t('handoff.ended', { ns: 'factory', agent }), line };
   }
   const next = flowAgentTitle(t, view.start);

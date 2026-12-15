@@ -67,7 +67,7 @@
     "sources": "Fonte"
   },
   "writers": {
-    "start_work": "Avvia lavoro",
+    "start_work": "Pianificazione",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -367,7 +367,7 @@
     "needs_you": "Ha bisogno di te. Le note restano nella coda di invio finché non rispondi.",
     "resume": "È fermo. L’invio lo riavvia con le note.",
     "resumeWithCoordinator": "È fermo. L’invio riavvia prima il coordinatore e poi l’autore.",
-    "endedRecipient": "Ha terminato. Per riaprirlo serve il tuo consenso.",
+    "endedRecipient": "Terminato. Per riaprirlo serve la tua approvazione.",
     "held": "Le note attendono finché potrà riceverle.",
     "oversize": "Il messaggio contiene {length} caratteri. Il limite è {limit}.",
     "previewFailed": "Impossibile controllare la lunghezza del messaggio.",
