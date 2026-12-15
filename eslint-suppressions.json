@@ -892,14 +892,8 @@
     "react-hooks/immutability": {
       "count": 3
     },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 8
-    },
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 11
     },
     "react-hooks/set-state-in-effect": {
       "count": 10
