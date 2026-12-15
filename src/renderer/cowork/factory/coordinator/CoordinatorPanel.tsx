@@ -270,7 +270,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   async function sendNow(text: string) {
     setFootLine(null);
     if (sessionId) return typeTo(sessionId, text);
-    if (!startable) return;
     /* With no coordinator, the box starts one. A start that launches none
        keeps the text in the box, under the start's own note. */
     launched.current = null;
@@ -285,8 +284,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   async function typeTo(target: string, text: string) {
     let outcome: SendTypeOutcome;
     try {
-      if (target === sessionId && session?.state === 'stopped' && loaded?.lifecycle?.kind === 'coordinator_restart') {
-        const resumed = await restartCoordinator(sessionId, projectId, loaded.lifecycle.note, text);
+      if (session?.state === 'stopped' && loaded?.lifecycle?.kind === 'coordinator_restart') {
+        const resumed = await restartCoordinator(session.session_id, projectId, loaded.lifecycle.note, text);
         if (resumed === 'opened') {
           view.reload();
           return Promise.reject(new Error());
@@ -486,10 +485,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         {footLine && sendFootText(t, footLine, agent)}
       </p>
       {/* What holds the start, such as where the coordinator's permission
-          prompts go, in the card's text rather than the panel's larger default. */}
-      {startable && <div className="flex flex-col gap-2 text-sm text-ink-2 empty:hidden [&_p]:m-0">
+          prompts go, in the card's text rather than the panel's larger default.
+          The launcher clears it once the project has a coordinator. */}
+      <div className="flex flex-col gap-2 text-sm text-ink-2 empty:hidden [&_p]:m-0">
         <HostedStartNotes start={launcher} agent={agent} onOwnSignIn={ownSignIn} />
-      </div>}
+      </div>
       {/* The picks start a coordinator. One that runs keeps its own, as the
           sidecar holds them, so the line says why they are off. */}
       {session && session.state !== 'stopped' && <p className="m-0 text-xs text-ink-3">{t('agent.chatView.composer.picksHeld', { agent })}</p>}

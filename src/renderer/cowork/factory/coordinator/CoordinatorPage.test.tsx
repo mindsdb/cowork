@@ -10,9 +10,10 @@ import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './Coo
 import { harnessLine } from './LoadCard';
 
 /* The session that owns the project's coordinator; null while the project has none. */
-const owner = vi.hoisted(() => ({ id: 'coord' as string | null }));
+const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false }));
 vi.mock('./useCoordinator', () => ({
-  useCoordinator: () => ({ load: { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null } } }),
+  useCoordinator: () => ({ load: owner.loading ? { status: 'loading' }
+    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null } } }),
 }));
 const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   memory.reading = { level: 'normal', swap: '' };
   terminal.props = [];
   owner.id = 'coord';
+  owner.loading = false;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -153,6 +155,14 @@ describe("the coordinator's page", () => {
     view.rerender(<CoordinatorPage {...view.props} inbox={{ ...view.props.inbox,
       load: { ...view.props.inbox.load, snapshot: snapshot({ sessions: board() }) } } as CoordinatorPageProps['inbox']} />);
     expect(screen.getByText('Terminal of coord')).toBeVisible();
+    expect(screen.queryByText(/shows here once it starts/)).toBeNull();
+  });
+
+  it('shows no Terminal while the coordinator read is still out, for a project whose rows hold no coordinator', () => {
+    owner.id = null;
+    owner.loading = true;
+    page({ rows: board().slice(1), route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat']);
     expect(screen.queryByText(/shows here once it starts/)).toBeNull();
   });
 

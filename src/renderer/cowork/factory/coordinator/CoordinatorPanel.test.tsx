@@ -293,9 +293,14 @@ describe('with no coordinator', () => {
     expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
     expect(host.preflight).toHaveBeenCalledWith();
     expect(host.projectChecks).toHaveBeenCalledWith({ projectId: 'p1', flowAgent: 'coordinator' });
+    const shown = screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer')!.textContent;
     await userEvent.click(anyway);
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
     await runs();
+    /* The running coordinator's footer keeps none of the checks the start showed. */
+    const footer = screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer')!;
+    expect(shown).toMatch(/Claude Code needs an update/);
+    expect(footer).not.toHaveTextContent(/Claude Code needs an update/);
   });
 
   it('launches a held go again as recorded, with its picks frozen, and posts no second start', async () => {
@@ -558,6 +563,19 @@ describe('with no coordinator', () => {
       expect(queue.bridge.type).not.toHaveBeenCalled();
       expect(box()).toHaveValue('What waits on me?');
       expect(send()).toBeEnabled();
+      /* The running coordinator's composer shows no note of the start. */
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('turns Start the coordinator off after a failed setup, whose note offers Retry', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(none);
+      vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+      host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'setup_failed', output: '', timedOut: false } });
+      renderWith(fakeQueue());
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+      expect(startButton()).toBeDisabled();
     });
 
     it('keeps the text in the box, with its line, when the new coordinator can’t take it', async () => {
@@ -884,6 +902,34 @@ describe('with a running coordinator', () => {
       expect(screen.queryByText('No messages yet.')).toBeNull();
       await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
       expect(retry).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the list, with no alert, when a later read fails', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ error: true, events: [prompted(1, '2026-12-04T11:01:00Z', 'What’s left on the sync job retry?')] });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says nothing of no messages before the first read answers', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ loaded: false });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(useSessionEvents).toHaveBeenCalledWith('coord-1', expect.anything()));
+      expect(screen.getByPlaceholderText('Ask the coordinator')).toBeVisible();
+      expect(screen.queryByText('No messages yet.')).toBeNull();
+    });
+
+    it('shows a session that holds only its opening mark as no messages', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ events: [{ ...sessionEvent(1, '2026-12-04T11:00:00Z'), kind: 'conversation.started', data: { opened_by: 'startup' } }] });
+      render(<CoordinatorPanel {...props} />);
+      expect(await screen.findByText('No messages yet.')).toBeVisible();
+      expect(screen.queryByRole('list', { name: 'Messages' })).toBeNull();
     });
 
     it('reads no session events while its chat is not the section in view', async () => {

@@ -144,10 +144,13 @@ if (params.has('draft') || layersCase === 'start') {
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
   }));
 } else if (startBoxWidth) {
-  sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
+  /* The Welcome box and the Start work tab hold the same draft. */
+  const draft = JSON.stringify({
     projectId: project.id, text: 'Fix the flaky login test in the auth service', kind: null,
     pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
-  }));
+  });
+  sessionStorage.setItem('factory.startBox.fixture', draft);
+  sessionStorage.setItem('factory.startTab.fixture', draft);
   /* The column holds the box between its two 24px gutters. */
   document.head.append(Object.assign(document.createElement('style'), {
     textContent: `.factory-start-column { max-width: ${startBoxWidth + 48}px; }`,
