@@ -1840,6 +1840,15 @@ describe('the "+" on a work item\'s bar', () => {
     expect(onOpenWorkItem).not.toHaveBeenCalled();
   });
 
+  it("says the next step waits for Build's hand-off once Build is signed off but still runs", async () => {
+    events = signedOff('n1');
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    const start = await menu.findByRole('menuitem', { name: /^Start Review/ });
+    await waitFor(() => expect(start).toHaveTextContent('Start ReviewAfter Build’s hand-off'));
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it("posts the next step once Build is signed off and opens the work item's page at its Start ask, ending nothing", async () => {
     events = signedOff('i2');
     await linked();
@@ -1945,7 +1954,7 @@ describe('the "+" on a work item\'s bar', () => {
 });
 
 describe("All's quiet rows", () => {
-  it('draws an ended agent in All with its name and state in the muted ink, no chips and no buttons, and in full on Ended', async () => {
+  it('draws an ended agent in All with its name and state in the muted ink, no chips, no Open Terminal and no Resume, and in full on Ended', async () => {
     /* Its Terminal still opens, which its Ended row offers. */
     state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'e1' ? { ...row, watch_action_code: 'open_terminal' as const } : row)) };
     await loaded();

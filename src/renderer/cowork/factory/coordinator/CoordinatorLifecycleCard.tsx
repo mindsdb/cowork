@@ -8,7 +8,8 @@ import Button from '../../components/ui/Button';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
-import { clockTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import '../resume/resume-note.css';
 
@@ -50,6 +51,7 @@ interface Props {
 export function CoordinatorLifecycleCard({ card, projectId, agentName, harness, storeKey, disabled, onOpenPage, onChanged }: Props) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
+  const now = useNow();
   const title = useId();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -81,7 +83,9 @@ export function CoordinatorLifecycleCard({ card, projectId, agentName, harness, 
     <span className="text-[11px] font-semibold text-ink-3">{t(restart ? 'coordinator.afterStopped' : 'coordinator.contextFull')}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
     {restart && card.stopped_at
-      ? <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t('coordinator.restartBody', { time: clockTime(card.stopped_at, currentLocale()) })}</p>
+      ? <p className="m-0 text-[12.5px] leading-normal text-ink-2" title={dateTitle(card.stopped_at, currentLocale())}>
+        {t('coordinator.restartBody', { time: dayLabel(card.stopped_at, now, currentLocale()) })}
+      </p>
       : <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t(card.stage === 'writing' ? 'coordinator.writing' : 'coordinator.replaceBody')}</p>}
     {card.stage === 'review' && !restart && note && <ReplacementReview card={card} note={note} projectId={projectId}
       agentName={agentName} harness={harness} storeKey={storeKey} disabled={inactive} onChanged={onChanged} />}

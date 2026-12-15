@@ -86,15 +86,16 @@ describe('the Work items list', () => {
     expect(within(row('Without estimate')).getByText('Done · took 0 h')).toBeVisible();
     expect(row('Without estimate')).not.toHaveTextContent('estimate 0 h');
     expect(row('E done')).not.toHaveTextContent('took');
-    expect(within(row('E done')).getByText('Done Tue')).toBeInTheDocument();
+    expect(within(row('E done')).getByText('Done Tue, Dec 1')).toBeInTheDocument();
   });
 
-  it("times a closed work item from its record's last change, with its own mark", () => {
+  it("times a closed work item from its record's last change, with its own mark and the full date on hover", () => {
     render(<List tab="all" />);
-    expect(within(row('E done')).getByText('Done Tue')).toHaveClass('sr-only');
+    expect(within(row('E done')).getByText('Done Tue, Dec 1')).toHaveClass('sr-only');
     expect(row('E done').querySelector('.factory-row__time svg')).toHaveClass('lucide-check');
-    expect(within(row('F dropped')).getByText('Dropped Tue')).toHaveClass('sr-only');
-    expect(within(row('G combined')).getByText('Combined Tue')).toHaveClass('sr-only');
+    expect(row('E done').querySelector('.factory-time')?.getAttribute('title')).toMatch(/^Tuesday, December 1, 2026(?:,| at) 10:00\sAM$/);
+    expect(within(row('F dropped')).getByText('Dropped Tue, Dec 1')).toHaveClass('sr-only');
+    expect(within(row('G combined')).getByText('Combined Tue, Dec 1')).toHaveClass('sr-only');
     expect(row('G combined').querySelector('.factory-row__time svg')).toHaveClass('lucide-git-merge');
     expect(row('F dropped').querySelector('.factory-work-step')).toBeNull();
     expect(row('G combined').querySelector('.factory-work-step')).toBeNull();

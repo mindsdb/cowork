@@ -4,9 +4,10 @@
  * values. Each takes the `factoryInbox` translator, so every string passes
  * through the locale catalogs.
  */
-import { currentLocale, formatList } from '../../../lib/i18n';
+import i18n, { currentLocale, formatList } from '../../../lib/i18n';
 import type { FlowAgent, InboxNewLineCode, InboxNewLineParams } from '../../../../shared/factory-contract';
 import { ruleItemsPhrase } from '../asks/ruleItemCounts';
+import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PartTimeKind } from '../parts/PartTime';
@@ -41,13 +42,36 @@ export function clockTime(at: string, locale: string): string {
   return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
-/* The time today, the weekday within the past week, else the date. */
+/* When something happened, as every Factory date reads, seen from Tue Dec
+   15, 2026: "today, 9:02 PM" on the same calendar day, "Sat, Dec 12" one to
+   six calendar days back, else "Dec 5". Another year adds the year: "Dec 5,
+   2025", or "Wed, Dec 30, 2026" seen from Sat Jan 2, 2027. A time on a later
+   day than now, as a skewed clock writes, reads "Dec 16", never a weekday.
+   The days are calendar days on the user's clock, as daysUntil counts them.
+   Intl writes the words in `locale`, and "today, …" comes from the
+   factoryInbox catalog in `locale`, which reads English until that locale's
+   catalog has loaded. */
 export function dayLabel(at: string, now: number, locale: string): string {
   const when = new Date(at);
-  const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) return clockTime(at, locale);
-  if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
-  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  const daysBack = -daysUntil(calendarDate(when.getTime()), now);
+  if (daysBack === 0) return i18n.t('time.todayAt', { ns: 'factoryInbox', lng: locale, time: clockTime(at, locale) });
+  const otherYear = when.getFullYear() !== new Date(now).getFullYear();
+  const date: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', ...(otherYear && { year: 'numeric' }) };
+  if (daysBack >= 1 && daysBack <= 6) return when.toLocaleDateString(locale, { weekday: 'short', ...date });
+  return when.toLocaleDateString(locale, date);
+}
+
+/* The full date and time, for a time's hover: "Saturday, December 12, 2026
+   at 9:02 PM". A time that doesn't parse reads "Invalid Date" rather than
+   throwing, as Intl.DateTimeFormat's format() would. */
+export function dateTitle(at: string, locale: string): string {
+  return new Date(at).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' });
+}
+
+/* The full date alone, for a day heading's hover: "Saturday, December 12,
+   2026". */
+export function dayTitle(at: string, locale: string): string {
+  return new Date(at).toLocaleDateString(locale, { dateStyle: 'full' });
 }
 
 /* The local calendar date of `now`, as a due date is written: "2026-12-04". */
@@ -89,15 +113,19 @@ export function stepWords(step: string): string {
 }
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
-   when it has neither. A done work item's last agent reads "Review · Signed
-   off", whatever step it reported last. A step named as its agent is, as
-   Answer's one step is, reads once: "Answer". */
+   when it has neither. A work item done on the last step of its kind's flow
+   reads "Review · Signed off", whatever step it reported last. One the user
+   marked done on an earlier step, or before Start work picked its kind,
+   keeps the step its agent reported last, since nobody signed that agent
+   off. A step named as its agent is, as Answer's one step is, reads once:
+   "Answer". */
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
-  const agentWords = agent && t('agents.' + agent);
-  const stepText = entry.item.state === 'done' && agent ? t('progress.signedOff')
-    : step && t('steps.' + step, { defaultValue: stepWords(step) });
-  const shown = [agentWords, stepText !== agentWords && stepText].filter((part): part is string => Boolean(part));
+  const { state, work_kind: kind } = entry.item;
+  const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
+  const stepText = signedOff ? t('progress.signedOff')
+    : step && step !== agent ? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
+  const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }
 
@@ -120,8 +148,8 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
 
 /* A work item's time in words, as its page shows it: "waiting 2 min" on an
    open ask, "waiting in its terminal 3 min" on a wait in a terminal with no
-   open ask, "running 31 min", "Idle since Mon" or "added Mon". The side bar
-   row draws its time with sideBarTimePart instead. */
+   open ask, "running 31 min", "Idle since Sat, Dec 12" or "added Dec 5"
+   (dayLabel). The side bar row draws its time with sideBarTimePart instead. */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
     case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
@@ -132,17 +160,20 @@ export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale
   }
 }
 
-/** A side bar row's time: a part's kind and value, or, for a to-do, which no part's kind fits, its words. */
-export type SideBarTime = { kind: PartTimeKind; value: string } | { words: string };
+/** A side bar row's time: a part's kind and value, or, for a to-do, which no part's kind fits, its words. Either carries its hover's full date and time. */
+export type SideBarTime = { kind: PartTimeKind; value: string; title: string } | { words: string; title: string };
 
 /* The side bar row's time as PartTime draws it: "4 h" waiting, a wait in a
-   terminal included, "12 min" running, "Mon" idle. A to-do keeps "added Mon". */
+   terminal included, "12 min" running, "Sat, Dec 12" idle. A to-do keeps
+   "added Sat, Dec 12". Its hover is the full date and time the entry
+   entered its standing (dateTitle). */
 export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, locale: string): SideBarTime | null {
+  const title = dateTitle(entry.since, locale);
   switch (entry.standing) {
-    case 'needs_you': return { kind: 'waiting', value: duration(t, entry.since, now) };
-    case 'in_progress': return { kind: 'running', value: duration(t, entry.since, now) };
-    case 'idle': return { kind: 'idle', value: dayLabel(entry.since, now, locale) };
-    case 'todos': return { words: t('row.added', { day: dayLabel(entry.since, now, locale) }) };
+    case 'needs_you': return { kind: 'waiting', value: duration(t, entry.since, now), title };
+    case 'in_progress': return { kind: 'running', value: duration(t, entry.since, now), title };
+    case 'idle': return { kind: 'idle', value: dayLabel(entry.since, now, locale), title };
+    case 'todos': return { words: t('row.added', { day: dayLabel(entry.since, now, locale) }), title };
     default: return null;
   }
 }
@@ -162,8 +193,9 @@ export function closedLabel(t: Translate, entry: InboxEntry): string | null {
 }
 
 /* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
-   in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
-   Mon", "Done", "Done · marked done", "Dropped" or "Combined". */
+   in a terminal alike, "In progress · 49 min", "Idle since Sat, Dec 12",
+   "added today, 9:02 PM", "Done", "Done · marked done", "Dropped" or
+   "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
   const closed = closedLabel(t, entry);
   if (closed) return closed;

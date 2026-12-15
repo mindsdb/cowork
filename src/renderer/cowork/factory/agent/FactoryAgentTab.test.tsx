@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import { SIGN_OFF_LINE, type QueuedText, type ReturnedText, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
@@ -108,7 +108,7 @@ vi.mock('./AgentTerminal', async () => {
 import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
-import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -1901,7 +1901,13 @@ describe("an agent's sign-off on its page", () => {
   const atSignOff: InboxWorkItem = { ...item, flow_step: 'review', agent_step: 'sign_off' };
   const idleReview: InboxAgent = { ...agentRow, name: 'review-12', flow_agent: 'review', state: 'idle', group: 'idle', line_code: 'idle' };
   const signedAt = minutesAgo(4);
-  const signedLabel = () => 'Signed off ' + clockTime(signedAt, currentLocale());
+  const signedLabel = () => 'Signed off today, ' + clockTime(signedAt, currentLocale());
+  /* The clock reads the fixtures' NOW, so the sign-off at `signedAt` was today. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
 
   /* Review's sign-off ask, answered Sign off at `signedAt`, as the events route gives it. */
   function signedOff(sessionId = AGENT.sessionId): WorkItemEvent[] {
@@ -1934,7 +1940,7 @@ describe("an agent's sign-off on its page", () => {
     historyEvents = signedOff();
     const view = renderPage(idleReview);
     const card = await screen.findByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off today, ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
     expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
     expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
     const go = within(card).getByRole('button', { name: 'Continue' });

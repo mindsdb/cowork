@@ -38,7 +38,7 @@ import './work-item-controls.css';
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 /* A flow agent's title, as an agent of it reads in the page. */
-function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
+export function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
   return agentTitle(t, { name: flowAgent, flow_agent: flowAgent });
 }
 

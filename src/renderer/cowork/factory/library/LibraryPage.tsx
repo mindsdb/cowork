@@ -2,7 +2,7 @@ import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -34,6 +34,7 @@ import { VersionHistory } from './VersionHistory';
 import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
 import { PagePanel } from './PagePanel';
+import { PageOutline } from './PageOutline';
 import { TrayCardBody } from './TrayPanel';
 import { clockTime } from './versionLabels';
 import { useAgentResume } from '../resume/AgentResume';
@@ -898,13 +899,21 @@ export function LibraryPage({
       </>;
     }
 
-    /* The editor's column is 700px wide at most, on the main column's 22px
-       edge. The editor fills its height, down to 20px over its bottom, and
-       the lines about the last save follow it. */
+    /* The editor's column takes Read's text column, so the text keeps its
+       place as the page switches between Read and Edit, and the outline of
+       the editor's headings sits beside it where Read's does. The editor
+       fills its height, down to 20px over its bottom, and the lines about
+       the last save follow it. */
     function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error;
-      return <div className="flex min-h-0 flex-1 flex-col px-[22px] pt-3.5 pb-5">
-        <div className="flex min-h-0 w-full max-w-[700px] flex-1 flex-col">
+      const outline = editView.outline;
+      return <div className="library-reader-layout">
+        {/* The 2 px top and the body's 12 px margin put the editor's box 14 px
+            into the column, where Read's text starts (R8-Editor-Wide-v2). */}
+        {/* A text with no heading has no outline, so the box takes the
+            outline's room too, as Read's text does. */}
+        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5"
+          data-outline={outline && outline.headings.length === 0 ? 'none' : undefined}>
           <div className="shrink-0">{editView.statusText}</div>
           {pageLines && <div className="mt-3 grid shrink-0 gap-2 select-text">
             {watcherNotice}
@@ -918,6 +927,9 @@ export function LibraryPage({
             <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
           </div>
         </div>
+        {outline && <PageOutline current={outline.current === null ? null : String(outline.current)}
+          entries={outline.headings.map(heading => ({ key: String(heading.line), level: heading.level, label: heading.label, line: heading.line }))}
+          onJump={entry => outline.reveal(entry.line)} />}
       </div>;
     }
 
@@ -956,7 +968,7 @@ export function LibraryPage({
         <div className="library-page-lines select-text">{markError}</div>
         <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-panel-toggle"
           aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined} aria-label={panelLabel} title={panelLabel} onClick={togglePanel}>
-          <Icon of={PanelRight} size={16} />
+          <Icon of={Info} size={16} />
         </button>}>
           <ViewPill value="page">{t('pageView.page')}</ViewPill>
           <ViewPill value="activity">{t('pageView.activity')}</ViewPill>

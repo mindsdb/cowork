@@ -12,7 +12,7 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
-import { currentAgent, startCard } from '../inbox/workItemControlView';
+import { currentAgent, goPending, signedOff, startCard } from '../inbox/workItemControlView';
 
 type AddEntrySource = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
 
@@ -21,11 +21,17 @@ type AddEntrySource = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
    is read. */
 export type NextState = 'on' | 'off' | 'checking';
 
+/* What an `off` next step waits for, which its hint says: the current
+   agent's sign-off; its hand-off, once it is signed off but still runs or
+   its draft PR is due; the launch of a Start the user already gave; or a
+   history read that works, after one failed. */
+export type NextWait = 'sign_off' | 'handoff' | 'start' | 'check';
+
 /* Each entry names the work item's current agent, `current`, which a
    refusal's words can name. */
 export type AddEntry =
   /* The step after the current one. */
-  | { kind: 'next'; agent: FlowAgent; current: InboxAgent; state: NextState }
+  | { kind: 'next'; agent: FlowAgent; current: InboxAgent; state: NextState; waits: NextWait | null }
   /* The current step again. `ends` is the current agent while it hasn't
      ended: the route runs a step again only once its agent has ended, so
      the entry ends it first, behind End agent's confirm. */
@@ -48,6 +54,16 @@ function waitingStart(asks: readonly FactoryAsk[], current: InboxAgent, next: Fl
     && ask.kind === 'next_agent' && ask.proposal?.flow_agent === next);
 }
 
+/* What an off next step waits for. A Start the user gave that waits for its
+   launch holds the step (goPending). Past the current agent's sign-off, the
+   Start card waits for its hand-off: the agent still runs, or its draft PR
+   is due (draftPrDue needs the sign-off too). Else it waits for the
+   sign-off. */
+function offWait(history: readonly WorkItemEvent[], current: InboxAgent): NextWait {
+  if (goPending(history, current.session_id)) return 'start';
+  return signedOff(history, current.session_id) ? 'handoff' : 'sign_off';
+}
+
 /* The work item's events, or where their read stands. */
 export type AddHistory = readonly WorkItemEvent[] | 'loading' | 'failed';
 
@@ -57,8 +73,12 @@ export type AddHistory = readonly WorkItemEvent[] | 'loading' | 'failed';
  * `history` is the work item's events, or where their read stands. The
  * next step is on where the work item page's Start card offers it
  * (startCard), or where a hand-off ask of the current agent already
- * proposes it. When the read failed, it is on, and the route's refusal
- * says why it can't start.
+ * proposes it. When the read failed, it is off until the menu reads the
+ * history again on its next open: for a step after Start work, the route
+ * opens the next step's ask without the sign-off the Start card waits for
+ * (open_manual_gate_in_transaction in cowork-server's
+ * cowork/factory/handoffs.py). An off next step names what it waits for
+ * (offWait).
  */
 export function addEntries(entry: AddEntrySource, history: AddHistory): AddEntry[] {
   const current = currentAgent(entry);
@@ -69,14 +89,18 @@ export function addEntries(entry: AddEntrySource, history: AddHistory): AddEntry
   const entries: AddEntry[] = [];
   if (next) {
     let state: NextState;
+    let waits: NextWait | null = null;
     if (waitingStart(entry.asks, current, next)) state = 'on';
     else if (history === 'loading') state = 'checking';
-    else if (history === 'failed') state = 'on';
-    else {
+    else if (history === 'failed') {
+      state = 'off';
+      waits = 'check';
+    } else {
       const card = startCard(entry, history);
       state = card?.kind === 'next' && card.start === next ? 'on' : 'off';
+      if (state === 'off') waits = offWait(history, current);
     }
-    entries.push({ kind: 'next', agent: next, current, state });
+    entries.push({ kind: 'next', agent: next, current, state, waits });
   }
   entries.push({ kind: 'again', agent: step, current, ends: current.group === 'ended' ? null : current });
   return entries;

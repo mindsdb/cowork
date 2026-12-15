@@ -1,9 +1,9 @@
 /*
  * The "+" at the right end of an open work item's bar, and its menu of two
- * entries (addEntries): "Start Review", off with "After Build's sign-off"
- * until the work item's page would offer it, and "Run Build again",
- * "Replaces Build's row". The menu reads the work item's history when it
- * opens, to tell whether the next step can start.
+ * entries (addEntries): "Start Review", off with what it waits for, such as
+ * "After Build's sign-off", until the work item's page would offer it, and
+ * "Run Build again", "Replaces Build's row". The menu reads the work item's
+ * history when it opens, to tell whether the next step can start.
  *
  * Each entry posts the next-agent route, as the work item page's Start does,
  * and opens the work item's page at the Start ask the route answers with,
@@ -26,9 +26,9 @@ import { Icon } from '../../components/ui/Icon';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { InboxEntry } from '../inbox/inboxModel';
 import { readWorkItemEvents } from '../inbox/useWorkItemHistory';
-import { startRefusalLine } from '../inbox/WorkItemControls';
+import { flowAgentTitle, startRefusalLine } from '../inbox/WorkItemControls';
 import { startNextAgent } from '../inbox/workItemStart';
-import { addEntries, type AddEntry, type AddHistory } from './addMenuModel';
+import { addEntries, type AddEntry, type AddHistory, type NextWait } from './addMenuModel';
 import { agentTitle } from './agentsLabels';
 import { EndAgentConfirm } from './EndAgentConfirm';
 
@@ -40,6 +40,17 @@ export interface AddNotice {
 }
 
 type RunAgain = Extract<AddEntry, { kind: 'again' }>;
+
+/* An off next step's hint, by what it waits for: "After Build’s sign-off",
+   "After Build’s hand-off" once Build is signed off, "Starting…" while a
+   Start the user gave waits for its launch, or "Couldn’t check" after the
+   history read failed. */
+const OFF_HINTS: Readonly<Record<NextWait, string>> = {
+  sign_off: 'add.after',
+  handoff: 'add.afterHandoff',
+  start: 'add.starting',
+  check: 'add.checkFailed',
+};
 
 export interface AgentStarts {
   /* A call runs: every "+" turns off until it answers. */
@@ -74,7 +85,7 @@ export function useAgentStarts(live: boolean, onOpenAsk: ((workItemId: string, a
     controller.current = call;
     setBusy(true);
     setNotice(null);
-    const agent = agentTitle(t, { name: chosen.agent, flow_agent: chosen.agent });
+    const agent = flowAgentTitle(t, chosen.agent);
     const failed: AddNotice = { text: t('workItemPage.start.failed', { ns: 'factoryInbox', agent }),
       retry: () => { void start(workItemId, chosen); } };
     try {
@@ -133,10 +144,10 @@ export function AddMenu({ entry, title, epoch, starts }: AddMenuProps) {
   }, [reading, workItemId, epoch]);
 
   const items: MenuItem[] = addEntries(entry, history).map(item => {
-    const agent = agentTitle(t, { name: item.agent, flow_agent: item.agent });
+    const agent = flowAgentTitle(t, item.agent);
     if (item.kind === 'next') {
       return { id: 'next', label: t('add.next', { agent }), disabled: starts.busy || item.state !== 'on',
-        hint: item.state === 'off' ? t('add.after', { agent: agentTitle(t, item.current) })
+        hint: item.waits ? t(OFF_HINTS[item.waits], { agent: agentTitle(t, item.current) })
           : item.state === 'checking' ? t('add.checking') : undefined,
         onClick: () => starts.choose(workItemId, item) };
     }

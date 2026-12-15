@@ -658,7 +658,7 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     const stoppedAt = minutesAgo(30);
     const view = render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: stoppedAt }));
     const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
-    expect(within(row()).getByText(`Stopped at ${clock(stoppedAt)} · wrote its note`)).toHaveClass('text-ink-2');
+    expect(within(row()).getByText(`Stopped today, ${clock(stoppedAt)} · wrote its note`)).toHaveClass('text-ink-2');
     view.unmount();
 
     render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped_no_note', state_since: stoppedAt }));
@@ -944,7 +944,7 @@ describe("the coordinator's row", () => {
     plain.unmount();
 
     const wrote = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', ...since }));
-    expect(detail()).toHaveTextContent(/^Stopped at .+ · wrote its note$/);
+    expect(detail()).toHaveTextContent(/^Stopped today, .+ · wrote its note$/);
     wrote.unmount();
 
     /* A coordinator that has not stopped keeps its one line, whatever its state's own line says. */

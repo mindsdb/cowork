@@ -22,7 +22,8 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
-import { clockTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
 import { signedOffAt } from '../inbox/workItemControlView';
@@ -78,6 +79,7 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
 }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
+  const now = useNow();
   const list = useRef<HTMLOListElement>(null);
   const [focusing, setFocusing] = useState<FocusRequest | null>(null);
   /* The card may mount only after the section it sits in shows, as an
@@ -105,8 +107,8 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
     }
     if (name === 'sign_off' && signedAt) {
       return <span className="factory-agent-tab__step" data-complete
-        title={new Date(signedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}>
-        <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: clockTime(signedAt, locale) })}
+        title={dateTitle(signedAt, locale)}>
+        <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: dayLabel(signedAt, now, locale) })}
       </span>;
     }
     const complete = index < currentIndex;

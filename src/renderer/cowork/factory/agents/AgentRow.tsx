@@ -243,7 +243,7 @@ export interface AgentRowProps {
   /* The step's earlier attempts, which the row's button counts. */
   attempts: readonly AgentsAttempt[];
   /* An ended agent in the All view: its name and state in the muted ink,
-     with no chips and no buttons (workItemGroups). */
+     with no chips, no Open Terminal and no Resume (workItemGroups). */
   quiet?: boolean;
   /* Whether the attempts show under the row. */
   attemptsOpen: boolean;

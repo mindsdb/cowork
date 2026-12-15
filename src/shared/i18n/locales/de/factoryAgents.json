@@ -240,10 +240,10 @@
     "today": "Heute {cost} und {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} wurde um {time} gestoppt",
-    "coordinatorStopped": "Der Koordinator wurde um {time} gestoppt",
-    "interrupted": "{agent} wurde um {time} unterbrochen",
-    "ended": "{agent} wurde um {time} beendet",
+    "stopped": "{agent} wurde gestoppt ({time})",
+    "coordinatorStopped": "Der Koordinator wurde gestoppt ({time})",
+    "interrupted": "{agent} wurde unterbrochen ({time})",
+    "ended": "{agent} wurde beendet ({time})",
     "writtenBy": "Geschrieben von {writer}",
     "outside": "Außerhalb von Cowork bearbeitet",
     "byYou": "Von Ihnen bearbeitet",
@@ -275,10 +275,13 @@
     "title": "Einen Agenten für dieses Arbeitselement starten",
     "next": "{agent} starten",
     "after": "Nach der Freigabe von {agent}",
+    "afterHandoff": "Nach der Übergabe von {agent}",
+    "starting": "Wird gestartet…",
     "checking": "Wird geprüft…",
+    "checkFailed": "Prüfung fehlgeschlagen",
     "again": "{agent} erneut ausführen",
     "replaces": "Ersetzt die Zeile von {agent}",
-    "reconnecting": "{agent} startet, sobald Cowork wieder verbunden ist. Versuche es dann erneut.",
+    "reconnecting": "{agent} startet, sobald Cowork wieder verbunden ist. Versuchen Sie es dann erneut.",
     "endAndRunAgain": "Beenden und erneut ausführen"
   }
 }

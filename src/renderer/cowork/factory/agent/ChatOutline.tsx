@@ -10,7 +10,8 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import { clockTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import { activeHeading, revealCurrent } from '../library/useReaderContents';
 import type { OutlineEntry } from './chatModel';
 
@@ -37,6 +38,7 @@ export interface ChatOutlineProps {
 
 export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
   const { t, i18n } = useTranslation('factory');
+  const now = useNow();
   const headingId = useId();
   const navRef = useRef<HTMLElement>(null);
   const [current, setCurrent] = useState<number | null>(null);
@@ -93,7 +95,7 @@ export function ChatOutline({ outline, scrollRef, release }: ChatOutlineProps) {
         <button type="button" className="factory-chat-outline__entry" aria-current={entry.seq === current ? 'location' : undefined}
           onClick={() => jump(entry.seq)}>
           <span className="factory-chat-outline__line">{entry.line}</span>
-          <span className="factory-chat-outline__time">{clockTime(entry.at, i18n.language)}</span>
+          <span className="factory-chat-outline__time" title={dateTitle(entry.at, i18n.language)}>{dayLabel(entry.at, now, i18n.language)}</span>
         </button>
       </li>)}
     </ul>

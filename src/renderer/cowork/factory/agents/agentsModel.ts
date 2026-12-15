@@ -182,7 +182,7 @@ export interface AgentsRow {
      a row that is not a step's head. */
   attempts: AgentsAttempt[];
   /* An ended agent in the All view, which the row draws quiet: its name and
-     state in the muted ink, with no chips and no buttons. */
+     state in the muted ink, with no chips, no Open Terminal and no Resume. */
   quiet: boolean;
 }
 

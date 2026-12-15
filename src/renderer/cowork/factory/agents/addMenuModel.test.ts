@@ -3,6 +3,7 @@ import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import type { AskProposal, FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from '../inbox/inboxModel';
+import { startCard } from '../inbox/workItemControlView';
 import { addEntries, offersAdd } from './addMenuModel';
 
 const ID = workItemUuid(12);
@@ -65,6 +66,24 @@ describe('addEntries', () => {
     expect(addEntries(entry({}, [startWork, doneBuild]), [])[0]).toEqual(expect.objectContaining({ kind: 'next', state: 'on' }));
   });
 
+  it('says what an off next step waits for: the sign-off, the hand-off after it, or a Start that waits for its launch', () => {
+    const waits = (sessions: InboxAgent[], history: WorkItemEvent[]) => addEntries(entry({}, sessions), history)[0];
+    expect(waits([startWork, workingBuild], [])).toEqual(expect.objectContaining({ state: 'off', waits: 'sign_off' }));
+    /* Signed off, Build still runs while it writes its hand-off. */
+    expect(waits([startWork, workingBuild], signedOff)).toEqual(expect.objectContaining({ state: 'off', waits: 'handoff' }));
+    /* Signed off with its draft PR due: Build hands off itself once the PR is open. */
+    const prDue = [event('ask.opened', { ask_id: 'so-2', kind: 'sign_off' }),
+      event('ask.answered', { ask_id: 'so-2', decision: 'sign_off', continue_line: true })];
+    expect(waits([startWork, idleBuild], prDue)).toEqual(expect.objectContaining({ state: 'off', waits: 'handoff' }));
+    /* The user pressed Start on Build's next-agent ask, and the launch waits. */
+    const started = [...signedOff, event('ask.opened', { ask_id: 'go-1', kind: 'next_agent' }),
+      event('ask.answered', { ask_id: 'go-1', decision: 'start', pick: { flow_agent: 'review' } })];
+    expect(waits([startWork, idleBuild], started)).toEqual(expect.objectContaining({ state: 'off', waits: 'start' }));
+    /* An entry that is on, or still checking, waits for nothing. */
+    expect(waits([startWork, idleBuild], signedOff)).toEqual(expect.objectContaining({ state: 'on', waits: null }));
+    expect(addEntries(entry({}, [startWork, idleBuild]), 'loading')[0]).toEqual(expect.objectContaining({ state: 'checking', waits: null }));
+  });
+
   it("turns the next step on while Build's hand-off already proposes it, before the history loads", () => {
     const waiting = entry({}, [startWork, idleBuild], [handoff('review')]);
     expect(addEntries(waiting, 'loading')[0]).toEqual(expect.objectContaining({ kind: 'next', state: 'on' }));
@@ -73,8 +92,42 @@ describe('addEntries', () => {
       .toEqual(expect.objectContaining({ kind: 'next', state: 'checking' }));
   });
 
-  it("leaves the next step on when the history didn't load, for the route's refusal to say why", () => {
-    expect(addEntries(entry({}, [startWork, idleBuild]), 'failed')[0]).toEqual(expect.objectContaining({ kind: 'next', state: 'on' }));
+  it("keeps the next step off when the history didn't load, since the route opens Review's ask without Build's sign-off", () => {
+    expect(addEntries(entry({}, [startWork, idleBuild]), 'failed')[0])
+      .toEqual(expect.objectContaining({ kind: 'next', state: 'off', waits: 'check' }));
+    expect(addEntries(entry({}, [startWork, workingBuild]), 'failed')[0])
+      .toEqual(expect.objectContaining({ kind: 'next', state: 'off', waits: 'check' }));
+  });
+
+  it("is on exactly where the work item page offers the next step's Start", () => {
+    /* The page offers it through its Start card (startCard), or through an
+       open hand-off ask of the current agent that proposes it, whose own
+       Start the page shows. */
+    const pageOffers = (source: ReturnType<typeof entry>, history: WorkItemEvent[]) =>
+      startCard(source, history)?.kind === 'next' || source.asks.some(row => row.state === 'open' && row.handoff
+        && row.session_id === 'build' && row.kind === 'next_agent' && row.proposal?.flow_agent === 'review');
+    const prDue = [event('ask.opened', { ask_id: 'so-3', kind: 'sign_off' }),
+      event('ask.answered', { ask_id: 'so-3', decision: 'sign_off', continue_line: true })];
+    const started = [...signedOff, event('ask.opened', { ask_id: 'go-2', kind: 'next_agent' }),
+      event('ask.answered', { ask_id: 'go-2', decision: 'start', pick: { flow_agent: 'review' } })];
+    const endedBuild = agent('build', ID, { group: 'ended', state: 'interrupted' });
+    const waitingBuild = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: 'needs_you' });
+    const states: [string, ReturnType<typeof entry>, WorkItemEvent[]][] = [
+      ['working, not signed off', entry({}, [startWork, workingBuild]), []],
+      ['waiting on the user, not signed off', entry({}, [startWork, waitingBuild]), []],
+      ['idle, not signed off', entry({}, [startWork, idleBuild]), []],
+      ['signed off, still running', entry({}, [startWork, workingBuild]), signedOff],
+      ['signed off, draft PR due', entry({}, [startWork, idleBuild]), prDue],
+      ['idle and signed off', entry({}, [startWork, idleBuild]), signedOff],
+      ['done', entry({}, [startWork, doneBuild]), []],
+      ['"Review is next" open', entry({}, [startWork, idleBuild], [handoff('review')]), signedOff],
+      ['Review\'s Start given, launch pending', entry({}, [startWork, idleBuild]), started],
+      ['ended without a hand-off', entry({}, [startWork, endedBuild]), []],
+    ];
+    for (const [name, source, history] of states) {
+      const next = addEntries(source, history).find(item => item.kind === 'next');
+      expect([name, next?.state === 'on']).toEqual([name, pageOffers(source, history)]);
+    }
   });
 
   it('ends the current agent first while it has not ended, and not once it has', () => {

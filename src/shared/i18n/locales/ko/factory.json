@@ -1032,7 +1032,7 @@
     "projectSettings": "프로젝트 설정"
   },
   "workspace": {
-    "splitRight": "오른쪽으로 분할",
+    "splitView": "분할 보기",
     "inboxOptions": "받은 편지함 옵션",
     "closeSplit": "분할 보기 닫기",
     "resizePanes": "창 크기 조절",
@@ -1599,8 +1599,6 @@
   "coordinatorPage": {
     "views": "코디네이터 보기",
     "details": "세부 정보",
-    "showDetails": "세부 정보 보기",
-    "hideDetails": "세부 정보 숨기기",
     "load": {
       "title": "부하",
       "headline": "{count, plural, other {에이전트 #개 실행 중}}",

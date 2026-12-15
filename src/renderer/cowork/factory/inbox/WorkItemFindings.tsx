@@ -12,29 +12,10 @@ import { agentTitle } from '../agents/agentsLabels';
 import type { PageSummary } from '../library/pages';
 import { PanelCard } from '../parts';
 import { PageGlyph } from '../parts/glyphs';
-import { clockTime, type Translate } from './inboxLabels';
+import { dateTitle, dayLabel, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
 import type { OpenFinding } from './WorkItemAgents';
-
-const DAY = 24 * 60 * 60_000;
-
-/* The full date and time a date's `title` carries: "Tuesday, December 15,
-   2026 at 4:38 PM". */
-export function fullDateTime(at: string, locale: string): string {
-  return new Date(at).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' });
-}
-
-/* A page's date: "today, 4:38 PM" today, "Sat, Dec 12" within the past
-   week, "Dec 5" earlier this year, and "Dec 5, 2025" before it. */
-export function findingDate(t: Translate, at: string, now: number, locale: string): string {
-  const when = new Date(at);
-  const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) return t('workItemPage.findings.today', { time: clockTime(at, locale) });
-  if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
-  if (when.getFullYear() === today.getFullYear()) return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 /* The agent that wrote the page, named as its row in the agents list names
    it, or by the page's own writer once the agent left the list. */
@@ -60,7 +41,7 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
     <ul className="factory-wi-findings" aria-label={t('workItemPage.findings.list')}>
       {pages.map(page => {
         const writer = writerName(t, page, agents);
-        const date = findingDate(t, page.updated_at, now, locale);
+        const date = dayLabel(page.updated_at, now, locale);
         const label = writer ? t('workItemPage.findings.rowBy', { title: page.title, agent: writer, date })
           : t('workItemPage.findings.row', { title: page.title, date });
         return <li key={page.page_id}>
@@ -70,7 +51,7 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
             <span className="factory-wi-findings__title">{page.title}</span>
             <span className="factory-wi-findings__meta">
               {writer && <><span className="factory-wi-findings__writer">{writer}</span><span aria-hidden="true">·</span></>}
-              <time dateTime={page.updated_at} title={fullDateTime(page.updated_at, locale)}>{date}</time>
+              <time dateTime={page.updated_at} title={dateTitle(page.updated_at, locale)}>{date}</time>
             </span>
           </button>
         </li>;

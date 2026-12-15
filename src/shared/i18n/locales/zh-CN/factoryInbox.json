@@ -52,7 +52,7 @@
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
     "note": "为选中的文本添加笔记",
-    "togglePanel": "打开或关闭右侧面板",
+    "togglePanel": "显示或隐藏详细信息",
     "sendTray": "发送托盘中的笔记",
     "oldestAsk": "打开最早的请求",
     "hideSidebar": "隐藏侧栏",
@@ -73,7 +73,7 @@
     "back": "后退",
     "forward": "前进",
     "closePane": "关闭拆分视图",
-    "split": "向右拆分",
+    "split": "拆分视图",
     "otherPane": "在另一窗格中打开链接",
     "toggleTerminal": "显示或隐藏终端",
     "newTerminal": "新建终端标签页",
@@ -161,7 +161,8 @@
     "hours": "{count, number} 小时",
     "lessThanHours": "少于 {count, number} 小时",
     "days": "{count} 天",
-    "hoursMinutes": "{hours} 小时 {minutes} 分钟"
+    "hoursMinutes": "{hours} 小时 {minutes} 分钟",
+    "todayAt": "今天 {time}"
   },
   "load": {
     "loading": "正在加载收件箱…",
@@ -465,7 +466,6 @@
     },
     "findings": {
       "list": "调查结果笔记，最新的在前",
-      "today": "今天 {time}",
       "rowBy": "{title}，{agent} 写的调查结果笔记，{date}",
       "row": "{title}，调查结果笔记，{date}"
     },

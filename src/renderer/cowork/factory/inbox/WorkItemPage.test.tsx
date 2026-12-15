@@ -189,7 +189,7 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
       'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done · Done /),
+      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(right.querySelector('.factory-wi-finding')).toBeNull();
@@ -212,7 +212,7 @@ describe("the work item page in Linear's layout", () => {
     page();
     const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
     const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
-    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off ' + signedOff]);
+    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off today, ' + signedOff]);
     expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Plan');
   });
 
