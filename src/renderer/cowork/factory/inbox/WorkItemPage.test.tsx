@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
@@ -7,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
@@ -174,16 +173,21 @@ describe("the work item page in Linear's layout", () => {
 
   /* The board at 1,440: what waits on you, the agents, the Findings card,
      then Properties and the other cards, then Details, all in the right
-     half, and the Description alone in the left. */
+     half, and the Description alone in the left. The page holds them in the
+     narrow page's order, what waits on you first, so focus meets them as
+     that page draws them. */
   it('puts what waits on you, then the agents grouped by state, then Findings and the cards, then Details in the right half', () => {
-    page({}, { notes_page_id: 'note' });
-    const right = screen.getByRole('complementary', { name: 'What waits on you, the agents, the findings and the details' });
-    const asks = within(right).getByRole('region', { name: 'Plan review' });
-    const agents = right.querySelector('.factory-wi-agents') as HTMLElement;
+    const onOpenPage = vi.fn();
+    page({ onOpenPage }, { notes_page_id: 'note' });
+    const waits = screen.getByRole('region', { name: 'What waits on you' });
+    const right = screen.getByRole('complementary', { name: 'The agents, the findings and the details' });
+    const asks = within(waits).getByRole('region', { name: 'Plan review' });
+    const overview = screen.getByRole('tabpanel');
+    const agents = within(right).getByRole('region', { name: 'Agents' });
     const findings = within(right).getByRole('group', { name: 'Findings' });
     const properties = within(right).getByRole('group', { name: 'Properties' });
     const details = within(right).getByRole('button', DETAILS);
-    for (const [before, after] of [[asks, agents], [agents, findings], [findings, properties], [properties, details]]) {
+    for (const [before, after] of [[asks, overview], [overview, agents], [agents, findings], [findings, properties], [properties, details]]) {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
@@ -192,14 +196,34 @@ describe("the work item page in Linear's layout", () => {
       'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude Code · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
-    expect(right.querySelector('.factory-wi-finding')).toBeNull();
-    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, a findings note by Build, today, / })).toBeVisible();
-    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
-      .toEqual(['Findings1', 'Properties', 'Steps', 'Time and cost', 'Activity']);
-    const overview = screen.getByRole('tabpanel');
+    expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
+    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, by Build, today, / })).toBeVisible();
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
+      .toEqual(['Findings', 'Properties', 'Steps', 'Time and cost', 'Activity']);
+    expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 1 page');
     expect(overview.closest('.factory-wi__left')).not.toBeNull();
     expect(within(overview).queryByRole('complementary')).toBeNull();
-    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({ notesPageId: 'note', fill: true, frame: expect.any(Function) });
+    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({
+      notesPageId: 'note', fill: true, frame: expect.any(Function), onOpenPage,
+    });
+  });
+
+  it('draws the Description card with a muted line and no Edit when the work item has no Description', () => {
+    page();
+    const card = within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Description' });
+    expect(within(card).getByText('No description yet.')).toHaveClass('factory-wi-empty');
+    expect(within(card).getAllByRole('button')).toEqual([within(card).getByRole('button', { name: 'Description' })]);
+    expect(WorkItemDescription).not.toHaveBeenCalled();
+  });
+
+  /* "Details" alone names the cards' toggle; each ask row's Details names
+     its row, so no two buttons on the page share a name. */
+  it('names one button "Details" alone, the cards\' toggle, and an ask row\'s Details by its row', () => {
+    const permission = ask('perm', { kind: 'permission', session_id: 'build', work_item_id: ID, summary: 'Run npm test?' });
+    page({ asks: <FactoryAskCards layout="rows" asks={[permission]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} /> }, {}, [permission]);
+    expect(screen.getAllByRole('button', { name: 'Details' })).toEqual([screen.getByRole('button', { name: 'Details', pressed: true })]);
+    const row = within(screen.getByRole('region', { name: 'What waits on you' })).getByRole('group', { name: /Run npm test\?$/ });
+    expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
   });
 
   it('shows the state of each agent in words in place of its step, and a sign-off with its time', () => {
@@ -216,6 +240,28 @@ describe("the work item page in Linear's layout", () => {
     expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Build plan');
   });
 
+  /* Until the history loads, nothing says whether an agent was signed off,
+     so a row that could read Signed off reads nothing; a failed read says
+     so over the agents, with its Retry. */
+  it("reads no sign-off, Done or Idle before the history loads, and says over the agents when it can't load", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const retry = vi.fn();
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], comments: [], failed: true, commentsFailure: null, retry });
+    page();
+    const states = () => Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
+    expect(states()).toEqual(['Waiting on you', '', '']);
+    const right = screen.getByRole('complementary');
+    const alert = within(right).getByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t load this work item’s activity.');
+    expect(alert.compareDocumentPosition(within(right).getByRole('region', { name: 'Agents' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledOnce();
+    /* The Activity view says it over its own timeline, so the line shows once. */
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    expect(screen.getAllByText('Couldn’t load this work item’s activity.')).toHaveLength(1);
+    expect(within(screen.getByRole('tabpanel')).getByRole('alert')).toHaveTextContent('Couldn’t load this work item’s activity.');
+  });
+
   it('hides the cards from the toggle, and keeps what waits on you, the agents and the Findings card', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
@@ -226,29 +272,12 @@ describe("the work item page in Linear's layout", () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent)).toEqual(['Findings1']);
-    expect(within(right).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent)).toEqual(['Findings']);
+    expect(screen.getByRole('region', { name: 'Plan review' })).toBeVisible();
     expect(within(right).getByRole('button', { name: /^Build · / })).toBeVisible();
     expect(within(right).getByRole('button', DETAILS)).toBeVisible();
     await user.click(toggle);
     expect(within(right).getByRole('group', { name: 'Properties' })).toBeVisible();
-  });
-
-  /* The page measures itself, so a split pane under 900px gets one column,
-     in the board's order: what waits on you, the view's body, the agents,
-     the cards, then Details. */
-  it('draws one column under 900px of page, in the order of the Narrow board', () => {
-    const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
-    expect(css).toContain('container: factory-wi / inline-size;');
-    const start = css.indexOf('@container factory-wi (width < 900px) {');
-    expect(start).toBeGreaterThan(-1);
-    const block = css.slice(start, css.indexOf('\n}', start));
-    for (const [selector, order] of [['.factory-wi__waits', 1], ['.factory-wi__main', 2], ['.factory-wi-agents', 3],
-      ['.factory-wi__cards', 4], ['.factory-wi__details', 5]] as const) {
-      expect(block).toContain(`  ${selector} { order: ${order};`);
-    }
-    /* It follows the rules it changes, so it wins over them. */
-    expect(start).toBeGreaterThan(css.indexOf('\n.factory-wi-agents {'));
   });
 
   it('opens Priority from P and Due from D with the cards hidden or Properties folded', async () => {
@@ -296,18 +325,19 @@ describe("the work item page in Linear's layout", () => {
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
-    expect(within(view).getAllByRole('alert').map(alert => alert.textContent)).toEqual([
-      'Couldn’t load this work item’s findings.Retry', 'Couldn’t load the description’s history.Retry',
-      'Couldn’t load this work item’s activity.Retry',
-    ]);
-    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[1]);
+    const alerts = (root: HTMLElement) => within(root).getAllByRole('alert').map(alert => alert.textContent);
+    expect(alerts(view)).toEqual(['Couldn’t load the description’s history.Retry', 'Couldn’t load this work item’s activity.Retry']);
+    /* The findings' line sits over the Findings card alone, on every view. */
+    expect(alerts(screen.getByRole('complementary'))).toEqual(['Couldn’t load this work item’s findings.Retry']);
+    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[0]);
     expect(retryDescription).toHaveBeenCalledOnce();
-    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[2]);
+    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[1]);
     expect(retryHistory).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
-    /* The findings' line sits over the Findings card, on every view. */
-    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Retry' }));
+    const right = screen.getByRole('complementary');
+    expect(alerts(right)).toEqual(['Couldn’t load this work item’s activity.Retry', 'Couldn’t load this work item’s findings.Retry']);
+    await user.click(within(within(right).getAllByRole('alert')[1]).getByRole('button', { name: 'Retry' }));
     expect(retryPages).toHaveBeenCalledOnce();
   });
 
@@ -358,6 +388,16 @@ describe("the work item page in Linear's layout", () => {
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
+  });
+
+  it('drops the Activity card on the Activity view alone, and keeps it on History', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    const panel = screen.getByRole('complementary');
+    await user.click(screen.getByRole('tab', { name: /^History/ }));
+    expect(within(panel).getByRole('group', { name: 'Activity' })).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    expect(within(panel).queryByRole('group', { name: 'Activity' })).toBeNull();
   });
 
   it("lists the history's launches, Stops, ends and comments, each with its own mark, and the comments alone under Comments", async () => {
@@ -488,13 +528,15 @@ describe("the work item page in Linear's layout", () => {
     ]);
   });
 
-  it("opens a Claude Code agent on its Terminal, and in the other pane with ⌘", async () => {
+  it("opens a Claude Code agent on its Terminal and a finding in this pane, and each in the other pane with ⌘", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
     page({ onOpenAgent, onOpenPage });
     await user.click(screen.getByRole('button', { name: /^Build · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true, otherPane: false });
+    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
+    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, false);
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
     await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
@@ -746,7 +788,10 @@ describe("the work item page's Description", () => {
     const { saves } = sidecar('Retry a slow call.');
     const user = userEvent.setup();
     const load = { loading: false, failed: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
-    render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined} />);
+    /* The Inbox passes the page opener, which draws the Description in the
+       Library's reader. */
+    render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined}
+      onOpenPage={vi.fn()} />);
     const overview = screen.getByRole('tabpanel');
     expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
     const card = within(overview).getByRole('group', { name: 'Description' });
@@ -764,5 +809,31 @@ describe("the work item page's Description", () => {
     expect(await within(overview).findByText('Retry a slow call. Cap the wait.')).toBeVisible();
     expect(saves).toEqual([{ base_version: 1, body_markdown: 'Retry a slow call. Cap the wait.' }]);
     expect(frame).toHaveAttribute('data-editing', 'false');
+  });
+
+  it("unfolds a folded card when the head's Edit opens the editor, so the editor shows", async () => {
+    const actual = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(WorkItemDescription).mockImplementation(actual.WorkItemDescription);
+    sidecar('Retry a slow call.');
+    const user = userEvent.setup();
+    const load = { loading: false, failed: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined}
+      onOpenPage={vi.fn()} />);
+    const overview = screen.getByRole('tabpanel');
+    expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
+    const card = within(overview).getByRole('group', { name: 'Description' });
+    const fold = within(card).getByRole('button', { name: 'Description' });
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await user.click(within(card).getByRole('button', { name: 'Edit' }));
+    const editor = await within(overview).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(editor).toBeVisible();
+    /* A fold during Edit keeps the editor and its draft. */
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(within(overview).getByRole('textbox', { name: 'Markdown', hidden: true })).not.toBeVisible();
+    await user.click(within(card).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(overview).queryByRole('textbox', { name: 'Markdown', hidden: true })).toBeNull());
   });
 });

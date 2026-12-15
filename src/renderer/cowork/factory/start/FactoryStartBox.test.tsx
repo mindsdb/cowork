@@ -1268,7 +1268,7 @@ it("starts on another harness after Anton's refusal reopens the ask, and names t
   expect(await row.findByText(refused)).toBeVisible();
   expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
   expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
-  expect(row.getByRole('button', { name: /^Details / })).toBeVisible();
+  expect(row.getByRole('button', { name: 'Details Error ' + refused })).toBeVisible();
   /* A reload empties the refusals the window kept, so the Start box names
      the refusal from the reopened ask's reason alone. A pick off Anton
      drops it, and Start answers the reopened ask with that pick. */

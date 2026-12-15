@@ -435,7 +435,8 @@
     "agentCount": "{count, plural, other {# 件のエージェント}}",
     "views": "作業項目のビュー",
     "overview": "概要",
-    "rightHalf": "あなたを待っているもの、エージェント、調査結果、詳細",
+    "rightHalf": "エージェント、調査結果、詳細",
+    "waits": "あなたを待っているもの",
     "cardsToggle": "詳細",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
     "descriptionFailed": "説明の履歴を読み込めませんでした。",
@@ -445,15 +446,6 @@
     "standing": {
       "todo": "To-do"
     },
-    "rowState": {
-      "waiting": "あなたの回答待ち",
-      "working": "作業中",
-      "signed_off": "承認済み {time}",
-      "idle": "待機中",
-      "done": "終了済み",
-      "stopped": "停止済み",
-      "failed": "失敗"
-    },
     "cards": {
       "description": "説明",
       "findings": "調査結果",
@@ -462,9 +454,10 @@
       "cost": "時間とコスト"
     },
     "findings": {
-      "list": "調査結果のノート、新しい順",
-      "rowBy": "{title}、{agent} による調査結果のノート、{date}",
-      "row": "{title}、調査結果のノート、{date}"
+      "list": "ページ、新しい順",
+      "rowBy": "{title}、{agent} 作成、{date}",
+      "row": "{title}、{date}",
+      "count": "{count, plural, other {# 件のページ}}"
     },
     "properties": {
       "due": "期限",
@@ -536,7 +529,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}、{time}:"
+      "addedBy": "{agent}、{time}:",
+      "none": "説明はまだありません。"
     },
     "controls": {
       "notOpen": "この作業項目は進行中ではありません。",

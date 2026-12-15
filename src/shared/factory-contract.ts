@@ -1208,6 +1208,56 @@ export interface SessionPicks {
   readonly ultracode: boolean;
 }
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   Continue on an agent's page. The sidecar counts the Sign off line as due
+   while the owner's session has a newest sign-off ask answered Sign off
+   whose hand-off carries `continue_line`, the session's harness has a
+   sender of the line (LINE_HARNESSES), and no `turn.started` of the session
+   has a seq past that answer's `ask.answered` event. GET answers a
+   SessionContinue. POST, behind the window proof, checks the same and
+   carries the click out: for a hosted tab it re-arms the ask's line claim
+   and answers `window`, so the window sends the line through desktop main
+   (box `sign_off_delivery`); for a Codex engine agent it claims the line
+   and gives it as a turn, and answers `sent`. Both answer 404
+   `session_not_found` for a session the owner has no row of. POST answers
+   409 CONTINUE_NOT_DUE when the line is not due, or when an engine
+   agent can't take it now, 409 CONTINUE_ON_ITS_WAY while a hosted tab's
+   line is still on its way, 409 ENGINE_RECORDS_DELETED for an engine agent
+   whose records were deleted, and 503 CONTINUE_UNAVAILABLE when the
+   engine's send failed or can't run. */
+export const SESSION_CONTINUE_PATH = '/api/v1/factory/sessions/{session_id}/continue';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   of a Continue whose line is not due. */
+export const CONTINUE_NOT_DUE = 'continue_not_due';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   of a Continue while a hosted tab's line is still on its way, as it waits
+   in desktop main's queue or was typed moments ago and its turn isn't
+   reported yet. The claim stays, and a later try can get past it. */
+export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 503 detail
+   of a Continue whose engine send failed or found no Code service or
+   MindsHub key, which a later try can get past. */
+export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
+
+/* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
+   the answered sign-off ask whose line it sends, or null. */
+export interface SessionContinue {
+  readonly due: boolean;
+  readonly ask_id: string | null;
+}
+
+/* How a POST to SESSION_CONTINUE_PATH carried the line: `window`, the
+   window sends it through desktop main; `sent`, the sidecar gave it to the
+   Codex engine agent. */
+export const CONTINUE_DELIVERIES = ['window', 'sent'] as const;
+export type ContinueDelivery = (typeof CONTINUE_DELIVERIES)[number];
+
+/* The answer of a POST to SESSION_CONTINUE_PATH that carried the line. */
+export interface SessionContinueSent {
+  readonly delivery: ContinueDelivery;
+  readonly ask_id: string;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
    SESSION_EVENTS_PATH serves, and the only stream frames the Chat keeps. */
 export const SESSION_EVENT_KINDS = ['turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started'] as const;
@@ -3342,6 +3392,12 @@ export function parseAntonTooOld(header: (name: string) => string | null): Anton
     (HostedHarness): the harnesses desktop main runs in a hosted tab. */
 export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
+/** Mirrored in cowork-server's cowork/factory/sign_off_line.py
+    (LINE_HARNESSES): the harnesses Cowork has a sender of the Sign off line
+    for. Desktop main types it into a hosted tab, and the sidecar gives it to
+    a Codex engine agent. An Anton agent's Sign off offers the next agent
+    instead. */
+export const LINE_HARNESSES: ReadonlySet<string> = new Set<HostedHarness | 'codex_engine'>([...HOSTED_HARNESSES, 'codex_engine']);
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 /* Mirrors CODEX_START_EFFORTS in cowork-server's cowork/factory/kind_pick_contract.py. */

@@ -435,7 +435,8 @@
     "agentCount": "{count, plural, one {# agente} other {# agentes}}",
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
-    "rightHalf": "Lo que espera tu respuesta, los agentes, los hallazgos y los detalles",
+    "rightHalf": "Los agentes, los hallazgos y los detalles",
+    "waits": "Lo que espera tu respuesta",
     "cardsToggle": "Detalles",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
@@ -445,15 +446,6 @@
     "standing": {
       "todo": "Pendiente"
     },
-    "rowState": {
-      "waiting": "Espera tu respuesta",
-      "working": "Trabajando",
-      "signed_off": "Aprobado {time}",
-      "idle": "Inactivo",
-      "done": "Finalizado",
-      "stopped": "Detenido",
-      "failed": "Fallido"
-    },
     "cards": {
       "description": "Descripción",
       "findings": "Hallazgos",
@@ -462,9 +454,10 @@
       "cost": "Tiempo y coste"
     },
     "findings": {
-      "list": "Notas de hallazgos, las más recientes primero",
-      "rowBy": "{title}, una nota de hallazgos de {agent}, {date}",
-      "row": "{title}, una nota de hallazgos, {date}"
+      "list": "Páginas, las más recientes primero",
+      "rowBy": "{title}, de {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# página} other {# páginas}}"
     },
     "properties": {
       "due": "Vence",
@@ -536,7 +529,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "Aún no hay descripción."
     },
     "controls": {
       "notOpen": "Este elemento de trabajo no está en curso.",

@@ -7,13 +7,14 @@
  * the agent waits, the step is a button that reads "Sign-off Waiting on
  * you" and opens that ask's card: it reveals the card and focuses it, and
  * answers nothing. Once the user signed the agent off, the step is a done
- * step that reads "Signed off" with the time of the answer, at every later
- * step too.
+ * step that reads "Signed off" with the answer's time today, its weekday
+ * within the past week, else its date (dayLabel), and every step before it
+ * is done too, at every later step and once the page marks no step.
  *
- * The sign-off's state comes from the work item's history
+ * The sign-off's state comes from the work item's events
  * (useWorkItemHistory), the same events the work item's page reads, so a
  * sign-off answered in the Inbox while this page was closed shows when it
- * opens.
+ * opens. An agent whose steps have no Sign-off step reads none.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
@@ -23,8 +24,8 @@ import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
-import { useNow } from '../inbox/useNow';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
+import { useNow } from '../inbox/useNow';
 import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
 import { signedOffAt } from '../inbox/workItemControlView';
 import type { WorkItem } from '../workItems';
@@ -43,7 +44,8 @@ export interface AgentSignOff {
 
 /**
  * The sign-off of `sessionId` on `item`. With no work item, as on the
- * coordinator's page, it reads no history and finds no sign-off.
+ * coordinator's page or for an agent with no Sign-off step, it reads no
+ * history and finds no sign-off.
  */
 export function useAgentSignOff({ sessionId, item, load, asks }: {
   sessionId: string;
@@ -54,7 +56,7 @@ export function useAgentSignOff({ sessionId, item, load, asks }: {
   const workItemId = item?.id ?? '';
   const change = useWorkItemFrameCounts(load.workItemChanges, workItemId);
   /* Nothing reads before the epoch is known, so a page with no work item reads nothing. */
-  const history = useWorkItemHistory(workItemId, item ? load.snapshot?.epoch : undefined, load.live, change);
+  const history = useWorkItemHistory(workItemId, item ? load.snapshot?.epoch : undefined, load.live, change, { eventsOnly: true });
   const snapshotAsks = load.snapshot?.open_asks;
   const openAsks = useMemo(() => [...asks, ...(snapshotAsks ?? [])], [asks, snapshotAsks]);
   const waitingAsk = item ? asks.find(ask => ask.state === 'open' && ask.kind === 'sign_off' && ask.session_id === sessionId
@@ -62,10 +64,10 @@ export function useAgentSignOff({ sessionId, item, load, asks }: {
   return { events: history.events, openAsks, waitingAsk, signedOffAt: item ? signedOffAt(history.events, sessionId) : null };
 }
 
-/* The open ask a click on the Sign-off step focuses, once per click. */
+/* The open ask a click on the Sign-off step focuses: a new request per
+   click, so a second click on the same ask focuses it again. */
 interface FocusRequest {
   ask: FactoryAsk;
-  click: number;
 }
 
 export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
@@ -79,7 +81,7 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
 }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
-  const now = useNow();
+  const { t: translateAgents } = useTranslation('factoryAgents');
   const list = useRef<HTMLOListElement>(null);
   const [focusing, setFocusing] = useState<FocusRequest | null>(null);
   /* The card may mount only after the section it sits in shows, as an
@@ -91,8 +93,13 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
     const scope = list.current?.closest<HTMLElement>('.factory-agent-tab') ?? document.body;
     return focusAskOnceMounted(() => focusAsk(scope, ask, ask.storeEpoch ?? 0), () => setFocusing(null));
   }, [focusing]);
-  const currentIndex = current ? steps.indexOf(current) : -1;
+  const now = useNow();
   const { waitingAsk, signedOffAt: signedAt } = signOff;
+  /* The steps before this index are done: those before the current step,
+     or, while the page marks no step and the user signed the agent off,
+     those before Sign-off. An agent back at an earlier step keeps its
+     current step and the steps after it open, whatever the older answer. */
+  const doneBefore = current ? steps.indexOf(current) : signedAt && !waitingAsk ? steps.indexOf('sign_off') : -1;
   const locale = currentLocale();
 
   function step(name: string, index: number) {
@@ -100,9 +107,9 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
       return <button type="button" className="factory-agent-tab__step" data-waiting aria-label={t('agent.signOffStep.open')}
         onClick={() => {
           onOpenAsk(waitingAsk);
-          setFocusing(previous => ({ ask: waitingAsk, click: (previous?.click ?? 0) + 1 }));
+          setFocusing({ ask: waitingAsk });
         }}>
-        <b>{t('agent.signOffStep.name')}</b>{t('agent.waitingOnYou')}<ChevronRight aria-hidden size={12} />
+        <b>{t('asks.kinds.sign_off')}</b>{translateAgents('state.needs_you')}<ChevronRight aria-hidden size={12} />
       </button>;
     }
     if (name === 'sign_off' && signedAt) {
@@ -111,7 +118,7 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
         <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: dayLabel(signedAt, now, locale) })}
       </span>;
     }
-    const complete = index < currentIndex;
+    const complete = index < doneBefore;
     return <span className="factory-agent-tab__step" data-complete={complete || undefined}>
       {complete && <Check aria-hidden size={12} />}{translateInbox('steps.' + name)}
     </span>;

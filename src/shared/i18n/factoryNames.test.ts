@@ -69,6 +69,6 @@ describe('Factory names', () => {
     expect(value(inbox, 'steps.plan')).not.toBe(value(inbox, 'agents.start_work'));
     // An agent ends; a work item is done.
     expect(value(inbox, 'agentStates.done')).not.toBe(value(inbox, 'state.done'));
-    expect(value(inbox, 'workItemPage.rowState.done')).not.toBe(value(inbox, 'state.done'));
+    expect(value(catalog(locale, 'factoryAgents'), 'state.ended')).not.toBe(value(inbox, 'state.done'));
   });
 });

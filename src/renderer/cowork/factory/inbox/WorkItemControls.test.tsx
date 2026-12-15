@@ -126,7 +126,7 @@ function page(scene: Scene = {}) {
 }
 
 /* What waits on the user, which leads the page's right half on every view. */
-const overview = () => screen.getByRole('complementary', { name: /What waits on you/ }).querySelector('.factory-wi__waits') as HTMLElement;
+const overview = () => screen.getByRole('region', { name: 'What waits on you' });
 
 describe('the Start card', () => {
   const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };
