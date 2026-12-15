@@ -2534,8 +2534,9 @@ export type SendRecordWriteState = (typeof SEND_RECORD_WRITE_STATES)[number];
 /* Where a send record stands: the states desktop main writes, and the ones
    the sidecar moves a `written` record to after its typing. `read`: a prompt
    of the writer's held the text. `answered`: its reading turn answered,
-   with Chat's reply, or for the coordinator's panel with a message to the
-   user or a work item change card. `needs_attention` stalled, with a reason
+   with the turn's reply, which Chat and the coordinator's panel both show,
+   or for the panel also with a message to the user or a work item change
+   card. `needs_attention` stalled, with a reason
    in SEND_RECORD_ATTENTION_REASONS. `finished_unanswered`: the reading turn
    ended with a Stop and no answer. A record keeps its text from `queued`
    until it is `answered` or `resolved` (SEND_RECORD_TEXT_STATES), so Retry
@@ -3569,7 +3570,9 @@ export interface FactoryStartReceipt {
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
    cowork-server's cowork/factory/start_box.py. Start records the go with the
    final pick; Not now closes the ask and launches nothing. `opened_seq` names
-   the opening the user saw, so an answer never lands on a later reopening. */
+   the opening the user saw, so an answer never lands on a later reopening.
+   Both carry the memory pressure the window read at the click, null when it
+   had no reading, so the usage summary counts each answer at its level. */
 export interface FactoryProposalStart {
   readonly decision: 'start';
   readonly opened_seq: number;
@@ -3580,6 +3583,7 @@ export interface FactoryProposalStart {
 export interface FactoryProposalNotNow {
   readonly decision: 'not_now';
   readonly opened_seq: number;
+  readonly memory_level: MemoryLevel | null;
 }
 
 export type FactoryProposalAnswer = FactoryProposalStart | FactoryProposalNotNow;

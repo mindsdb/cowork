@@ -1539,8 +1539,10 @@ describe('the Needs you line', () => {
       return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
     }
     render(<Counted />);
-    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(2));
-    expect(openAsks).toBe(1);
+    await waitFor(() => {
+      expect(rowTitles('Needs you')).toHaveLength(2);
+      expect(openAsks).toBe(1);
+    });
   });
 });
 

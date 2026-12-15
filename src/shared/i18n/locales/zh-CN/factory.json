@@ -727,6 +727,7 @@
       "waits": "导出会等到 Cowork 重新连接。",
       "failed": "无法导出用量摘要。请重试。",
       "missing": "此 Cowork 服务暂时无法导出用量摘要。",
+      "signedOut": "请登录后导出用量摘要。",
       "unavailable": "此应用无法保存文件。请在电脑上的 Cowork 中导出。"
     },
     "states": {

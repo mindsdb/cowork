@@ -6,12 +6,10 @@
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
-import {
-  FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED,
-} from '../../../shared/factory-contract';
+import { FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH } from '../../../shared/factory-contract';
 import { authFetch, BASE } from '../api';
 import { underBase } from '../factory/contractRoute';
-import { type FactoryRead, FactoryReadFailed, readFactoryRoute } from '../factory/factoryRead';
+import { type FactoryRead, isSignedOutRefusal, readFactoryRoute } from '../factory/factoryRead';
 import { MalformedBody, oneOf, record, text } from '../factory/health/parseHelpers';
 
 /* Relative to BASE, as readFactoryRoute takes them. */
@@ -145,8 +143,7 @@ export async function fetchRepositoryMemory(signal: AbortSignal): Promise<Reposi
   try {
     result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
   } catch (error) {
-    if (error instanceof FactoryReadFailed && error.status === 401
-      && error.detail === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) return { kind: 'signedOut' };
+    if (isSignedOutRefusal(error)) return { kind: 'signedOut' };
     throw error;
   }
   if (result.kind === 'missing') return { kind: 'read', repositories: [], projects: [] };

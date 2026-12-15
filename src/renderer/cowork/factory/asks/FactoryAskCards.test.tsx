@@ -1161,11 +1161,11 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
       start_line: '', proposed_by_session_id: null, proposed_by_name: null } };
   const view = render(list([ended]));
   await userEvent.click(screen.getByRole('button', { name: 'Rerun' }));
-  expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20 });
+  expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20, memory_level: null });
   const article = screen.getByRole('article');
   article.focus();
   await act(async () => { fireEvent.keyDown(article, { key: 'Enter', metaKey: true }); });
-  expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20 });
+  expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20, memory_level: null });
   view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Rerun' })).toBeEnabled();
@@ -1174,6 +1174,25 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
   expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
+});
+
+/* The usage summary counts each next-agent answer at the memory level the
+   ask showed, so Not now, and an ended card's Start and Rerun, carry the
+   reading Start sends. */
+const endedFields = { handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+  proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: '', proposed_by_session_id: null, proposed_by_name: null } } as const;
+it.each([
+  ["a hand-off's Not now", 'Not now', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } }, 'not_now'],
+  ["an ended card's Start", 'Start', endedFields, 'start'],
+  ["an ended card's Rerun", 'Rerun', endedFields, 'rerun'],
+] as const)("sends the window's memory reading with %s", async (_label, button, fields, decision) => {
+  const readMemory = vi.spyOn(factoryLaunch, 'readMemory').mockResolvedValue({ level: 'warning', swap: '512.00M' });
+  render(list([{ ...base, grant: null, kind: 'next_agent', opened_seq: 21, summary: 'Build is done.', ...fields }]));
+  await act(async () => {});
+  expect(readMemory).toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: button }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 21, memory_level: 'warning' });
 });
 
 /* A Plan ask as the sidecar opens it for a Codex · MindsHub writer: its

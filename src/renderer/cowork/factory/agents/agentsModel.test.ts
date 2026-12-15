@@ -133,7 +133,7 @@ describe('the snapshot parts the Agents list reads', () => {
       session_id: 's1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
       served_by: ['claude-opus-5-5'], cost_unavailable: false,
     }],
-    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 },
+    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 2 },
   };
 
   it('reads every session field, the costs and today', () => {
@@ -146,6 +146,7 @@ describe('the snapshot parts the Agents list reads', () => {
     });
     expect(parsed.session_costs[0].usd_priced).toBe(3_100_000);
     expect(parsed.today?.working_seconds).toBe(7500);
+    expect(parsed.today?.agents_without_cost).toBe(2);
   });
 
   it('reads a sidecar without the new fields as their defaults', () => {
@@ -173,6 +174,9 @@ describe('the snapshot parts the Agents list reads', () => {
     expect(parsed.sessions[0].launched_at).toBeNull();
     expect(parsed.session_costs).toEqual([]);
     expect(parsed.today).toBeNull();
+    /* A sidecar from before the no-cost count sends today without it. */
+    const olderToday = parseInboxSnapshot({ ...body, today: { since: minutesAgo(600), usd_priced: 0, unpriced_requests: 0, working_seconds: 0 } });
+    expect(olderToday.today?.agents_without_cost).toBe(0);
   });
 
   it("reads an Anton agent's row and its deleted chat's line", () => {
@@ -208,6 +212,8 @@ describe('the snapshot parts the Agents list reads', () => {
     expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], tools_cause: true }] }))
       .toThrow(MalformedBody);
     expect(() => parseInboxSnapshot({ ...body, session_costs: [{ ...body.session_costs[0], usd_priced: '3.10' }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, today: { ...body.today, agents_without_cost: 'two' } }))
       .toThrow(MalformedBody);
   });
 });

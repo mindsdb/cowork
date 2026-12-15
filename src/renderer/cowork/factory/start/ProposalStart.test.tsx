@@ -142,7 +142,7 @@ describe("a next agent's proposal", () => {
     onAnswer.mockResolvedValue(undefined);
     render(cards(fromCoordinator(agent)));
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', { decision: 'not_now', opened_seq: 37 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', { decision: 'not_now', opened_seq: 37, memory_level: 'normal' });
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -551,17 +551,19 @@ describe("a next agent's proposal", () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
   });
 
-  /* Start stays off on a later agent's card, so the card reads no memory,
-     runs no checks and reads no project. A first agent's card runs all three. */
+  /* Start stays off on a later agent's card, so the card runs no checks and
+     reads no project. A first agent's card runs both. Both cards read memory,
+     since both offer Not now, which carries the reading. */
   it.each([
     ['a first agent', 'pr_review', true], ['a later agent', 'build', false],
   ] as const)("runs the start checks only on %s's card", async (_label, agent, runs) => {
     render(cards(fromCoordinator(agent)));
     await screen.findByRole('button', { name: /^Start$/ });
     await new Promise(resolve => setTimeout(resolve, 0));
-    for (const read of [host.readMemory, host.preflight, fetchProject]) {
+    for (const read of [host.preflight, fetchProject]) {
       expect(read.mock.calls.length > 0).toBe(runs);
     }
+    expect(host.readMemory).toHaveBeenCalled();
   });
 
   it.each([
