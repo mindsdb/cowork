@@ -621,7 +621,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
     setAttachmentsLoading(Boolean(sessionRelevant));
   }
   // Each read starts with no error, as the request below goes out.
-  const readKey = sessionRelevant ? `${conversationId}:${refreshKey}:${project?.name}:${attachmentsTick}` : null;
+  const readKey = sessionRelevant ? `${conversationId}:${refreshKey}:${projectSlug}:${attachmentsTick}` : null;
   const [readStarted, setReadStarted] = useState(null);
   if (readStarted !== readKey) {
     setReadStarted(readKey);
