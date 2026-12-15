@@ -11,8 +11,10 @@ SCRIPT = Path(__file__).with_name("factory_paired_contract.py")
 
 # Stands in for vitest: one case per paired file, which passes when Cowork's
 # markers folder names the same files as the paired sidecar's. A file that holds
-# SKIP reports its case skipped. In Cowork, a CRASH file exits 3 with every case
-# passed, a NOREPORT file writes no report, and a NOCASES file reports no case.
+# SKIP reports its case skipped, under the name after SKIP AS when one follows.
+# In Cowork, a CRASH file exits 3 with every case passed, a NOREPORT file writes
+# no report, a NOCASES file reports no case, and a DUPLICATE file adds a passing
+# case of the same name after each case.
 FAKE_RUNNER = textwrap.dedent("""
     import os, sys
     from pathlib import Path
@@ -25,13 +27,18 @@ FAKE_RUNNER = textwrap.dedent("""
     ours, theirs = markers("."), markers(os.environ["FACTORY_SIDECAR_CHECKOUT"])
     cases = []
     for name in files:
-        if "SKIP" in Path(name).read_text():
+        text = Path(name).read_text()
+        case = text.split("SKIP AS ", 1)[1].strip() if "SKIP AS " in text else "suite > markers match"
+        if "SKIP" in text:
             body = "<skipped/>"
         elif ours != theirs:
             body = "<failure message='differ'>" + "cowork " + " ".join(ours) + " sidecar " + " ".join(theirs) + "</failure>"
         else:
             body = ""
-        cases.append("<testcase classname=" + quoteattr(name) + " name='suite &gt; markers match'>" + body + "</testcase>")
+        cases.append("<testcase classname=" + quoteattr(name) + " name=" + quoteattr(case) + ">" + body + "</testcase>")
+        if Path("DUPLICATE").exists():
+            # A passing case of the same name, after the failing one.
+            cases.append("<testcase classname=" + quoteattr(name) + " name='suite &gt; markers match'></testcase>")
     if Path("NOREPORT").exists():
         sys.exit(1)
     if Path("NOCASES").exists():
@@ -255,10 +262,19 @@ class PairedContractTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("ERROR: Paired case skipped: suite > markers match", result.stdout)
 
-    def test_a_case_another_fixture_gates_may_skip(self):
-        self.cowork.branch("feat/gated", self.cowork.commit({"src/main/other.test.ts": "FACTORY_SIDECAR_CHECKOUT SKIP\n"}))
+    def test_a_skipped_case_in_another_paired_file_fails_the_job(self):
+        self.cowork.branch("feat/skip", self.cowork.commit({"src/main/other.test.ts": "FACTORY_SIDECAR_CHECKOUT SKIP\n"}))
+        result = self.run_script("--pr-side", "cowork", "--cowork-head", "feat/skip")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("ERROR: Paired case skipped: suite > markers match", result.stdout)
+
+    def test_the_case_that_waits_on_the_hosted_exit_fixture_may_skip(self):
+        launcher = ("FACTORY_SIDECAR_CHECKOUT SKIP AS Claude Code on MindsHub > rejects the exited process token"
+                    " over loopback within fifteen seconds\n")
+        self.cowork.branch("feat/gated", self.cowork.commit({"src/main/factory/launcher.test.ts": launcher}))
         result = self.run_script("--pr-side", "cowork", "--cowork-head", "feat/gated")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 of 3 paired cases passed, and none failed", result.stdout)
 
     def test_a_run_that_fails_outside_any_case_fails_the_job(self):
         self.cowork.branch("feat/crash", self.cowork.commit({"CRASH": "\n"}))
@@ -273,6 +289,15 @@ class PairedContractTest(unittest.TestCase):
         result = self.run_script("--pr-side", "cowork", "--cowork-head", "feat/ahead")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.state()["sides"]["cowork"]["tested"], head)
+
+    def test_a_failing_case_is_kept_beside_a_passing_case_of_the_same_name(self):
+        tip = self.cowork.commit({"DUPLICATE": "\n"})
+        self.cowork.branch("feat/one-sided", self.cowork.commit({"markers/x.md": "x\n"}))
+        self.cowork.git("reset", "-q", "--hard", tip)
+        result = self.run_script("--pr-side", "cowork", "--cowork-head", "feat/one-sided")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("2 paired cases failed and 0 skipped, of 4.", result.stdout)
+        self.assertNotIn("tips disagree", result.stdout)
 
     def test_a_run_that_reports_no_case_cannot_pass(self):
         self.cowork.commit({"NOCASES": "\n"})

@@ -46,10 +46,13 @@ STATE_FILE = "factory-paired-contract.json"
 # The same files the job ran before it tested the merge.
 PAIRED_MARK = "FACTORY_SIDECAR_CHECKOUT"
 PAIRED_PATHSPECS = ("src/*.test.ts", "src/*.test.tsx", "src/*.test.js", "src/*.test.jsx")
-# A case in these files must run, so a broken FACTORY_SIDECAR_CHECKOUT fails
-# the job rather than skipping. Other paired files hold cases that wait on
-# another fixture, such as launcher.test.ts's FACTORY_HOSTED_EXIT_FIXTURE.
-REQUIRED_FILES = ("src/shared/factory-contract.test.ts", "src/shared/factory-resume.test.ts")
+# Cases that wait on a fixture this job doesn't supply. Any other case that
+# skips fails the job, so a paired case can't stop running unseen.
+OTHER_FIXTURE_CASES = frozenset({
+    # The paired loopback runner supplies FACTORY_HOSTED_EXIT_FIXTURE.
+    ("src/main/factory/launcher.test.ts",
+     "Claude Code on MindsHub > rejects the exited process token over loopback within fifteen seconds"),
+})
 DEFAULT_TEST_COMMAND = "npm test -- --reporter=default --reporter=junit"
 INSTALL_COMMAND = ("npm", "ci", "--ignore-scripts")
 INSTALL_STAMP = Path("node_modules") / ".factory-paired-contract-lock"
@@ -130,7 +133,8 @@ class Case:
 
 @dataclass(frozen=True)
 class RunResult:
-    cases: dict[tuple[str, str], Case]
+    # A list, since two cases of one file can share a name.
+    cases: list[Case]
     exit_code: int
 
 
@@ -356,12 +360,12 @@ def run_tests(workspace: Path, files: list[str], report: Path, arguments: argpar
     return RunResult(read_report(report), finished.returncode)
 
 
-def read_report(report: Path) -> dict[tuple[str, str], Case]:
+def read_report(report: Path) -> list[Case]:
     try:
         root = ElementTree.parse(report).getroot()
     except (FileNotFoundError, ElementTree.ParseError) as error:
         raise Refused(f"The test run wrote no readable report at {report}: {error}") from error
-    cases = {}
+    cases = []
     for element in root.iter("testcase"):
         outcome, message = "passed", ""
         for tag in ("failure", "error"):
@@ -374,7 +378,7 @@ def read_report(report: Path) -> dict[tuple[str, str], Case]:
             if element.find("skipped") is not None:
                 outcome = "skipped"
         case = Case(element.get("classname", ""), element.get("name", ""), outcome, message)
-        cases[case.key] = case
+        cases.append(case)
     return cases
 
 
@@ -393,13 +397,13 @@ def tips_line(state: State) -> str:
     return " with ".join(f"{side.repo} {side.base_ref} at {side.base}" for side in state.sides.values())
 
 
-def run_on_tips(workspace: Path, state: State, files: list[str], arguments: argparse.Namespace) -> dict[tuple[str, str], Case]:
+def run_on_tips(workspace: Path, state: State, files: list[str], arguments: argparse.Namespace) -> list[Case]:
     """The cases of the failing files on the two integration tips alone."""
     for side in state.sides.values():
         check_out(workspace / side.repo, side.base)
     present = [name for name in files if (workspace / COWORK / name).is_file()]
     if not present:
-        return {}
+        return []
     print(f"Running the failing files again on {tips_line(state)}", flush=True)
     return run_tests(workspace, present, workspace / "factory-paired-contract-tips.xml", arguments).cases
 
@@ -416,28 +420,31 @@ def test(arguments: argparse.Namespace) -> int:
             raise Refused(f"--only names files that aren't paired test files here: {', '.join(missing)}")
         files = [name for name in files if name in arguments.only]
     merged = run_tests(workspace, files, workspace / "factory-paired-contract.xml", arguments)
-    failed = [case for case in merged.cases.values() if case.outcome == "failed"]
-    skipped = [case for case in merged.cases.values() if case.outcome == "skipped" and case.file in REQUIRED_FILES]
+    failed = [case for case in merged.cases if case.outcome == "failed"]
+    skipped = [case for case in merged.cases if case.outcome == "skipped" and case.key not in OTHER_FIXTURE_CASES]
     if not merged.cases:
         raise Refused("The test run reported no cases.")
     if merged.exit_code != 0 and not failed:
         raise Refused(f"The test run exited {merged.exit_code} with no failed case in its report. See the log above.")
     if not failed and not skipped:
-        passed = sum(case.outcome == "passed" for case in merged.cases.values())
+        passed = sum(case.outcome == "passed" for case in merged.cases)
         print(f"{passed} of {len(merged.cases)} paired cases passed, and none failed, on {tested_line(state)}.")
         return 0
-    tips: dict[tuple[str, str], Case] = {}
+    # A case that fails on the tips, by file and name. Of two cases that share
+    # a name, either failing marks the name.
+    failed_on_tips: dict[tuple[str, str], Case] = {}
     if failed:
         try:
             tips = run_on_tips(workspace, state, sorted({case.file for case in failed}), arguments)
+            failed_on_tips = {case.key: case for case in tips if case.outcome == "failed"}
         except Refused as refusal:
             annotate("warning", "The failing files could not run on the integration tips", (
                 f"{refusal}\nSo this job can't tell whether another pair is half merged."
             ))
     lines = []
     for case in failed:
-        on_tips = tips.get(case.key)
-        if on_tips is not None and on_tips.outcome == "failed":
+        on_tips = failed_on_tips.get(case.key)
+        if on_tips is not None:
             title = f"The two {state.sides[COWORK].base_ref} tips disagree: {case.name}"
             text = (
                 f"{case.file} › {case.name} fails on the merge, and it also fails on {tips_line(state)} alone,"
