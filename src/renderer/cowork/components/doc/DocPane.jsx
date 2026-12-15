@@ -8,8 +8,9 @@
 // is looking at — tab, selection — so the next chat message carries it as the
 // doc view context. Cmd+Z and Shift+Cmd+Z are the doc's undo and redo
 // (useDoc), and a deletion offers its undo in a notice.
-// The palette opens the appearance bar (AppearanceBar): the doc's theme draws
-// the page and its tabs (.doc-themed), never the pane's chrome.
+// The palette opens the appearance settings (AppearanceBar) in the side panel,
+// in place of the comments if they were open: the doc's theme draws the page
+// and its tabs (.doc-themed), never the pane's chrome.
 // As a preview (`variant="modal"`) it has the artifact viewer's panel rail on
 // its right edge: Add tab, and Comments, which opens the viewer's comments
 // inbox beside the page. Comments sit on blocks (docComments); the doc beside
@@ -77,6 +78,10 @@ const NO_LOCATIONS = new Map();
 const NO_STATES = {};
 // How long a block a comment card was clicked for stays marked.
 const FOCUS_MS = 1600;
+// Below this width the page has no room for the tab rail.
+const NARROW = 620;
+// The side panel's width (.artifact-side-panel).
+const SIDE_PANEL = 342;
 
 /**
  * Whose top-left corner the header sits in, where something is drawn over
@@ -174,11 +179,12 @@ export default function DocPane({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [unseen, setUnseen] = useState(new Set());
   const [notice, setNotice] = useState(null);
-  const [narrow, setNarrow] = useState(false);
-  // The appearance bar: closed whenever a doc opens in this pane.
+  // What the pane's width leaves room for: 'narrow', 'tight' (not a tab rail
+  // and the side panel both) or 'wide'.
+  const [room, setRoom] = useState('wide');
+  // The appearance settings: closed whenever a doc opens in this pane.
   const [appearance, setAppearance] = useState({ artifactId, open: false });
   const appearanceOpen = appearance.artifactId === artifactId && appearance.open;
-  const toggleAppearance = () => setAppearance({ artifactId, open: !appearanceOpen });
   // The themed page's element: a colour being dragged is painted on it directly (previewTheme).
   const themedRef = useRef(null);
   const rootRef = useRef(null);
@@ -258,7 +264,8 @@ export default function DocPane({
   useEffect(() => {
     if (!rootRef.current || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(([e]) => {
-      setNarrow(e.contentRect.width < 620);
+      const { width } = e.contentRect;
+      setRoom(width < NARROW ? 'narrow' : width < NARROW + SIDE_PANEL ? 'tight' : 'wide');
       // Where the pane starts in the window, for a header that clears what the
       // shell draws in the window's corner (docPane.css, data-corner='main').
       e.target.style.setProperty('--doc-left', `${Math.round(e.target.getBoundingClientRect().left)}px`);
@@ -325,7 +332,14 @@ export default function DocPane({
   useEffect(() => {
     if (!inboxOpen) setCommentMode(false);
   }, [inboxOpen]);
+  // One side panel: opening the comments or the appearance settings closes the other.
+  const closeAppearance = useCallback(() => setAppearance((was) => (was.open ? { ...was, open: false } : was)), []);
+  const toggleAppearance = () => {
+    setAppearance({ artifactId, open: !appearanceOpen });
+    setCommentsOpen(false);
+  };
   const toggleComments = () => {
+    closeAppearance();
     setCommentsOpen(!inboxOpen);
     setCommentMode(!inboxOpen);
   };
@@ -379,9 +393,10 @@ export default function DocPane({
   const commentKind = commentKindFor(commentViewer);
   // The inbox opens first: the new thread shows there, and so does a failure to post it.
   const commentOnBlocks = useCallback(({ tab: tabId, blockIds, quote, text }) => {
+    closeAppearance();
     setCommentsOpen(true);
     return createComment({ selector: docCommentSelector({ tab: tabId, blockIds, quote }), text, kind: commentKind });
-  }, [createComment, commentKind]);
+  }, [createComment, commentKind, closeAppearance]);
   const viewedTabId = tab?.id || null;
   // In the preview every ask goes through its bar, which shows the agent's
   // reply above the input (useDocAsk).
@@ -634,6 +649,9 @@ export default function DocPane({
   // The agent writing this doc, as its own changes show: a turn running in
   // the chat beside it may be about something else entirely.
   const live = agentActive;
+  const appearanceShown = appearanceOpen && !!doc && !!capabilities?.themes;
+  const sidePanel = inboxOpen ? 'comments' : appearanceShown ? 'appearance' : null;
+  const narrow = room === 'narrow' || (room === 'tight' && appearanceShown);
   const tabbed = (shown?.tabs.length || 0) > 1;
   // The rail beside the page on the theme's side, or the strip over it: in a
   // narrow pane and for tabs on top, where folding the tabs away has no meaning.
@@ -701,7 +719,7 @@ export default function DocPane({
         {doc && capabilities?.themes && (
           <Tooltip content={t('appearance.button')}>
             <button type="button" className="doc-iconbtn" aria-label={t('appearance.button')}
-              aria-pressed={appearanceOpen} onClick={toggleAppearance}>
+              aria-pressed={appearanceOpen} aria-controls={appearanceShown ? sidePanelId : undefined} onClick={toggleAppearance}>
               <Icon of={Palette} size={16} />
             </button>
           </Tooltip>
@@ -744,10 +762,6 @@ export default function DocPane({
         )}
       </header>
 
-      {appearanceOpen && doc && capabilities?.themes && (
-        <AppearanceBar theme={pageTheme} disabled={!pageEditable} onApply={setTheme}
-          onPreview={previewTheme} autoColours={autoColours} onError={warn} />
-      )}
       {version && <VersionBanner history={history} />}
       {/* No stale refusals here: the app sends no ifRev, and its server
           rebases every edit onto the doc as it stands. */}
@@ -761,9 +775,10 @@ export default function DocPane({
         </div>
       )}
 
-      {/* The page and, as a preview, the comments panel and the panel rail beside it. */}
+      {/* The page, the side panel (the appearance settings or, as a preview, the
+          comments) and, as a preview, the panel rail. */}
       <div className="artifact-viewer-workarea">
-        <div className="artifact-viewer-body">
+        <div className="artifact-viewer-body" data-narrow={room === 'narrow' || undefined}>
           <div className="doc-workarea__main">
             {/* Over the top of the page, so the page does not jump while it shows. */}
             {notice && (
@@ -833,31 +848,33 @@ export default function DocPane({
               <DocCommentModeSwitch commenting={commentMode} onChange={setCommentMode} />
             )}
           </div>
-          {preview && (
-            <ViewerSidePanel id={sidePanelId} mode={inboxOpen ? 'comments' : null} label={tArtifacts('layers.comments')}>
-              {() => (
-                <CommentsPanel
-                  threads={threads}
-                  anchorStates={anchorStates}
-                  error={comments.error}
-                  expired={comments.expired}
-                  viewer={commentViewer}
-                  capabilities={comments.capabilities}
-                  onStatus={onCommentStatus}
-                  onAddressWithAgent={askHere && !version ? addressWithAgent : undefined}
-                  onDeleteThread={comments.deleteThread}
-                  onEditThread={comments.editThread}
-                  onCreate={createComment}
-                  onReply={comments.reply}
-                  loadImage={loadCommentImage}
-                  onHoverThread={setHoveredId}
-                  onLeaveThread={() => setHoveredId(null)}
-                  onFocusThread={focusThread}
-                  onClose={() => setCommentsOpen(false)}
-                />
-              )}
-            </ViewerSidePanel>
-          )}
+          <ViewerSidePanel id={sidePanelId} mode={sidePanel}
+            label={sidePanel === 'appearance' ? t('appearance.button') : tArtifacts('layers.comments')}>
+            {(mode) => (mode === 'appearance' ? (
+              <AppearanceBar theme={pageTheme} disabled={!pageEditable} onApply={setTheme} onPreview={previewTheme}
+                autoColours={autoColours} onError={warn} onClose={closeAppearance} />
+            ) : (
+              <CommentsPanel
+                threads={threads}
+                anchorStates={anchorStates}
+                error={comments.error}
+                expired={comments.expired}
+                viewer={commentViewer}
+                capabilities={comments.capabilities}
+                onStatus={onCommentStatus}
+                onAddressWithAgent={askHere && !version ? addressWithAgent : undefined}
+                onDeleteThread={comments.deleteThread}
+                onEditThread={comments.editThread}
+                onCreate={createComment}
+                onReply={comments.reply}
+                loadImage={loadCommentImage}
+                onHoverThread={setHoveredId}
+                onLeaveThread={() => setHoveredId(null)}
+                onFocusThread={focusThread}
+                onClose={() => setCommentsOpen(false)}
+              />
+            ))}
+          </ViewerSidePanel>
         </div>
         {preview && (
           <ViewerModeRail

@@ -319,7 +319,7 @@
     "button": "外观",
     "bar": "文档外观",
     "themes": "主题",
-    "settings": "外观",
+    "close": "关闭外观面板",
     "builtin": {
       "default": "默认",
       "light": "浅色",

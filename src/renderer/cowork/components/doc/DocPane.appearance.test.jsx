@@ -1,4 +1,4 @@
-// DocPane's appearance: the palette button and bar, the page drawn in the
+// DocPane's appearance: the palette button and its settings in the side panel, the page drawn in the
 // doc's theme (never the header or the bar), and where a theme puts the tabs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -59,7 +59,7 @@ describe('DocPane appearance', () => {
     expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
   });
 
-  it('puts the palette between Export and ⋯, and opens and closes the bar from it', async () => {
+  it('puts the palette between Export and ⋯, and opens and closes the side panel from it', async () => {
     const user = userEvent.setup();
     render(<DocPane projectRef="p1" artifactId="a1" />);
     const palette = await screen.findByRole('button', { name: 'Appearance' });
@@ -72,9 +72,17 @@ describe('DocPane appearance', () => {
     await user.click(palette);
     expect(palette).toHaveAttribute('aria-pressed', 'true');
     const bar = screen.getByRole('region', { name: 'Doc appearance' });
-    expect(bar.previousElementSibling).toHaveClass('doc-header');
+    const panel = screen.getByRole('complementary', { name: 'Appearance' });
+    expect(panel).toContainElement(bar);
+    expect(document.querySelector('.doc-workarea__main').nextElementSibling).toBe(panel);
+    expect(palette).toHaveAttribute('aria-controls', panel.id);
     await user.click(palette);
-    expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
+    expect(palette).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull());
+    await user.click(palette);
+    await user.click(screen.getByRole('button', { name: 'Close appearance panel' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull());
+    expect(palette).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('closes the bar when the pane switches to another doc', async () => {
@@ -85,7 +93,7 @@ describe('DocPane appearance', () => {
     api.fetchDoc.mockResolvedValue({ doc: { ...doc(), id: 'a2', title: 'Other doc' }, capabilities: caps() });
     view.rerender(<DocPane projectRef="p1" artifactId="a2" />);
     await screen.findByRole('region', { name: 'Other doc' });
-    expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull());
   });
 
   it('draws a doc without a theme as the app does', async () => {
@@ -279,6 +287,32 @@ describe('DocPane tab positions', () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
     await screen.findByRole('textbox', { name: 'Title' });
     expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('uses the strip while the side panel leaves the rail no room', async () => {
+    let observed;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb) { this.cb = cb; }
+      observe(el) { if (el.classList?.contains('doc-root')) observed = this.cb; }
+      disconnect() {}
+    });
+    try {
+      const user = userEvent.setup();
+      api.fetchDoc.mockResolvedValue({ doc: doc({ tabs: 2, theme: themed('right') }), capabilities: caps() });
+      render(<DocPane projectRef="p1" artifactId="a1" />);
+      await screen.findByRole('navigation', { name: 'Tabs' });
+      const target = screen.getByRole('region', { name: 'Launch plan' });
+      const resize = (width) => act(() => observed([{ target, contentRect: { width } }]));
+      resize(800);
+      expect(screen.getByRole('navigation', { name: 'Tabs' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Appearance' }));
+      expect(screen.queryByRole('navigation', { name: 'Tabs' })).toBeNull();
+      expect(document.querySelector('.doc-tabstrip')).toBeInTheDocument();
+      resize(1200);
+      expect(screen.getByRole('navigation', { name: 'Tabs' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('uses the strip in a narrow pane whatever the theme says', async () => {

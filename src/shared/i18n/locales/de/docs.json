@@ -319,7 +319,7 @@
     "button": "Darstellung",
     "bar": "Darstellung des Dokuments",
     "themes": "Design",
-    "settings": "Darstellung",
+    "close": "Darstellungsbereich schließen",
     "builtin": {
       "default": "Standard",
       "light": "Hell",

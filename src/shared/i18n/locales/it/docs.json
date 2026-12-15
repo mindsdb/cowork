@@ -319,7 +319,7 @@
     "button": "Aspetto",
     "bar": "Aspetto del documento",
     "themes": "Tema",
-    "settings": "Aspetto",
+    "close": "Chiudi il pannello dell’aspetto",
     "builtin": {
       "default": "Predefinito",
       "light": "Chiaro",

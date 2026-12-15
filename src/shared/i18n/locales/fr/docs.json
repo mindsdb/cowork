@@ -319,7 +319,7 @@
     "button": "Apparence",
     "bar": "Apparence du document",
     "themes": "Thème",
-    "settings": "Apparence",
+    "close": "Fermer le panneau d’apparence",
     "builtin": {
       "default": "Par défaut",
       "light": "Clair",

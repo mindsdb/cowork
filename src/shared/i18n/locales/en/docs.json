@@ -319,7 +319,7 @@
     "button": "Appearance",
     "bar": "Doc appearance",
     "themes": "Theme",
-    "settings": "Appearance",
+    "close": "Close appearance panel",
     "builtin": {
       "default": "Default",
       "light": "Light",

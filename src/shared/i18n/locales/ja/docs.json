@@ -319,7 +319,7 @@
     "button": "外観",
     "bar": "ドキュメントの外観",
     "themes": "テーマ",
-    "settings": "外観",
+    "close": "外観パネルを閉じる",
     "builtin": {
       "default": "デフォルト",
       "light": "ライト",

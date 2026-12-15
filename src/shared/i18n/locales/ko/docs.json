@@ -319,7 +319,7 @@
     "button": "모양",
     "bar": "문서 모양",
     "themes": "테마",
-    "settings": "모양",
+    "close": "모양 패널 닫기",
     "builtin": {
       "default": "기본",
       "light": "밝게",

@@ -107,7 +107,7 @@ describe('doc typography shared with the page', () => {
   });
 
   it('narrows the gutter below the same pane width', () => {
-    expect(/contentRect\.width < (\d+)/.exec(read('DocPane.jsx'))[1]).toBe(String(shared.narrow_below_px));
+    expect(/const NARROW = (\d+);/.exec(read('DocPane.jsx'))[1]).toBe(String(shared.narrow_below_px));
   });
 
   it('starts list text where the page does', () => {

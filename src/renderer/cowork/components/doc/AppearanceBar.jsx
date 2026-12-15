@@ -1,12 +1,14 @@
-// The doc's appearance bar, under the pane's header: the themes as tiles
-// (built-in, then the person's saved ones), then the doc's own font, colours,
-// page width and tab position. It is the pane's chrome, in the app's look.
+// The doc's appearance settings, in the side panel beside the page: the themes
+// as tiles (built-in, then the person's saved ones), up to four in a row, then
+// the doc's own font, colours, page width and tab position. It is the pane's chrome, in the app's look.
 // Every change is one set_theme op through `onApply`; a colour being picked is
 // only drawn (`onPreview`) until the picker commits it. A saved theme changed in
 // the doc keeps its name: Save under that name overwrites it, under another
 // makes a new one.
 import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { Button } from '../ui';
+import { X } from 'lucide-react';
+import { Button, Tooltip } from '../ui';
+import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { ToggleGroup } from '../ui/ToggleGroup';
 import { ConfirmModal } from '../ConfirmModal';
@@ -63,7 +65,7 @@ function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, 
   );
 }
 
-function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError }) {
+function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError, onClose }) {
   const { t } = useTranslation('docs');
   const saved = useDocThemes(true);
   const tiles = [...BUILTIN_TILES, ...saved.themes.map((s) => ({ key: s.id, id: s.id, theme: themeParams(s) }))];
@@ -153,6 +155,14 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
 
   return (
     <section className="doc-appearance" aria-label={t('appearance.bar')}>
+      <div className="doc-appearance__head">
+        <span className="doc-appearance__title">{t('appearance.button')}</span>
+        <Tooltip content={t('appearance.close')}>
+          <button type="button" className="doc-iconbtn" aria-label={t('appearance.close')} onClick={onClose}>
+            <Icon of={X} size={16} />
+          </button>
+        </Tooltip>
+      </div>
       <div className="doc-appearance__caption">{t('appearance.themes')}</div>
       <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
         {tiles.map((tile) => (
@@ -171,7 +181,6 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
         ))}
       </div>
       <hr className="doc-appearance__divider" />
-      <div className="doc-appearance__caption">{t('appearance.settings')}</div>
       <div className="doc-appearance__controls">
         <div className="doc-appearance__control">
           <span className="doc-appearance__label">{t('appearance.font.label')}</span>
@@ -179,8 +188,10 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
             onValueChange={(font) => change({ font })}
             options={FONTS.map((font) => ({ value: font, label: t(`appearance.font.${font}`) }))} />
         </div>
-        {colourField('text', t('appearance.textColor'))}
-        {colourField('background', t('appearance.background'))}
+        <div className="doc-appearance__colours">
+          {colourField('text', t('appearance.textColor'))}
+          {colourField('background', t('appearance.background'))}
+        </div>
         {lowContrast(current) && <p className="doc-appearance__hint">{t('appearance.lowContrast')}</p>}
         <div className="doc-appearance__control">
           <span className="doc-appearance__label">{t('appearance.width.label')}</span>
