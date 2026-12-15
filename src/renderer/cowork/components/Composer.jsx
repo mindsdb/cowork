@@ -618,8 +618,13 @@ export default function Composer({
   // Model Router or a router model (both hidden under this harness).
   const routerMeta = { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders };
   const needsClaudeCodeModel = isClaudeCode && !isClaudeCodeModel(model?.id, routerMeta);
-  // A router saved as the Coding model can't run Claude Code either, so it's no fallback.
-  const claudeCodeFallback = isClaudeCodeModel(codingModelDefault, routerMeta) ? codingModelDefault : null;
+  // A router saved as the Coding model can't run Claude Code either, so the first
+  // enabled fixed model the picker offers takes its place.
+  const claudeCodeFallback = isClaudeCodeModel(codingModelDefault, routerMeta)
+    ? codingModelDefault
+    : (isClaudeCode && codingModelDefault
+      ? modelPickerOptions.find((o) => !o.disabled && isClaudeCodeModel(o.value, routerMeta))?.value || null
+      : null);
 
   // Falls back to the account's configured Coding model (Settings → Model
   // Router → Coding model) so switching to Claude Code with no MindsHub

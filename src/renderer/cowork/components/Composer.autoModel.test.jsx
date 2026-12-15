@@ -87,11 +87,12 @@ describe('Auto under the Claude Code harness', () => {
     expect(onModelChange).toHaveBeenCalledWith({ id: astra.id, name: 'GPT-6 Astra' });
   });
 
-  it('never falls back to Auto when it is the saved Coding model', async () => {
+  it('falls back to the first fixed model when Auto is the saved Coding model', async () => {
     const user = userEvent.setup();
     const onModelChange = vi.fn();
-    renderComposer({ model: MODEL_ROUTER, codingModeEnabled: true, onModelChange, codingModelDefault: auto.id });
+    renderComposer({ model: auto, codingModeEnabled: true, onModelChange, codingModelDefault: auto.id });
     await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
     expect(onModelChange).not.toHaveBeenCalledWith(expect.objectContaining({ id: auto.id }));
+    expect(onModelChange).toHaveBeenCalledWith({ id: astra.id, name: 'GPT-6 Astra' });
   });
 });
