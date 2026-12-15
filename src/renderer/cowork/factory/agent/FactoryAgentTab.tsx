@@ -34,6 +34,7 @@ import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { useRelaunch, type Relaunch } from './useRelaunch';
 import { AgentMessages } from './AgentMessages';
+import { AntonAgentChat } from './AntonAgentChat';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
@@ -136,7 +137,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
-  const fromReceipt = accepted?.harness === 'codex_engine' ? null : accepted;
+  const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [hosted, setHosted] = useState<HostedAgentInfo | null>(fromReceipt);
   const [previousReceipt, setPreviousReceipt] = useState(fromReceipt);
   if (previousReceipt !== fromReceipt) {
@@ -155,10 +156,11 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     harness: row.harness, sessionId, workItemId: row.work_item_id, name: row.name, flowAgent: row.flow_agent,
   } : null;
   /* A receipt from an older shell names no harness, and only Claude Code
-     launched those. A hosted Claude Code agent's page shows Chat, Terminal
+     launched those. An Anton receipt names its harness before its row
+     arrives. A hosted Claude Code agent's page shows Chat, Terminal
      and Messages, and its card strip adds the agent's terminal prompts and
      questions above every section. */
-  const harness = row?.harness ?? (hosted ? hosted.harness ?? 'claude_code' : null);
+  const harness = row?.harness ?? accepted?.harness ?? (hosted ? hosted.harness ?? 'claude_code' : null);
   const hostedClaude = !engine && harness === 'claude_code';
   /* A Claude Code or Codex tab agent's Chat reads its session's events. */
   const hostedChat = !engine && (harness === 'claude_code' || harness === 'codex_tab') ? harness : null;
@@ -222,17 +224,22 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     }).catch(() => { if (live) setRegistry('failed'); });
     return () => { live = false; stop(); stopOpened(); };
   }, [sessionId, fromReceipt, attempt, terminalVisible, rereads]);
-  const currentAgent = engine ?? hosted;
+  /* An Anton agent runs in the sidecar, so desktop main's registry never
+     lists it, and its receipt stands for it until its row arrives. A Claude
+     Code or Codex tab receipt stands only while the registry holds the
+     agent (`hosted`): with none, its process is gone, and the tab can't open. */
+  const currentAgent = (accepted?.harness === 'anton' ? accepted : null) ?? engine ?? hosted;
   const workId = row?.work_item_id ?? currentAgent?.workItemId;
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
   const onLaunchOutcome = useLaunchOutcome(next => {
     if (workId && next.workItemId === workId) onStarted?.(workId, next);
   });
+  const projectId = row?.project_id ?? item?.project_id;
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
   const handle = row?.name || currentAgent?.name || '';
   const title = agentTitle(t, { name: handle, flow_agent: flowAgent });
   const hasTerminal = Boolean(hosted) || row?.harness === 'claude_code' || row?.harness === 'codex_tab';
-  const ready = Boolean(row || hosted || engine);
+  const ready = Boolean(row || currentAgent);
   let outcome: Outcome | 'loading' = 'loading';
   if (ready) outcome = 'ready';
   else if (load.stale || load.failed || registry === 'failed') outcome = 'error';
@@ -322,7 +329,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* An Anton agent's open questions and write approvals, whose session is
      its chat; History keeps the closed ones. The tab's answers send no
      source, so the sidecar records them as answered in the agent's tab. */
-  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId && ask.state === 'open') : [];
+  const antonCards = row?.harness === 'anton'
+    ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
@@ -336,6 +344,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   return <section className="factory-agent factory-agent-tab" aria-label={title}>
     <header className="factory-agent-tab__header">
       {!terminalAlone && <h1 className="factory-agent-tab__title">{title}</h1>}
+      {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
       <div className="factory-agent-tab__actions">
@@ -348,6 +357,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           offered={live} onEnded={readAgain} />
       </div>
     </header>
+    {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
     {accessNotice}
     {agentSteps.length > 0 && <ol className="factory-agent-tab__steps">{agentSteps.map((step, index) =>
       <li key={step} aria-current={step === currentStep ? 'step' : undefined}>
@@ -374,9 +384,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
-      {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat)} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
+      {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
-        {engine && row?.records_deleted ? <EngineAgentRecordsDeleted />
+        {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
@@ -390,7 +400,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
               <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
                 agentName={() => title} workItemTitle={() => item?.title} announce={focused && view === 'chat'} />
             </div>}
-            <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>
+            {harness === 'anton' && projectId
+              ? <AntonAgentChat key={sessionId} sessionId={sessionId} projectId={projectId} flowAgent={flowAgent}
+                projectedQuestionIds={antonCards.map(ask => ask.question_id)}
+                ended={row?.group === 'ended'} stopped={row?.group === 'stopped'}
+                onOpenWorkItem={workId && inbox.showItem ? () => inbox.showItem?.(workId) : undefined} active={active && view === 'chat'} name={title} models={models} modelMeta={modelMeta} />
+              : <p className="factory-agent-tab__empty">{harness === 'anton' ? t('loading', { ns: 'factoryLibrary' })
+                : t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
           </>}
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">

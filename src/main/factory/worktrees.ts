@@ -53,7 +53,7 @@
 import * as http from 'http';
 import { factoryRunEnabled } from './run-mode';
 import { diagnostic } from '../../shared/diagnostics';
-import { LAUNCH_SEQ_HEADER, type FlowAgent } from '../../shared/factory-contract';
+import { LAUNCH_SEQ_HEADER, parseAntonTooOld, type AntonTooOld, type FlowAgent } from '../../shared/factory-contract';
 import {
   parseHeld, REFUSAL_CODES, validPorts, type WorktreeCallFailure, type WorktreeRefusalCode,
 } from '../../shared/factory-worktree';
@@ -130,6 +130,18 @@ export interface WorktreesFailure {
 
 export type WorktreesResult = WorktreesSuccess | WorktreesFailure;
 
+/* The sidecar refused an Anton opening's prepare before it made a worktree
+   or ran setup, since its Anton can't run a Factory agent: the go check's
+   anton_too_old refusal, with the same headers. */
+export interface WorktreesAntonRefused {
+  readonly ok: false;
+  readonly status: number;
+  readonly error: 'anton_too_old';
+  readonly refusal: AntonTooOld;
+}
+
+export type PrepareResult = WorktreesResult | WorktreesAntonRefused;
+
 /* Why a release sent nothing:
    - quitting: Cowork is quitting, and the agent comes back after the restart.
    - other_store: this run prepared or restored the session on a store the
@@ -198,11 +210,20 @@ export interface SidecarPost<Body extends object = PrepareBody | RestoreBody | R
 /* Every body desktop main posts to the sidecar through postToSidecar(). */
 export type SidecarBody = PrepareBody | RestoreBody | ReleaseBody | BranchBody | BranchCreateBody;
 
+/* An answer's status, its JSON body (null when it isn't JSON) and its
+   headers, under lowercase names as node:http gives them. */
+export interface AnsweredSidecar {
+  readonly kind: 'answered';
+  readonly status: number;
+  readonly body: unknown;
+  readonly headers: Readonly<http.IncomingHttpHeaders>;
+}
+
 /* unreachable: the connection never opened, so the sidecar got nothing.
    broken: the connection opened and then broke, so the sidecar may have acted
    on the request. */
 export type SidecarAnswer =
-  | { readonly kind: 'answered'; readonly status: number; readonly body: unknown }
+  | AnsweredSidecar
   | { readonly kind: 'timed_out' }
   | { readonly kind: 'unreachable'; readonly error: Error }
   | { readonly kind: 'broken'; readonly error: Error };
@@ -218,7 +239,7 @@ export interface FactoryWorktreeDeps {
 }
 
 export interface FactoryWorktrees {
-  prepare(request: PrepareRequest): Promise<WorktreesResult>;
+  prepare(request: PrepareRequest): Promise<PrepareResult>;
   /* Puts the session's missing worktrees back at their recorded paths. A
      `maySend` that answers false sends nothing, and `signal` aborts the
      call, as for a prepare. */
@@ -259,6 +280,7 @@ export function postToSidecar(post: SidecarPost<SidecarBody>, request: typeof ht
           kind: 'answered',
           status: response.statusCode ?? 0,
           body: parseJson(Buffer.concat(chunks).toString('utf8')),
+          headers: response.headers,
         }));
         response.on('error', (error) => settle({ kind: 'broken', error }));
       },
@@ -381,6 +403,17 @@ function failedAnswer(status: number, body: unknown): Pick<WorktreesFailure, 'er
   return { ...unexpectedAnswer(status, body), git: null };
 }
 
+/* An Anton opening's prepare that the sidecar refused for its Anton, or null
+   for any other answer, and for this refusal when its headers can't be read. */
+function antonRefused(answer: AnsweredSidecar): WorktreesAntonRefused | null {
+  if (answer.status !== 409 || !isRecord(answer.body) || answer.body.detail !== 'anton_too_old') return null;
+  const refusal = parseAntonTooOld((name) => {
+    const value = answer.headers[name.toLowerCase()];
+    return typeof value === 'string' ? value : null;
+  });
+  return refusal && { ok: false, status: answer.status, error: 'anton_too_old', refusal };
+}
+
 /* Why a call got no answer, and the connection's error when it broke. */
 interface NoAnswer {
   readonly error: Extract<WorktreeCallFailure, 'timed_out' | 'sidecar_unreachable'>;
@@ -430,13 +463,15 @@ export function createFactoryWorktrees(deps: FactoryWorktreeDeps): FactoryWorktr
     }
   }
 
-  /* `body` builds the request around the environment the call sends. */
-  async function prepareOrRestore(
+  /* `body` builds the request around the environment the call sends.
+     `refusedFirst` reads a refusal the call's own route adds. */
+  async function prepareOrRestore<Refused = never>(
     sessionId: string,
     path: string,
     body: (env: Record<string, string>) => PrepareBody | RestoreBody,
     request?: Pick<PrepareRequest, 'maySend' | 'signal'>,
-  ): Promise<WorktreesResult> {
+    refusedFirst?: (answer: AnsweredSidecar) => Refused | null,
+  ): Promise<WorktreesResult | Refused> {
     const agentEnv = await deps.agentEnv();
     /* Read after the shell read, which can take 11 seconds, so it names the
        store the POST below reaches. */
@@ -451,6 +486,8 @@ export function createFactoryWorktrees(deps: FactoryWorktreeDeps): FactoryWorktr
     if (scope !== null && mayHoldSession(answer)) storeBySession.set(sessionId, scope);
     if (answer.kind !== 'answered') return { ok: false, status: 0, git: null, ...noAnswer(answer) };
     if (!isSuccess(answer.status)) {
+      const refused = refusedFirst?.(answer);
+      if (refused) return refused;
       const failure = failedAnswer(answer.status, answer.body);
       if (failure.error === 'invalid_request' || failure.error === 'unexpected_answer') {
         diagnostic(LOGGER, 'WARNING', 'factory_worktrees_answer_refused', { status: answer.status });
@@ -506,6 +543,7 @@ export function createFactoryWorktrees(deps: FactoryWorktreeDeps): FactoryWorktr
       PREPARE_PATH,
       (env) => prepareBody(request, env),
       request,
+      antonRefused,
     )),
     restore: (sessionId, maySend, signal) => inTurn(sessionId, () => prepareOrRestore(
       sessionId, RESTORE_PATH, (env) => ({ session_id: sessionId, env }), { maySend, signal },
@@ -555,7 +593,7 @@ function defaultInstance(): FactoryWorktrees {
 }
 
 /* async, so a call before initFactoryWorktrees() rejects instead of throwing. */
-export async function prepareFactoryWorktrees(request: PrepareRequest): Promise<WorktreesResult> {
+export async function prepareFactoryWorktrees(request: PrepareRequest): Promise<PrepareResult> {
   return defaultInstance().prepare(request);
 }
 

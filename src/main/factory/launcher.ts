@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
+  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent, type ServiceHarness,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -26,10 +26,11 @@ import type {
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
-  WORKTREE_UNREACHABLE, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
+  WORKTREE_UNREACHABLE, refusedPortName, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
   type WorktreePreview, type WorktreeTarget,
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
+import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales';
 import type { ClaudeProcess } from './agent-list';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
@@ -74,7 +75,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { TerminalWriteReceipt, TypingClock, TypingHarness, TypingTarget } from './terminal-typing';
-import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import type { PrepareRequest, PrepareResult, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
@@ -326,7 +327,7 @@ export interface FactoryLauncherDeps {
   readonly branch: FactoryBranch;
   /* An older approval without a bound branch operation cannot start a writer by default. */
   readonly launchable?: (agent: FlowAgent) => boolean;
-  readonly prepareWorktrees: (request: PrepareRequest) => Promise<WorktreesResult>;
+  readonly prepareWorktrees: (request: PrepareRequest) => Promise<PrepareResult>;
   readonly releaseWorktrees: (sessionId: string, launchSeq?: number) => Promise<ReleaseResult>;
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
@@ -581,6 +582,10 @@ const START_TIMEOUT_MS = 15_000;
    claude's process group. Claude Code runs its SessionEnd hooks as it exits,
    for 1.5 s by default. */
 const CLAUDE_EXIT_WAIT_MS = 5_000;
+/* How long a recovered Anton start reads its opening for the saved first
+   question, and how often. */
+const ANTON_RECOVERY_MS = 60_000;
+const ANTON_RECOVERY_POLL_MS = 750;
 /* What a launch the user ended answers: the start reads as canceled, and the
    sidecar is told nothing more. */
 const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } };
@@ -850,6 +855,8 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
    the folder, and a refused skill names the skill, when the sidecar's
    headers held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
+  if (no.code === 'anton_too_old') return no.refusal;
+  if (no.code === 'anton_port_name_not_supported' && no.port) return { code: no.code, port: no.port };
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
   if (no.code === 'skill_unavailable' && no.skill !== null) return { code: 'skill_unavailable', skill: no.skill };
   return { code: 'go_refused', go: no.code };
@@ -2163,7 +2170,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+  async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number,
+    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2172,6 +2180,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ((parseInt(hash[16], 16) & 3) | 8).toString(16) + hash.slice(17, 20), hash.slice(20, 32)].join('-');
     const abort = new AbortController();
     const unavailable: LaunchResult = { ok: false, refusal: { code: 'go_unanswered' } };
+    const unconfirmed: LaunchResult = { ok: false, refusal: { code: 'anton_start_unconfirmed' } };
     const changed: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
     /* The holder a prepare may have taken the branch's folder from. */
     let tookFrom: string | null = null;
@@ -2183,12 +2192,36 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const generation = deps.generation();
       const active = () => confirmationCurrent() && generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
+      async function recoverAnton(): Promise<LaunchResult> {
+        /* This fence and the go serialize under the same sidecar write lock.
+           A committed turn can still save and end before the fence arrives.
+           A first turn that hasn't saved its question by the deadline leaves
+           Retry, which reads the same opening again. */
+        const deadline = now() + ANTON_RECOVERY_MS;
+        try {
+          const fence = await deps.client.launchFailed(sessionId, 'go_check_unanswered', askId, openedSeq);
+          while (active() && now() < deadline) {
+            const saved = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton');
+            if (!active()) break;
+            if (saved?.sessionId) return { ok: true, agent: { harness: 'anton', workItemId, flowAgent: saved.flowAgent, sessionId: saved.sessionId } };
+            if (!fence.ok) break;
+            if (!saved) {
+              await releaseAndGiveBack();
+              return { ok: false, refusal: { code: 'go_refused', go: 'anton_start_failed' } };
+            }
+            await new Promise(resolve => setTimeout(resolve, ANTON_RECOVERY_POLL_MS));
+          }
+        } catch {
+          // Retry reads the same opening after the service returns.
+        }
+        return unconfirmed;
+      }
       preparing.set(sessionId, abort);
       try {
-        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq);
+        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
         if (!active()) return unavailable;
         if (!opening) return changed;
-        const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
+        const info = { harness, workItemId, flowAgent: opening.flowAgent };
         if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
         if (makesBranch(opening.flowAgent, branched?.workKind) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
           return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
@@ -2203,11 +2236,39 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (writes.has(cleanupKey) || !active()) return unavailable;
         }
         tookFrom = writesCode(opening.flowAgent) ? target?.expectedHolder ?? null : null;
+        /* A service agent's prepare names its opening, readers' included, so
+           the sidecar refuses an opening whose go picked an Anton it can't run
+           before it makes a worktree or runs setup. A writer's prepare sends
+           its own opening, with the holder it expects. */
         const prepared = await prepare({
           sessionId, workItemId, flowAgent: opening.flowAgent, retrySetup: action === 'retry', maySend: active, signal: abort.signal,
+          opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null },
         }, askId, openedSeq, target, action !== undefined);
+        /* A retry of a committed handoff can find the next flow agent already
+           assigned before its first question is visible in the opening. Only
+           an opening that still reads approved or used can hold that go, and
+           an unreadable read may hide one, so both fence and follow it. A
+           confirmed missing, superseded or cancelled opening releases with no
+           fence, which would reopen an ask no go used. */
+        if (active() && harness === 'anton' && !prepared.ok && prepared.status === 409 && prepared.error === 'opening_changed') {
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton').catch(() => undefined);
+          if (latest !== null) return await recoverAnton();
+          await releaseAndGiveBack();
+          return changed;
+        }
         if (!active() || !prepared.ok) {
           await releaseAndGiveBack();
+          if (active() && harness === 'anton' && !prepared.ok && prepared.error === 'anton_too_old') {
+            return { ok: false, refusal: prepared.refusal };
+          }
+          if (active() && harness === 'anton' && !prepared.ok && prepared.status === 422) {
+            if (prepared.error === 'anton_git_source_unwritable') {
+              return { ok: false, refusal: { code: 'go_refused', go: prepared.error } };
+            }
+            if (prepared.error === 'anton_port_name_not_supported') {
+              return { ok: false, refusal: goRefusal({ kind: 'refused', code: prepared.error, port: refusedPortName(prepared.git) }) };
+            }
+          }
           const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
           return { ok: false, refusal: { code: 'launch_failed', reason } };
         }
@@ -2220,13 +2281,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         heldSetups.delete(key);
         const go = await deps.client.goCheck({
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
-          harness: 'codex_engine', harness_version: null, telemetry: 'cowork',
+          harness, harness_version: null, telemetry: 'cowork',
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
-        });
-        if (!active()) return unavailable;
+        }, uiLocale);
+        if (!active()) return harness === 'anton' ? unconfirmed : unavailable;
         if (go.ok) return { ok: true, agent: { ...info, sessionId, name: go.answer.name } };
+        if (go.no.kind === 'anton_start_unconfirmed') return unconfirmed;
         if (go.no.kind === 'unanswered' || (go.no.kind === 'refused' && go.no.code === 'go_used')) {
-          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq);
+          if (harness === 'anton') return await recoverAnton();
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
           if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
           /* An in-flight commit can still win. Keep its worktree for a retry. */
           return { ok: false, refusal: goUnansweredRefusal(go.no) };
@@ -2288,12 +2351,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       heldBranches.set(key, refusal);
       return { ok: false, refusal };
     }
-    if (options.engineWorkItemId && expected !== undefined) {
+    const uiLocale = normalizeLocale(options.uiLocale);
+    const serviceItem = options.antonWorkItemId ?? options.engineWorkItemId;
+    if (serviceItem && expected !== undefined) {
       if (branch) {
         const refused = await prepareBranch(branch);
         if (refused) return refused;
       }
-      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, confirmationCurrent, branch, options.worktree);
+      return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale,
+        confirmationCurrent, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     /* The context goes only when set, as the window's own read sends it. */
@@ -2341,7 +2407,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...(codex?.trustStep && { trust_step: true }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
       ...(expected !== undefined && { expected_opened_seq: expected }),
-    });
+    }, uiLocale);
     if (!go.ok) {
       // A launch the user ended while the check waited keeps its end. A
       // version_mismatch reports go_check_unanswered too, since the older

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { StartHarness, WorkKind } from '../../../../shared/factory-contract';
+import { isServiceHarness, type StartHarness, type WorkKind } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from './firstStart';
 import { readStartPrefill } from './startRequest';
 
 /* The picks a Start reads for its project, kind and harness. A null project
-   reads nothing; a null kind reads the picks without a kind. */
-export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined) {
+   reads nothing; a null kind reads the picks without a kind. A serviceOnly
+   read with no harness asks again for Codex when the saved pick is not a
+   service harness. */
+export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined, serviceOnly = false) {
   const [attempt, setAttempt] = useState(0);
-  const query = useMemo(() => ({ projectId, kind, harness, attempt }), [projectId, kind, harness, attempt]);
+  const query = useMemo(() => ({ projectId, kind, harness, attempt, serviceOnly }), [projectId, kind, harness, attempt, serviceOnly]);
   const [result, setResult] = useState<{
     query: typeof query; opening: ResolvedStartPrefill | null;
   } | null>(null);
@@ -18,7 +20,13 @@ export function useStartPrefill(projectId: string | null, kind: WorkKind | null,
     const save = (opening: ResolvedStartPrefill | null) => {
       if (!controller.signal.aborted) setResult({ query, opening });
     };
-    void readStartPrefill(query.projectId, query.kind, controller.signal, query.harness).then(save, () => save(null));
+    const { projectId, kind, harness } = query;
+    void readStartPrefill(projectId, kind, controller.signal, harness).then(opening => {
+      if (query.serviceOnly && !harness && opening && !isServiceHarness(opening.prefill.harness) && !controller.signal.aborted) {
+        return readStartPrefill(projectId, kind, controller.signal, 'codex_engine');
+      }
+      return opening;
+    }).then(save, () => save(null));
     return () => controller.abort();
   }, [query]);
 

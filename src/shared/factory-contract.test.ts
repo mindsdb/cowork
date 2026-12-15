@@ -13,9 +13,13 @@ import {
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
+import { UI_LOCALE_HEADER } from './i18n/locales';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
+import {
+  MAKE_TEST_VENV, pairedSidecarEnvironment, setup as setUpPairedSidecarEnvironment,
+} from '../../tests/paired-sidecar-environment';
 import { promptDigest, submittedText } from './claude-submit-text';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, inject, it, vi } from 'vitest';
 
 vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
@@ -135,6 +139,12 @@ import {
   ANSWER_REFUSALS,
   ANSWER_SOURCE_HEADER,
   ANSWER_SOURCE_INBOX,
+  ANTON_INSTALLED_HEADER,
+  ANTON_PROBLEM_HEADER,
+  ANTON_PROBLEMS,
+  ANTON_REOPEN_REASONS,
+  ANTON_REQUIRED_HEADER,
+  ANTON_START_UNCONFIRMED,
   ASK_MORE_TIME_PATH,
   FACTORY_ANSWERS_PATH,
   ASK_USER_EXTENDED_EVENT,
@@ -228,6 +238,9 @@ import {
   type SessionEventsPage, type ToolUsedData, type TurnEndedData, type TurnStartedData,
   SESSION_PICKS_EFFORT_REQUIRED, SESSION_PICKS_LOCKED, SESSION_PICKS_PATH, type SessionPicks, type SessionPicksWrite,
   SESSION_ID_PATTERN,
+  SESSION_WORKTREE_FILE_PATH,
+  WORKTREE_FILE_NOT_FOUND,
+  sessionWorktreeFilePath,
   SESSION_TOKENS_FILE,
   STORE_CODING_FOLDER,
   TELEMETRY_CHOICES,
@@ -313,6 +326,45 @@ import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/c
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
+
+/* A direct run that synced the checkout's .venv to the lock would put the
+   locked Anton back under a running make dev sidecar. */
+describe("the paired sidecar's environment", () => {
+  it("is make test's own unless the run names one", () => {
+    expect(pairedSidecarEnvironment({ FACTORY_SIDECAR_CHECKOUT: '/w/server' })).toBe('/w/server/.venv-make-test');
+    expect(pairedSidecarEnvironment({ FACTORY_SIDECAR_CHECKOUT: 'server' })).toBe(path.resolve('server', '.venv-make-test'));
+    expect(pairedSidecarEnvironment({ FACTORY_SIDECAR_CHECKOUT: '/w/server', UV_PROJECT_ENVIRONMENT: '/w/server/.venv' })).toBeNull();
+    expect(pairedSidecarEnvironment({})).toBeNull();
+    expect(fs.readFileSync(path.join(__dirname, '..', '..', 'Makefile'), 'utf8'))
+      .toContain(`\nTEST_VENV := $(abspath $(SERVER_CHECKOUT))/${MAKE_TEST_VENV}\n`);
+  });
+
+  it('is set by the global setup when the run names none, and handed to the tests', () => {
+    const provide = vi.fn();
+    const unnamed: NodeJS.ProcessEnv = { FACTORY_SIDECAR_CHECKOUT: '/w/server' };
+    setUpPairedSidecarEnvironment({ provide }, unnamed);
+    expect(unnamed.UV_PROJECT_ENVIRONMENT).toBe('/w/server/.venv-make-test');
+    expect(provide).toHaveBeenLastCalledWith('pairedSidecarUvEnvironment', '/w/server/.venv-make-test');
+
+    const named: NodeJS.ProcessEnv = { FACTORY_SIDECAR_CHECKOUT: '/w/server', UV_PROJECT_ENVIRONMENT: '/w/server/.venv' };
+    setUpPairedSidecarEnvironment({ provide }, named);
+    expect(named.UV_PROJECT_ENVIRONMENT).toBe('/w/server/.venv');
+    expect(provide).toHaveBeenLastCalledWith('pairedSidecarUvEnvironment', '/w/server/.venv');
+
+    const unpaired: NodeJS.ProcessEnv = {};
+    setUpPairedSidecarEnvironment({ provide }, unpaired);
+    expect(unpaired).toEqual({});
+    expect(provide).toHaveBeenLastCalledWith('pairedSidecarUvEnvironment', null);
+  });
+
+  /* Vitest's globalSetup runs that setup before the workers start, which
+     inherit what it set. It hands the value over in every run, null for
+     none, so a run whose config leaves the setup out fails here, make test's
+     included, though make test names its own environment. */
+  it('reaches the uv calls in this worker', () => {
+    expect(inject('pairedSidecarUvEnvironment')).toBe(process.env.UV_PROJECT_ENVIRONMENT ?? null);
+  });
+});
 
 /* cowork-server's cowork/factory/contract.py holds the same values under
    the same names, the marker's body as its RestoreMarker model, and the
@@ -756,8 +808,9 @@ describe('harnessOffers', () => {
     expect(harnessOffers({ harness: 'codex_tab', effort: 'none' })).toBe(false);
     expect(harnessOffers({ harness: 'codex_engine', effort: 'none' })).toBe(true);
     expect(harnessOffers({ harness: 'codex_engine', effort: 'High' })).toBe(false);
-    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(false);
-    for (const harness of [...START_HARNESSES, 'anton'] as const) {
+    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(true);
+    expect(harnessOffers({ harness: 'anton', effort: 'High' })).toBe(false);
+    for (const harness of START_HARNESSES) {
       expect(harnessOffers({ harness, effort: null })).toBe(true);
       expect(harnessOffers({ harness, effort: 3 })).toBe(false);
     }
@@ -792,6 +845,14 @@ describe('the factory launch contract with the sidecar', () => {
     expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
   });
 
+  it("pins the agent tab's read of a file in an agent's working folders", () => {
+    expect(SESSION_WORKTREE_FILE_PATH).toBe('/api/v1/factory/sessions/{session_id}/worktree-file');
+    expect(WORKTREE_FILE_NOT_FOUND).toBe('worktree_file_not_found');
+    expect(sessionWorktreeFilePath('team/s 1', '/Users/me/wt/docs/a&b #1.png'))
+      .toBe('/api/v1/factory/sessions/team%2Fs%201/worktree-file?path=%2FUsers%2Fme%2Fwt%2Fdocs%2Fa%26b+%231.png');
+    expect(sessionWorktreeFilePath("a$'b$&", '/x.png')).toBe("/api/v1/factory/sessions/a%24'b%24%26/worktree-file?path=%2Fx.png");
+  });
+
   it("pins the Chat's events route, its page sizes, its kinds, and the turn openers and prompt origins it reads", () => {
     expect(SESSION_EVENTS_PATH).toBe('/api/v1/factory/sessions/{session_id}/events');
     expect(SESSION_EVENTS_DEFAULT_LIMIT).toBe(200);
@@ -813,6 +874,13 @@ describe('the factory launch contract with the sidecar', () => {
   it('pins the header that marks an answer to Anton as given in the Inbox', () => {
     expect(ANSWER_SOURCE_HEADER).toBe('X-Cowork-Answer-Source');
     expect(ANSWER_SOURCE_INBOX).toBe('inbox');
+  });
+
+  it("pins the anton_too_old refusal's headers and problems, and the 503 for an unconfirmed Anton start", () => {
+    expect([ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, ANTON_PROBLEM_HEADER])
+      .toEqual(['X-Cowork-Anton-Installed', 'X-Cowork-Anton-Required', 'X-Cowork-Anton-Problem']);
+    expect(ANTON_PROBLEMS).toEqual(['not_installed', 'too_old', 'missing_support']);
+    expect(ANTON_START_UNCONFIRMED).toBe('anton_start_unconfirmed');
   });
 
   /* The waits lines state More time's minutes in words, so a new
@@ -1213,7 +1281,8 @@ describe('the factory launch contract with the sidecar', () => {
       'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin',
       'go_work_item_closed', 'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed',
       'engine_worktree_not_ready', 'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
-      'mindshub_cost_records_pending', 'skill_unavailable', 'team_sources_unreadable',
+      'mindshub_cost_records_pending', 'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported',
+      'anton_worktree_not_ready', 'anton_start_failed', 'skill_unavailable', 'team_sources_unreadable',
     ]);
     expect([ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER])
       .toEqual(['X-MindsHub-Error-Skill', 'X-MindsHub-Error-Skill-Layer', 'X-MindsHub-Error-Skill-Source']);
@@ -2008,7 +2077,7 @@ describe('the factory launch contract with the sidecar', () => {
      stores and refuse the ones it refuses. */
   it.skipIf(!sidecar)("takes the same efforts on each harness as the paired sidecar's harness_offers", () => {
     const efforts = [...new Set([null, ...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS, 'none', 'x-high', 'High', '', '1x'])];
-    const pairs = [...START_HARNESSES, 'anton' as const].flatMap(harness => efforts.map(effort => ({ harness, effort })));
+    const pairs = START_HARNESSES.flatMap(harness => efforts.map(effort => ({ harness, effort })));
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory.ask_records import harness_offers',
@@ -2101,12 +2170,12 @@ describe('the factory launch contract with the sidecar', () => {
      the whole Inbox read. Claude Code's proposal carries Claude's effort and
      the coordinator's name; a Codex tab proposal carries Codex's own effort,
      a Codex engine proposal any level its model advertises, such as none,
-     and Anton's none. Each dump carries the repositories the opening
+     and Anton its model's level. Each dump carries the repositories the opening
      selected, which the card reads by resource id. The sidecar refuses to
      store an effort its harness never takes, as the card refuses to read one,
      so no stored proposal fails it. */
   it.skipIf(!sidecar)("reads the paired sidecar's stored proposals, and its launch modes and Codex efforts", () => {
-    const mismatched = [['claude_code', 'ultra'], ['anton', 'high'], ['codex_tab', 'none']];
+    const mismatched = [['claude_code', 'ultra'], ['anton', 'High'], ['codex_tab', 'none']];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
@@ -2119,7 +2188,7 @@ describe('the factory launch contract with the sidecar', () => {
       'claude = Proposal(flow_agent="start_work", work_item_id="00000013-0000-4000-8000-000000000013", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="claude_code", launch_mode="own_login", model="opus", effort="high", working_folder="",',
       '                  proposed_by_session_id="coord-1", proposed_by_name="coord-alpha")',
-      'codex, anton = later("codex_tab", "ultra"), later("anton", None)',
+      'codex, anton = later("codex_tab", "ultra"), later("anton", "medium")',
       'engine = Proposal(flow_agent="start_work", work_item_id="00000013-0000-4000-8000-000000000013", work_kind="small_fix", start_line="Fix the flaky login test.",',
       '                  harness="codex_engine", effort="none", working_folder="",',
       '                  repositories=[{"resource_id": "res-1", "repo": "mindsdb/cowork", "base_branch": "main"}])',
@@ -2139,7 +2208,7 @@ describe('the factory launch contract with the sidecar', () => {
       start_line: 'Fix the flaky login test.', repositories: [], proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
     });
     expect(parseAskProposal(codex)).toMatchObject({ harness: 'codex_tab', effort: 'ultra', proposed_by_name: null });
-    expect(parseAskProposal(anton)).toMatchObject({ harness: 'anton', effort: null });
+    expect(parseAskProposal(anton)).toMatchObject({ harness: 'anton', effort: 'medium' });
     expect(parseAskProposal(engine)).toMatchObject({
       flow_agent: 'start_work', harness: 'codex_engine', launch_mode: null, effort: 'none', repositories: [{ resource_id: 'res-1' }],
     });
@@ -2171,7 +2240,7 @@ describe('the factory launch contract with the sidecar', () => {
       'def item(kind):',
       '    return WorkItem(id="00000013-0000-4000-8000-000000000013", title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
       '                    created_at=now, updated_at=now)',
-      'harnesses = ("claude_code", "codex_engine", "codex_tab")',
+      'harnesses = ("claude_code", "codex_engine", "codex_tab", "anton")',
       'handoffs = []',
       'for proposed in harnesses:',
       '    opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": proposed,',
@@ -2196,7 +2265,7 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const [handoffs, first, firstLines] = JSON.parse(output) as [[unknown, Record<StartHarness, string>][], unknown, Record<StartHarness, string>];
-    expect(handoffs).toHaveLength(6);
+    expect(handoffs).toHaveLength(2 * START_HARNESSES.length);
     for (const [dump, recorded] of handoffs) {
       const proposal = parseAskProposal(dump)!;
       expect(Object.keys(proposal.start_line_heads ?? {}).sort()).toEqual([...START_HARNESSES].sort());
@@ -2298,6 +2367,41 @@ describe('the factory launch contract with the sidecar', () => {
     /* Every field desktop main posts, which the type checker holds to AntonCancelRequest's keys. */
     const posted = Object.keys({ conversation_id: true, expected_run_id: true } satisfies Record<keyof AntonCancelRequest, true>);
     expect(cancelFields).toEqual(expect.arrayContaining(posted));
+  }, 30_000);
+
+  /* A renamed header leaves an Anton agent's first turn in English whatever
+     language the app shows. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s UI language header', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+      'from cowork.common.ui_locale import UI_LOCALE_HEADER; print(UI_LOCALE_HEADER)'], { encoding: 'utf8', timeout: 25_000 });
+    expect(output.trim()).toBe(UI_LOCALE_HEADER);
+  }, 30_000);
+
+  /* A renamed header or problem reads every anton_too_old refusal as a
+     service that didn't answer, so the window never says what to install. A
+     renamed 503 detail reads an unconfirmed Anton start as a lost answer,
+     which desktop main polls for a minute. A renamed reopen reason leaves the
+     reopened ask's card without the refusal it reopened for. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton refusal headers, problems, reopen reasons and unconfirmed start', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, typing',
+      'from cowork.factory.anton_launch import (',
+      '    ANTON_INSTALLED_HEADER, ANTON_PROBLEM_HEADER, ANTON_REQUIRED_HEADER, ANTON_START_UNCONFIRMED, AntonProblem,',
+      '    AntonReopenReason,',
+      ')',
+      'print(json.dumps({',
+      '    "headers": [ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, ANTON_PROBLEM_HEADER],',
+      '    "problems": list(typing.get_args(AntonProblem)),',
+      '    "reopen": list(typing.get_args(AntonReopenReason)),',
+      '    "unconfirmed": ANTON_START_UNCONFIRMED,',
+      '}))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual({
+      headers: [ANTON_INSTALLED_HEADER, ANTON_REQUIRED_HEADER, ANTON_PROBLEM_HEADER],
+      problems: [...ANTON_PROBLEMS],
+      reopen: [...ANTON_REOPEN_REASONS],
+      unconfirmed: ANTON_START_UNCONFIRMED,
+    });
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s answer refusals', () => {
@@ -3421,6 +3525,17 @@ describe('the Agents list contract with the sidecar', () => {
     for (const [model, names] of Object.entries(windowFields)) {
       expect([...fields[model]].sort(), model).toEqual([...names].sort());
     }
+  }, 30_000);
+
+  /* A renamed route shows every image an Anton agent saved in its checkout
+     as one the tab can't show. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s worktree file route and its refusal', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import SESSION_WORKTREE_FILE_PATH, WORKTREE_FILE_NOT_FOUND',
+      'print(json.dumps([SESSION_WORKTREE_FILE_PATH, WORKTREE_FILE_NOT_FOUND]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([SESSION_WORKTREE_FILE_PATH, WORKTREE_FILE_NOT_FOUND]);
   }, 30_000);
 
   /* End agent's confirm asks a draft PR ask's question from its draft_pr,
