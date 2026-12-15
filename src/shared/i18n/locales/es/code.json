@@ -1391,10 +1391,6 @@
     "steer": "Redirigir",
     "removeAriaLabel": "Quitar la instrucción en cola {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Comandos de código",
-    "label": "Comandos"
-  },
   "mentionMenu": {
     "ariaLabel": "Archivos de la tarea",
     "label": "Archivos y carpetas de esta tarea"

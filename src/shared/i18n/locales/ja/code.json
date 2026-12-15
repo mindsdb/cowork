@@ -1391,10 +1391,6 @@
     "steer": "方向修正",
     "removeAriaLabel": "キューの指示{position}を削除"
   },
-  "slashMenu": {
-    "ariaLabel": "Codeコマンド",
-    "label": "コマンド"
-  },
   "mentionMenu": {
     "ariaLabel": "タスクのファイル",
     "label": "このタスクのファイルとフォルダ"

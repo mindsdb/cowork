@@ -153,5 +153,3 @@ export function useOpenCommentCounts(list, { enabled = true, refresh } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, version]);
 }
-
-export default useOpenCommentCounts;

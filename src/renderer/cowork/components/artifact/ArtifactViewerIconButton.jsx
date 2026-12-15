@@ -51,5 +51,3 @@ export const IconButton = forwardRef(function IconButton(
     </button>
   );
 });
-
-export default IconButton;
