@@ -41,7 +41,7 @@ import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
-import { plainEnterSends } from '../lib/enterKey';
+import { plainEnterSends, typesOnTouchKeyboard } from '../lib/enterKey';
 import StartAttach from './taskmodes/StartAttach';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
@@ -320,7 +320,12 @@ export default function Composer({
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [gdrivePickerBusy, setGdrivePickerBusy] = useState(false);
   const [notionPickerBusy, setNotionPickerBusy] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [updatingConnector, setUpdatingConnector] = useState(false);
+  // ChatView reuses this composer across conversations. Guard synchronously
+  // against repeat presses, and render pending state for this draft only.
+  const sendsInFlightRef = useRef(new Set());
+  const [pendingSends, setPendingSends] = useState(() => new Set());
+  const busy = updatingConnector || pendingSends.has(surface);
   const [error, setError] = useState('');
   const [listening, setListening] = useState(false);
   /** True when the caret is currently inside a fenced block. The boolean
@@ -1013,14 +1018,14 @@ export default function Composer({
 
   async function setConnectorUseInChat(connector, useInChat) {
     if (!canMuteConnectors) return;
-    setBusy(true);
+    setUpdatingConnector(true);
     setError('');
     try {
       await Promise.resolve(onUpdateConnectorMute(connector, useInChat));
     } catch (err) {
       setError(err?.message || t('composer.errors.updateDatasource'));
     } finally {
-      setBusy(false);
+      setUpdatingConnector(false);
     }
   }
 
@@ -1035,10 +1040,12 @@ export default function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   const handleSend = async () => {
+    if (sendsInFlightRef.current.has(surface)) return;
     // What is sent is what is in the box: dictation stops with it.
     if (dictation.active) dictation.stop();
     if (disabled || !sendable) return;
-    setBusy(true);
+    sendsInFlightRef.current.add(surface);
+    setPendingSends(new Set(sendsInFlightRef.current));
     try {
       // Model selection always rides along (it applies to Anton too, not
       // just coding mode); harness only matters once coding mode is on —
@@ -1057,7 +1064,8 @@ export default function Composer({
         ? onSend(value.trim(), { harness: effectiveHarness, model: effectiveModelId, ...output })
         : output ? onSend(value.trim(), null, output) : onSend(value.trim());
       await Promise.resolve(result);
-      setValue('');
+      // A slow upload or queue check may outlive the draft it submitted.
+      setValue((current) => current === value ? '' : current);
       setDocOutput(false);
       // Clear the error only AFTER a successful send. Clearing it up
       // front meant a user hammering Send/Enter on a failing send wiped
@@ -1068,7 +1076,8 @@ export default function Composer({
     } catch (err) {
       setError(err?.message || t('composer.errors.send'));
     } finally {
-      setBusy(false);
+      sendsInFlightRef.current.delete(surface);
+      setPendingSends(new Set(sendsInFlightRef.current));
     }
   };
 
@@ -1720,6 +1729,20 @@ export default function Composer({
                   {dictation.phase === 'starting' ? <span className="dictate-btn__dot" aria-hidden="true" /> : Ico.mic(16)}
                 </button>
               </Tooltip>
+            )}
+            {/* Touch Enter inserts a newline. Keep Stop in its usual position
+                and offer Send beside it for a follow-up (ENG-5258). */}
+            {streaming && onStop && sendable && typesOnTouchKeyboard() && (
+              <button
+                type="button"
+                className="send-btn"
+                disabled={disabled || busy}
+                aria-busy={pendingSends.has(surface)}
+                onClick={handleSend}
+                aria-label={t('composer.send')}
+              >
+                {Ico.send(16)}
+              </button>
             )}
             {streaming && onStop ? (
               <Tooltip content={t('composer.stop')}>
