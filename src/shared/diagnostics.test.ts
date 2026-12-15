@@ -7,6 +7,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("safe diagnostic events", () => {
+  it("keeps an HTTP status, and nothing outside its range", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "status_seen", { http_status: 503 });
+    diagnostic("test", "WARNING", "status_seen", { http_status: 7 });
+    diagnostic("test", "WARNING", "status_seen", { http_status: "503" });
+    const fields = output.mock.calls.map((call) => JSON.parse(String(call[0])).http_status);
+    expect(fields).toEqual([503, undefined, undefined]);
+  });
   it("defaults to warnings and accepts a temporary detail override", () => {
     vi.stubEnv("LOG_LEVEL", "");
     const output = vi.spyOn(console, "log").mockImplementation(() => {});

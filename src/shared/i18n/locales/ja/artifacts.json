@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Finderで表示",
+    "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
     "cannotEdit": "このアーティファクトはここでは編集できません",
     "refreshForEditing": "編集ツールを読み込むには、アーティファクトを更新してください",

@@ -13,7 +13,6 @@
 // most recent / currently-active cell. Artifacts are rendered as
 // separate rows after the three phases.
 
-import { Fragment } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { usePhraseRotation } from '../../lib/usePhraseRotation';

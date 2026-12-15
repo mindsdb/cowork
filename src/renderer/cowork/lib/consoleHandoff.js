@@ -21,7 +21,7 @@
 //
 // The URL names a sample, a use case or a start the app owns, by id and never
 // carries prompt text. It has to be captured before the Keycloak redirect, because
-// web-main.tsx's redirectUri is the bare pathname and the query string does
+// web-main.tsx's redirectUri is the site root and the query string does
 // not survive login. It is then consumed once by HomeView. Nothing here sends
 // a message: a sample is only placed in the composer, the own-work start only
 // opens the own-work mode, and the user still presses Send.
@@ -32,7 +32,7 @@ export const CONSOLE_ENTRY_SOURCE = 'console';
 export const SITE_ENTRY_SOURCE = 'site';
 // Long enough to cover a real login round trip, short enough that a handoff
 // abandoned mid-login does not prefill a composer the user opens much later.
-const MAX_AGE_MS = 10 * 60 * 1000;
+export const HANDOFF_MAX_AGE_MS = 10 * 60 * 1000;
 const HANDOFF_PARAMS = ['from', 'mode', 'sample', 'start', 'placement'];
 const SITE_PARAMS = ['from', 'usecase', 'start', 'landing', 'campaign', 'content'];
 
@@ -167,12 +167,12 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
 }
 
 function readHandoff(storage, now) {
-  let raw = null;
+  let raw;
   try { raw = storage?.getItem(STORAGE_KEY) ?? null; } catch { return null; }
   if (!raw) return null;
   let handoff;
   try { handoff = JSON.parse(raw); } catch { return null; }
-  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > MAX_AGE_MS) return null;
+  if (!handoff || typeof handoff.at !== 'number' || now - handoff.at > HANDOFF_MAX_AGE_MS) return null;
   if (handoff.entrySource === SITE_ENTRY_SOURCE) {
     const mode = findUseCase(handoff.modeId);
     if (!mode) return null;

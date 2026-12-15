@@ -21,6 +21,7 @@ import { chatReplyFor } from '../../../lib/quickEditPrompt';
 import { ThinkingBlock } from '../../thinking/ThinkingBlock';
 import { stepDisplayLabel } from '../../../lib/responseStreamAdapter';
 import { useImageAttachments } from '../../../lib/imageAttachments';
+import { imageRefNumbers, imageRefNumbersForAdded, insertImageRefs, removeImageRef } from '../../../lib/imageRefs';
 import { FileDropOverlay } from '../../../lib/useFileDrop';
 import { AttachmentStrip } from '../../AttachmentChip';
 import { AttachmentThumbnail } from '../../AttachmentThumbnail';
@@ -307,7 +308,7 @@ function ReplySide({ reply, canUndo, busy, onUndo, onAskAgent }) {
   return null;
 }
 
-function ReplyStatus({ reply, canUndo, busy, onUndo, onAskAgent, onOpenChat, chatMessages, resolve }) {
+function ReplyStatus({ reply, onOpenChat, chatMessages, resolve }) {
   const { t } = useTranslation('artifacts');
   if (reply.state === 'running' || reply.state === 'handing-off') {
     const stage = reply.state === 'handing-off'
@@ -380,9 +381,37 @@ export function QuickEditBar({
     queue = [], removeQueued,
   } = controller;
   const [text, setText] = useState('');
-  // Pasted or dropped images, sent with the message (ENG-4410).
-  const attachments = useImageAttachments({ disabled: running });
   const taRef = useRef(null);
+  // Pasted or dropped images get `[image n]` at the caret, numbered in the
+  // order they were added, like the main composer's (ENG-5498): the agent
+  // they go to sees each image under the same label.
+  const onImagesAdded = useCallback((added, before) => {
+    const numbers = imageRefNumbersForAdded(before, added);
+    if (!numbers.length) return;
+    const ta = taRef.current;
+    const caret = ta && typeof ta.selectionEnd === 'number' ? ta.selectionEnd : null;
+    let nextCaret = null;
+    setText((prev) => {
+      const out = insertImageRefs(prev, caret ?? prev.length, numbers);
+      nextCaret = out.caret;
+      return out.text;
+    });
+    requestAnimationFrame(() => {
+      const el = taRef.current;
+      if (el && nextCaret != null) el.setSelectionRange(nextCaret, nextCaret);
+    });
+  }, []);
+  // Pasted or dropped images, sent with the message (ENG-4410).
+  const attachments = useImageAttachments({ disabled: running, onAdded: onImagesAdded });
+  const imageRefs = imageRefNumbers(attachments.images);
+  const removeImage = useCallback((id) => {
+    const n = imageRefNumbers(attachments.images).get(id);
+    if (n != null) {
+      const ta = taRef.current;
+      setText((prev) => removeImageRef(prev, n, ta?.selectionEnd ?? prev.length).text);
+    }
+    attachments.remove(id);
+  }, [attachments]);
   const threadRef = useRef(null);
   const threadInnerRef = useRef(null);
   useAutoFocus(taRef, { focusRequest, focusUsed, blocked: unsaved });
@@ -400,7 +429,7 @@ export function QuickEditBar({
     dismiss: (reply) => chooseResolve(reply.id, 'dismissed'),
     resolve: async (reply) => {
       chooseResolve(reply.id, 'resolving');
-      let ok = false;
+      let ok;
       try { ok = await onResolveThread(reply.threadId); } catch { ok = false; }
       chooseResolve(reply.id, ok === false ? 'failed' : 'resolved');
     },
@@ -513,7 +542,7 @@ export function QuickEditBar({
 
   const saveAndSend = useCallback(async () => {
     setConfirm('saving');
-    let revisionId = null;
+    let revisionId;
     try {
       revisionId = await onSaveUnsaved?.();
     } catch {
@@ -692,7 +721,7 @@ export function QuickEditBar({
           one step stronger on hover, accent while focused (artifactWorkspace.css).
           Images dropped anywhere on it attach, as in the main composer. */}
       <div className="artifact-quick-edit-input relative shrink-0 flex flex-col" {...attachments.dropHandlers}>
-        <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
+        <AttachmentStrip attachments={attachments.images} onRemove={removeImage} imageRefs={imageRefs} className="artifact-image-strip" />
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
         <div className="artifact-quick-edit-inputrow flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">

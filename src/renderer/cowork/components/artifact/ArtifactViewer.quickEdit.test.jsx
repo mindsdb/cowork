@@ -431,25 +431,19 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(workspaceMock.load).not.toHaveBeenCalled();
   });
 
-  it('offers the agent after a failed edit, and asks again with forceRoute agent', async () => {
+  it('hands a failed edit to the agent without asking, and hides the editor\'s reason', async () => {
     const onAddressWithAgent = vi.fn(async () => true);
     workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'done', status: 'failed', summary: 'The chart kept breaking the page.' },
+      { type: 'done', status: 'failed', summary: "I couldn't make that change safely, so the artifact is unchanged." },
     ));
     renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
-    ask('Add a chart');
-
-    await within(thread()).findByText(/The chart kept breaking the page\./);
-    workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'route', route: 'agent', confidence: 1, ms: 0 },
-      { type: 'done', status: 'agent', summary: '' },
-    ));
-    fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
+    ask('Make it fit the screen');
 
     await within(thread()).findByText('Working on it…');
-    expect(workspaceApi.streamQuickEdit.mock.calls[1][1]).toMatchObject({ message: 'Add a chart', forceRoute: 'agent' });
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
+    expect(workspaceApi.streamQuickEdit).toHaveBeenCalledTimes(1);
+    expect(within(thread()).queryByText(/couldn't make that change safely/)).toBeNull();
   });
 
   // A question the server answers itself (ENG-4455): the answer in the bar,
@@ -543,25 +537,50 @@ describe('ArtifactViewer quick edit bar', () => {
     });
   }
 
-  it('sends a pasted image with the request', async () => {
+  // ENG-5498: the quick editor can look at an image but never put one in the
+  // page, so a message with images goes to the agent, as the chat's
+  // attachments, without asking the editor first.
+  it('sends a message with a pasted image to the agent, not the quick editor', async () => {
     URL.createObjectURL ||= () => 'blob:thumb';
     URL.revokeObjectURL ||= () => {};
-    workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
-    renderViewer();
+    const onAddressWithAgent = vi.fn(async () => true);
+    renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
 
     pasteImage(new File(['hello'], 'shot.png', { type: 'image/png' }));
-    ask('Make it look like this');
+    ask('Add [image 1] as a new slide');
 
-    await within(thread()).findByText('Made the title blue.');
-    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].images).toEqual([{ name: 'shot.png', data: 'aGVsbG8=' }]);
+    await within(thread()).findByText('Working on it…');
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
+    const [{ attachments, prompt }] = onAddressWithAgent.mock.calls[0];
+    expect(prompt.startsWith('Add [image 1] as a new slide')).toBe(true);
+    expect(attachments).toHaveLength(1);
+  });
+
+  it('puts [image n] at the caret for each pasted image, and renumbers when one is removed', async () => {
+    URL.createObjectURL ||= () => 'blob:thumb';
+    URL.revokeObjectURL ||= () => {};
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+
+    fireEvent.change(bar(), { target: { value: 'Use ' } });
+    bar().setSelectionRange(4, 4);
+    pasteImage(new File(['a'], 'one.png', { type: 'image/png' }));
+    pasteImage(new File(['bb'], 'two.png', { type: 'image/png' }));
+    await waitFor(() => expect(bar().value).toBe('Use [image 1] [image 2] '));
+    const strip = document.querySelector('.artifact-image-strip');
+    expect(strip.textContent).toContain('image 1');
+    expect(strip.textContent).toContain('image 2');
+
+    fireEvent.click(screen.getAllByRole('button', { name: /remove/i })[0]);
+    await waitFor(() => expect(bar().value).toBe('Use [image 1] '));
+    expect(document.querySelector('.artifact-image-strip').textContent).not.toContain('image 2');
   });
 
   it('hands a pasted image to the chat with the prompt', async () => {
     URL.createObjectURL ||= () => 'blob:thumb';
     URL.revokeObjectURL ||= () => {};
     const onAddressWithAgent = vi.fn(async () => true);
-    workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
     renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
 
@@ -1316,7 +1335,16 @@ describe('ArtifactViewer quick edit bar', () => {
       fromPreview({ type: 'document-start' });
       return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
     };
-    const previewShown = () => waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+    // The frame is in the DOM before the effects of the render that put it
+    // there have run, and the viewer starts listening to it in one of them.
+    // React queues that flush on setImmediate; under load, waitFor's own
+    // setTimeout drain can settle first, so a message fired straight after
+    // went unheard (a flake on slow CI runners). Immediates run in order, so
+    // one more turn means the viewer is listening.
+    const previewShown = async () => {
+      await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+      await new Promise((resolve) => { setImmediate(resolve); });
+    };
     afterEach(() => { vi.restoreAllMocks(); });
 
     // ENG-4684: Preview on a live inline card opens on the card's place.
