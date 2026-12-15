@@ -1,5 +1,5 @@
 import { diagnostic } from '../../../../shared/diagnostics';
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
@@ -2350,8 +2350,9 @@ export default function SettingsView({
     }
   };
 
+  const endAppearancePreview = useEffectEvent(() => onAppearancePreview?.(null));
   useEffect(() => () => {
-    onAppearancePreview?.(null);
+    endAppearancePreview();
     Object.values(autoSaveTimersRef.current).forEach(clearTimeout);
     // Appearance promises automatic persistence, including when closed mid-debounce.
     Object.values(pendingAutoSavesRef.current).forEach((commit) => { commit(); });

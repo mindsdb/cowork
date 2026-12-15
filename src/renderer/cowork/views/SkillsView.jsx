@@ -292,9 +292,11 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
   const [sharing, setSharing]   = useState(SKILL_SHARING_PRIVATE);
   const inputRef                = useRef(null);
 
-  useEffect(() => {
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
     if (!open) { setFile(null); setBusy(false); setSharing(SKILL_SHARING_PRIVATE); }
-  }, [open]);
+  }
 
   const pickFile = (f) => { if (f) setFile(f); };
 
