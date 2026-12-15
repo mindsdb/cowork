@@ -101,7 +101,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       </>;
     case 'agents':
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
-        onOpenPage={onPage} onOpenArtifact={onOpenArtifact} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
+        onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
         harnessFilter={route.harnessFilter} />;
     case 'coordinator':
       return route.projectId && <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}

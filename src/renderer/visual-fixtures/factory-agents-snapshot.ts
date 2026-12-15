@@ -2,13 +2,17 @@
    ?agents cases. `list` is R9-Agents: the coordinator, two agents waiting on
    the user, two working, one idle, one stopped and nine ended. `deleted` is
    D-Delete: the coordinator and two stopped agents, the second with its
-   records deleted. Times count back from the page's load, as the list reads
-   them against the clock. */
-import { agent, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
-import type { InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
+   records deleted. `steps` is R9-Agents-Linear-v8: three open work items with
+   their agents in step order, a finished one, an agent with no work item,
+   and steps that ran more than once, which makes eight open agents and nine
+   ended ones. Times count back from the page's load, as the list reads them
+   against the clock. */
+import type { FactoryAsk } from '../cowork/factory/asks/types';
+import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import type { InboxAgent, InboxSnapshot, InboxWorkItem, SessionCost } from '../cowork/factory/inbox/inboxModel';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 
-export type AgentsCase = 'list' | 'deleted' | 'mail' | 'codex-cost';
+export type AgentsCase = 'list' | 'deleted' | 'mail' | 'steps' | 'codex-cost';
 
 const LOADED = Date.now();
 
@@ -77,7 +81,92 @@ function deleted(): InboxSnapshot {
   });
 }
 
+const HOUR = 60;
+const DAY = 24 * HOUR;
+const login = workItem(1, { title: 'Fix the flaky login test', flow_step: 'review', agent_step: 'fix_plan' });
+const sync = workItem(2, { title: 'Add retry to the sync job' });
+const suite = workItem(3, { title: 'Speed up the test suite', agent_step: 'code' });
+const backoff = workItem(4, { title: 'Fix the retry backoff', state: 'done', flow_step: 'review', agent_step: null, closed_reason: 'done' });
+
+function ended(sessionId: string, item: InboxWorkItem, kind: 'start_work' | 'build' | 'review', minutes: number, launch = 0): InboxAgent {
+  return agent(sessionId, item.id, { name: handle(kind.replace('_', '-'), item, launch), flow_agent: kind, group: 'ended', state: 'done',
+    line_code: 'done', state_since: ago(minutes) });
+}
+
+function cost(sessionId: string, dollars: number, fields: Partial<SessionCost> = {}): SessionCost {
+  return { session_id: sessionId, usd_priced: Math.round(dollars * 1_000_000), unpriced_requests: 0, usd_list: null,
+    working_seconds: 600, served_by: [], cost_unavailable: false, ...fields };
+}
+
+function steps(): InboxSnapshot {
+  return snapshot({
+    work_items: [login, sync, suite, backoff],
+    open_asks: [
+      ask('review-ask', { session_id: 'login-review', work_item_id: login.id, agent_name: 'Review', summary: 'Run npm test?', opened_at: ago(34) }),
+      ask('build-ask', { session_id: 'sync-build', work_item_id: sync.id, opened_at: ago(2) }),
+    ],
+    sessions: [
+      { ...coordinator(), pick: { model: 'claude-opus-5-5', effort: 'high' }, state_since: ago(6) },
+      agent('login-start', login.id, { name: handle('start-work', login), flow_agent: 'start_work', group: 'idle', state: 'idle', line_code: null,
+        state_since: ago(3 * DAY) }),
+      agent('login-build', login.id, { name: handle('build', login), group: 'idle', state: 'idle', line_code: null, state_since: ago(52),
+        pick: { model: 'claude-sonnet-5-5', effort: 'high' } }),
+      ended('login-review-1', login, 'review', 95),
+      agent('login-review', login.id, { name: handle('review', login, 1), flow_agent: 'review', group: 'needs_you', state: 'needs_you',
+        line_code: 'needs_you', state_since: ago(34) }),
+      ended('sync-start', sync, 'start_work', DAY + 2 * HOUR),
+      agent('sync-build', sync.id, { name: handle('build', sync), group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+        state_since: ago(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } }),
+      agent('sync-answer', sync.id, { name: handle('answer', sync), flow_agent: 'answer', harness: 'anton', state_since: ago(3),
+        pick: { model: 'claude-sonnet-5-5', effort: null } }),
+      agent('suite-start', suite.id, { name: handle('start-work', suite), flow_agent: 'start_work', group: 'stopped', state: 'stopped',
+        line_code: 'stopped', action_code: 'resume', state_since: ago(DAY + 3 * HOUR), pick: { model: 'claude-sonnet-5-5', effort: 'high' },
+        conversation_count: 2 }),
+      ended('suite-build-1', suite, 'build', DAY + HOUR),
+      ended('suite-build-2', suite, 'build', 14, 1),
+      agent('suite-build', suite.id, { name: handle('build', suite, 2), harness: 'codex_engine', permission_mode: 'full_access',
+        state_since: ago(12), pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
+      ended('backoff-start', backoff, 'start_work', 6 * HOUR),
+      ended('backoff-build-1', backoff, 'build', 5 * HOUR + 30),
+      ended('backoff-build', backoff, 'build', 5 * HOUR, 1),
+      ended('backoff-review-1', backoff, 'review', 4 * HOUR + 30),
+      ended('backoff-review', backoff, 'review', 4 * HOUR, 1),
+      agent('answer', null, { name: 'answer', flow_agent: 'answer', harness: 'anton', state_since: ago(4),
+        pick: { model: 'claude-sonnet-5-5', effort: null } }),
+    ],
+    session_costs: [
+      cost('login-start', 0.62), cost('login-build', 0.21), cost('login-review-1', 0.37), cost('login-review', 1.33),
+      cost('sync-start', 0.58), cost('sync-build', 3.1), cost('sync-answer', 0.06),
+      cost('suite-start', 0.45, { served_by: ['claude-sonnet-5-5'] }), cost('suite-build-1', 0.42), cost('suite-build-2', 0.84),
+      cost('suite-build', 0.21), cost('backoff-start', 0.41), cost('backoff-build-1', 0.3), cost('backoff-build', 1.12),
+      cost('backoff-review-1', 0.2), cost('backoff-review', 0.48), cost('answer', 0.08),
+    ],
+    /* The totals count from the local midnight before the page's load, as the sidecar's do. */
+    today: { since: new Date(new Date(LOADED).setHours(0, 0, 0, 0)).toISOString(), usd_priced: 5_620_000, unpriced_requests: 0,
+      working_seconds: 147 * 60 },
+  });
+}
+
+/* The closed hand-off asks of `steps`, as the answers route lists them: they
+   say why each earlier attempt was replaced. The first Build of the test
+   suite ended with no hand-off, the user sent the second one back with a
+   note, and the first Review of the login test was run again. */
+export function stepsAnswers(workItemId: string): FactoryAsk[] {
+  const closed = (id: string, item: InboxWorkItem, sessionId: string, seq: number, minutes: number, fields: Partial<FactoryAsk>) =>
+    ask(id, { session_id: sessionId, work_item_id: item.id, source: 'sidecar', state: 'answered', opened_seq: seq,
+      opened_at: ago(minutes + 1), answered_at: ago(minutes), closed_at: ago(minutes), answerable_in: ['inbox'], ...fields });
+  return [
+    closed('suite-ended', suite, 'suite-build-1', 21, DAY + HOUR, { kind: 'next_agent', decision: 'rerun', summary: 'Build ended without a hand-off',
+      handoff: { kind: 'ended', flow_agent: 'build', report_written: false } }),
+    closed('suite-sent-back', suite, 'suite-build-2', 22, 13, { kind: 'sign_off', decision: 'send_back', summary: 'Sign off Build’s plan?',
+      handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Keep the slow tests in their own job.' } }),
+    closed('login-signed', login, 'login-review-1', 23, 94, { kind: 'sign_off', decision: 'sign_off', summary: 'Sign off Review’s fix plan?',
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } }),
+  ].filter(row => row.work_item_id === workItemId);
+}
+
 export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
+  if (which === 'steps') return steps();
   if (which === 'codex-cost') {
     const tray = workItem(4, { title: 'Document the Library tray' });
     return snapshot({

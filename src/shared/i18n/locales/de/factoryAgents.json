@@ -62,11 +62,13 @@
     "idle": "Inaktiv",
     "stopped": "Gestoppt",
     "ended": "Beendet",
-    "coordinator": "Koordinator"
+    "coordinator": "Koordinator",
+    "none": "Kein Arbeitselement",
+    "openWorkItem": "Arbeitselement {title} öffnen",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Koordination öffnen: {details}",
-    "open": "geöffnet seit {time}",
     "project": "Das Projekt {name}"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "Einträge löschen…",
     "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)",
     "stop": "Stoppen",
-    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen."
+    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen.",
+    "signedOff": "Freigegeben"
   },
   "time": {
-    "waiting": "wartet seit {time}",
-    "running": "läuft seit {time}",
-    "idle": "inaktiv seit {time}",
-    "stopped": "gestoppt {day}",
-    "ended": "beendet {day}",
     "noNewsSince": "keine Neuigkeiten seit {day}",
     "recordsDeleted": "Einträge gelöscht"
+  },
+  "state": {
+    "needs_you": "Wartet auf Sie",
+    "working": "Arbeitet",
+    "waiting": "Wartet",
+    "idle": "Inaktiv",
+    "stopped": "Gestoppt",
+    "ended": "Beendet",
+    "failed": "Fehlgeschlagen"
   },
   "line": {
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# Unterhaltung} other {# Unterhaltungen}}",
     "servedBy": "bedient von {models}",
     "unpriced": "{count, plural, one {# Anfrage hat keinen Preis} other {# Anfragen haben keinen Preis}}",
     "unavailable": "Kosten nicht verfügbar"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# früherer Versuch} other {# frühere Versuche}}",
+    "name": "Versuch {number}",
+    "open": "Öffnen",
+    "openLabel": "Versuch {number} von {agent} öffnen, schreibgeschützt",
+    "reasons": {
+      "sent_back": "Mit Notiz zurückgeschickt",
+      "no_handoff": "Keine Übergabe",
+      "run_again": "Erneut ausgeführt"
+    },
+    "note": "„{note}“",
+    "loadFailed": "Es konnte nicht geladen werden, warum diese Versuche endeten."
   },
   "end": {
     "title": "{name} beenden?",
