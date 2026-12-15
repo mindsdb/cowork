@@ -8,7 +8,10 @@
  * cowork/factory/handoffs.py): an agent's own sign-off (`sign_off`), the card
  * of an agent that ended with no hand-off (`ended`), and the ask that offers
  * the next agent (`next`), whose `redo_of` names the session a new attempt
- * redoes. A Send back keeps its note on the answered sign-off.
+ * redoes. A Send back keeps its note on the answered sign-off, which is the
+ * sending agent's: when Review sends Build back, the sign-off is Review's
+ * and the redo's `redo_of` names Build (handoff_answers.py), so only
+ * `redo_of` says which session was sent back.
  */
 import type { FactoryAsk } from '../asks/types';
 
@@ -48,22 +51,20 @@ function sendBackBehind(redo: FactoryAsk, answers: readonly FactoryAsk[]): Facto
 }
 
 /**
- * Why the attempt `sessionId` was replaced, in this order: its hand-off was
- * sent back, its own sign-off or the sign-off of a later agent whose Send
- * back redid it; else it ended with no hand-off; else the user ran the step
- * again. `complete` says the answers hold the work item's whole history.
- * Null while only a later page could say: an attempt with no hand-off in the
- * pages read so far.
+ * Why the attempt `sessionId` was replaced, in this order: a Send back redid
+ * it, whether on its own sign-off or on a later agent's; else it ended with
+ * no hand-off; else the user ran the step again. An agent whose own Send
+ * back redid another agent was not sent back itself. `complete` says the
+ * answers hold the work item's whole history. Null while only a later page
+ * could say: an attempt with no hand-off in the pages read so far.
  */
 export function attemptEnd(sessionId: string, answers: readonly FactoryAsk[], complete: boolean): AttemptEnd | null {
-  const own = answers.filter(ask => ask.session_id === sessionId && ask.handoff);
-  const ownSendBack = own.filter(sentBack).sort(newestFirst)[0];
-  if (ownSendBack) return { reason: 'sent_back', note: noteOf(ownSendBack) };
   for (const redo of answers) {
     if (redo.handoff?.redo_of !== sessionId) continue;
     const signOff = sendBackBehind(redo, answers);
     if (signOff) return { reason: 'sent_back', note: noteOf(signOff) };
   }
+  const own = answers.filter(ask => ask.session_id === sessionId && ask.handoff);
   if (own.some(ask => ask.handoff?.kind === 'ended')) return { reason: 'no_handoff', note: null };
   if (own.length > 0) return { reason: 'run_again', note: null };
   return complete ? { reason: 'no_handoff', note: null } : null;

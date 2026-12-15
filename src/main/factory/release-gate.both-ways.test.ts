@@ -6,7 +6,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import { fixtureScreens, inputScreen, type FixtureScreen } from '../../../tests/helpers/claudeScreens';
 import {
-  FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, TRAY_HOLD_REASONS, type SendRecordWrite, type TrayDelivery, type TraySendAnswer,
+  FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, TRAY_HOLD_REASONS, type SendRecordWrite, type TrayDelivery, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import type { SendHoldReason, SendQueueActionOutcome, SendTypeOutcome } from '../../shared/factory-send-queue';
 import type { TraySendIpcRequest } from '../../shared/factory-tray';
@@ -276,7 +276,7 @@ class GridSidecar implements SendQueueSidecar {
   async takeRecord() { this.calls += 1; return answered('removed' as const); }
   async resolveRecord() { this.calls += 1; return answered('resolved' as const); }
   async recordWords() { this.calls += 1; return answered(null); }
-  async queuedSends() { this.calls += 1; return answered({ traySendIds: [], records: [], returned: [] }); }
+  async queuedSends() { this.calls += 1; return answered({ traySends: [], records: [], returned: [] }); }
 }
 
 interface Rig {

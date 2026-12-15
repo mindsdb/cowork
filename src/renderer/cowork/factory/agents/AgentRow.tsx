@@ -93,7 +93,7 @@ const TONE_INK: Record<LineTone, string> = {
 };
 
 /* Each group's dot, as its group bar shows it. */
-export const GROUP_DOTS: Record<AgentGroup, DotState> = {
+const GROUP_DOTS: Record<AgentGroup, DotState> = {
   needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
@@ -376,7 +376,7 @@ export function AgentRow({
       <span className="factory-agents__step">
         {stepWords && <span className="factory-agents__step-text">{stepWords}</span>}
         {attempts.length > 0 && <Button size="xs" className="factory-agents__attempts" aria-expanded={attemptsOpen}
-          aria-controls={attempts.map(attempt => attemptRowId(listId, attempt.agent.session_id)).join(' ')}
+          aria-controls={attemptsOpen ? attempts.map(attempt => attemptRowId(listId, attempt.agent.session_id)).join(' ') : undefined}
           onClick={onToggleAttempts}>
           {t('attempts.button', { count: attempts.length })}
           <Icon of={attemptsOpen ? ChevronDown : ChevronRight} size={12} />
