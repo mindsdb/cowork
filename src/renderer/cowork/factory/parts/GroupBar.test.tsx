@@ -88,6 +88,51 @@ describe('GroupBar with a link', () => {
   });
 });
 
+describe('GroupBar with a status', () => {
+  const status = { text: 'In progress' };
+
+  it('shows the status in the count\'s place, and a screen reader hears it after the name', () => {
+    const { container } = render(bar({ name: 'Fix login', shown: 1, total: 2, status }));
+    expect(screen.getByText('In progress')).toHaveClass('factory-group-bar__status');
+    expect(container.querySelector('.factory-group-bar__count')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fix login In progress', expanded: true })).toHaveClass('factory-group-bar');
+  });
+
+  it('names a linked bar\'s caret for the group and its status, and keeps the link', () => {
+    render(bar({ name: 'Fix login', status, link: { onOpen: vi.fn(), label: 'Open the work item Fix login' } }));
+    expect(screen.getByRole('button', { name: 'Fix login In progress', expanded: true })).toHaveClass('factory-group-bar__fold');
+    expect(screen.getByRole('button', { name: 'Open the work item Fix login' })).toBeInTheDocument();
+  });
+
+  it('draws a status that needs the user in the warning ink, and any other in the plain one', () => {
+    const { rerender } = render(bar({ status: { text: 'Needs you', attention: true } }));
+    expect(screen.getByText('Needs you', { selector: '.factory-group-bar__status' })).toHaveClass('factory-group-bar__status--attention');
+    rerender(bar({ status }));
+    expect(screen.getByText('In progress')).not.toHaveClass('factory-group-bar__status--attention');
+  });
+});
+
+describe('GroupBar with a status that draws at the bar\'s end', () => {
+  const status = { text: 'In progress', end: <span data-testid="marks">Build · Code</span> };
+
+  it('draws it last in the bar, after the status, on a bar with a link and on one without', () => {
+    const { rerender, container } = render(bar({ name: 'Fix login', status }));
+    const last = () => container.querySelector('.factory-group-bar')!.lastElementChild!;
+    expect(last()).toHaveClass('factory-group-bar__end');
+    expect(last()).toContainElement(screen.getByTestId('marks'));
+    expect(last().previousElementSibling).toHaveClass('factory-group-bar__status');
+    rerender(bar({ name: 'Fix login', status, link: { onOpen: vi.fn(), label: 'Open the work item Fix login' } }));
+    expect(last()).toContainElement(screen.getByTestId('marks'));
+    /* The fold button's name keeps to the group and its status. */
+    expect(screen.getByRole('button', { name: 'Fix login In progress' })).toHaveClass('factory-group-bar__fold');
+  });
+
+  it('draws no end without one', () => {
+    const { container } = render(bar({ status: { text: 'In progress' } }));
+    expect(container.querySelector('.factory-group-bar__end')).toBeNull();
+  });
+});
+
 describe('GroupBar leads', () => {
   it('draws an icon in the dot\'s place, and the whole bar stays one fold button with no link', async () => {
     const onToggle = vi.fn();

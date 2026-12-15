@@ -1,16 +1,32 @@
-import type { FactoryTrayBridge } from '../../shared/factory-tray';
+import type { AntonTrayHandoff, FactoryTrayBridge, FactoryTrayClient, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 
-/* What a shell without the tray answers: an older shell an OTA renderer runs
-   on, the web build, and tests. A send there reaches no sidecar. */
-const NO_FACTORY_TRAY: FactoryTrayBridge = {
-  send: async () => ({ kind: 'failed', failure: 'unavailable' }),
-  retry: async () => ({ kind: 'failed', failure: 'unavailable' }),
-};
+const unavailable = () => Promise.resolve({ kind: 'failed', failure: 'unavailable' } as const);
 
-/* The tray as host.ts exposes it, from the preload's `factoryTray` member
-   when this shell has one. A shell whose tray predates Retry sends, and
-   answers a Retry or Ask again as no shell with a tray does. */
-export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayBridge {
-  if (!bridge || typeof bridge.send !== 'function') return NO_FACTORY_TRAY;
-  return typeof bridge.retry === 'function' ? bridge : { send: bridge.send, retry: NO_FACTORY_TRAY.retry };
+/** Older desktop shells may have Send alone. Each operation uses the bridge
+ * that authorized it, including the acknowledgement of a private chat send. */
+export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayClient {
+  if (!bridge || typeof bridge.send !== 'function') return { send: unavailable, retry: unavailable, transfer: unavailable };
+
+  async function finish<T extends TrayRetryOutcome>(answer: T | AntonTrayHandoff): Promise<T | TraySendOutcome> {
+    if (answer.kind !== 'anton') return answer;
+    if (bridge?.antonAdmission !== true || typeof bridge.antonReceipt !== 'function') return unavailable();
+    const { deliverAntonTray } = await import('../cowork/factory/library/antonTrayChat');
+    return deliverAntonTray(answer, bridge.antonReceipt);
+  }
+
+  function canRoute(harness: string | undefined) {
+    if (harness === 'anton' || !harness) return bridge?.antonAdmission === true && typeof bridge.antonReceipt === 'function';
+    return harness !== 'codex_engine' || typeof bridge?.transfer === 'function';
+  }
+
+  return {
+    send: async request => {
+      // An old shell always sends to the writer, even if asked to use a coordinator.
+      const needsRouting = request.to === 'coordinator' || request.intent === 'start_line' || request.summary || request.sendAnyway;
+      if (!canRoute(request.harness) || (needsRouting && !bridge.transfer)) return unavailable();
+      return finish(await bridge.send(request));
+    },
+    retry: async request => typeof bridge.retry === 'function' && canRoute(request.harness) ? finish(await bridge.retry(request)) : unavailable(),
+    transfer: async request => bridge.transfer && canRoute(request.harness) ? finish(await bridge.transfer(request)) : unavailable(),
+  };
 }

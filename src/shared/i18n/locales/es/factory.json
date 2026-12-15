@@ -707,6 +707,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Resumen de uso",
+      "title": "Exportar un resumen de uso",
+      "line": "Un .zip con tus registros de Factory de cada día hasta ahora: tiempo, costo, preguntas y respuestas. Sin transcripciones ni código.",
+      "button": "Exportar…",
+      "exporting": "Exportando…",
+      "waits": "La exportación espera hasta que Cowork se vuelva a conectar.",
+      "failed": "No se pudo exportar el resumen de uso. Inténtalo de nuevo.",
+      "missing": "Este servicio de Cowork todavía no puede exportar un resumen de uso.",
+      "unavailable": "Esta app no puede guardar archivos. Exporta desde Cowork en tu computadora."
+    },
     "states": {
       "reconnecting": "Reconectando… datos de las {time}",
       "stale": "No se pudo actualizar. Datos de las {time}.",
@@ -717,6 +728,19 @@
   },
   "agent": {
     "position": "Agente {position} de {total}",
+    "waitingOnYou": "Espera tu respuesta",
+    "signOffStep": {
+      "name": "Aprobación",
+      "open": "Aprobación, espera tu respuesta. Abre la aprobación.",
+      "signedOff": "Aprobado {time}"
+    },
+    "continue": {
+      "label": "Continuar {agent}",
+      "head": "Aprobaste a las {time} y {agent} aún no ha empezado su siguiente turno.",
+      "line": "Continuar envía a {agent} la línea que envía una aprobación, para que empiece su siguiente turno.",
+      "button": "Continuar",
+      "failed": "Continuar no llegó a {agent}. Inténtalo de nuevo."
+    },
     "messages": "Mensajes",
     "terminalUnavailable": "El Terminal de este agente no está disponible.",
     "openFailed": "No se pudo abrir este agente.",
@@ -1096,6 +1120,10 @@
       "laterHarness": "Los envíos de la bandeja a este entorno llegarán en una versión posterior"
     },
     "reasons": {
+      "no_coordinator": "No hay ningún coordinador activo para este proyecto de Cowork.",
+      "message_too_long": "El mensaje formateado supera el límite del destinatario. Acorta las notas y vuelve a intentarlo.",
+      "queue_full": "El motor ya tiene 20 instrucciones en cola. Tus notas están de nuevo en la bandeja.",
+      "engine_unavailable": "El motor no pudo recibir las notas. Inténtalo de nuevo.",
       "needs_you": "No enviado: {agent} te necesita. Responde a su solicitud y luego reenvía tus notas.",
       "unsent_text": "Puede que {agent} tenga texto tuyo sin enviar o un menú abierto",
       "input_not_clear": "No enviado: en {agent}, cierra menús y diálogos, pulsa Ctrl+U al menos una vez y hasta vaciar la entrada, luego un Retroceso, y envía un mensaje. En vim, tras G y A, todo en modo de inserción. Luego reenvía tus notas.",

@@ -12,6 +12,7 @@ import Composer from '../../components/Composer';
 import { StartPicks } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
+import { acceptedAntonTrayTurns } from './antonTrayTurns';
 
 function streamingMessage(state) {
   return { role: '_streaming', content: answerBody(state), _roundText: roundText(state),
@@ -200,6 +201,10 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     };
     void refresh();
     window.addEventListener('focus', refresh);
+    // A tray turn can start while an earlier read is returning idle. Start a
+    // fresh observation so the older read cannot leave the composer enabled.
+    const observeTrayTurn = () => setRetry(n => n + 1);
+    acceptedAntonTrayTurns.addEventListener(sessionId, observeTrayTurn);
     return () => {
       current = false;
       clearTimeout(recheck);
@@ -208,6 +213,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       if (!rejectSend) stream?.abort();
       actions.current = null;
       window.removeEventListener('focus', refresh);
+      acceptedAntonTrayTurns.removeEventListener(sessionId, observeTrayTurn);
     };
   }, [sessionId, projectId, active, retry, ended, stopped, t]);
 

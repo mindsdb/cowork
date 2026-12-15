@@ -29,6 +29,7 @@ import {
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { factorySessionAccountId } from './token-store';
 import { takeConnectorSecrets } from '../shared/connector-credentials';
+import { DEFAULT_SERVER_PORT } from '../shared/server-port';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -98,7 +99,7 @@ import {
   type ServerState,
 } from '../shared/server-status';
 
-const DEFAULT_PORT = 26866; // legacy port (ANTON on T9 keypad)
+const DEFAULT_PORT = DEFAULT_SERVER_PORT; // legacy port (ANTON on T9 keypad)
 
 // The three bounded phases of a sidecar stop (see stopServer). Exported as one
 // worst-case sum so the callers that race a stop against a ceiling (the quit

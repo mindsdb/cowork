@@ -454,9 +454,8 @@
     "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
-    "panel": "Seitenleiste des Arbeitselements",
-    "panelToggle": "Seitenleiste",
-    "today": "heute",
+    "rightHalf": "Was auf Sie wartet, die Agenten, die Erkenntnisse und die Details",
+    "cardsToggle": "Details",
     "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
@@ -466,11 +465,27 @@
       "todo": "To-do"
     },
     "groupDone": "Fertig",
+    "rowState": {
+      "waiting": "Wartet auf Sie",
+      "working": "Arbeitet",
+      "signed_off": "Freigegeben {time}",
+      "idle": "Inaktiv",
+      "done": "Erledigt",
+      "stopped": "Gestoppt",
+      "failed": "Fehlgeschlagen"
+    },
     "cards": {
       "description": "Beschreibung",
+      "findings": "Erkenntnisse",
       "properties": "Eigenschaften",
       "steps": "Schritte",
       "cost": "Zeit und Kosten"
+    },
+    "findings": {
+      "list": "Erkenntnisnotizen, neueste zuerst",
+      "today": "heute, {time}",
+      "rowBy": "{title}, eine Erkenntnisnotiz von {agent}, {date}",
+      "row": "{title}, eine Erkenntnisnotiz, {date}"
     },
     "properties": {
       "due": "Fällig",

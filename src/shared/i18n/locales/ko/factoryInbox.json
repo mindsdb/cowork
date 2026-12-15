@@ -454,9 +454,8 @@
     "agentCount": "{count, plural, other {에이전트 #개}}",
     "views": "작업 항목 보기",
     "overview": "개요",
-    "panel": "작업 항목 패널",
-    "panelToggle": "사이드 패널",
-    "today": "오늘",
+    "rightHalf": "답변을 기다리는 항목, 에이전트, 조사 결과, 세부 정보",
+    "cardsToggle": "세부 정보",
     "findingsFailed": "이 작업 항목의 결과를 불러오지 못했습니다.",
     "descriptionFailed": "설명 기록을 불러오지 못했습니다.",
     "loadError": "이 작업 항목을 불러올 수 없습니다.",
@@ -466,11 +465,27 @@
       "todo": "할 일"
     },
     "groupDone": "완료",
+    "rowState": {
+      "waiting": "답변 대기 중",
+      "working": "작업 중",
+      "signed_off": "승인함 {time}",
+      "idle": "대기 중",
+      "done": "완료",
+      "stopped": "중지됨",
+      "failed": "실패"
+    },
     "cards": {
       "description": "설명",
+      "findings": "조사 결과",
       "properties": "속성",
       "steps": "단계",
       "cost": "시간 및 비용"
+    },
+    "findings": {
+      "list": "조사 결과 노트, 최신순",
+      "today": "오늘 {time}",
+      "rowBy": "{title}, {agent}의 조사 결과 노트, {date}",
+      "row": "{title}, 조사 결과 노트, {date}"
     },
     "properties": {
       "due": "마감",

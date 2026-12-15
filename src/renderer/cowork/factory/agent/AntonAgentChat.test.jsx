@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AntonAgentChat } from './AntonAgentChat';
+import { createAntonTrayQueue } from '../library/antonTrayChat';
 
 const api = vi.hoisted(() => ({
   fetchSessionResult: vi.fn(), fetchInFlightStatus: vi.fn(), fetchOlderMessages: vi.fn(),
@@ -72,6 +73,46 @@ describe("a Factory Anton agent's conversation", () => {
     act(() => api.tailInFlight.mock.calls[0][1].onDone());
     expect(await screen.findByText('The worktree is ready.')).toBeVisible();
     expect(screen.getByText('Send')).toBeEnabled();
+    expect(api.streamMessage).not.toHaveBeenCalled();
+  });
+
+  it('observes a turn accepted from the Library while its private chat is already visible', async () => {
+    render(<AntonAgentChat {...props} />);
+    expect(await screen.findByText('Start work')).toBeVisible();
+    const submit = vi.fn((id, _text, callbacks) => {
+      callbacks.onEvent({ type: 'response.created', conversation_id: id });
+      if (id !== props.sessionId) callbacks.onDone(id);
+    });
+    const send = createAntonTrayQueue({
+      ready: async () => true,
+      readTask: async id => ({ status: 'ok', task: { ...task, id } }),
+      submit,
+    });
+    const note = { sendId: 'a', attemptId: 'first', projectId: props.projectId, text: 'Notes from Library' };
+    const receipt = async () => {};
+    const initialReads = api.fetchSessionResult.mock.calls.length;
+    await act(async () => { await send({ ...note, conversationId: 'other-chat' }, receipt); });
+    expect(api.fetchSessionResult).toHaveBeenCalledTimes(initialReads);
+
+    api.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task,
+      messages: [...task.messages, { id: 'note', role: 'user', content: note.text }] } });
+    api.tailInFlight.mockReturnValue({ abort: vi.fn() });
+    await act(async () => { await send({ ...note, sendId: 'b', conversationId: props.sessionId }, receipt); });
+    expect(await screen.findByText(note.text)).toBeVisible();
+    expect(screen.getByText('Send')).toBeDisabled();
+    expect(api.tailInFlight).toHaveBeenCalledExactlyOnceWith(props.sessionId, expect.any(Object));
+    api.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task,
+      messages: [...task.messages, { id: 'note', role: 'user', content: note.text },
+        { id: 'reply', role: 'assistant', content: 'Applied the notes' }] } });
+    await act(async () => {
+      submit.mock.calls[1][2].onDone(props.sessionId);
+      api.tailInFlight.mock.calls[0][1].onDone();
+    });
+    expect(await screen.findByText('Applied the notes')).toBeVisible();
+    expect(screen.getByText('Send')).toBeEnabled();
+    expect(submit).toHaveBeenCalledTimes(2);
     expect(api.streamMessage).not.toHaveBeenCalled();
   });
 

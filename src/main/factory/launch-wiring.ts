@@ -39,7 +39,7 @@ import {
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
   type StoppedLaunch,
 } from '../../shared/factory-launch';
-import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
+import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
 } from '../../shared/factory-send-queue';
@@ -98,7 +98,7 @@ import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADA
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, isRecord, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, isRecord, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -1206,7 +1206,7 @@ export function registerFactoryResumeHandlers(
 export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTraySendRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1224,7 +1224,7 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
 export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTrayRetryRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1443,6 +1443,21 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
+  const trayCaller = trustedCaller(mainWindow, documentCanAccess);
+  ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
+    if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };
+    const read = readTrayTransferRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await typing.transfer(read);
+    return trayCaller(event) && documents.get(window) === origin ? outcome : { kind: 'failed', failure: 'not_main_frame' };
+  });
+  ipcMain.handle(IPC.FACTORY_TRAY_ANTON_RECEIPT, async (event, receipt: unknown) => {
+    if (!trayCaller(event) || !isRecord(receipt) || typeof receipt.sendId !== 'string'
+      || typeof receipt.sessionId !== 'string' || typeof receipt.attemptId !== 'string' || (receipt.result !== 'written' && receipt.result !== 'not_delivered')) return;
+    await typing.antonReceipt({ attemptId: receipt.attemptId, sendId: receipt.sendId, sessionId: receipt.sessionId, result: receipt.result });
+  });
   registerFactorySendQueueHandlers(queue, mainWindow);
   registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => currentLauncher.endedForGood(sessionId));
 }

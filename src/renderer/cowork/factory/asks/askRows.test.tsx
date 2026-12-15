@@ -253,7 +253,7 @@ describe("a kept Start's failure on its row", () => {
     view.rerender(kept({ ...anton, state: 'answered', decision: 'start' }));
     expect(await row().findByText(text)).toBeVisible();
     expect(row().queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
-    expect(row().getByRole('button', { name: 'Details' })).toBeVisible();
+    expect(row().getByRole('button', { name: /^Details / })).toBeVisible();
   });
 
   /* A reload empties the refusals the window kept: the row of the ask the
@@ -272,7 +272,7 @@ describe("a kept Start's failure on its row", () => {
     const row = () => within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="handoff"]')!);
     expect(await row().findByText(text)).toBeVisible();
     expect(row().queryByRole('button', { name: 'Retry' })).toBeNull();
-    expect(row().getByRole('button', { name: 'Details' })).toBeVisible();
+    expect(row().getByRole('button', { name: /^Details / })).toBeVisible();
   });
 });
 

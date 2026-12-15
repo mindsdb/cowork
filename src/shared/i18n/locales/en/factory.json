@@ -707,6 +707,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Usage summary",
+      "title": "Export a usage summary",
+      "line": "A .zip of your Factory records for every day so far: time, cost, asks and answers. No transcripts and no code.",
+      "button": "Export…",
+      "exporting": "Exporting…",
+      "waits": "The export waits until Cowork reconnects.",
+      "failed": "Couldn’t export the usage summary. Try again.",
+      "missing": "This Cowork service can’t export a usage summary yet.",
+      "unavailable": "This app can’t save files. Export from Cowork on your computer."
+    },
     "states": {
       "reconnecting": "Reconnecting… as of {time}",
       "stale": "Couldn’t refresh. As of {time}.",
@@ -717,6 +728,19 @@
   },
   "agent": {
     "position": "Agent {position} of {total}",
+    "waitingOnYou": "Waiting on you",
+    "signOffStep": {
+      "name": "Sign-off",
+      "open": "Sign-off, waiting on you. Open the sign-off.",
+      "signedOff": "Signed off {time}"
+    },
+    "continue": {
+      "label": "Continue {agent}",
+      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
+      "button": "Continue",
+      "failed": "Continue didn’t reach {agent}. Try again."
+    },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
     "openFailed": "Couldn’t open this agent.",
@@ -1096,6 +1120,10 @@
       "laterHarness": "Tray sends to this harness arrive in a later build"
     },
     "reasons": {
+      "no_coordinator": "No coordinator runs for this Cowork project.",
+      "message_too_long": "The formatted message exceeds the recipient’s limit. Shorten the notes and try again.",
+      "queue_full": "The engine already has 20 queued instructions. Your notes are back in the tray.",
+      "engine_unavailable": "The engine couldn’t take the notes. Try again.",
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
       "unsent_text": "{agent} may have your unsent text or an open menu",
       "input_not_clear": "Not sent: in {agent}’s tab, close any menu or dialog, press Ctrl+U at least once and until the input is empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.",

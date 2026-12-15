@@ -161,6 +161,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_codex_permission_asks.py tests/factory/test_codex_tab_telemetry_asks.py \
+	  tests/factory/test_codex_tab_accounting.py tests/factory/test_codex_measurements.py tests/factory/test_codex_telemetry_health.py \
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
@@ -219,5 +220,5 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_work_items.py tests/test_coding_redaction.py \
 	  tests/test_factory_version.py
 
-dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT
-	@cd "$(CHECKOUT)" && scripts/factory-dev.sh "$(SERVER_CHECKOUT)" "$(ANTON_CHECKOUT)"
+dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT; RUN=<name> starts a named run beside the plain one
+	@cd "$(CHECKOUT)" && scripts/factory-dev.sh $(if $(RUN),--run "$(RUN)") "$(SERVER_CHECKOUT)" "$(ANTON_CHECKOUT)"

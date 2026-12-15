@@ -107,6 +107,22 @@ run_dev() {
   set -e
 }
 
+# run_named <name> [NAME=value ...]: runs the script with --run <name>.
+run_named() {
+  local name="$1"
+  shift
+  : >"$calls"
+  rm -f "$electron_env" "$electron_args"
+  set +e
+  (cd "$tmp" && env -i "${base_env[@]}" "$@" "$checkout/scripts/factory-dev.sh" --run "$name" "$server" >"$tmp/stdout" 2>"$tmp/stderr")
+  rc=$?
+  set -e
+}
+
+# started_port: the COWORK_SERVER_PORT the last run started Electron with.
+started_port() { sed -n 's/^COWORK_SERVER_PORT=//p' "$electron_env"; }
+in_named_band() { [[ "$1" =~ ^[0-9]+$ ]] && (($1 >= 26867 && $1 <= 26899)); }
+
 expect() {
   local what="$1"
   shift
@@ -299,6 +315,113 @@ run_dev COWORK_DEV_HOME=/tmp/elsewhere
 expect "exits 0" test "$rc" -eq 0
 expect "starts with the factory home" started_with "COWORK_DEV_HOME=$home/.cowork-factory"
 expect "drops the shell's home" not_started_with "COWORK_DEV_HOME=/tmp/elsewhere"
+
+echo "a named run starts with its own home, port and run name"
+run_named devruns
+expect "exits 0" test "$rc" -eq 0
+expect "starts Electron with exactly the plain settings plus the run's name and port" started_names \
+  "COWORK_DESKTOP_SANDBOX COWORK_DEV_HOME COWORK_DEV_RUN COWORK_SERVER_DIR COWORK_SERVER_DISABLE_AUTOUPDATE COWORK_SERVER_PORT HOME LANG MINDS_API_HOST PATH SHELL SSH_AUTH_SOCK TMPDIR USER UV_NO_SYNC "
+expect "sets the run's own home" started_with "COWORK_DEV_HOME=$home/.cowork-factory-devruns"
+expect "names the run" started_with "COWORK_DEV_RUN=devruns"
+devruns_port="$(started_port)"
+expect "takes a port from 26867 to 26899" in_named_band "$devruns_port"
+expect "records the port in the run's home" grep -qxF "$devruns_port" "$home/.cowork-factory-devruns/dev-run-port"
+expect "says the run's home, port and app name" said "make dev: run devruns: home $home/.cowork-factory-devruns, sidecar port $devruns_port, app \"MindsHub Cowork (Dev devruns)\""
+expect "still points at production MindsHub" started_with "MINDS_API_HOST=https://api.mindshub.ai"
+expect "leaves the plain home alone" test ! -e "$home/.cowork-factory"
+
+echo "a named run takes its recorded port again"
+run_named devruns
+expect "exits 0" test "$rc" -eq 0
+expect "takes the same port" test "$(started_port)" = "$devruns_port"
+
+echo "two named runs share no home and no port, and the plain run takes neither"
+run_named eng5500
+expect "exits 0" test "$rc" -eq 0
+eng5500_port="$(started_port)"
+expect "sets its own home" started_with "COWORK_DEV_HOME=$home/.cowork-factory-eng5500"
+expect "names its own run" started_with "COWORK_DEV_RUN=eng5500"
+expect "takes a port from 26867 to 26899" in_named_band "$eng5500_port"
+expect "takes another port than the first named run" test "$eng5500_port" != "$devruns_port"
+run_dev
+expect "the plain run exits 0" test "$rc" -eq 0
+expect "the plain run keeps its home" started_with "COWORK_DEV_HOME=$home/.cowork-factory"
+expect "the plain run sets no run name" not_started_with "COWORK_DEV_RUN=devruns"
+expect "the plain run sets no port of its own" test -z "$(started_port)"
+
+echo "a named run skips a port something listens on"
+rm -rf "$home/.cowork-factory-eng5500"
+# The lowest free port in the band is the next one taken; hold it first.
+held=""
+for ((port = 26867; port <= 26899; port++)); do
+  if [[ "$port" != "$devruns_port" ]] && ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then held="$port"; break; fi
+done
+python3 -c 'import socket, sys, time; s = socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); time.sleep(30)' "$held" &
+listener=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>"/dev/tcp/127.0.0.1/$held") 2>/dev/null && break; sleep 0.2; done
+run_named eng5500
+kill "$listener" 2>/dev/null || true
+wait "$listener" 2>/dev/null || true
+expect "exits 0" test "$rc" -eq 0
+expect "takes a port other than the held $held" test "$(started_port)" != "$held"
+expect "takes a port from 26867 to 26899" in_named_band "$(started_port)"
+
+for name in Devruns dev_runs -devruns devruns- "dev runs" ../x aaaaaaaaaaaaaaaaaaaaa ""; do
+  echo "the run name '$name' is refused"
+  # A listing, not a test -e: macOS folders ignore case, so Devruns finds devruns.
+  homes_before="$(ls -A "$home")"
+  run_named "$name"
+  refused "RUN=$name is not a run name"
+  expect "makes no home for it" test "$(ls -A "$home")" = "$homes_before"
+done
+
+echo "--run with no name is refused"
+set +e
+(cd "$tmp" && env -i "${base_env[@]}" "$checkout/scripts/factory-dev.sh" --run >"$tmp/stdout" 2>"$tmp/stderr")
+rc=$?
+set -e
+expect "fails" test "$rc" -ne 0
+expect "says the usage" said "make dev: refused: usage: scripts/factory-dev.sh [--run <name>]"
+
+echo "a shell COWORK_DEV_RUN is refused, on a plain run and a named one"
+: >"$calls"
+run_dev COWORK_DEV_RUN=devruns
+refused "the shell sets COWORK_DEV_RUN"
+run_named devruns COWORK_DEV_RUN=other
+refused "the shell sets COWORK_DEV_RUN"
+
+echo "a shell COWORK_SERVER_PORT is refused on a named run"
+run_named devruns COWORK_SERVER_PORT=26870
+refused "the shell sets COWORK_SERVER_PORT"
+
+echo "a shell COWORK_DEV_HOME doesn't move a named run's home"
+run_named devruns COWORK_DEV_HOME=/tmp/elsewhere
+expect "exits 0" test "$rc" -eq 0
+expect "starts with the run's home" started_with "COWORK_DEV_HOME=$home/.cowork-factory-devruns"
+
+echo "a recorded port outside 26867 to 26899 is refused"
+printf '26866\n' >"$home/.cowork-factory-devruns/dev-run-port"
+run_named devruns
+refused "$home/.cowork-factory-devruns/dev-run-port holds \"26866\", not a port from 26867 to 26899"
+printf 'x\n' >"$home/.cowork-factory-devruns/dev-run-port"
+run_named devruns
+refused "$home/.cowork-factory-devruns/dev-run-port holds \"x\""
+
+echo "a recorded port that another named run's home also records is refused"
+cp "$home/.cowork-factory-eng5500/dev-run-port" "$home/.cowork-factory-devruns/dev-run-port"
+run_named devruns
+refused "$home/.cowork-factory-devruns/dev-run-port names port $(cat "$home/.cowork-factory-eng5500/dev-run-port"), which another named run's home also records"
+printf '%s\n' "$devruns_port" >"$home/.cowork-factory-devruns/dev-run-port"
+
+echo "a named run with every port recorded by others is refused"
+for ((port = 26867; port <= 26899; port++)); do
+  mkdir -p "$home/.cowork-factory-full$port"
+  printf '%s\n' "$port" >"$home/.cowork-factory-full$port/dev-run-port"
+done
+run_named latecomer
+refused "every port from 26867 to 26899 is recorded by another named run or in use"
+expect "makes no home for it" test ! -e "$home/.cowork-factory-latecomer"
+rm -rf "$home"/.cowork-factory-full*
 
 echo
 if ((failures)); then

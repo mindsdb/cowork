@@ -771,6 +771,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "사용량 요약",
+      "title": "사용량 요약 내보내기",
+      "line": "지금까지 매일의 Factory 기록을 담은 .zip 파일입니다: 시간, 비용, 요청과 답변. 대화 기록과 코드는 포함하지 않습니다.",
+      "button": "내보내기…",
+      "exporting": "내보내는 중…",
+      "waits": "Cowork가 다시 연결될 때까지 내보내기를 기다립니다.",
+      "failed": "사용량 요약을 내보내지 못했습니다. 다시 시도하세요.",
+      "missing": "이 Cowork 서비스는 아직 사용량 요약을 내보낼 수 없습니다.",
+      "unavailable": "이 앱에서는 파일을 저장할 수 없습니다. 컴퓨터의 Cowork에서 내보내세요."
+    },
     "states": {
       "reconnecting": "다시 연결하는 중… {time} 기준",
       "stale": "새로 고칠 수 없습니다. {time} 기준입니다.",
@@ -781,6 +792,19 @@
   },
   "agent": {
     "position": "에이전트 {position}/{total}",
+    "waitingOnYou": "답변 대기 중",
+    "signOffStep": {
+      "name": "승인",
+      "open": "승인, 답변 대기 중. 승인을 엽니다.",
+      "signedOff": "승인함 {time}"
+    },
+    "continue": {
+      "label": "{agent} 계속",
+      "head": "{time}에 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
+      "line": "계속을 누르면 승인 시 보내는 줄을 {agent}에 보내 다음 차례를 시작하게 합니다.",
+      "button": "계속",
+      "failed": "계속이 {agent}에 닿지 않았습니다. 다시 시도하세요."
+    },
     "messages": "메시지",
     "terminalUnavailable": "이 에이전트의 터미널을 사용할 수 없습니다.",
     "openFailed": "이 에이전트를 열 수 없습니다.",
@@ -1160,6 +1184,10 @@
       "laterHarness": "이 환경으로 트레이를 보내는 기능은 이후 빌드에서 제공됩니다"
     },
     "reasons": {
+      "no_coordinator": "이 Cowork 프로젝트에서 실행 중인 코디네이터가 없습니다.",
+      "message_too_long": "서식을 적용한 메시지가 수신 한도를 초과했습니다. 메모를 줄이고 다시 시도하세요.",
+      "queue_full": "엔진에 이미 20개의 지시가 대기 중입니다. 메모가 트레이로 돌아왔습니다.",
+      "engine_unavailable": "엔진이 메모를 받지 못했습니다. 다시 시도하세요.",
       "needs_you": "보내지 않음: {agent} 에이전트가 응답을 기다립니다. 요청에 응답한 뒤 메모를 다시 보내세요.",
       "unsent_text": "{agent}에 보내지 않은 텍스트나 열린 메뉴가 있을 수 있습니다",
       "input_not_clear": "보내지 않음: {agent}에서 메뉴나 대화 상자를 닫고, Ctrl+U를 한 번 이상 입력이 빌 때까지 누른 뒤 Backspace를 한 번 누르고, 메시지를 보내세요. vim에서는 G, A를 누른 뒤 모두 삽입 모드에서 하세요. 그런 다음 메모를 다시 보내세요.",

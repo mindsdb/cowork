@@ -707,6 +707,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Nutzungsübersicht",
+      "title": "Nutzungsübersicht exportieren",
+      "line": "Eine .zip-Datei Ihrer Factory-Aufzeichnungen für jeden bisherigen Tag: Zeit, Kosten, Rückfragen und Antworten. Keine Transkripte und kein Code.",
+      "button": "Exportieren…",
+      "exporting": "Wird exportiert…",
+      "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
+      "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
+      "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
+    },
     "states": {
       "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
       "stale": "Aktualisierung fehlgeschlagen. Stand {time}.",
@@ -717,6 +728,19 @@
   },
   "agent": {
     "position": "Agent {position} von {total}",
+    "waitingOnYou": "Wartet auf Sie",
+    "signOffStep": {
+      "name": "Freigabe",
+      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "signedOff": "Freigegeben {time}"
+    },
+    "continue": {
+      "label": "{agent} fortsetzen",
+      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
+      "button": "Fortfahren",
+      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
+    },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
@@ -1096,6 +1120,10 @@
       "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
+      "no_coordinator": "Für dieses Cowork-Projekt läuft kein Koordinator.",
+      "message_too_long": "Die formatierte Nachricht ist für den Empfänger zu lang. Kürzen Sie die Notizen und versuchen Sie es erneut.",
+      "queue_full": "Die Engine hat bereits 20 Anweisungen in der Warteschlange. Ihre Notizen sind wieder in der Ablage.",
+      "engine_unavailable": "Die Engine konnte die Notizen nicht annehmen. Versuchen Sie es erneut.",
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü",
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",

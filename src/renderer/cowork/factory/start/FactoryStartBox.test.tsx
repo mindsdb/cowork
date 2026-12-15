@@ -6,7 +6,7 @@ import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
-import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
+import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
 import { readPage, type PageDetail } from '../library/pages';
 import { workItem } from '../inbox/inboxFixtures';
@@ -1244,7 +1244,7 @@ it("starts on another harness after Anton's refusal reopens the ask, and names t
   expect(await row.findByText(refused)).toBeVisible();
   expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
   expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
-  expect(row.getByRole('button', { name: 'Details' })).toBeVisible();
+  expect(row.getByRole('button', { name: /^Details / })).toBeVisible();
   /* A reload empties the refusals the window kept, so the Start box names
      the refusal from the reopened ask's reason alone. A pick off Anton
      drops it, and Start answers the reopened ask with that pick. */
@@ -1594,6 +1594,26 @@ describe('Update it with an agent', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalled());
   }
+
+  it('opens an answered tray start line on its project and waits for Start', async () => {
+    render(<FactoryWindow startTab={{}} />);
+    fireEvent.change(description(), { target: { value: 'Draft for another project' } });
+    const confirmReplace = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const target = { projectId: beta.id, text: 'Document the login race', confirmReplace };
+    await act(async () => { requestTrayStart(target); });
+    expect(description()).toHaveValue('Draft for another project');
+    expect(project()).toHaveValue(alpha.id);
+    await act(async () => { requestTrayStart(target); });
+    expect(confirmReplace).toHaveBeenCalledTimes(2);
+    expect(description()).toHaveValue('Document the login race');
+    expect(project()).toHaveValue(beta.id);
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalled();
+    await startDocs();
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: 'Document the login race' });
+    expect(sentBody()).not.toHaveProperty('update_page_id');
+    expect(sentBody()).not.toHaveProperty('work_item_id');
+  });
 
   it('opens the Start tab with the page’s address typed in on its project, and sends nothing until Start', async () => {
     render(<FactoryWindow />);
