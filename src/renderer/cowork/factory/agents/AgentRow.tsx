@@ -341,9 +341,10 @@ export function AgentRow({
 
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
-  const second = Boolean(watch || mindsHubAccess || tools || line || page || artifacts.length > 0 || resumeFailed || records
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || line || page || artifacts.length > 0 || resumeFailed || records
     || costNotesShow(cell) || stopAnswered || hasMailStatus(agent) || queued);
   const detail = second ? <>
+    {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
@@ -412,6 +413,11 @@ function NarrowDrops({ step, children }: { step: 1 | 2 | 3; children: ReactNode 
   return <span className="factory-agents__drops" data-drop={step}>{children}</span>;
 }
 
+function CodexTelemetryWarning() {
+  const { t } = useTranslation('factory');
+  return <span className="factory-agents__line text-warning-text">{t('health.telemetry.codex_not_arriving')}</span>;
+}
+
 export interface AttemptRowProps {
   rowRef?: Ref<HTMLDivElement>;
   attempt: AgentsAttempt;
@@ -452,6 +458,7 @@ export function AttemptRow({ rowRef, attempt, stepTitle, end, listId, cost, show
         {end?.note && <span className="factory-agents__step-text">{t('attempts.note', { note: end.note })}</span>}
       </span>
     </>}
+    detail={agent.codex_telemetry_missing && <CodexTelemetryWarning />}
     time={null}
     trailing={<>
       <span className="factory-agents__buttons">
@@ -503,7 +510,7 @@ export function CoordinatorRow({
   const projectWords = project ? t('coordinator.project', { name: project }) : null;
   const picks = harnessModel(t, agent, models);
   const title = inbox('agents.coordinator');
-  const second = Boolean(watch || mindsHubAccess || line || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || line || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
@@ -537,6 +544,7 @@ export function CoordinatorRow({
         {onOpen && <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
       </span>}
     detail={second ? <>
+      {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
       {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
       {line && <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>}

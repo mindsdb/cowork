@@ -404,6 +404,30 @@ describe('the Agents list', () => {
     }
   });
 
+  it('shows and clears missing Codex telemetry on the affected rows while Show cost is off', async () => {
+    const message = 'Codex telemetry not arriving';
+    state.sessions = [
+      agent('coord', null, { flow_agent: 'coordinator', harness: 'codex_tab' }),
+      agent('build', workItemUuid(1), { harness: 'codex_tab', group: 'idle', state: 'idle', line_code: null }),
+      agent('other', workItemUuid(2), { harness: 'codex_tab' }),
+    ];
+    await loaded();
+    await openStream();
+    expect(saved.show_cost).toBe(false);
+    expect(screen.queryByText(message)).toBeNull();
+
+    // The sidecar notifies the window when the deadline expires, even if the quiet tab sends no further hook.
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: agent.session_id !== 'other' }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    expect(await within(row('coord')).findByText(message)).toBeVisible();
+    expect(within(row('build')).getByText(message)).toBeVisible();
+    expect(within(row('other')).queryByText(message)).toBeNull();
+
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: false }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
+
   it("shows each row's kind, its state and one time, its step, its chips and its state line, and never its work item", async () => {
     state.open_asks = [ask('a1', { session_id: 'n1' }), ask('a2', { session_id: 'n1' }),
       ask('a3', { session_id: 'n2', state: 'answered' })];
@@ -749,6 +773,26 @@ describe("the Agents list's steps and their earlier attempts", () => {
     });
   }
   const attemptsButton = (name: string) => within(row('n1')).getByRole('button', { name });
+
+  it('keeps an earlier Codex attempt’s telemetry warning on its own row when Show cost is off', async () => {
+    reruns();
+    serveHistory();
+    const message = 'Codex telemetry not arriving';
+    state.sessions = state.sessions.map(agent => agent.session_id === 'b2'
+      ? { ...agent, harness: 'codex_tab', codex_telemetry_missing: true } : agent);
+    await loaded();
+    await openStream();
+    expect(saved.show_cost).toBe(false);
+    expect(screen.queryByText(message)).toBeNull();
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    expect(within(row('b2')).getByText(message)).toBeVisible();
+    expect(within(row('n1')).queryByText(message)).toBeNull();
+    expect(within(row('b1')).queryByText(message)).toBeNull();
+
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: false }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
 
   it('shows one row for a step that ran three times, with its earlier attempts behind a button that starts closed', async () => {
     reruns();
