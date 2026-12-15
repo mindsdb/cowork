@@ -706,6 +706,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "用量摘要",
+      "title": "导出用量摘要",
+      "line": "一个 .zip 文件，包含你到目前为止每天的 Factory 记录：时间、费用、询问和回答。不含对话记录，也不含代码。",
+      "button": "导出…",
+      "exporting": "正在导出…",
+      "waits": "导出会等到 Cowork 重新连接。",
+      "failed": "无法导出用量摘要。请重试。",
+      "missing": "此 Cowork 服务暂时无法导出用量摘要。",
+      "unavailable": "此应用无法保存文件。请在电脑上的 Cowork 中导出。"
+    },
     "states": {
       "reconnecting": "正在重新连接… 截至 {time}",
       "stale": "无法刷新。截至 {time}。",
@@ -716,6 +727,19 @@
   },
   "agent": {
     "position": "第 {position} 个智能体，共 {total} 个",
+    "waitingOnYou": "等待你的答复",
+    "signOffStep": {
+      "name": "签核",
+      "open": "签核，等待你的答复。打开签核。",
+      "signedOff": "已签核 {time}"
+    },
+    "continue": {
+      "label": "继续 {agent}",
+      "head": "你在 {time} 签核了，{agent} 还没有开始下一轮。",
+      "line": "继续会向 {agent} 发送签核时发送的那一行，让它开始下一轮。",
+      "button": "继续",
+      "failed": "继续没有送达 {agent}。请重试。"
+    },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
     "openFailed": "无法打开此智能体。",

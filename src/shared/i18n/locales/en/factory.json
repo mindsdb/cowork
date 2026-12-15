@@ -706,6 +706,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Usage summary",
+      "title": "Export a usage summary",
+      "line": "A .zip of your Factory records for every day so far: time, cost, asks and answers. No transcripts and no code.",
+      "button": "Export…",
+      "exporting": "Exporting…",
+      "waits": "The export waits until Cowork reconnects.",
+      "failed": "Couldn’t export the usage summary. Try again.",
+      "missing": "This Cowork service can’t export a usage summary yet.",
+      "unavailable": "This app can’t save files. Export from Cowork on your computer."
+    },
     "states": {
       "reconnecting": "Reconnecting… as of {time}",
       "stale": "Couldn’t refresh. As of {time}.",
@@ -716,6 +727,19 @@
   },
   "agent": {
     "position": "Agent {position} of {total}",
+    "waitingOnYou": "Waiting on you",
+    "signOffStep": {
+      "name": "Sign-off",
+      "open": "Sign-off, waiting on you. Open the sign-off.",
+      "signedOff": "Signed off {time}"
+    },
+    "continue": {
+      "label": "Continue {agent}",
+      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
+      "button": "Continue",
+      "failed": "Continue didn’t reach {agent}. Try again."
+    },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
     "openFailed": "Couldn’t open this agent.",

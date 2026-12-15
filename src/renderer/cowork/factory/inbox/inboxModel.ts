@@ -203,6 +203,8 @@ export interface TodayTotals {
   usd_priced: number;
   unpriced_requests: number;
   working_seconds: number;
+  /* The listed agents whose cost is unavailable, so the total leaves them out. */
+  agents_without_cost: number;
 }
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
@@ -601,6 +603,7 @@ function todayTotals(value: unknown): TodayTotals {
     usd_priced: number(row.usd_priced),
     unpriced_requests: number(row.unpriced_requests),
     working_seconds: number(row.working_seconds),
+    agents_without_cost: number(row.agents_without_cost),
   };
 }
 

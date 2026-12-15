@@ -143,7 +143,7 @@ function steps(): InboxSnapshot {
     ],
     /* The totals count from the local midnight before the page's load, as the sidecar's do. */
     today: { since: new Date(new Date(LOADED).setHours(0, 0, 0, 0)).toISOString(), usd_priced: 5_620_000, unpriced_requests: 0,
-      working_seconds: 147 * 60 },
+      working_seconds: 147 * 60, agents_without_cost: 0 },
   });
 }
 
@@ -178,7 +178,7 @@ export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
       })],
       session_costs: [{ session_id: 'codex-cost', usd_priced: 210_000, unpriced_requests: 1, usd_list: null,
         working_seconds: 1860, served_by: [], cost_unavailable: false }],
-      today: { since: ago(720), usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860 },
+      today: { since: ago(720), usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860, agents_without_cost: 0 },
     });
   }
   if (which === 'mail') {

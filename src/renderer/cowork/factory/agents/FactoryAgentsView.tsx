@@ -371,7 +371,8 @@ export function FactoryAgentsView({
   const today = snapshot?.today;
   const total = showCost && today && totalsAreToday(today, now)
     ? [todayTotal(t, dollars(today.usd_priced), hoursAndMinutes(inbox, today.working_seconds)),
-      today.unpriced_requests > 0 ? t('cost.unpriced', { count: today.unpriced_requests }) : null]
+      today.unpriced_requests > 0 ? t('cost.unpriced', { count: today.unpriced_requests }) : null,
+      today.agents_without_cost > 0 ? t('cost.noCost', { count: today.agents_without_cost }) : null]
     : null;
 
   const groups = workItemGroups(rows, entries, { work_item_id: workItem, harness }, view, reveal?.id);

@@ -12,7 +12,8 @@
 import { type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { flowFor } from '../flow';
-import { agentRuns, type InboxAgent, type InboxEntry } from './inboxModel';
+import type { FactoryAsk } from '../asks/types';
+import { agentRuns, type AgentHarness, type InboxAgent, type InboxEntry } from './inboxModel';
 import { openedHandoff } from './workItemView';
 
 type ControlEntry = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
@@ -72,6 +73,45 @@ function signOffAnswer(events: readonly WorkItemEvent[], sessionId: string): Sig
     (`sign_off_required`). */
 export function signedOff(events: readonly WorkItemEvent[], sessionId: string): boolean {
   return signOffAnswer(events, sessionId) !== undefined;
+}
+
+/** When the user signed `sessionId` off: the time of the answer that
+    signedOff reads, or null while the agent isn't signed off. */
+export function signedOffAt(events: readonly WorkItemEvent[], sessionId: string): string | null {
+  return signOffAnswer(events, sessionId)?.answered.at ?? null;
+}
+
+/* The harnesses Cowork has a sender of the Sign off line for: desktop main
+   types it into a Claude Code or Codex tab, and the sidecar gives it to a
+   Codex engine agent (LINE_HARNESSES in cowork-server's
+   cowork/factory/sign_off_line.py). An Anton agent's Sign off offers the
+   next agent instead (handoffs.sign_off_successor). */
+const LINE_HARNESSES: ReadonlySet<AgentHarness> = new Set<AgentHarness>(['claude_code', 'codex_tab', 'codex_engine']);
+
+/* The agents whose own work always goes on after their Sign off: Review's
+   Ask for reviews and PR review's Post. An answer recorded before the
+   sidecar marked `continue_line` still continues them. */
+const GOES_ON_AFTER_SIGN_OFF: ReadonlySet<string> = new Set<FlowAgent>(['review', 'pr_review']);
+
+/** The agent Continue reads: its session, harness, flow agent and state. */
+export type ContinueAgent = Pick<InboxAgent, 'session_id' | 'harness' | 'flow_agent' | 'state'>;
+
+/**
+ * Whether the agent's page offers Continue: the user signed the agent off
+ * (signOffAnswer), its work goes on after the sign-off (the answer's
+ * `continue_line`, or Review and PR review on an answer from before the
+ * mark), Cowork has a sender of the line for its harness, no sign-off ask
+ * of the agent is open, the agent still stands at its Sign-off step, and
+ * it sits idle with no turn running. Continue never answers an ask: it
+ * shows only after the answer is on record.
+ */
+export function continueDue(events: readonly WorkItemEvent[], agent: ContinueAgent, step: string | null,
+  openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[]): boolean {
+  if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle' || step !== 'sign_off') return false;
+  if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'sign_off')) return false;
+  const signOff = signOffAnswer(events, agent.session_id);
+  if (!signOff) return false;
+  return signOff.answered.data.continue_line === true || GOES_ON_AFTER_SIGN_OFF.has(agent.flow_agent);
 }
 
 /* The hand-off kinds that hand an agent's work on: the agent after it, a

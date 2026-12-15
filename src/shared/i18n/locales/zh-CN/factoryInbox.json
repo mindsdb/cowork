@@ -451,9 +451,8 @@
     "agentCount": "{count, plural, other {# 个智能体}}",
     "views": "工作项视图",
     "overview": "概览",
-    "panel": "工作项面板",
-    "panelToggle": "侧边面板",
-    "today": "今天",
+    "rightHalf": "等待你的事项、智能体、调查结果和详细信息",
+    "cardsToggle": "详细信息",
     "findingsFailed": "无法加载此工作项的发现。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
@@ -463,11 +462,27 @@
       "todo": "待办"
     },
     "groupDone": "已完成",
+    "rowState": {
+      "waiting": "等待你的答复",
+      "working": "工作中",
+      "signed_off": "已签核 {time}",
+      "idle": "空闲",
+      "done": "已完成",
+      "stopped": "已停止",
+      "failed": "失败"
+    },
     "cards": {
       "description": "描述",
+      "findings": "调查结果",
       "properties": "属性",
       "steps": "步骤",
       "cost": "时间和成本"
+    },
+    "findings": {
+      "list": "调查结果笔记，最新的在前",
+      "today": "今天 {time}",
+      "rowBy": "{title}，{agent} 写的调查结果笔记，{date}",
+      "row": "{title}，调查结果笔记，{date}"
     },
     "properties": {
       "due": "截止",
