@@ -1,15 +1,7 @@
 {
-  "src/main/server-os.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/main/server-process.real-listeners.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/renderer/MobileShellRoot.test.tsx": {
@@ -350,41 +342,18 @@
   },
   "src/renderer/cowork/components/artifact/ArtifactViewer.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 9
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 5
+      "count": 1
     },
     "react-hooks/refs": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 12
-    }
-  },
-  "src/renderer/cowork/components/artifact/ArtifactViewer.lateChange.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
+      "count": 3
     }
   },
   "src/renderer/cowork/components/artifact/LiveAppPreview.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/artifact/ViewerSidePanel.jsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
-  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.js": {
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
@@ -393,9 +362,6 @@
     }
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -419,22 +385,11 @@
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
-    "react-hooks/immutability": {
-      "count": 4
-    },
     "react-hooks/refs": {
-      "count": 6
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/quickEdit/useQuickEdit.js": {
@@ -447,55 +402,12 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/usePresence.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewCheckTarget.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewDiagnostics.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewFit.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewReloadTransition.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewView.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/workspace/ArtifactComparison.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/components/artifact/workspace/ArtifactHtmlVisualEditor.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/workspace/LiveEditPanel.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/workspace/useArtifactWorkspace.js": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -568,12 +480,6 @@
     }
   },
   "src/renderer/cowork/components/doc/DocCanvas.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -583,24 +489,6 @@
   },
   "src/renderer/cowork/components/doc/DocPane.jsx": {
     "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/components/doc/DocTabs.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/doc/DocVersions.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/doc/EditableText.jsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -879,11 +767,6 @@
       "count": 1
     }
   },
-  "src/renderer/lib/viewSession.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/renderer/pages/arcade/OnboardingScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -900,9 +783,6 @@
   "src/renderer/platform/host.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/renderer/vite.config.ts": {
