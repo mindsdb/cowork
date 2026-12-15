@@ -563,6 +563,7 @@
     "balanceShortPaying": "Saldo · pagando",
     "balanceEmpty": "Saldo vacío",
     "balanceUseOff": "El uso del saldo está desactivado",
+    "balanceUnknown": "No se pudo comprobar el saldo",
     "useBalance": "Usar saldo",
     "noLimits": "Sin límites de uso",
     "loading": "Cargando el uso",
@@ -603,8 +604,8 @@
       "body": "El uso volverá a mostrarse cuando se pueda leer.",
       "tryAgain": "Reintentar"
     },
-    "mixedBlockedNote": "{model} no puede ejecutarse hasta que agregues fondos. {other} sigue funcionando.",
-    "mixedBlockedBalanceOffNote": "{model} no puede ejecutarse mientras el uso del saldo esté desactivado. {other} sigue funcionando.",
+    "mixedBlockedNote": "{model} no puede ejecutarse hasta que agregues fondos. Puedes seguir usando {other} por separado.",
+    "mixedBlockedBalanceOffNote": "{model} no puede ejecutarse mientras el uso del saldo esté desactivado. Puedes seguir usando {other} por separado.",
     "addFunds": "Agregar fondos"
   }
 }

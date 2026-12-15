@@ -563,6 +563,7 @@
     "balanceShortPaying": "Solde · en cours",
     "balanceEmpty": "Solde épuisé",
     "balanceUseOff": "L’utilisation du solde est désactivée",
+    "balanceUnknown": "Impossible de vérifier le solde",
     "useBalance": "Utiliser le solde",
     "noLimits": "Aucune limite d'utilisation",
     "loading": "Chargement de l'utilisation",
@@ -603,8 +604,8 @@
       "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
       "tryAgain": "Réessayer"
     },
-    "mixedBlockedNote": "{model} ne peut pas s'exécuter tant que vous n'avez pas ajouté de fonds. {other} continue.",
-    "mixedBlockedBalanceOffNote": "{model} ne peut pas s'exécuter tant que l'utilisation du solde est désactivée. {other} continue.",
+    "mixedBlockedNote": "{model} ne peut pas s'exécuter tant que vous n'avez pas ajouté de fonds. Vous pouvez toujours utiliser {other} séparément.",
+    "mixedBlockedBalanceOffNote": "{model} ne peut pas s'exécuter tant que l'utilisation du solde est désactivée. Vous pouvez toujours utiliser {other} séparément.",
     "addFunds": "Ajouter des fonds"
   }
 }

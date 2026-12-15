@@ -563,6 +563,7 @@
     "balanceShortPaying": "잔액 · 결제 중",
     "balanceEmpty": "잔액 없음",
     "balanceUseOff": "잔액 사용이 꺼져 있습니다",
+    "balanceUnknown": "잔액을 확인하지 못했습니다",
     "useBalance": "잔액 사용",
     "noLimits": "사용 한도 없음",
     "loading": "사용량을 불러오는 중",
@@ -603,8 +604,8 @@
       "body": "사용량을 읽을 수 있게 되면 다시 표시됩니다.",
       "tryAgain": "다시 시도"
     },
-    "mixedBlockedNote": "잔액을 충전할 때까지 {model}을(를) 실행할 수 없습니다. {other}은(는) 계속 실행됩니다.",
-    "mixedBlockedBalanceOffNote": "잔액 사용이 꺼져 있는 동안 {model}을(를) 실행할 수 없습니다. {other}은(는) 계속 실행됩니다.",
+    "mixedBlockedNote": "잔액을 충전할 때까지 {model}을(를) 실행할 수 없습니다. {other}은(는) 계속 따로 사용할 수 있습니다.",
+    "mixedBlockedBalanceOffNote": "잔액 사용이 꺼져 있는 동안 {model}을(를) 실행할 수 없습니다. {other}은(는) 계속 따로 사용할 수 있습니다.",
     "addFunds": "잔액 충전"
   }
 }

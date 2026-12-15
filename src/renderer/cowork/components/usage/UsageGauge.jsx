@@ -65,11 +65,7 @@ function useGaugeCopy() {
     if (gauge.state === 'loading') return { title: t('usageGauge.loading'), sub: '' };
     if (gauge.state === 'error') return { title: t('usageGauge.error.title'), sub: '' };
     // Nothing can pay for the next task: say so, never "paying from your balance".
-    if (gauge.willStop && (gauge.reason === 'no_allowance' || (gauge.reason === 'outside_plan' && gauge.cantPayKnown))) {
-      return { title: t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
-    }
-    // The wallet's state is unknown: name the model, and claim nothing about the balance.
-    if (gauge.willStop && gauge.reason === 'outside_plan') return { title: reasonLine(gauge), sub: '' };
+    if (gauge.willStop && gauge.reason !== 'limit_spent') return { title: cantPayTitle(gauge), sub: reasonLine(gauge) };
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
       return {
@@ -87,6 +83,11 @@ function useGaugeCopy() {
       sub: gauge.showTime ? t('usageGauge.moreAvailableAt', { time: gauge.time }) : '',
     };
   };
+  /* Only the balance could pay, and it doesn't: why, or that it isn't known. */
+  function cantPayTitle(gauge) {
+    if (gauge.balanceUnknown) return t('usageGauge.balanceUnknown');
+    return t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty');
+  }
   function reasonLine(gauge) {
     if (gauge.reason === 'no_allowance') return t('usageGauge.reason.noAllowance');
     if (gauge.reason === 'outside_plan') {
@@ -110,12 +111,12 @@ function useGaugeCopy() {
     const model = names(gauge.paidModels);
     if (gauge.mixedBlocked) return t('usageGauge.reason.mixedBlocked', { model });
     // Unknown whether the balance can pay: say only that the plan doesn't cover it.
-    if (!gauge.balanceCanPay && !gauge.cantPayKnown) {
+    if (gauge.balanceUnknown) {
       return reasonLine({ ...gauge, reason: 'outside_plan' });
     }
     return t(gauge.tier === 'free' ? 'usageGauge.reason.mixedFree' : 'usageGauge.reason.mixedPlan', { model });
   }
-  return { t, left, windowName, summary, reasonLine, mixedLine, names, amount, showsMoney };
+  return { t, left, windowName, summary, cantPayTitle, reasonLine, mixedLine, names, amount, showsMoney };
 }
 
 /* The icon: the tighter limit as a ring, with a "$" badge while the balance
@@ -213,7 +214,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   // Nothing can run the next task, or one side of a comparison.
   const stops = gauge.willStop || gauge.mixedBlocked;
   let source;
-  if (outside && gauge.willStop && gauge.cantPayKnown) source = t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty');
+  if (gauge.willStop && (outside || (gauge.mode === 'balance' && gauge.balanceUnknown))) source = copy.cantPayTitle(gauge);
   else if (gauge.source === 'mixed') source = t(gauge.tier === 'free' ? 'usageGauge.source.freeAndBalance' : 'usageGauge.source.planAndBalance', { tier: gauge.tier });
   else if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
   else if (gauge.source === 'plan') source = t('usageGauge.source.plan', { tier: gauge.tier });
@@ -277,7 +278,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           {t(gauge.balanceUseOff ? 'usageGauge.mixedBlockedBalanceOffNote' : 'usageGauge.mixedBlockedNote', { model: copy.names(gauge.paidModels), other: copy.names(gauge.coveredModels) })}
         </div>
       )}
-      {stops && copy.showsMoney && askLine && (
+      {stops && gauge.cantPayKnown && copy.showsMoney && askLine && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
           {t(askLine)}
         </div>

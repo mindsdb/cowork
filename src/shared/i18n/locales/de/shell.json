@@ -563,6 +563,7 @@
     "balanceShortPaying": "Guthaben · zahlt",
     "balanceEmpty": "Guthaben leer",
     "balanceUseOff": "Guthabennutzung ist deaktiviert",
+    "balanceUnknown": "Guthaben konnte nicht geprüft werden",
     "useBalance": "Guthaben nutzen",
     "noLimits": "Keine Nutzungslimits",
     "loading": "Nutzung wird geladen",
@@ -603,8 +604,8 @@
       "body": "Die Nutzung wird wieder angezeigt, sobald sie gelesen werden kann.",
       "tryAgain": "Erneut versuchen"
     },
-    "mixedBlockedNote": "{model} kann erst laufen, wenn Sie Guthaben aufladen. {other} läuft weiter.",
-    "mixedBlockedBalanceOffNote": "{model} kann nicht laufen, solange die Guthabennutzung aus ist. {other} läuft weiter.",
+    "mixedBlockedNote": "{model} kann erst laufen, wenn Sie Guthaben aufladen. Sie können {other} weiterhin separat verwenden.",
+    "mixedBlockedBalanceOffNote": "{model} kann nicht laufen, solange die Guthabennutzung aus ist. Sie können {other} weiterhin separat verwenden.",
     "addFunds": "Guthaben aufladen"
   }
 }

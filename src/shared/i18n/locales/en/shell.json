@@ -563,6 +563,7 @@
     "balanceShortPaying": "Balance · paying",
     "balanceEmpty": "Balance empty",
     "balanceUseOff": "Balance use is off",
+    "balanceUnknown": "Couldn't check the balance",
     "useBalance": "Use balance",
     "noLimits": "No usage limits",
     "loading": "Loading usage",
@@ -603,8 +604,8 @@
       "body": "Usage shows again once it can be read.",
       "tryAgain": "Try again"
     },
-    "mixedBlockedNote": "{model} can't run until funds are added. {other} still runs.",
-    "mixedBlockedBalanceOffNote": "{model} can't run while balance use is off. {other} still runs.",
+    "mixedBlockedNote": "{model} can't run until funds are added. You can still use {other} separately.",
+    "mixedBlockedBalanceOffNote": "{model} can't run while balance use is off. You can still use {other} separately.",
     "addFunds": "Add funds"
   }
 }

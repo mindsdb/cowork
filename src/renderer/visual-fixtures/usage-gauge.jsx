@@ -44,6 +44,8 @@ const CASES = [
   { label: 'Compare, both models outside the plan, balance paying', usage: read({ plan: plan('free', 10, 10), balance: balance(18.6) }), models: [{ id: 'opus', coveredByTier: 'pro' }, { id: 'gpt-sol', coveredByTier: 'pro' }] },
   { label: 'Compare, one model on the allowance and one on an empty balance', usage: read({ plan: plan('free', 10, 10), balance: balance(0) }), models: [{ id: 'air', coveredByTier: 'free' }, { id: 'opus', coveredByTier: 'pro' }] },
   { label: 'No free allowance, balance empty', usage: read({ plan: { tier: 'free', status: 'active', windows: [] }, freeTokens: { limit: 0, remaining: 0 }, balance: balance(0) }) },
+  { label: 'Free, model outside the plan, balance unknown', usage: read({ plan: plan('free', 10, 10), balance: null, walletCanConsume: null }), model: 'opus', coveredByTier: 'pro' },
+  { label: 'No free allowance, balance unknown', usage: read({ plan: { tier: 'free', status: 'active', windows: [] }, freeTokens: { limit: 0, remaining: 0 }, balance: null, walletCanConsume: null }) },
   { label: 'Loading', usage: null },
 ];
 

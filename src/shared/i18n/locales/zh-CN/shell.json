@@ -563,6 +563,7 @@
     "balanceShortPaying": "余额 · 支付中",
     "balanceEmpty": "余额已用完",
     "balanceUseOff": "余额使用已关闭",
+    "balanceUnknown": "无法确认余额",
     "useBalance": "使用余额",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
@@ -603,8 +604,8 @@
       "body": "能够读取后会再次显示用量。",
       "tryAgain": "重试"
     },
-    "mixedBlockedNote": "充值前{model}无法运行。{other}仍会运行。",
-    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。{other}仍会运行。",
+    "mixedBlockedNote": "充值前{model}无法运行。你仍可单独使用{other}。",
+    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。你仍可单独使用{other}。",
     "addFunds": "充值"
   }
 }

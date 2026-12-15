@@ -146,8 +146,11 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const limitTone = !tightest ? 'ok'
     : reason === 'outside_plan' || (balancePays && spent) ? 'quiet'
       : limitToneOf(tightest.fractionLeft, { carried });
-  const balanceTone = balanceUseOff ? 'danger' : balanceToneOf(usage);
-  const tone = reason !== null ? balanceTone : limitTone;
+  // Neither funded nor known empty, as after a failed account read: no alarm about the balance.
+  const balanceUnknown = !canPay && !cantPayKnown;
+  const balanceTone = balanceUseOff ? 'danger' : balanceUnknown ? 'quiet' : balanceToneOf(usage);
+  // A used-up limit is known whatever the balance is, so it keeps its own colour then.
+  const tone = reason === null || (reason === 'limit_spent' && balanceUnknown) ? limitTone : balanceTone;
   const time = tightest && tightest.fractionLeft <= GAUGE_LOW_FRACTION ? formatResetTime(tightest.resetsAt, now) : null;
 
   return {
@@ -170,8 +173,7 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     mixed,
     // Nothing pays, and the read says so: the wallet is known empty, or balance use is off.
     cantPayKnown,
-    // The balance can take the next task (known funded, or auth's yes for a member).
-    balanceCanPay: canPay,
+    balanceUnknown,
     // One side of a mixed run can't start while the other still can. With a
     // used-up limit neither side runs: that is a full stop, not a mixed one.
     mixedBlocked: mixed && !spent && !canPay && cantPayKnown,

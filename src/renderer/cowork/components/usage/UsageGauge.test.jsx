@@ -505,7 +505,7 @@ describe('A model outside the plan, Add funds, and comparisons', () => {
   it('says which side cannot run, and offers Add funds, when the balance is empty in a mixed comparison', async () => {
     renderRail(freeRead({ weekUsed: 60, usd: 0 }), compare(AIR, OPUS));
     await open();
-    expect(await screen.findByText("Claude Opus 5.5 can't run until funds are added. MindsHub Air still runs.")).toBeInTheDocument();
+    expect(await screen.findByText("Claude Opus 5.5 can't run until funds are added. You can still use MindsHub Air separately.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
   });
 
@@ -521,18 +521,47 @@ describe('A model outside the plan, Add funds, and comparisons', () => {
     expect(screen.getByRole('button', { name: /^Usage:/ }).getAttribute('aria-label')).not.toMatch(/Claude Opus 5\.5/);
     await open();
     expect(await screen.findByText(/^Tasks pause until/)).toBeInTheDocument();
-    expect(screen.queryByText(/still runs/)).toBeNull();
+    expect(screen.queryByText(/You can still use/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
   });
 
-  it('claims nothing about the balance when the read says nothing about the wallet', async () => {
-    const usage = { reachable: true, isBillingOwner: true, freeTokens: null, plan: null, balance: null, autoTopUp: null, walletCanConsume: null, billingAccess: null };
-    renderRail(usage, opus);
-    expect(screen.getByRole('button', { name: /^Usage:/ }).getAttribute('aria-label')).not.toMatch(/Balance empty/);
+  const unknownWallet = { reachable: true, isBillingOwner: true, freeTokens: null, plan: null, balance: null, autoTopUp: null, walletCanConsume: null, billingAccess: null };
+  const panelTitle = () => screen.findByRole('heading');
+
+  it('says the balance could not be checked, in a neutral colour, when the read says nothing about the wallet', async () => {
+    renderRail(unknownWallet, opus);
+    expect(screen.getByRole('button', { name: /^Usage:/ })).toHaveAccessibleName("Usage: Couldn't check the balance. Claude Opus 5.5 isn't in the free allowance");
+    expect(document.querySelector('.usage-gauge__coin')).toHaveClass('is-quiet');
     await open();
-    expect((await screen.findAllByText("Claude Opus 5.5 isn't in the free allowance")).length).toBeGreaterThan(0);
+    expect(await panelTitle()).toHaveTextContent("Couldn't check the balance");
+    expect(screen.getAllByText("Claude Opus 5.5 isn't in the free allowance").length).toBeGreaterThan(0);
+    expect(screen.queryByText('Balance empty')).toBeNull();
+    expect(screen.queryByText('Your Free allowance')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('does not call an unknown balance empty on pay as you go', async () => {
+    renderRail({ ...unknownWallet, freeTokens: { limit: 0, remaining: 0 } });
+    expect(screen.getByRole('button', { name: /^Usage:/ })).toHaveAccessibleName("Usage: Couldn't check the balance. This account has no free allowance");
+    expect(document.querySelector('.usage-gauge__coin')).toHaveClass('is-quiet');
+    await open();
+    expect(await panelTitle()).toHaveTextContent("Couldn't check the balance");
     expect(screen.queryByText('Balance empty')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('does not ask a member to get funds added while the balance is unknown', async () => {
+    renderRail({ ...unknownWallet, isBillingOwner: false, billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: false } }, opus);
+    await open();
+    await panelTitle();
+    expect(screen.queryByText(/Ask an admin/)).toBeNull();
+  });
+
+  it('keeps a used-up limit red, and the $ badge neutral, while the balance is unknown', () => {
+    const usage = { ...freeRead({ weekUsed: 100 }), balance: null, walletCanConsume: null };
+    renderRail(usage, compare(AIR, OPUS));
+    expect(document.querySelector('.usage-gauge__ring circle')).toHaveAttribute('stroke', 'var(--danger)');
+    expect(document.querySelector('.usage-gauge__badge')).toHaveClass('is-quiet');
   });
 
   it('names a model once when both sides of a comparison use it', async () => {

@@ -563,6 +563,7 @@
     "balanceShortPaying": "Saldo · in uso",
     "balanceEmpty": "Saldo esaurito",
     "balanceUseOff": "L’uso del saldo è disattivato",
+    "balanceUnknown": "Impossibile verificare il saldo",
     "useBalance": "Usa saldo",
     "noLimits": "Nessun limite di utilizzo",
     "loading": "Caricamento dell'utilizzo",
@@ -603,8 +604,8 @@
       "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
       "tryAgain": "Riprova"
     },
-    "mixedBlockedNote": "{model} non può essere eseguito finché non aggiungi fondi. {other} continua.",
-    "mixedBlockedBalanceOffNote": "{model} non può essere eseguito finché l'uso del saldo è disattivato. {other} continua.",
+    "mixedBlockedNote": "{model} non può essere eseguito finché non aggiungi fondi. Puoi comunque usare {other} separatamente.",
+    "mixedBlockedBalanceOffNote": "{model} non può essere eseguito finché l'uso del saldo è disattivato. Puoi comunque usare {other} separatamente.",
     "addFunds": "Aggiungi fondi"
   }
 }
