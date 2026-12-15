@@ -510,12 +510,15 @@ describe('the hosted agent page in the renderer', () => {
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
     expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"
       + "                  location.kind === 'start' ? startFocus : null)}");
-    expect(app).toContain("startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}");
+    // Both Start boxes read the coordinator's watch level and a to-do's suggestion from the Inbox snapshot.
+    expect(app).toContain("startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}>\n"
+      + "                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />\n"
+      + '              </InboxSnapshotProvider> : null}');
     // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
     expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
     // The seed goes to the Start view's draft, which only a standalone box reads.
-    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}>\n"
-      + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
+    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}>\n"
+      + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </InboxSnapshotProvider></FactoryStartColumn>;");
   });
 
   it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state, and the list its entries, so a group bar shows its work item's standing", () => {
