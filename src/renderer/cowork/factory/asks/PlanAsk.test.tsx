@@ -624,6 +624,35 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.queryByText(/^Effort for the build:/)).toBeNull();
   });
 
+  /* Debug's plan and Review's Fix plan carry plan_picks as Build's does: the
+     card shows the same two rows, under each agent's own heading and Approve
+     button, and sends them as the restart. */
+  const FIXERS = [
+    ["Debug's plan", row('debug'), 'Approve Debug’s plan?', 'Debug'],
+    ["Review's Fix plan", row('review', 'xhigh', 'fix_plan'), 'Approve Review’s fix plan?', 'Review'],
+  ] as const;
+  it.each(FIXERS)('shows the rows on %s, under its own Approve button, and sends them as the restart', async (_plan, agent, heading, name) => {
+    agentPage(suggestsHigh, { agentRow: () => agent });
+    expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    expect(ultracodeSwitch()).not.toBeChecked();
+    expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
+    expect(screen.getByText(`${name} runs at Xhigh with Ultracode on. Approve restarts it at High with Ultracode off, in the same conversation.`))
+      .toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Approve build plan' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
+  });
+
+  it.each(FIXERS)('shows no rows on %s that carries no plan_picks, and Approve sends no restart', async (_plan, agent) => {
+    agentPage(plan, { agentRow: () => agent });
+    expect(screen.queryByRole('button', { name: 'Effort for the build' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Ultracode for the build' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
+  });
+
   it('opens on what the agent runs at where the plan suggests nothing, with no tag and no restart line', () => {
     agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: null, suggested_ultracode: null } });
     expect(effortPill()).toHaveTextContent(/^Xhigh$/);
