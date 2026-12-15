@@ -19,8 +19,9 @@
  * origin.
  *
  * `originals` (optional) is filled with each data: URL put into the page's
- * own markup and the ref it replaced, so a canvas edit can save the ref
- * rather than the copy (restoreInlinedRefs).
+ * own markup, tagged with an inert fragment unique to its ref, and the text
+ * that puts that ref back, so a canvas edit saves the ref rather than the
+ * copy (restoreInlinedRefs).
  */
 
 import {
@@ -42,11 +43,34 @@ const MAX_PARALLEL_READS = 6;
 const READ_TIMEOUT_MS = 30 * 1000;
 
 // Not `@import url(...)`: the inherited CSP blocks a `data:` stylesheet anyway.
-const CSS_URL = /(?<!@import\s*)url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
+// A ref is quoted ("…" or '…') or bare, and at most 2048 characters long. A
+// bare ref can't hold `(`, a quote, whitespace or `\`, so a run of
+// `url(url(url(…` with no `)` fails at once at each start instead of
+// scanning to the end of the text: that was quadratic, and a page's own
+// <style> blocks and style attributes now go through here.
+const CSS_URL = /(?<!@import\s*)url\(\s*(?:"([^"\\\n]{0,2048})"|'([^'\\\n]{0,2048})'|([^'"()\s\\]{1,2048}))\s*\)/gi;
+// The ref and the quote it was written with, from a CSS_URL match.
+const cssUrlParts = (match) => {
+  if (match[1] !== undefined) return { quote: '"', ref: match[1] };
+  if (match[2] !== undefined) return { quote: "'", ref: match[2] };
+  return { quote: '', ref: match[3] };
+};
+// CSS longer than this keeps its url()s as written.
+const CSS_SCAN_MAX_CHARS = 2 * 1024 * 1024;
 
-// Anything with a scheme, protocol-relative, rooted, a fragment or only a
-// query is left alone; empty and query-only refs would name the page itself.
-const isRelative = (ref) => !!ref?.trim() && !/^([a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(ref.trim());
+// Anything with a scheme, protocol-relative, rooted (`/` or `\`), a fragment
+// or only a query is left alone; empty and query-only refs would name the
+// page itself.
+const isRelative = (ref) => !!ref?.trim() && !/^([a-z][a-z0-9+.-]*:|\/|\\|#|\?)/i.test(ref.trim());
+
+// What marks a data: URL the inliner put into a page's own markup, so a
+// canvas edit can put back exactly the ref it replaced (restoreInlinedRefs).
+// A fragment is inert on a data: URL: it is dropped before the bytes are
+// read.
+const INLINE_TAG = 'cowork-inline-';
+const TAGGED_DATA_URL = /data:[^\s"'()<>#]*#cowork-inline-[a-z0-9]+-\d+/g;
+const escapeAttribute = (text) => text
+  .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // `ref` resolved against `fromPath`, as a project-relative path. The base is
 // encoded so a `#`, `?` or `%` in a folder or file name stays part of the path.
@@ -112,24 +136,22 @@ const serializeSrcset = (candidates) => candidates
  * Markup read back from a frame built by inlineHtmlAssets (the visual
  * editor's edited element), with each data: URL the inliner put in turned
  * back into the ref the page wrote, so a Live edit saves `assets/logo.png`,
- * never the copy. The ref goes back attribute-escaped, as it came out of an
- * attribute. Like restoreOnlineImageUrls (onlineImageProxy.js), but keyed by
- * the one document's own map, since two artifacts can hold the same bytes
- * under different names.
+ * never the copy. Like restoreOnlineImageUrls (onlineImageProxy.js), but
+ * keyed by the one document's own map.
+ *
+ * Only a data: URL the inliner tagged is put back: each one carries a
+ * fragment unique to its ref and to this run, so two files with the same
+ * bytes go back to their own names, and a data: URL the author wrote stays
+ * as written. The map's values are already escaped for where the ref was
+ * (an attribute, or the raw text of a <style> block). One linear pass.
  * @param {string} html anything else comes back as it is
- * @param {Map<string, string> | null | undefined} originals data: URL → ref
+ * @param {Map<string, string> | null | undefined} originals tagged data: URL
+ *   → the text to write back
  * @returns {string}
  */
 export function restoreInlinedRefs(html, originals) {
-  if (typeof html !== 'string' || !originals?.size || !html.includes('data:')) return html;
-  let out = html;
-  // Longest first, so a data: URL that happens to start another is never
-  // swapped inside it.
-  const entries = [...originals].sort((a, b) => b[0].length - a[0].length);
-  for (const [dataUrl, ref] of entries) {
-    if (out.includes(dataUrl)) out = out.split(dataUrl).join(ref.replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
-  }
-  return out;
+  if (typeof html !== 'string' || !originals?.size || !html.includes(INLINE_TAG)) return html;
+  return html.replace(TAGGED_DATA_URL, (url) => (originals.has(url) ? originals.get(url) : url));
 }
 
 /**
@@ -148,7 +170,7 @@ export function restoreInlinedRefs(html, originals) {
  *   its folder; `signal` stops reads that haven't started;
  *   `chatWorkspaces: false` drops a project's `conversations/<id>/` rule,
  *   which means nothing in an artifact's folder; `originals` is filled with
- *   data: URL → the ref it replaced in the page's own markup
+ *   tagged data: URL → the text that puts back the ref it replaced
  * @returns {Promise<string>} the markup with what could be inlined, inlined
  */
 export async function inlineHtmlAssets(
@@ -163,9 +185,19 @@ export async function inlineHtmlAssets(
   // The page's own <style> blocks, before linked stylesheets become <style>
   // too: those are inlined relative to their own file, these to the page.
   const pageStyles = [...doc.querySelectorAll('style')];
-  // The first ref a data: URL stood for, so an edit saves what was written.
-  const remember = (dataUrl, ref) => {
-    if (originals && !originals.has(dataUrl)) originals.set(dataUrl, ref);
+  // With `originals`, each data: URL put into the page's own markup carries
+  // a fragment unique to its ref and where it was written ('attribute', or
+  // 'text' for a <style> block's raw text), and the map gets the text that
+  // puts the ref back there. Without it, the page gets the plain copy.
+  const runId = originals ? Math.random().toString(36).slice(2, 10) || 'x' : '';
+  const tags = new Map();
+  const tagged = (dataUrl, ref, context) => {
+    if (!originals) return dataUrl;
+    const key = `${context}\n${ref}`;
+    if (!tags.has(key)) tags.set(key, `#${INLINE_TAG}${runId}-${tags.size}`);
+    const url = dataUrl + tags.get(key);
+    originals.set(url, context === 'attribute' ? escapeAttribute(ref) : ref);
+    return url;
   };
 
   // The page's author may not be the viewer, and whatever is inlined, its
@@ -239,19 +271,36 @@ export async function inlineHtmlAssets(
     return dataUrls.get(path);
   };
 
-  // `inPage`: the CSS is the page's own (a <style> block or a `style`
-  // attribute), so each data: URL is remembered against the ref it replaced.
-  const inlineCssUrls = async (css, cssPath, { inPage = false } = {}) => {
-    const refs = [...new Set([...css.matchAll(CSS_URL)].map((m) => m[2]).filter(isRelative))];
+  // `context`: the CSS is the page's own, in a `style` attribute
+  // ('attribute') or a <style> block ('text'), so each data: URL is tagged
+  // for a canvas edit to put back. A linked stylesheet's CSS has none.
+  const inlineCssUrls = async (css, cssPath, { context = '' } = {}) => {
+    if (css.length > CSS_SCAN_MAX_CHARS) return css;
+    const matches = [...css.matchAll(CSS_URL)];
+    const refs = [...new Set(matches.map((m) => cssUrlParts(m).ref).filter(isRelative))];
     if (!refs.length) return css;
     const found = await Promise.allSettled(
       refs.map(async (ref) => [ref, await readDataUrl(resolvePath(ref, cssPath))]),
     );
-    const inlined = new Map(found.filter((r) => r.status === 'fulfilled').map((r) => r.value));
-    if (inPage) for (const [ref, dataUrl] of inlined) remember(dataUrl, ref);
+    const inlined = new Map();
+    for (const result of found) {
+      if (result.status === 'fulfilled') {
+        const [ref, dataUrl] = result.value;
+        inlined.set(ref, context ? tagged(dataUrl, ref, context) : dataUrl);
+      }
+    }
+    // Every copy counts: refuse before building a text the budget can't
+    // hold (a <style> naming one large image a thousand times).
+    let growth = 0;
+    for (const match of matches) {
+      growth += inlined.get(cssUrlParts(match).ref)?.length ?? 0;
+      if (growth > budget) throw new Error('Inline budget spent');
+    }
     // Replace inside each `url()` only, so `bg.png` can't rewrite `img/bg.png`.
-    return css.replace(CSS_URL, (whole, quote, ref) => (
-      inlined.has(ref) ? `url(${quote}${inlined.get(ref)}${quote})` : whole));
+    return css.replace(CSS_URL, (whole, ...groups) => {
+      const { quote, ref } = cssUrlParts([whole, ...groups]);
+      return inlined.has(ref) ? `url(${quote}${inlined.get(ref)}${quote})` : whole;
+    });
   };
 
   // A `srcset` with every relative candidate inlined, or null when one of
@@ -261,10 +310,10 @@ export async function inlineHtmlAssets(
     const candidates = parseSrcset(value);
     const relative = candidates.filter((c) => isRelative(c.url));
     if (!relative.length) return null;
-    const dataUrls = await Promise.all(relative.map((c) => readDataUrl(resolvePath(c.url, filePath))));
+    const dataUrls = (await Promise.all(relative.map((c) => readDataUrl(resolvePath(c.url, filePath)))))
+      .map((dataUrl, index) => tagged(dataUrl, relative[index].url, 'attribute'));
     spend(dataUrls.join(''));
     relative.forEach((c, index) => {
-      remember(dataUrls[index], c.url);
       c.url = dataUrls[index];
     });
     return serializeSrcset(candidates);
@@ -289,9 +338,9 @@ export async function inlineHtmlAssets(
       const path = resolvePath(href, filePath);
       const raw = await (await read(path)).text();
       // If its images don't fit the budget, the CSS still beats no styling.
-      let css = await inlineCssUrls(raw, path);
+      let css;
       try {
-        spend(css);
+        css = spend(await inlineCssUrls(raw, path));
       } catch {
         css = spend(raw);
       }
@@ -324,8 +373,7 @@ export async function inlineHtmlAssets(
     const src = img.getAttribute('src');
     if (!isRelative(src)) continue;
     imageJobs.push((async () => {
-      const dataUrl = spend(await readDataUrl(resolvePath(src, filePath)));
-      remember(dataUrl, src);
+      const dataUrl = spend(tagged(await readDataUrl(resolvePath(src, filePath)), src, 'attribute'));
       img.setAttribute('src', dataUrl);
       inlinedSrc.add(img);
       inlinedAny = true;
@@ -344,7 +392,7 @@ export async function inlineHtmlAssets(
   for (const style of pageStyles) {
     imageJobs.push((async () => {
       const raw = style.textContent || '';
-      const css = await inlineCssUrls(raw, filePath, { inPage: true });
+      const css = await inlineCssUrls(raw, filePath, { context: 'text' });
       if (css === raw) return;
       spend(css);
       style.textContent = css;
@@ -355,7 +403,7 @@ export async function inlineHtmlAssets(
     const raw = el.getAttribute('style') || '';
     if (!/url\(/i.test(raw)) continue;
     imageJobs.push((async () => {
-      const css = await inlineCssUrls(raw, filePath, { inPage: true });
+      const css = await inlineCssUrls(raw, filePath, { context: 'attribute' });
       if (css === raw) return;
       spend(css);
       el.setAttribute('style', css);
@@ -400,16 +448,53 @@ export async function inlineHtmlAssets(
   return `${doctype}${doc.documentElement.outerHTML}`;
 }
 
+// API origins known to serve a revision's files, for the page's lifetime.
+const revisionRouteOrigins = new Set();
+
+/** Forgets which servers serve revision files (for tests). */
+export function clearRevisionRouteCache() {
+  revisionRouteOrigins.clear();
+}
+
+const encodedPath = (path) => path.split('/').map(encodeURIComponent).join('/');
+
+/*
+ * Whether the server serves files at `rootUrl` (a revision's files route),
+ * asked once per API origin with the page itself, which every revision
+ * holds. Only a missing route (404/405) says no: then the draft's files are
+ * what the server has, as before ENG-5509. Any other answer keeps the
+ * revision's route, so a file absent from that revision stays absent rather
+ * than showing today's copy.
+ */
+async function servesRevisionFiles(rootUrl, filePath, signal) {
+  let origin = '';
+  try {
+    origin = new URL(rootUrl).origin;
+  } catch { /* an odd URL: ask every time */ }
+  if (origin && revisionRouteOrigins.has(origin)) return true;
+  try {
+    const response = await fetchAuthenticatedResponse(rootUrl + encodedPath(filePath), { signal });
+    response.body?.cancel?.().catch(() => {});
+  } catch (error) {
+    if ([404, 405].includes(Number(error?.status))) return false;
+    return true;
+  }
+  if (origin) revisionRouteOrigins.add(origin);
+  return true;
+}
+
 /**
  * `inlineHtmlAssets` for a file whose folder is served by an API route at
  * `rootUrl` + its relative path (a project's `files-raw`, an artifact's
- * drafts), read with the viewer's token.
+ * drafts, a saved revision's files), read with the viewer's token.
  *
- * `fallbackRootUrl` is read when `rootUrl` answers 404 or 405 for a file:
- * a saved revision's files (`.../revisions/{id}/files/`) fall back to the
- * current draft's, which is what a server without that route, and a
- * revision saved before revisions kept their files, can show (ENG-5509).
- * Every path is checked by inlineHtmlAssets before either is asked.
+ * `fallbackRootUrl`: `rootUrl` is a saved revision's files
+ * (`.../revisions/{id}/files/`), and this is the current draft's folder. The
+ * draft's files are read instead only when the server has no revision files
+ * route at all (servesRevisionFiles), which is what an older server can
+ * show (ENG-5509). A file missing from the revision is never filled in from
+ * today's draft. Every path is checked by inlineHtmlAssets before it is
+ * asked for.
  * @param {string} html the file's markup
  * @param {{
  *   rootUrl: string,
@@ -420,17 +505,12 @@ export async function inlineHtmlAssets(
  *   originals?: Map<string, string>,
  * }} options
  */
-export function inlineHtmlFromApi(html, { rootUrl, fallbackRootUrl, filePath, signal, chatWorkspaces, originals }) {
-  const encoded = (path) => path.split('/').map(encodeURIComponent).join('/');
-  const urlFor = (path) => rootUrl + encoded(path);
-  const fetchFile = async (path, readSignal) => {
-    try {
-      return await fetchAuthenticatedResponse(urlFor(path), { signal: readSignal });
-    } catch (error) {
-      if (!fallbackRootUrl || ![404, 405].includes(Number(error?.status))) throw error;
-      return fetchAuthenticatedResponse(fallbackRootUrl + encoded(path), { signal: readSignal });
-    }
-  };
+export async function inlineHtmlFromApi(html, { rootUrl, fallbackRootUrl, filePath, signal, chatWorkspaces, originals }) {
+  const root = fallbackRootUrl && !(await servesRevisionFiles(rootUrl, filePath, signal))
+    ? fallbackRootUrl
+    : rootUrl;
+  const urlFor = (path) => root + encodedPath(path);
+  const fetchFile = (path, readSignal) => fetchAuthenticatedResponse(urlFor(path), { signal: readSignal });
   return inlineHtmlAssets(html, filePath, fetchFile, {
     baseUrl: urlFor(filePath),
     signal,

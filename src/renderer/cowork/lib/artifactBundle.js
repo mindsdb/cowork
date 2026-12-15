@@ -41,8 +41,9 @@ function draftRef(draftUrl) {
 export function artifactWorkspaceUrl(artifact) {
   const fromDraft = draftRef(artifact?.draftUrl || '');
   const artifactId = fromDraft?.artifactId || artifactIdentity(artifact);
-  if (!artifactId) return '';
   const projectRef = fromDraft?.projectRef || String(artifact?.projectId || 'local');
+  // `.` and `..` would collapse the URL onto another route once it is fetched.
+  if (!artifactId || [artifactId, projectRef].some((part) => part === '.' || part === '..')) return '';
   return `${host.getApiOrigin()}/api/v1/artifacts/workspace/${encodeURIComponent(projectRef)}/${encodeURIComponent(artifactId)}`;
 }
 

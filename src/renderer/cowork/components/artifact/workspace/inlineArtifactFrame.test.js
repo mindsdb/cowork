@@ -118,6 +118,11 @@ describe('inlineArtifactFrameDocument', () => {
 });
 
 describe('revisionFilesRootUrl', () => {
+  it('encodes an odd revision id into one segment', () => {
+    expect(revisionFilesRootUrl(DOC_URL, '../../x?y#z'))
+      .toBe('http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/..%2F..%2Fx%3Fy%23z/files/');
+  });
+
   it("names the revision's copy of the page's folder", () => {
     expect(revisionFilesRootUrl(DOC_URL, 'r3'))
       .toBe('http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/r3/files/');
@@ -129,6 +134,10 @@ describe('revisionFilesRootUrl', () => {
     ['no revision', DOC_URL, ''],
     ['another origin', 'http://evil.test/api/v1/artifacts/drafts/p/a/index.html', 'r3'],
     ['another route', 'http://127.0.0.1:4000/api/v1/projects/p/files-raw/index.html', 'r3'],
+    ['a .. revision', DOC_URL, '..'],
+    ['a . revision', DOC_URL, '.'],
+    ['an encoded .. revision', DOC_URL, '%2E%2E'],
+    ['a .. project in the draft URL', 'http://127.0.0.1:4000/api/v1/artifacts/drafts/%2e%2e/a/index.html', 'r3'],
   ])('is empty for %s', (_name, url, revisionId) => {
     expect(revisionFilesRootUrl(url, revisionId)).toBe('');
   });

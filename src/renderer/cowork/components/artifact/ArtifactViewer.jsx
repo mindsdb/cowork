@@ -955,7 +955,7 @@ export function ArtifactViewer({
   const contentVersion = `${artifact?.mtime ?? 0}.${reloadNonce}`;
   // A page with files beside it downloads as a .zip; it also offers the page
   // alone (ENG-5509).
-  const multiFile = useArtifactMultiFile(artifact, contentVersion);
+  const multiFile = useArtifactMultiFile(artifact, artifact?.mtime ?? 0);
   const isImage = isImageArtifact(artifact);
   // Hosted drafts are served by the authenticated drafts API. The serve
   // route is only available on desktop.

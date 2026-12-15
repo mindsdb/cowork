@@ -45,8 +45,18 @@ const DRAFT_ROUTE = /^\/api\/v1\/artifacts\/drafts\/([^/]+)\/([^/]+)\/(.+)$/;
  * @param {string} revisionId
  * @returns {string}
  */
+// A path segment a URL would collapse (`.`, `..`, or their encodings), which
+// must never name a project, an artifact or a revision.
+function isDotSegment(value) {
+  let decoded = String(value ?? '');
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch { /* a bare % stays as written */ }
+  return decoded === '' || decoded === '.' || decoded === '..';
+}
+
 export function revisionFilesRootUrl(documentUrl, revisionId) {
-  if (!revisionId || !canInline(documentUrl)) return '';
+  if (!revisionId || isDotSegment(revisionId) || !canInline(documentUrl)) return '';
   let parsed;
   try {
     parsed = new URL(documentUrl);
@@ -56,6 +66,7 @@ export function revisionFilesRootUrl(documentUrl, revisionId) {
   const match = DRAFT_ROUTE.exec(parsed.pathname);
   if (!match) return '';
   const [, projectRef, artifactId, pagePath] = match;
+  if (isDotSegment(projectRef) || isDotSegment(artifactId)) return '';
   const folder = pagePath.replace(/[^/]*$/, '');
   return `${parsed.origin}/api/v1/artifacts/workspace/${projectRef}/${artifactId}`
     + `/revisions/${encodeURIComponent(revisionId)}/files/${folder}`;

@@ -27,6 +27,15 @@ describe('artifactWorkspaceUrl', () => {
     expect(artifactWorkspaceUrl({ id: ID })).toBe(`https://cowork.example/api/v1/artifacts/workspace/local/${ID}`);
   });
 
+  it.each([
+    ['a .. project', { id: ID, projectId: '..' }],
+    ['a . project', { id: ID, projectId: '.' }],
+    ['an encoded .. in the draft URL', { draftUrl: `/api/v1/artifacts/drafts/%2E%2E/${ID}/index.html` }],
+    ['an encoded .. artifact in the draft URL', { draftUrl: '/api/v1/artifacts/drafts/p/%2e%2e/index.html' }],
+  ])('names nothing for %s, which would collapse onto another route', (_name, artifact) => {
+    expect(artifactWorkspaceUrl(artifact)).toBe('');
+  });
+
   it("never reads another origin's or an embedded draft URL", () => {
     expect(artifactWorkspaceUrl({ draftUrl: `https://evil.test/api/v1/artifacts/drafts/x/${ID}/index.html` })).toBe('');
     expect(artifactWorkspaceUrl({ draftUrl: 'data:text/html,<p>x</p>' })).toBe('');

@@ -115,7 +115,8 @@ describe('ArtifactHtmlVisualEditor folder files', () => {
      edit beside it must save the ref the page wrote, never the copy. */
   it('saves assets/logo.png, not its inlined copy, after a text edit beside the image', async () => {
     const page = '<html><head></head><body><p>Hello <img src="assets/logo.png"> there</p></body></html>';
-    const copy = 'data:image/png;base64,TE9HTw==';
+    // As inlineHtmlAssets tags it: an inert fragment unique to the ref.
+    const copy = 'data:image/png;base64,TE9HTw==#cowork-inline-t1-0';
     inlineHtmlFromApi.mockImplementation(async (html, { originals } = {}) => {
       originals?.set(copy, 'assets/logo.png');
       return html.replace('assets/logo.png', copy);

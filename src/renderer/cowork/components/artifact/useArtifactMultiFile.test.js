@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const loadArtifactFiles = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/artifactBundle', () => ({ loadArtifactFiles }));
 
-import { useArtifactMultiFile } from './useArtifactMultiFile';
+import { MULTI_FILE_MIN_INTERVAL_MS, useArtifactMultiFile } from './useArtifactMultiFile';
 
 const deck = { id: 'a1', ext: '.html', path: '/p/deck/index.html', draftUrl: '/api/v1/artifacts/drafts/p/a1/index.html' };
 
@@ -39,14 +39,31 @@ describe('useArtifactMultiFile', () => {
     expect(loadArtifactFiles).not.toHaveBeenCalled();
   });
 
-  it('asks once for the same artifact across new objects, and again for a new version', async () => {
+  it('asks once for the same artifact across new objects', () => {
     loadArtifactFiles.mockResolvedValue({ multi_file: false });
-    const { rerender } = renderHook(({ a, v }) => useArtifactMultiFile(a, v), { initialProps: { a: deck, v: '1' } });
-    rerender({ a: { ...deck }, v: '1' });
+    const { rerender } = renderHook(({ a }) => useArtifactMultiFile(a, '1'), { initialProps: { a: deck } });
+    rerender({ a: { ...deck } });
     expect(loadArtifactFiles).toHaveBeenCalledTimes(1);
+  });
 
-    rerender({ a: { ...deck }, v: '2' });
-    expect(loadArtifactFiles).toHaveBeenCalledTimes(2);
-    await act(async () => {});
+  // An agent writing a page changes its mtime many times a second.
+  it('asks again for a new version at most once per interval, the last of a burst winning', async () => {
+    vi.useFakeTimers();
+    try {
+      loadArtifactFiles.mockResolvedValue({ multi_file: true });
+      const { result, rerender } = renderHook(({ v }) => useArtifactMultiFile(deck, v), { initialProps: { v: 1 } });
+      await act(async () => {});
+      expect(result.current).toBe(true);
+
+      for (let v = 2; v <= 20; v += 1) rerender({ v });
+      expect(loadArtifactFiles).toHaveBeenCalledTimes(1);
+      // The previous answer holds meanwhile.
+      expect(result.current).toBe(true);
+
+      await act(async () => { vi.advanceTimersByTime(MULTI_FILE_MIN_INTERVAL_MS); });
+      expect(loadArtifactFiles).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

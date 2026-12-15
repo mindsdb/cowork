@@ -64,8 +64,14 @@ describe('downloadArtifactFile: a multi-file HTML artifact', () => {
     expect(mocks.reportDownloaded).toHaveBeenCalledWith(deck, { entry: 'viewer', kind: 'file' });
   });
 
-  it('falls back to the page download on a server without the route', async () => {
-    mocks.fetchAuthenticatedResponse.mockRejectedValue(Object.assign(new Error('nf'), { status: 404 }));
+  it.each([
+    ['a server without the route (404)', Object.assign(new Error('nf'), { status: 404 })],
+    ['a method the route lacks (405)', Object.assign(new Error('m'), { status: 405 })],
+    ['another 4xx (422)', Object.assign(new Error('r'), { status: 422 })],
+    ['a network error', new TypeError('Failed to fetch')],
+    ['an abort', new DOMException('aborted', 'AbortError')],
+  ])('falls back to the page download on %s', async (_name, error) => {
+    mocks.fetchAuthenticatedResponse.mockRejectedValue(error);
 
     await expect(downloadArtifactFile(deck)).resolves.toBe(true);
 
@@ -74,14 +80,23 @@ describe('downloadArtifactFile: a multi-file HTML artifact', () => {
     );
   });
 
-  it('does not save the page alone in silence when the route refuses the folder', async () => {
-    mocks.fetchAuthenticatedResponse.mockRejectedValue(Object.assign(new Error('too big'), { status: 413 }));
+  it.each([413, 500, 503])('does not save the page alone in silence when the route refuses the folder (%s)', async (status) => {
+    mocks.fetchAuthenticatedResponse.mockRejectedValue(Object.assign(new Error('refused'), { status }));
 
     await expect(downloadArtifactFile(deck)).resolves.toBe(false);
 
     expect(mocks.downloadAuthenticatedResource).not.toHaveBeenCalled();
     expect(mocks.downloadBlob).not.toHaveBeenCalled();
     expect(mocks.reportDownloaded).not.toHaveBeenCalled();
+  });
+
+  it('keeps the file download for a fullstack app, whose page is only its shell', async () => {
+    const app = { ...deck, type: 'fullstack-stateless-app' };
+
+    await expect(downloadArtifactFile(app)).resolves.toBe(true);
+
+    expect(mocks.fetchAuthenticatedResponse).not.toHaveBeenCalled();
+    expect(mocks.downloadAuthenticatedResource).toHaveBeenCalledTimes(1);
   });
 
   it('saves the page alone for "Download page only"', async () => {
