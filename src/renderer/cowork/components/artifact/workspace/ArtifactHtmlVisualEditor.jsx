@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   applyHtmlVisualEditAtRanges,
   createHtmlVisualEditorDocument,
@@ -105,10 +105,14 @@ export function ArtifactHtmlVisualEditor({
   // hear it again on their 'ready'.
   const [editMode, setEditMode] = useState('edit');
   const editModeRef = useRef(editMode);
-  editModeRef.current = editMode;
+  useInsertionEffect(() => {
+    editModeRef.current = editMode;
+  });
   const [selection, setSelection] = useState(null);
   const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  useInsertionEffect(() => {
+    selectionRef.current = selection;
+  });
   const [error, setError] = useState('');
   // The unsaved changes, one per element edited since the last save:
   // `{ id, label, before, after }`, `before` the element's HTML in the source
@@ -141,7 +145,9 @@ export function ArtifactHtmlVisualEditor({
   // inside the artifact: it is checked like the Preview's.
   const ownViewRef = useRef(null);
   const onViewChangeRef = useRef(onViewChange);
-  onViewChangeRef.current = onViewChange;
+  useInsertionEffect(() => {
+    onViewChangeRef.current = onViewChange;
+  });
 
   const postMode = useCallback((mode) => {
     iframeRef.current?.contentWindow?.postMessage({
