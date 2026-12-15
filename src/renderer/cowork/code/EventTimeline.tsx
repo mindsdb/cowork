@@ -745,7 +745,11 @@ export const EventTimeline = memo(function EventTimeline({
   const { t } = useTranslation('code');
   const items = useTimelineItems(events, session.id);
   const [visibleCount, setVisibleCount] = useState(TIMELINE_WINDOW_SIZE);
-  useEffect(() => { setVisibleCount(TIMELINE_WINDOW_SIZE); }, [session.id]);
+  const [windowSessionId, setWindowSessionId] = useState(session.id);
+  if (windowSessionId !== session.id) {
+    setWindowSessionId(session.id);
+    setVisibleCount(TIMELINE_WINDOW_SIZE);
+  }
   const hiddenCount = Math.max(0, items.length - visibleCount);
   const visibleItems = hiddenCount ? items.slice(-visibleCount) : items;
   const latestEventSeq = events.at(-1)?.seq || 0;

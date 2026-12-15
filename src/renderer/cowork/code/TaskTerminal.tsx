@@ -68,15 +68,26 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // A new task clears the previous one's tabs during render; otherwise a
+  // requested terminal is selected as soon as the tabs include it.
+  const [seen, setSeen] = useState({ sessionId, focusTerminalId, tabs });
+  if (seen.sessionId !== sessionId || seen.focusTerminalId !== focusTerminalId || seen.tabs !== tabs) {
+    setSeen({ sessionId, focusTerminalId, tabs });
+    if (seen.sessionId !== sessionId) {
+      setTabs([]);
+      setLoadedSession(null);
+      setSelectedId(null);
+      setLoading(true);
+      setError('');
+    } else if (focusTerminalId && tabs.some((tab) => tab.id === focusTerminalId)) {
+      setSelectedId(focusTerminalId);
+    }
+  }
+
   useEffect(() => {
     let disposed = false;
     loadedSessionRef.current = null;
     focusRefreshRef.current = '';
-    setTabs([]);
-    setLoadedSession(null);
-    setSelectedId(null);
-    setLoading(true);
-    setError('');
     void ensureTerminalTabs(sessionId).then((items) => {
       if (disposed) return;
       const preferred = savedTerminalId(sessionId);
@@ -103,10 +114,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
 
   useEffect(() => {
     if (!focusTerminalId) return;
-    if (tabs.some((tab) => tab.id === focusTerminalId)) {
-      setSelectedId(focusTerminalId);
-      return;
-    }
+    if (tabs.some((tab) => tab.id === focusTerminalId)) return;
     if (loading || loadedSessionRef.current !== sessionId) return;
 
     const requestKey = `${sessionId}:${focusTerminalId}`;
