@@ -467,6 +467,7 @@
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
     "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
     "codexTabQuestion": "Codex が自身のターミナルで質問しています",
+    "claudeTabQuestion": "Claude Code が自身のターミナルで質問しています",
     "earlierAskFirst": "先に{agent}の以前のリクエストに回答してください。",
     "earlierAskFirstUnknown": "先にエージェントの以前のリクエストに回答してください。",
     "reconnecting": "Coworkに再接続しています…",
