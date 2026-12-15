@@ -14,7 +14,7 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
+import { ANTON_NAME, clockTime, dayLabel, duration, fullDateTime, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -295,12 +295,11 @@ export function recordsLine(t: Translate, agent: InboxAgent): string | null {
 
 /* A row's state as one word: "Waiting on you", "Working", "Idle", "Stopped"
    or "Ended". A failed agent reads "Failed" in whichever group the sidecar
-   files it. An agent that waits on something other than the user reads
-   "Waiting": an idle one that waits outside Cowork, as for CI, and one at a
-   usage limit, which does nothing until the limit resets. */
+   files it, and one that waits on something other than the user reads
+   "Waiting" (waitsElsewhere). */
 export function stateWord(t: Translate, agent: Pick<InboxAgent, 'state' | 'group'>): string {
   if (agent.state === 'failed') return t('state.failed');
-  if (agent.group !== 'needs_you' && (agent.state === 'waiting_outside' || agent.state === 'limit_reached')) return t('state.waiting');
+  if (waitsElsewhere(agent)) return t('state.waiting');
   return t('state.' + agent.group);
 }
 
@@ -322,7 +321,7 @@ export interface StateTime {
 export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
   const since = agent.state_since;
   const word = stateWord(t, agent);
-  const title = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since));
+  const title = fullDateTime(since, locale);
   const elapsed = now - Date.parse(since);
   let time: string;
   if (agent.records_deleted) time = t('time.recordsDeleted');

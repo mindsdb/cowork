@@ -3,9 +3,9 @@
  * of the open asks, the agents' launches, Stops and ends, the comments sent
  * from the work item's pages and those the user wrote while it was a to-do,
  * its findings and description notes, and its creation (activityEntries in
- * workItemView.ts). An open ended card stays
- * out, its entry and its card, since its agent's end entry already says the
- * agent ended without a hand-off. The Activity view shows the timeline
+ * workItemView.ts). An open ended card has no entry, since its agent's end
+ * entry already says the agent ended without a hand-off; the card itself
+ * shows with the other open asks. The Activity view shows the timeline
  * whole, with its filter chips, draws each comment's thread in the Library's
  * thread card (SendThreadCard) and a to-do comment's words under its line.
  * The open asks' cards sit in the page's right half on every view. The
@@ -26,10 +26,11 @@ import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
 import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { clockTime, dayLabel, duration, type Translate } from './inboxLabels';
-import { harnessModel, type OpenFinding } from './WorkItemAgents';
+import { harnessModel } from './WorkItemAgents';
+import type { OpenFinding } from './WorkItemFindings';
 import { useNow } from './useNow';
 import {
-  ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
+  ACTIVITY_FILTERS, byDay, inFilter, otherPane, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
 } from './workItemView';
 
 const HOUR = 60 * 60_000;
@@ -200,7 +201,7 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
       <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
-          onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
+          onClick={event => onOpenFinding(entry.page, otherPane(event))}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
       {full && <span className="factory-wi-event__time">{time}</span>}
       {((entry.type === 'description' && entry.added) || thread || body)

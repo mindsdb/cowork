@@ -17,7 +17,7 @@ import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
 import type { FactoryProjectConnections } from '../cowork/api';
-import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
+import type { FlowAgent, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
 export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'findings'] as const;
@@ -363,10 +363,9 @@ function projectScene(): Scene {
   return accountScene();
 }
 
-/* The round G boards' ticket, as the Description's Markdown holds it, and
-   the notes Build and Review added after it. */
-/* The ticket as the Edit board's source holds it. The Story's first two
-   lines end in two spaces, a hard break, so its three lines read as three. */
+/* The round G boards' ticket, as the Edit board's source holds it. The
+   Story's first two lines end in two spaces, a hard break, so its three
+   lines read as three. */
 const TICKET = `## Story
 
 **As a** Northwind admin who runs the nightly import  
@@ -404,6 +403,8 @@ flowchart LR
 - [ ] Regression test: a retry after a partial write leaves one row per record ID.
 - [ ] Negative: a 400 is not retried.`;
 const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
+/* The Description's Markdown at a version: the ticket, then the notes Build
+   and Review added after it. */
 const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
 
 /* WI-Linear-a6-Findings, -Edit, -Wide and -Narrow (round G) at 4:41 PM:
@@ -429,7 +430,7 @@ function findingsScene(): Scene {
   });
   const limits = { ...anton, launched_at: tue(15, 57), state_since: tue(16, 0), last_signal_at: tue(16, 0) };
   const backoff = agent('backoff', retry.id, {
-    harness: 'anton', name: 'Ask about the backoff cap', flow_agent: 'ask_about' as InboxAgent['flow_agent'], group: 'working',
+    harness: 'anton', name: 'Ask about the backoff cap', flow_agent: 'ask_about', group: 'working',
     state: 'working', pick: { model: 'claude-sonnet-5-5', effort: null }, launched_at: backoffAt, state_since: backoffAt,
     last_signal_at: tue(16, 41),
   });
@@ -438,9 +439,11 @@ function findingsScene(): Scene {
     handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
     summary: 'Review pushed 2 fixes to PR #812.', opened_at: tue(16, 39), opened_seq: 21,
   });
-  const finding = (id: string, title: string, writer: string, flowAgent: string, sessionId: string, updatedAt: string) =>
+  /* A findings page. An Anton agent runs no flow, so its page names no flow
+     agent. */
+  const finding = (id: string, title: string, writer: string, flowAgent: FlowAgent | null, sessionId: string, updatedAt: string) =>
     page(id, title, '## What I found\n\n' + title + '.', 'findings', {
-      writer_name: writer, writer_flow_agent: flowAgent as PageDetail['writer_flow_agent'], writer_session_id: sessionId, updated_at: updatedAt,
+      writer_name: writer, writer_flow_agent: flowAgent, writer_session_id: sessionId, updated_at: updatedAt,
     });
   const versions: PageVersion[] = ([
     { ...userVersion },
@@ -473,7 +476,7 @@ function findingsScene(): Scene {
     sends: [],
     pages: [
       finding('pr-812', 'PR #812: the backoff had no upper wait, and a 400 was retried', 'Review', 'review', 'review-12', tue(16, 38)),
-      finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', 'ask_about', 'answer', tue(16, 0)),
+      finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', null, 'answer', tue(16, 0)),
       finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
       finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
       page('note', 'Add retry to the sync job', ticketBody(3), 'note', {

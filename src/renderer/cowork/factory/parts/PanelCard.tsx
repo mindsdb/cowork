@@ -2,7 +2,8 @@
  * A card in a page's right panel, such as the work item page's Properties or
  * a Library page's Comments and notes: a title that folds the card from its
  * caret, an optional muted count after it, an optional action at the head's
- * end, and the card's body.
+ * end, and the card's body. With a `countLabel`, a screen reader reads the
+ * count by it, "Findings 4 pages", rather than the bare number.
  */
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -13,6 +14,8 @@ export interface PanelCardProps {
   title: string;
   /* A muted count after the title, such as the Library page's notes. */
   count?: number;
+  /* What the count counts, for a screen reader: "4 pages". */
+  countLabel?: string;
   action?: ReactNode;
   /* The fold, when the page holds it: Properties unfolds for P and D. */
   open?: boolean;
@@ -20,7 +23,7 @@ export interface PanelCardProps {
   children: ReactNode;
 }
 
-export function PanelCard({ title, count, action, open: held, onOpenChange, children }: PanelCardProps) {
+export function PanelCard({ title, count, countLabel, action, open: held, onOpenChange, children }: PanelCardProps) {
   const [own, setOwn] = useState(true);
   const open = held ?? own;
   const setOpen = onOpenChange ?? setOwn;
@@ -32,7 +35,8 @@ export function PanelCard({ title, count, action, open: held, onOpenChange, chil
       <button type="button" className="factory-panel-card__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <Icon of={ChevronDown} size={14} className="factory-panel-card__caret" />
         <b id={id + 'title'}>{title}</b>
-        {count !== undefined && <span className="factory-panel-card__count">{count}</span>}
+        {count !== undefined && <span className="factory-panel-card__count" aria-hidden={countLabel ? true : undefined}>{count}</span>}
+        {count !== undefined && countLabel && <span className="sr-only">{' ' + countLabel}</span>}
       </button>
       {action}
     </div>

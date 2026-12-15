@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSummary } from '../library/pages';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
-import { findingDate, WorkItemFindings } from './WorkItemFindings';
+import { dayLabel, findingDate } from './inboxLabels';
+import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -39,6 +40,8 @@ describe("the work item page's Findings card", () => {
     render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={vi.fn()} />);
     const card = screen.getByRole('group', { name: 'Findings' });
     expect(card.querySelector('.factory-panel-card__count')).toHaveTextContent(/^3$/);
+    /* A screen reader hears what the count counts, not "Findings3". */
+    expect(within(card).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 3 pages');
     const rows = within(card).getAllByRole('button').filter(button => button.classList.contains('factory-wi-findings__row'));
     expect(rows.map(row => [row.querySelector('.factory-wi-findings__title')?.textContent, row.querySelector('.factory-wi-findings__meta')?.textContent]))
       .toEqual([
@@ -46,8 +49,11 @@ describe("the work item page's Findings card", () => {
         ['Where the sync job calls the API', `Build·today, ${clock(minutesAgo(40))}`],
         ['A note with no writer', `today, ${clock(minutesAgo(90))}`],
       ]);
-    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, a findings note by Review, today, ${clock(minutesAgo(3))}`);
-    expect(rows[2]).toHaveAccessibleName(`A note with no writer, a findings note, today, ${clock(minutesAgo(90))}`);
+    /* A row's name says no kind, since a work item's pages are plans and
+       answers as well as findings. */
+    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, by Review, today, ${clock(minutesAgo(3))}`);
+    expect(rows[2]).toHaveAccessibleName(`A note with no writer, today, ${clock(minutesAgo(90))}`);
+    expect(within(card).getByRole('list')).toHaveAccessibleName('Pages, newest first');
     const time = rows[0].querySelector('time');
     expect(time).toHaveAttribute('datetime', minutesAgo(3));
     expect(time).toHaveAttribute('title', new Date(minutesAgo(3)).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));
@@ -81,5 +87,12 @@ describe("a finding's date", () => {
     expect(findingDate(t, daysAgo(3), NOW, 'en')).toBe(new Date(daysAgo(3)).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' }));
     expect(findingDate(t, daysAgo(10), NOW, 'en')).toBe(new Date(daysAgo(10)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
     expect(findingDate(t, daysAgo(400), NOW, 'en')).toBe(new Date(daysAgo(400)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }));
+  });
+
+  it('falls in the same days as the label an agent row reads: the clock today, the weekday within the past week, else the date', () => {
+    expect(dayLabel(minutesAgo(5), NOW, 'en')).toBe(clock(minutesAgo(5)));
+    expect(dayLabel(daysAgo(3), NOW, 'en')).toBe(new Date(daysAgo(3)).toLocaleDateString('en', { weekday: 'short' }));
+    expect(dayLabel(daysAgo(10), NOW, 'en')).toBe(new Date(daysAgo(10)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
+    expect(dayLabel(daysAgo(400), NOW, 'en')).toBe(new Date(daysAgo(400)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
   });
 });

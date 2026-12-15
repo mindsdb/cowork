@@ -855,6 +855,12 @@ body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
   font-size: 12px;
   cursor: pointer;
 }
+/* A head action that can't act now, such as the Description's Edit on a
+   page that is read only, in the muted ink with no hand. */
+.factory-panel-card__action:disabled {
+  color: var(--ink-4);
+  cursor: default;
+}
 .factory-panel-card__body {
   min-width: 0;
 }

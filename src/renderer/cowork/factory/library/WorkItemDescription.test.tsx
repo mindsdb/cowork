@@ -103,7 +103,9 @@ function card({ editLink, body, editing }: DescriptionFrame) {
   </div>;
 }
 
-it('draws a mermaid fence in the Description as a diagram', async () => {
+/* The bundle never loads here, so this pins the route to the diagram's box,
+   not the drawing. */
+it("routes a mermaid fence in the Description to the diagram's box", async () => {
   const flow = 'flowchart LR\n  A --> B';
   sidecar(noteOf('description-mermaid'), [['The flow:', '', '```mermaid', flow, '```'].join('\n')]);
   const { container } = render(<WorkItemDescription notesPageId="description-mermaid" onOpenPage={vi.fn()} />);
@@ -121,6 +123,9 @@ it('opens and closes the one edit from the card head link and from the caption l
   const head = within(screen.getByTestId('head'));
   expect(head.getByRole('button')).toHaveTextContent(/^Edit$/);
   expect(shown).toHaveAttribute('data-editing', 'false');
+  /* In a host's card the caption sits 10px under the text. */
+  const caption = screen.getByRole('button', { name: 'click to edit' }).parentElement as HTMLElement;
+  expect(caption.parentElement).toHaveClass('gap-2.5');
 
   await user.click(head.getByRole('button', { name: 'Edit' }));
   const editor = await openEditor();
@@ -152,6 +157,9 @@ it('fills its container with the editor when asked', async () => {
   const textbox = screen.getByRole('textbox', { name: 'Markdown' });
   expect(textbox.closest('[class*="max-h-[60vh]"]')).toBeNull();
   expect(textbox.closest('section')).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col');
+  /* The box keeps 8rem where the card is only as tall as its contents, as
+     in a page of one column. */
+  expect(textbox.closest('.min-h-32')).toHaveClass('flex-1');
 });
 
 it('keeps the editor at most 60vh tall without fill', async () => {
@@ -166,6 +174,8 @@ it('keeps the editor at most 60vh tall without fill', async () => {
 it('draws no head link without a frame', async () => {
   sidecar(noteOf('description-plain'), ['Body.']);
   render(<WorkItemDescription notesPageId="description-plain" />);
-  expect(await screen.findByRole('button', { name: 'click to edit' })).toBeVisible();
+  const edit = await screen.findByRole('button', { name: 'click to edit' });
+  expect(edit).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(edit.parentElement?.parentElement).toHaveClass('gap-1.5');
 });

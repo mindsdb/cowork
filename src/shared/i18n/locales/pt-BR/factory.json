@@ -727,18 +727,20 @@
   },
   "agent": {
     "position": "Agente {position} de {total}",
-    "waitingOnYou": "Aguardando você",
     "signOffStep": {
-      "name": "Aprovação",
       "open": "Aprovação, aguardando você. Abra a aprovação.",
       "signedOff": "Aprovado {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
       "head": "Você aprovou às {time}, e {agent} ainda não começou o próximo turno.",
+      "headOnDay": "Você aprovou em {day} às {time}, e {agent} ainda não começou o próximo turno.",
       "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
       "button": "Continuar",
-      "failed": "Continuar não chegou a {agent}. Tente de novo."
+      "failed": "Continuar não chegou a {agent}. Tente de novo.",
+      "notDue": "{agent} já seguiu depois da sua aprovação, então Continuar não tem nada a enviar.",
+      "onItsWay": "A linha de aprovação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
+      "queued": "A linha de aprovação aguarda na fila de {agent}, abaixo do Terminal."
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",

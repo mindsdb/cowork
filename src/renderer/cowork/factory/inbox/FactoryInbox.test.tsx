@@ -1568,7 +1568,7 @@ describe('Work items and the work item page', () => {
       .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
     expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
     expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
-    const right = page.getByRole('complementary', { name: /What waits on you/ });
+    const right = page.getByRole('region', { name: 'What waits on you' });
     expect(within(right).getByRole('button', { name: 'Rerun' })).toBeVisible();
     expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
     await userEvent.click(page.getByRole('tab', { name: 'Overview' }));

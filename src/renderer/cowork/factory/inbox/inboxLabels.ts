@@ -41,13 +41,51 @@ export function clockTime(at: string, locale: string): string {
   return new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
+/* The full date and time a date's `title` carries: "Tuesday, December 15,
+   2026 at 4:38 PM". */
+export function fullDateTime(at: string, locale: string): string {
+  return new Date(at).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' });
+}
+
+/* Which part of the past a date falls in, on the user's clock: today, the
+   past week, earlier this year, or before it. */
+type DayBucket = 'today' | 'week' | 'year' | 'older';
+
+function dayBucket(when: Date, now: number): DayBucket {
+  const today = new Date(now);
+  if (when.toDateString() === today.toDateString()) return 'today';
+  if (now - when.getTime() < 6 * DAY) return 'week';
+  return when.getFullYear() === today.getFullYear() ? 'year' : 'older';
+}
+
 /* The time today, the weekday within the past week, else the date. */
 export function dayLabel(at: string, now: number, locale: string): string {
   const when = new Date(at);
-  const today = new Date(now);
-  if (when.toDateString() === today.toDateString()) return clockTime(at, locale);
-  if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
-  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  switch (dayBucket(when, now)) {
+    case 'today': return clockTime(at, locale);
+    case 'week': return when.toLocaleDateString(locale, { weekday: 'short' });
+    default: return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  }
+}
+
+/* A page's date on a work item's Findings card: "today, 4:38 PM" today,
+   "Sat, Dec 12" within the past week, "Dec 5" earlier this year, and
+   "Dec 5, 2025" before it. */
+export function findingDate(t: Translate, at: string, now: number, locale: string): string {
+  const when = new Date(at);
+  switch (dayBucket(when, now)) {
+    case 'today': return t('workItemPage.findings.today', { time: clockTime(at, locale) });
+    case 'week': return when.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
+    case 'year': return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    case 'older': return when.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+}
+
+/* Whether an agent waits on something other than the user: an idle one that
+   waits outside Cowork, as for CI, or one at a usage limit, which does
+   nothing until the limit resets. Both read "Waiting". */
+export function waitsElsewhere(agent: Pick<InboxAgent, 'state' | 'group'>): boolean {
+  return agent.group !== 'needs_you' && (agent.state === 'waiting_outside' || agent.state === 'limit_reached');
 }
 
 /* The local calendar date of `now`, as a due date is written: "2026-12-04". */
