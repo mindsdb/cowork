@@ -47,6 +47,7 @@ import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel'
 import { useTranslation } from '../../../lib/i18n';
 
 const NO_ITEMS = [];
+const NO_BLOCKS = [];
 const NO_CHANGES = new Set();
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
@@ -86,7 +87,7 @@ export default function DocCanvas({
   // keeps its items while it animates out.
   const [menu, setMenu] = useState({ id: null, open: false });
   const focusBlock = useFocusAfterCommit(handles);
-  const blocks = tab?.blocks || [];
+  const blocks = tab?.blocks || NO_BLOCKS;
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
