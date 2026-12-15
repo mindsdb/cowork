@@ -221,8 +221,9 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, listed(harness), pending)).toMatchObject({ state: 'needs_you', openAsk: true });
   });
 
-  it('follows the notes list when it says the page has no writer, whatever the page record says', () => {
-    expect(trayRecipient(page, null, inbox('idle'))).toEqual({ kind: 'none' });
+  it('retains the recorded author when its launch is missing and only names an observed end', () => {
+    expect(trayRecipient(page, null, null)).toMatchObject({ kind: 'writer', sessionId: page.sessionId, state: 'unavailable' });
+    expect(trayRecipient(page, null, null, true)).toMatchObject({ kind: 'writer', sessionId: page.sessionId, state: 'tab_gone' });
   });
 
   it('falls back on the page record until the notes list answers', () => {

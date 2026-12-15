@@ -9,18 +9,24 @@ export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryT
 
   async function finish<T extends TrayRetryOutcome>(answer: T | AntonTrayHandoff): Promise<T | TraySendOutcome> {
     if (answer.kind !== 'anton') return answer;
-    if (!bridge?.antonReceipt) return unavailable();
+    if (bridge?.antonAdmission !== true || typeof bridge.antonReceipt !== 'function') return unavailable();
     const { deliverAntonTray } = await import('../cowork/factory/library/antonTrayChat');
     return deliverAntonTray(answer, bridge.antonReceipt);
+  }
+
+  function canRoute(harness: string | undefined) {
+    if (harness === 'anton' || !harness) return bridge?.antonAdmission === true && typeof bridge.antonReceipt === 'function';
+    return harness !== 'codex_engine' || typeof bridge?.transfer === 'function';
   }
 
   return {
     send: async request => {
       // An old shell always sends to the writer, even if asked to use a coordinator.
-      if (!bridge.transfer && (request.to === 'coordinator' || request.intent === 'start_line' || request.summary)) return unavailable();
+      const needsRouting = request.to === 'coordinator' || request.intent === 'start_line' || request.summary || request.sendAnyway;
+      if (!canRoute(request.harness) || (needsRouting && !bridge.transfer)) return unavailable();
       return finish(await bridge.send(request));
     },
-    retry: async request => bridge.retry ? finish(await bridge.retry(request)) : unavailable(),
-    transfer: async request => bridge.transfer ? finish(await bridge.transfer(request)) : unavailable(),
+    retry: async request => typeof bridge.retry === 'function' && canRoute(request.harness) ? finish(await bridge.retry(request)) : unavailable(),
+    transfer: async request => bridge.transfer && canRoute(request.harness) ? finish(await bridge.transfer(request)) : unavailable(),
   };
 }

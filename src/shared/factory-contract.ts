@@ -1605,6 +1605,8 @@ export const FACTORY_TRAY_PATH = '/api/v1/factory/library/tray';
 export const FACTORY_TRAY_NOTES_PATH = FACTORY_TRAY_PATH + '/notes';
 export const FACTORY_TRAY_NOTE_PATH = FACTORY_TRAY_NOTES_PATH + '/{note_id}';
 export const FACTORY_TRAY_SEND_PATH = FACTORY_TRAY_PATH + '/send';
+export const FACTORY_TRAY_ANTON_RESPONSE_PATH = '/api/v1/responses/factory-tray';
+export const FACTORY_TRAY_ATTEMPT_HEADER = 'X-Cowork-Tray-Attempt';
 export const FACTORY_TRAY_PREVIEW_PATH = FACTORY_TRAY_PATH + '/preview';
 export const FACTORY_TRAY_SENDS_PATH = FACTORY_TRAY_PATH + '/sends';
 export const FACTORY_TRAY_DELIVERY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/delivery';
@@ -2078,6 +2080,7 @@ export interface TrayPrompt {
   readonly drained_at: string | null;
 }
 export interface TraySendAnswer {
+  readonly anton_attempt_id?: string;
   readonly send_id: string;
   readonly session_id: string;
   readonly agent_name: string;
@@ -2129,6 +2132,7 @@ export interface TrayStaleNotes {
    key's `at` (the `started_at` cowork-hook.ts adds to each hook's body)
    never reads the send that key returned. */
 export interface TrayDelivery {
+  readonly anton_attempt_id?: string | null;
   readonly recipient_session_id?: string | null;
   readonly result: TrayDeliveryResult;
   /* Required when `result` is `queued` or `removed`. */
@@ -2177,6 +2181,7 @@ export interface TraySentPassage extends TraySendNote {
 
 /* Mirrored as TraySendRow and TraySendList. */
 export interface TraySendRow {
+  readonly harness?: TrayWriterHarness;
   readonly to?: TrayRecipientKind;
   readonly intent?: TrayIntent;
   readonly send_id: string;

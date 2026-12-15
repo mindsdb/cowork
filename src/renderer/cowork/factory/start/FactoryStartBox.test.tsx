@@ -1519,7 +1519,13 @@ describe('Update it with an agent', () => {
   it('opens an answered tray start line on its project and waits for Start', async () => {
     render(<FactoryWindow startTab={{}} />);
     fireEvent.change(description(), { target: { value: 'Draft for another project' } });
-    await act(async () => { requestTrayStart({ projectId: beta.id, text: 'Document the login race' }); });
+    const confirmReplace = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const target = { projectId: beta.id, text: 'Document the login race', confirmReplace };
+    await act(async () => { requestTrayStart(target); });
+    expect(description()).toHaveValue('Draft for another project');
+    expect(project()).toHaveValue(alpha.id);
+    await act(async () => { requestTrayStart(target); });
+    expect(confirmReplace).toHaveBeenCalledTimes(2);
     expect(description()).toHaveValue('Document the login race');
     expect(project()).toHaveValue(beta.id);
     expect(createStartWorkItem).not.toHaveBeenCalled();

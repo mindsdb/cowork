@@ -19,7 +19,7 @@ export interface PageUpdateTarget {
 type PageUpdateListener = (target: PageUpdateTarget) => void;
 
 const listeners = new Set<PageUpdateListener>();
-interface TrayStartLine { projectId: string; text: string }
+interface TrayStartLine { projectId: string; text: string; confirmReplace: () => Promise<boolean> }
 const trayListeners = new Set<(target: TrayStartLine) => void>();
 
 /** A start line the user picked on an answered tray send. */
@@ -54,11 +54,12 @@ export function usePageUpdateStart(
     async function prepare(target: PageUpdateTarget | TrayStartLine) {
       const request = ++requests;
       const store = latest.current.storeKey;
-      const opening = 'text' in target ? await seedTrayDraft(store, target.projectId, target.text) : await seedPageUpdateDraft(store, {
+      const current = () => request === requests && latest.current.storeKey === store;
+      const opening = 'text' in target ? await seedTrayDraft(store, target.projectId, target.text, target.confirmReplace, current) : await seedPageUpdateDraft(store, {
         projectId: target.projectId, text: target.address, updatePageId: target.pageId,
       });
       const { storeKey: shown, openStart: open } = latest.current;
-      if (request !== requests || shown !== store) return;
+      if (opening === false || request !== requests || shown !== store) return;
       open(target.projectId, opening);
     }
     const offPage = onPageUpdateRequest(prepare);

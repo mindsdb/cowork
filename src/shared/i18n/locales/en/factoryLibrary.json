@@ -377,6 +377,10 @@
     "reconnecting": "Reconnecting… as of {time}",
     "context": "Writer’s context",
     "start": "Start work",
+    "typedChat": "Typed into Anton’s chat",
+    "waitingAnswer": "Waiting for your answer in {agent}.",
+    "unavailable": "This writer is unavailable.",
+    "replaceDraft": "Replace your unsent Start draft with this reply?",
     "transfer": "Send to the coordinator"
   }
 }

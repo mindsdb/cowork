@@ -141,6 +141,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
     transfer: (request) => ipc.invoke(IPC.FACTORY_TRAY_TRANSFER, request),
+    antonAdmission: true,
     antonReceipt: (receipt) => ipc.invoke(IPC.FACTORY_TRAY_ANTON_RECEIPT, receipt),
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
   };

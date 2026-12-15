@@ -145,7 +145,7 @@ export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_i
    `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
-export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown';
+export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown' | 'unavailable';
 
 /* Who Send reaches: no writer, a writer on a harness the tray doesn't send to
    yet, or the writer with what its state does to a send. `name` is the name
@@ -314,8 +314,8 @@ export function writerWatchCause(session: InboxAgent | null): WatchCause | null 
 /* A possible recipient. Its name and harness come from the notes
    list (`listed`, undefined until the list first answers), and its state from
    the Inbox snapshot. */
-export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null): TrayRecipient {
-  const sessionId = listed === undefined ? page.sessionId : listed?.session_id ?? null;
+export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null, ended = false): TrayRecipient {
+  const sessionId = listed?.session_id ?? page.sessionId;
   if (!sessionId) return { kind: 'none' };
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
@@ -326,15 +326,16 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
     state = STATE_ANSWERS[liveState];
     if (openAsk && (state === 'idle' || state === 'working')) state = 'needs_you';
   }
-  if (liveState === 'done') state = 'tab_gone';
+  if (listed === null) state = 'unavailable';
+  if (liveState === 'done' || ended) state = 'tab_gone';
   let coordinatorId: string | undefined;
-  if (listed?.harness !== 'codex_engine' && listed?.harness !== 'anton' && liveState === 'stopped' && state === 'stopped') {
+  if (listed !== null && listed?.harness !== 'codex_engine' && listed?.harness !== 'anton' && liveState === 'stopped' && state === 'stopped') {
     const coordinator = snapshot && session && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
     if (coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done')) coordinatorId = coordinator.session_id;
     state = coordinatorId ? 'resumeWithCoordinator' : 'resume';
   }
   return {
-    kind: 'writer', sessionId, name, state, row: rowAnswer(session), ...(coordinatorId && { coordinatorId }),
+    kind: 'writer', sessionId, name, state, row: listed === null ? null : rowAnswer(session), ...(coordinatorId && { coordinatorId }),
     watchCause: writerWatchCause(session), openAsk,
   };
 }

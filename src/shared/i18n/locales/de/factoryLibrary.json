@@ -377,6 +377,10 @@
     "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
     "context": "Kontext des Autors",
     "start": "Arbeit beginnen",
+    "typedChat": "In den Chat von Anton eingegeben",
+    "waitingAnswer": "Wartet auf Ihre Antwort in {agent}.",
+    "unavailable": "Dieser Verfasser ist nicht verfügbar.",
+    "replaceDraft": "Ihren ungesendeten Startentwurf durch diese Antwort ersetzen?",
     "transfer": "An den Koordinator senden"
   }
 }

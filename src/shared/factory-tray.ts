@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayRetryNote, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayRetryNote, TraySendNote, TrayWriterHarness } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -50,6 +50,7 @@ export type ScreenBlocker =
   | 'no_mirror' | 'mirror_dropped' | 'host_gone';
 
 export interface TraySendIpcRequest {
+  readonly harness?: TrayWriterHarness;
   readonly to?: TrayRecipientKind;
   readonly intent?: TrayIntent;
   readonly summary?: string | null;
@@ -60,6 +61,7 @@ export interface TraySendIpcRequest {
      desktop main types after the user's draft in the writer's prompt. A
      prompt that isn't clear (`input_not_clear`) still holds the send. */
   readonly sendAnyway: boolean;
+  readonly confirmedSessionId?: string;
 }
 
 /* Why desktop main sent nothing to the sidecar, or got no usable answer. */
@@ -104,6 +106,7 @@ export type TraySendOutcome =
     readonly sendId: string | null;
     readonly agentName: string | null;
     readonly reason: TrayReason;
+    readonly draftSessionId?: string;
     readonly staleNoteIds: readonly string[];
     /* `screen` with `input_not_clear` when desktop main's screen check held
        the send: the writer's screen showed no input box it could read, an
@@ -141,6 +144,7 @@ export type TraySendOutcome =
    handles its answer as a new send's: it types the message, queues it, or
    gives the notes back. */
 export interface TrayRetryIpcRequest {
+  readonly harness?: TrayWriterHarness;
   readonly sendId: string;
   /* The send's writer, whose screen desktop main reads for the retry, as a
      queued send's release check reads it. */
@@ -157,7 +161,9 @@ export interface TrayRetryIpcRequest {
    when the sidecar refused it for good, since the send left
    TRAY_RETRY_STATES or the sidecar doesn't know it. A later try gets the
    same refusal, so the window offers no Retry for it. */
-export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' };
+export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' }
+  // The sidecar already handled this attempt. Its current receipt is in the Sent list.
+  | { readonly kind: 'already_transferred' } | { readonly kind: 'already_retried' };
 
 export type TrayTransferIpcRequest = Omit<TrayRetryIpcRequest, 'sessionId'>;
 
@@ -191,5 +197,6 @@ export interface FactoryTrayBridge {
   send(request: TraySendIpcRequest): Promise<TraySendOutcome | AntonTrayHandoff>;
   retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
   transfer?(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  antonAdmission?: true;
   antonReceipt?(receipt: AntonTrayReceipt): Promise<void>;
 }

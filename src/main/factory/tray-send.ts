@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   FACTORY_TRAY_NOTES_PATH,
-  FACTORY_TRAY_SEND_PATH,
+  TRAY_RELEASE_ATTEMPT_ID_PATTERN, FACTORY_TRAY_SEND_PATH,
   FACTORY_TRAY_SENDS_PATH,
   SESSION_ID_PATTERN,
   TRAY_ATTENTION_REASONS,
@@ -622,8 +622,10 @@ export function readTraySendRequest(value: unknown): TraySendIpcRequest | null {
   if (value.to !== undefined && value.to !== 'writer' && value.to !== 'coordinator') return null;
   if (value.intent !== undefined && value.intent !== 'discuss' && value.intent !== 'start_line') return null;
   if (value.summary != null && typeof value.summary !== 'string') return null;
+  if (value.confirmedSessionId !== undefined && (typeof value.confirmedSessionId !== 'string' || !SESSION_ID_PATTERN.test(value.confirmedSessionId))) return null;
   return {
     pageId: value.pageId, notes: read, sendAnyway: value.sendAnyway,
+    ...(typeof value.confirmedSessionId === 'string' && { confirmedSessionId: value.confirmedSessionId }),
     ...(value.to !== undefined && { to: value.to }), ...(value.intent !== undefined && { intent: value.intent }),
     ...(typeof value.summary === 'string' && { summary: value.summary }),
   };
@@ -722,7 +724,7 @@ export function parseTraySendAnswer(body: unknown): TraySendAnswer | null {
 }
 
 /** Only a user-initiated send hands the private Anton conversation to the window. */
-function nativeHandoff(body: Record<string, unknown>, pageId: string): TraySendOutcome | Omit<AntonTrayHandoff, 'attemptId'> {
+function nativeHandoff(body: Record<string, unknown>, pageId: string): TraySendOutcome | AntonTrayHandoff {
   if (!nonEmptyString(body.send_id) || !nonEmptyString(body.agent_name)
     || typeof body.session_id !== 'string' || !SESSION_ID_PATTERN.test(body.session_id)
     || body.writer_state !== null || typeof body.inline !== 'boolean' || body.asked_since_prompt !== false
@@ -734,13 +736,15 @@ function nativeHandoff(body: Record<string, unknown>, pageId: string): TraySendO
   if (body.inline !== true || !(body.reason === null || (body.delivered === 'queued' && body.reason === 'needs_you'))) return UNAVAILABLE;
   if (body.harness === 'codex_engine' && (body.delivered === 'queued' || body.delivered === 'started')
     && Array.isArray(body.parts) && !body.parts.length && body.project_id == null && body.conversation_id == null) {
+    if (body.reason === 'needs_you') return { kind: 'queued', ...named, reason: 'needs_you' };
     return { kind: 'typed', ...named, state: body.delivered === 'started' ? 'read' : 'next_step' };
   }
   const parts = readParts(body.parts);
   if (body.harness !== 'anton' || body.delivered !== 'queued' || !parts?.length || !body.inline
-    || !nonEmptyString(body.project_id) || body.conversation_id !== body.session_id) return UNAVAILABLE;
+    || !nonEmptyString(body.project_id) || body.conversation_id !== body.session_id
+    || !nonEmptyString(body.anton_attempt_id) || !TRAY_RELEASE_ATTEMPT_ID_PATTERN.test(body.anton_attempt_id)) return UNAVAILABLE;
   return { kind: 'anton', ...named, pageId, projectId: body.project_id, conversationId: body.session_id,
-    text: parts.map(part => part.text).join('') };
+    text: parts.map(part => part.text).join(''), attemptId: body.anton_attempt_id };
 }
 
 /* The ids of the notes a stale_passage refusal names. The body is
@@ -1410,7 +1414,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       ? holdReasonOf(state.reason) ?? holdReasonOf(delivery.reason) : null;
     if (state.state === 'queued' && held) return { outcome: { kind: 'queued', ...named, reason: held }, answered: true };
     if (state.state === 'returned' && delivery.result !== 'written') {
-      return { outcome: { kind: 'returned', ...named, reason: state.reason ?? delivery.reason ?? 'tab_gone', staleNoteIds: [] }, answered: true };
+      const reason = state.reason ?? delivery.reason ?? 'tab_gone';
+      return { outcome: { kind: 'returned', ...named, reason, ...(reason === 'unsent_text' && { draftSessionId: answer.session_id }), staleNoteIds: [] }, answered: true };
     }
     /* A send the sidecar flagged, as after a `tab_gone` report, keeps its
        notes out of the tray for the user's Retry. */
@@ -1844,7 +1849,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       if (outcome.kind === 'queued') await joinInTurn(joinOf(answer, request, outcome), fence);
       return outcome;
     }
-    const job = trayJob(answer, target, request.pageId, { sendAnyway: request.sendAnyway, sendNow: false, fresh: true, cancelled: () => false });
+    const job = trayJob(answer, target, request.pageId, { sendAnyway: request.sendAnyway && request.confirmedSessionId === answer.session_id, sendNow: false, fresh: true, cancelled: () => false });
     /* The send joins in its typing's own turn, so a send that waits behind
        this typing joins after it. */
     return typeInTurn({
@@ -1872,9 +1877,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       const outcome = nativeHandoff(json, request.pageId);
       if (outcome.kind === 'anton') {
         for (const [id, receipt] of antonReceipts) if (receipt.generation !== target.generation) antonReceipts.delete(id);
-        const attemptId = newReleaseAttemptId();
-        antonReceipts.set(outcome.sendId, { sessionId: outcome.conversationId, generation: target.generation, attemptId, reporting: false });
-        return { ...outcome, attemptId };
+        antonReceipts.set(outcome.sendId, { sessionId: outcome.conversationId, generation: target.generation,
+          attemptId: outcome.attemptId, reporting: false });
       }
       return outcome;
     }
@@ -1894,7 +1898,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (deps.sidecar()?.generation !== target.generation) return UNAVAILABLE;
     if (answer) {
       return answer.reason
-        ? { kind: 'returned', sendId: answer.send_id, agentName: answer.agent_name, reason: answer.reason, staleNoteIds: [] }
+        ? { kind: 'returned', sendId: answer.send_id, agentName: answer.agent_name, reason: answer.reason, ...(answer.reason === 'unsent_text' && { draftSessionId: answer.session_id }), staleNoteIds: [] }
         : UNAVAILABLE;
     }
     /* The sidecar answers it with 409 (tray_routes.py's REFUSAL_STATUS), and
@@ -1919,7 +1923,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const postedAt = deps.clock.now();
     const sent = await post(FACTORY_TRAY_SEND_PATH, body);
     if (sent.kind !== 'response') return UNAVAILABLE;
-    const forSend: SendFor = { pageId: request.pageId, noteCount: request.notes.length, sendAnyway: request.sendAnyway };
+    const forSend: SendFor = { pageId: request.pageId, noteCount: request.notes.length, sendAnyway: request.sendAnyway, confirmedSessionId: request.confirmedSessionId };
     return onAnswer(sent, await readJson(sent.response), forSend, null, postedAt, fence);
   };
 
@@ -1935,13 +1939,24 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const screen = retrySession ? (await tabScreen(retrySession, true)).turn : await screenTurnOf(request.pageId, 'coordinator');
     const body: TrayRetry = { screen, attempt_id: attemptId, notes: request.notes };
     const postedAt = deps.clock.now();
-    const sent = await post(path, body);
-    if (sent.kind !== 'response' || sent.response.status >= 500) return UNAVAILABLE;
-    const json = await readJson(sent.response);
+    const generation = deps.sidecar()?.generation;
+    let sent = await post(path, body);
+    let json = sent.kind === 'response' ? await readJson(sent.response) : null;
+    // Moving the row removes its Transfer button. Recover a lost handoff here under the user's
+    // original attempt, before either typing its payload or adding it to the hosted queue.
+    for (let attempt = 1; !retrySession && attempt < DELIVERY_ATTEMPTS; attempt += 1) {
+      if (sent.kind === 'no_sidecar' || (sent.kind === 'response' && sent.response.status < 500
+        && (!sent.response.ok || json != null))) break;
+      await deps.clock.sleep(DELIVERY_RETRY_MS);
+      if (!generation || deps.sidecar()?.generation !== generation) return UNAVAILABLE;
+      sent = await post(path, body);
+      json = sent.kind === 'response' ? await readJson(sent.response) : null;
+    }
+    if (sent.kind !== 'response' || sent.response.status >= 500 || deps.sidecar()?.generation !== generation) return UNAVAILABLE;
     if (sent.response.ok && isRecord(json) && json.delivered === 'already_dispatched'
       && json.send_id === request.sendId && json.reason === null && Array.isArray(json.parts) && !json.parts.length) {
       retryAttempts.delete(path);
-      return { kind: 'not_retryable' };
+      return { kind: retrySession ? 'already_retried' : 'already_transferred' };
     }
     const answered = sent.response.ok && isRecord(json) && (parseTraySendAnswer(json) || nativeHandoff(json, request.pageId).kind !== 'failed')
       ? json : null;
@@ -1960,17 +1975,26 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     return onAnswer(sent, json, forRetry, request.sendId, postedAt, fence);
   }
 
+  const transfers = new Map<string, Promise<TrayRetryOutcome | AntonTrayHandoff>>();
+  function transfer(request: TrayTransferIpcRequest) {
+    const pending = transfers.get(request.sendId);
+    if (pending) return pending;
+    const operation = retryOrTransfer(request, null).finally(() => transfers.delete(request.sendId));
+    transfers.set(request.sendId, operation);
+    return operation;
+  }
+
   return {
     send,
     retry: request => retryOrTransfer(request, request.sessionId),
-    transfer: request => retryOrTransfer(request, null),
+    transfer,
     async antonReceipt(receipt) {
       const grant = antonReceipts.get(receipt.sendId);
       if (!grant || grant.reporting || grant.sessionId !== receipt.sessionId || grant.attemptId !== receipt.attemptId
         || grant.generation !== deps.sidecar()?.generation) return;
       grant.reporting = true;
       const delivery = receipt.result === 'written' ? written((deps.wallClock?.() ?? new Date()).toISOString()) : queued('not_delivered');
-      await postReport(receipt.sendId, { ...delivery, recipient_session_id: receipt.sessionId },
+      await postReport(receipt.sendId, { ...delivery, recipient_session_id: receipt.sessionId, anton_attempt_id: grant.attemptId },
         () => !deps.quitting?.() && deps.sidecar()?.generation === grant.generation && antonReceipts.get(receipt.sendId) === grant);
       if (antonReceipts.get(receipt.sendId) === grant) antonReceipts.delete(receipt.sendId);
     },
@@ -1985,6 +2009,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
    the page, how many notes the send carries, and the user's Send anyway,
    which a Retry never picks. */
 interface SendFor {
+  readonly confirmedSessionId?: string;
   readonly pageId: string;
   readonly noteCount: number;
   readonly sendAnyway: boolean;

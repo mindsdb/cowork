@@ -25,7 +25,7 @@ On the Coordinator page, **Restart** resumes the same stopped coordinator. **Ope
 
 ## Factory Library
 
-The Library tray can send selected notes to a page’s writer or the Project’s coordinator. Choose a recipient, add an optional summary, and choose Discuss or Start a line of work. A coordinator discussion stays with that coordinator. Opening Start from the tray prepares a draft for you to review. The tray shows when the formatted notes exceed a Codex agent’s message limit. If a page’s writer has ended, an eligible send in Sent offers **Send to coordinator** and keeps its passage numbers and thread.
+The Library tray can send selected notes to a page’s writer or the Project’s coordinator. Choose a recipient, add an optional summary, and choose **Discuss** or **Start new work from these notes**. A coordinator discussion stays with that coordinator. Opening Start from the tray prepares a draft for you to review. The tray shows when the formatted notes exceed a Codex agent’s message limit. If a page’s writer has ended, an eligible send in Sent offers **Send to the coordinator** and keeps its passage numbers and thread.
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
 

@@ -122,6 +122,7 @@ function sendOf(value: unknown): TraySendRow {
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
+    ...(row.harness != null && { harness: oneOf(TRAY_WRITER_HARNESSES, row.harness) }),
     to: row.to === undefined ? 'writer' : oneOf(['writer', 'coordinator'] as const, row.to),
     intent: row.intent === undefined ? 'discuss' : oneOf(['discuss', 'start_line'] as const, row.intent),
     page_id: pageId,
@@ -242,11 +243,19 @@ export async function takeBackTraySend(sendId: string, signal: AbortSignal): Pro
   if (!response.ok) throw new LibraryHttpError(response.status);
 }
 
+export class StaleTrayPreview extends Error {
+  constructor(readonly noteIds: string[]) { super('Stale tray passages'); }
+}
+
 /** Measures the exact formatted message on the sidecar before offering Send. */
 export async function previewTray(body: string, signal: AbortSignal): Promise<{ length: number; limit: number | null }> {
   const response = await authFetch(factoryRouteUrl(FACTORY_TRAY_PREVIEW_PATH).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: within(signal),
   });
+  if (response.status === 422 && response.headers.get('X-Cowork-Reason') === 'stale_passage') {
+    const stale = record(await response.json());
+    if (Array.isArray(stale.notes) && stale.notes.length) throw new StaleTrayPreview(stale.notes.map(text));
+  }
   if (!response.ok) throw new LibraryHttpError(response.status);
   const value = record(await response.json());
   return { length: count(value.length), limit: nullOr(count, value.limit) };

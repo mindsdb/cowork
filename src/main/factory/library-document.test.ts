@@ -3,6 +3,7 @@ import type { BeforeSendResponse } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  FACTORY_TRAY_ANTON_RESPONSE_PATH,
   FACTORY_TRAY_DELIVERY_PATH,
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SEND_PATH,
@@ -31,6 +32,7 @@ const TRAY_READS = [
   ['GET', `${FACTORY_TRAY_SENDS_PATH}?page_id=pg_1`],
 ] as const;
 const TRAY_WRITES = [
+  ['POST', FACTORY_TRAY_ANTON_RESPONSE_PATH],
   ['POST', FACTORY_TRAY_PREVIEW_PATH],
   ['POST', FACTORY_TRAY_NOTES_PATH],
   ['DELETE', trayNotePath('tn_1')],
@@ -111,6 +113,12 @@ describe('the tray routes through the server token listener', () => {
   it.each(TRAY_WRITES)('carries the signed-in assertion on %s %s', (method, path) => {
     const { send } = listener(() => initial, () => false);
     expect(send(method, path)).toEqual([{ requestHeaders: signedIn }]);
+  });
+
+  it('requires the signed-in document for the private chat readiness read', () => {
+    expect(trayStoreRequest(FACTORY_TRAY_ANTON_RESPONSE_PATH, 'GET')).toBe('read');
+    const { send } = listener(() => initial, () => false);
+    expect(send('GET', FACTORY_TRAY_ANTON_RESPONSE_PATH)).toEqual([{ requestHeaders: signedIn }]);
   });
 
   it.each(TRAY_READS)('carries no signed-in assertion on %s %s', (method, path) => {

@@ -1,29 +1,31 @@
-import { fetchInFlightStatus, fetchSessionResult, streamMessage } from '../../api';
-import { factoryLaunch } from '../../../platform/host';
-import { getAskSnapshot } from '../asks/useFactoryAsks';
-import { writerOpenAsk } from './trayModel';
-import { listTraySends } from './trayRequests';
+import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '../../../../shared/factory-contract';
+import { authFetch, fetchSessionResult, streamMessage } from '../../api';
+import { factoryRouteUrl, FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
 
 /** The private Factory chat can be receiving a turn with its pane closed.
  * Each conversation drains its own queue. Only a successful Send IPC reply
  * can add the user's notes; an event or a page refresh cannot submit input. */
-export function createAntonTrayQueue({ inFlight, readTask, mayDeliver, waitsForAnswer, submit, wait }) {
+export function createAntonTrayQueue({ ready, readTask, submit, wait }) {
   const queues = new Map();
   const current = new Map();
 
   async function deliver(item, receipt, report) {
     const id = item.conversationId;
-    const result = await readTask(id);
-    if (result.status !== 'ok' || result.task.id !== id || result.task.projectId !== item.projectId
-      || result.task.harness !== 'anton') throw new Error('Factory chat changed');
     while (true) {
-      if (current.get(item.sendId) !== item || !await mayDeliver(item)) throw new Error('Tray send changed');
-      if ((await inFlight(id, { strict: true })).in_flight || await waitsForAnswer(id)) {
+      if (current.get(item.sendId)?.item !== item) throw new Error('Tray send changed');
+      if (!await ready(item)) {
         report('next_step');
         await wait();
         continue;
       }
-      if (current.get(item.sendId) !== item) throw new Error('Tray send changed');
+      if (current.get(item.sendId)?.item !== item) throw new Error('Tray send changed');
+      // Picks belong to the chat when it takes the message. They may have changed
+      // while the previous turn was running or a question waited for its answer.
+      const result = await readTask(id);
+      if (result.status !== 'ok' || result.task.id !== id || result.task.projectId !== item.projectId
+        || result.task.harness !== 'anton' || current.get(item.sendId)?.item !== item) {
+        throw new Error('Factory chat changed');
+      }
       let accepted = false;
       try {
         await new Promise((resolve, reject) => {
@@ -34,7 +36,7 @@ export function createAntonTrayQueue({ inFlight, readTask, mayDeliver, waitsForA
             void receipt('written');
           }
           submit(id, item.text, {
-            projectId: item.projectId, projectName: result.task.projectName, harness: 'anton',
+            trayAttemptId: item.attemptId, projectId: item.projectId, projectName: result.task.projectName, harness: 'anton',
             model: result.task.model, reasoningEffort: result.task.reasoningEffort,
             onEvent(event) {
               if (event.type === 'response.created' && event.conversation_id === id) started();
@@ -59,9 +61,11 @@ export function createAntonTrayQueue({ inFlight, readTask, mayDeliver, waitsForA
   }
 
   return function enqueue(item, writeReceipt) {
-    current.set(item.sendId, item);
+    const existing = current.get(item.sendId);
+    if (existing?.item.attemptId === item.attemptId) return existing.outcome;
     let setOutcome;
     const outcome = new Promise(resolve => { setOutcome = resolve; });
+    current.set(item.sendId, { item, outcome });
     const report = state => setOutcome({ kind: 'typed', state, sendId: item.sendId, agentName: item.agentName });
     const receipt = result => writeReceipt({ result, sendId: item.sendId, sessionId: item.conversationId, attemptId: item.attemptId }).catch(() => {});
     const prior = queues.get(item.conversationId);
@@ -70,7 +74,7 @@ export function createAntonTrayQueue({ inFlight, readTask, mayDeliver, waitsForA
       await receipt('not_delivered');
       setOutcome({ kind: 'failed', failure: 'unavailable' });
     }).finally(() => {
-      if (current.get(item.sendId) === item) current.delete(item.sendId);
+      if (current.get(item.sendId)?.item === item) current.delete(item.sendId);
       if (queues.get(item.conversationId) === run) queues.delete(item.conversationId);
     });
     queues.set(item.conversationId, run);
@@ -79,18 +83,19 @@ export function createAntonTrayQueue({ inFlight, readTask, mayDeliver, waitsForA
 }
 
 export const deliverAntonTray = createAntonTrayQueue({
-  inFlight: fetchInFlightStatus,
+  async ready(item) {
+    const url = factoryRouteUrl(FACTORY_TRAY_ANTON_RESPONSE_PATH);
+    url.searchParams.set('send_id', item.sendId);
+    const response = await authFetch(url.toString(), {
+      cache: 'no-store', headers: { [FACTORY_TRAY_ATTEMPT_HEADER]: item.attemptId },
+      signal: AbortSignal.timeout(FACTORY_READ_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error('Tray send changed');
+    const { ready } = await response.json();
+    if (typeof ready !== 'boolean') throw new Error('Factory chat unavailable');
+    return ready;
+  },
   readTask: fetchSessionResult,
-  waitsForAnswer: async id => writerOpenAsk(await getAskSnapshot(new AbortController().signal), id),
   submit: streamMessage,
   wait: () => new Promise(resolve => setTimeout(resolve, 1000)),
-  async mayDeliver(item) {
-    const [sends, authority] = await Promise.all([
-      listTraySends(item.pageId, new AbortController().signal),
-      factoryLaunch.worktreeAuthority(item.conversationId),
-    ]);
-    return authority.kind === 'ok' && authority.value.authorized && sends.some(send =>
-      send.send_id === item.sendId && send.session_id === item.conversationId && send.project_id === item.projectId
-      && send.state === 'next_step' && !send.closed);
-  },
 });

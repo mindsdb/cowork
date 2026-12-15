@@ -202,7 +202,13 @@ export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Pro
 }
 
 /** Seed a new Start draft with the sentence the recipient returned. */
-export function seedTrayDraft(storeKey: string, projectId: string, text: string): Promise<PageUpdateOpening | null> {
+export async function seedTrayDraft(storeKey: string, projectId: string, text: string, confirmReplace: () => Promise<boolean>,
+  current: () => boolean): Promise<PageUpdateOpening | null | false> {
+  const key = draftStorageKey(storeKey, true);
+  const saved = readDraft(key, projectId);
+  if (!saved.request && !saved.receipt && (saved.text || saved.kind || saved.selectedHarness)) {
+    if (!await confirmReplace() || !current() || JSON.stringify(readDraft(key, projectId)) !== JSON.stringify(saved)) return false;
+  }
   return seedStartTab(storeKey, { projectId, text });
 }
 

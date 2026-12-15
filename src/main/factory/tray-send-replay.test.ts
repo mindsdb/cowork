@@ -1277,7 +1277,10 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     wallClock: () => new Date(clock.now()),
     queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
   }).send;
-  const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: replay.send_anyway ?? false });
+  const outcome = await send({
+    pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }],
+    sendAnyway: replay.send_anyway ?? false, ...(replay.send_anyway && { confirmedSessionId: SESSION }),
+  });
   if (outcome.kind === 'anton') throw new Error('A hosted terminal replay received an Anton handoff');
   if (after?.key_screens) terminal.recordedKey(after.key_screens);
   const written = sidecar.deliveries.find((delivery) => delivery.result === 'written');

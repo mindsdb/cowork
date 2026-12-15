@@ -136,7 +136,7 @@ const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/deliv
 const RETRY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/(?:retry|coordinator)$/;
 
 function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome, { kind: 'returned' }> {
-  return { kind: 'returned', sendId, agentName: 'start-work-12', reason, staleNoteIds: [] };
+  return { kind: 'returned', sendId, agentName: 'start-work-12', reason, ...(reason === 'unsent_text' && { draftSessionId: SESSION }), staleNoteIds: [] };
 }
 
 /* The window's answer for a send held before Cowork's first key, which the
@@ -394,7 +394,7 @@ function sidecar(options: SidecarOptions = {}) {
 
 describe('the sidecar-selected recipient', () => {
   const native = { ...answer(), harness: 'codex_engine', writer_state: null, parts: [], recent_prompts: [], asked_since_prompt: false };
-  const anton = { ...native, harness: 'anton', conversation_id: SESSION, project_id: 'project-1',
+  const anton = { ...native, harness: 'anton', anton_attempt_id: 'ra_' + 'a'.repeat(32), conversation_id: SESSION, project_id: 'project-1',
     delivered: 'queued', parts: [{ kind: 'typed', text: 'Notes on the plan' }] };
 
   it.each([['queued', 'next_step'], ['started', 'read']])('shows the engine %s receipt without terminal input', async (delivered, state) => {
@@ -407,7 +407,7 @@ describe('the sidecar-selected recipient', () => {
 
   it('leaves a question-blocked engine instruction with its sidecar queue', async () => {
     const h = sidecar({ send: () => json(200, { ...native, delivered: 'queued', reason: 'needs_you' }) });
-    expect(await h.send(REQUEST)).toMatchObject({ kind: 'typed', state: 'next_step' });
+    expect(await h.send(REQUEST)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
     expect(h.joined).toEqual([]);
     expect(h.terminal?.written).toEqual([]);
   });
@@ -428,7 +428,7 @@ describe('the sidecar-selected recipient', () => {
     expect(h.deliveries()).toEqual([]);
     await h.typing.antonReceipt(receipt);
     await h.typing.antonReceipt(receipt);
-    expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written', entered_at: ENTERED })]);
+    expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written', entered_at: ENTERED, anton_attempt_id: anton.anton_attempt_id })]);
     expect(h.terminal?.written).toEqual([]);
   });
 
@@ -440,9 +440,30 @@ describe('the sidecar-selected recipient', () => {
 
   it('refreshes Sent when a repeated transfer was already dispatched', async () => {
     const h = sidecar({ retry: () => json(200, { ...native, delivered: 'already_dispatched' }) });
-    expect(await h.typing.transfer({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] })).toEqual({ kind: 'not_retryable' });
+    expect(await h.typing.transfer({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] })).toEqual({ kind: 'already_transferred' });
     expect(h.calls[0].path).toBe('/api/v1/factory/library/tray/sends/ts_1/coordinator');
     expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('refreshes a repeated native retry without submitting it again', async () => {
+    const h = sidecar({ retry: () => json(200, { ...native, delivered: 'already_dispatched' }) });
+    expect(await h.typing.retry({ sendId: 'ts_1', pageId: 'pg_1', sessionId: SESSION, noteCount: 1, notes: [] })).toEqual({ kind: 'already_retried' });
+    expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('recovers a lost transfer response and types once for concurrent clicks', async () => {
+    const attempts: unknown[] = [];
+    const h = sidecar({ retry(body) {
+      attempts.push(body);
+      if (attempts.length === 1) throw new Error('Lost response');
+      return json(200, answer());
+    } });
+    const request = { sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] };
+    const results = await Promise.all([h.typing.transfer(request), h.typing.transfer(request)]);
+    expect(results).toEqual([typedAs('typed'), typedAs('typed')]);
+    expect(attempts).toEqual([expect.objectContaining({ attempt_id: expect.any(String) }), attempts[0]]);
+    expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(1);
+    expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);
   });
 });
 
@@ -656,11 +677,20 @@ describe('a send to type', () => {
     }]);
   });
 
+  it('keeps the replacement coordinator’s draft when the confirmation names the former coordinator', async () => {
+    const terminal = new FakeTerminal();
+    terminal.prompt = { kind: 'draft' };
+    const { send } = sidecar({ terminal, delivery: () => json(200, { state: 'returned', reason: 'unsent_text' }) });
+    const outcome = await send({ ...REQUEST, to: 'coordinator', sendAnyway: true, confirmedSessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002' });
+    expect(outcome).toMatchObject({ kind: 'returned', reason: 'unsent_text', draftSessionId: SESSION });
+    expect(terminal.written).toEqual([]);
+  });
+
   it('types after a draft when the user picked Send anyway', async () => {
     const terminal = new FakeTerminal();
     terminal.prompt = { kind: 'draft' };
     const { send, deliveries } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(typedAs('typed'));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(typedAs('typed'));
     expect(terminal.written.at(-1)).toBe('\r');
     expect(deliveries()).toEqual([{ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }]);
   });
@@ -669,7 +699,7 @@ describe('a send to type', () => {
     const terminal = new FakeTerminal();
     terminal.prompt = { kind: 'not_clear', cause: 'menu' };
     const { send, deliveries } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway })).toEqual(held('input_not_clear'));
+    expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(held('input_not_clear'));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
   });
@@ -1586,7 +1616,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
       terminal.screenFor = () => shown;
       const { send, deliveries } = sidecar({ terminal });
       for (const sendAnyway of [false, true]) {
-        expect(await send({ ...REQUEST, sendAnyway })).toEqual(screened(held('input_not_clear'), blocker));
+        expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(screened(held('input_not_clear'), blocker));
       }
       expect(terminal.written).toEqual([]);
       expect(deliveries()).toEqual([...HELD, ...HELD]);
@@ -1600,7 +1630,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     const { send } = sidecar({ terminal });
     expect(await send(REQUEST)).toEqual(screened(held('input_not_clear')));
     expect(terminal.written).toEqual([]);
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(typedAs('typed'));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(typedAs('typed'));
     expect(terminal.written.at(-1)).toBe('\r');
   });
 
@@ -1610,7 +1640,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     terminal.prompt = { kind: 'draft' };
     terminal.screenFor = (written) => (written.length > 0 ? boxed(draft, `${readInputArea(draft)!.text} ${boxText(written)}`) : draft);
     const { send } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(typedAs('typed'));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(typedAs('typed'));
   });
 
   /* A box taller than the screen hides its glyph row, which may be shell
@@ -1621,7 +1651,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     terminal.prompt = { kind: 'draft' };
     terminal.screenFor = () => tall;
     const { send } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(screened(held('input_not_clear')));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(screened(held('input_not_clear')));
     expect(terminal.written).toEqual([]);
   });
 
@@ -1897,13 +1927,13 @@ describe("the screen check on a Claude Code writer's screen", () => {
     terminal.prompt = { kind: 'draft' };
     terminal.screenFor = () => responsive('my draft');
     const { send, deliveries } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(screened(held('input_not_clear'), 'interrupting_enter'));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(screened(held('input_not_clear'), 'interrupting_enter'));
     expect(terminal.written).toEqual([]);
     /* The hint shows once the words are in, as when the writer's turn
        started while the send typed: no Enter, and no key that would erase
        the user's draft with Cowork's words. */
     terminal.screenFor = (written) => (written.length === 2 ? responsive('my draft Notes') : transcriptScreen([], written.length > 0 ? 'my draft Notes' : 'my draft'));
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover(screened(returned('input_not_clear'), 'interrupting_enter')));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(leftover(screened(returned('input_not_clear'), 'interrupting_enter')));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~']);
     expect(deliveries()).toEqual([...HELD, ...AFTER_KEYS]);
   });
@@ -2610,7 +2640,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     terminal.pending = () => true;
     terminal.screenFor = (written) => inputScreen(`my draft${boxText(written)}`, 120);
     const { send } = sidecar({ terminal, clock });
-    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover(screened(returned('input_not_clear'))));
+    expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(leftover(screened(returned('input_not_clear'))));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~']);
   });
 });
@@ -2707,7 +2737,7 @@ describe("Cowork's Stop while a send types", () => {
       terminal.screenFor = (written) => transcriptScreen([], written.length === 0 ? draft : shown, 60);
       const parts: TraySendAnswer['parts'] = [{ kind: 'typed', text: 'Notes on the intro (ts_1):\nsecond line' }, { kind: 'pasted', text: 'the intro' }];
       const { send, deliveries } = sidecar({ terminal, clock, send: () => json(200, answer({ parts })) });
-      expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
+      expect(await send({ ...REQUEST, sendAnyway: true, confirmedSessionId: SESSION })).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
       expect(terminal.written).toEqual(['Notes on the intro (ts_1):\nsecond line']);
       expect(shown).toBe(`${draft}Notes on the intro (ts_1):`);
       expect(deliveries()).toEqual([KEPT_WORDS]);

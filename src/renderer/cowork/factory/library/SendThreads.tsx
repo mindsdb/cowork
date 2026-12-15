@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { TraySendRow, TraySendRowNote } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import { useConfirm } from '../../components/ConfirmModal';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
@@ -15,11 +16,16 @@ export function ThreadReply({ text }: { text: string }) {
 
 export function TrayStartAction({ send }: { send: TraySendRow }) {
   const { t } = useTranslation('factoryLibrary');
+  const [confirm, confirmation] = useConfirm();
   const text = send.reply?.trim();
   if (send.state !== 'answered' || send.intent !== 'start_line' || !text) return null;
-  return <Button size="sm" className="justify-self-start" onClick={() => requestTrayStart({ projectId: send.project_id, text })}>
-    {t('trayDelivery.start')}
-  </Button>;
+  const confirmReplace = () => confirm({ title: t('trayDelivery.replaceDraft'), destructive: true });
+  return <>
+    <Button size="sm" className="justify-self-start" onClick={() => requestTrayStart({ projectId: send.project_id, text, confirmReplace })}>
+      {t('trayDelivery.start')}
+    </Button>
+    {confirmation}
+  </>;
 }
 
 /* A passage a thread quotes, with the note the user wrote on it, if any. */

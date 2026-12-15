@@ -47,7 +47,7 @@ import {
   type TrayPlacements,
   type TrayRecipient,
 } from './trayModel';
-import { previewTray, createTrayNote, listTrayNotes, listTraySends, removeTrayNote, resolveTraySend, takeBackTraySend } from './trayRequests';
+import { StaleTrayPreview, previewTray, createTrayNote, listTrayNotes, listTraySends, removeTrayNote, resolveTraySend, takeBackTraySend } from './trayRequests';
 
 /* The window event this window sends after it adds or removes a note, so
    another pane that shows the same page reads its notes again. */
@@ -142,6 +142,7 @@ export type TrayNotice =
     reason: TrayReason;
     agent: string | null;
     source: 'send' | 'list';
+    draftSessionId?: string;
     screen: ScreenBlocker | null;
     stopped: boolean;
     leftover: boolean;
@@ -264,7 +265,7 @@ function typedOver(outcome: Extract<TraySendOutcome, { kind: 'returned' }>): boo
 /* Why a returned send's notes are in the tray, from its answer. */
 function returnedNotice(outcome: Extract<TraySendOutcome, { kind: 'returned' }>): TrayNotice {
   return {
-    kind: 'returned', reason: outcome.reason, agent: outcome.agentName, source: 'send', screen: screenHold(outcome),
+    kind: 'returned', reason: outcome.reason, agent: outcome.agentName, source: 'send', draftSessionId: outcome.draftSessionId, screen: screenHold(outcome),
     stopped: outcome.detail === 'stopped', leftover: outcome.leftover === true, otherWords: typedOver(outcome),
   };
 }
@@ -353,6 +354,7 @@ export interface LibraryTray {
   /* Who Send reaches, named from the notes list once it answers. */
   recipient: TrayRecipient;
   writer: TrayRecipient;
+  writerUnavailable: boolean;
   writerHarness?: TrayWriterHarness;
   coordinatorHarness?: TrayWriterHarness;
   coordinator: TrayRecipient;
@@ -464,6 +466,13 @@ export function useLibraryTray({
   const [answers, setAnswers] = useState<ReadonlyMap<string, SendAnswer>>(new Map());
   const answer = (forPage: string, value: SendAnswer) => setAnswers(map => new Map(map).set(forPage, value));
   const [staleNotes, setStaleNotes] = useState<ReadonlyMap<string, StaleNotes>>(new Map());
+  const markStale = useCallback((forPage: string, version: number, named: readonly string[]) => {
+    setStaleNotes(map => {
+      const prior = map.get(forPage);
+      const ids = prior?.version === version ? [...prior.ids, ...named] : named;
+      return new Map(map).set(forPage, { version, ids: new Set(ids) });
+    });
+  }, []);
   /* The pages with a send in flight. The ref, read and written in the same
      call, stops a second Send that fires before the tray renders again. */
   const inFlight = useRef(new Set<string>());
@@ -507,9 +516,11 @@ export function useLibraryTray({
   /* While the tray shows, it reads the folder authority of a writer that
      writes code, so a Send to a writer factory-m0 paused holds its notes,
      as the writer's own tab takes no input. */
-  const writer = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot);
+  const writer = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot, writerContext === 'ended');
   const coordinator = trayRecipient({ sessionId: null, label: null }, notesList.data?.coordinator ?? null, snapshot);
-  const to = current.to ?? (writer.kind === 'none' || writer.state === 'tab_gone' || writerContext === 'ended' ? 'coordinator' : 'writer');
+  const writerGone = writer.kind === 'none' || notesList.data?.writer === null;
+  const to = (current.to === 'writer' && writerGone ? null : current.to)
+    ?? (writerGone || (writer.kind === 'writer' && writer.state === 'tab_gone') || writerContext === 'ended' ? 'coordinator' : 'writer');
   const listedRecipient = to === 'writer' ? writer : coordinator;
   const folder = useWorktreeAuthority(panelOpen ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = withFolder(listedRecipient, snapshot, folder.call);
@@ -538,6 +549,7 @@ export function useLibraryTray({
   const [previewAttempt, retryPreview] = useReducer((n: number) => n + 1, 0);
   // A changed note can have the same id and location. Refresh its measurement
   // along with the list that supplied the note text.
+  const previewVersion = placements?.version;
   const previewKey = previewBody === null ? null : JSON.stringify([previewBody, notes.loadedAt, destination?.session_id, destination?.harness]);
   useEffect(() => {
     if (!previewBody || !previewKey) return;
@@ -548,10 +560,17 @@ export function useLibraryTray({
           setPreview({ key: previewKey, ...size });
           setPreviewError(null);
         }
-      }).catch(() => { if (!controller.signal.aborted) setPreviewError(previewKey); });
+      }).catch(error => {
+        if (controller.signal.aborted) return;
+        setPreviewError(previewKey);
+        if (error instanceof StaleTrayPreview && previewVersion !== undefined) {
+          markStale(pageId, previewVersion, error.noteIds);
+          host.current.onStalePage();
+        }
+      });
     }, 100);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [previewBody, previewKey, previewAttempt]);
+  }, [previewBody, previewKey, previewAttempt, pageId, previewVersion, markStale]);
   const size = preview && preview.key === previewKey ? preview : null;
   const oversize = size && size.limit !== null && size.length > size.limit ? { length: size.length, limit: size.limit } : null;
   const previewFailed = previewKey !== null && previewError === previewKey;
@@ -777,7 +796,10 @@ export function useLibraryTray({
             anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null });
           if (!resumed || !current()) return null;
         }
-        outcome = await factoryTray.send({ pageId: forPage, notes: batch, sendAnyway, ...selection });
+        outcome = await factoryTray.send({
+          pageId: forPage, notes: batch, harness: destination?.harness, ...selection, sendAnyway,
+          ...(sendAnyway && notice?.kind === 'returned' && { confirmedSessionId: notice.draftSessionId }),
+        });
       }
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
@@ -818,12 +840,7 @@ export function useLibraryTray({
         noteIds,
       });
       if (outcome.kind === 'returned' && outcome.reason === 'stale_passage') {
-        const named = outcome.staleNoteIds;
-        setStaleNotes(map => {
-          const prior = map.get(forPage);
-          const ids = prior?.version === version ? [...prior.ids, ...named] : named;
-          return new Map(map).set(forPage, { version, ids: new Set(ids) });
-        });
+        markStale(forPage, version, outcome.staleNoteIds);
       }
       /* The reason shows in the Notes tab, wherever the send started. */
       update(forPage, { tab: 'notes' });
@@ -864,9 +881,11 @@ export function useLibraryTray({
     let outcome: TrayRetryOutcome;
     try {
       outcome = transfer ? await factoryTray.transfer({
-        sendId, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements),
+        sendId, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements), harness: notesList.data?.coordinator?.harness,
       }) : await factoryTray.retry({
         sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements),
+        harness: row.harness ?? [notesList.data?.writer, notesList.data?.coordinator].find(who => who?.session_id === row.session_id)?.harness
+          ?? writerSession(snapshot, row.session_id)?.harness ?? undefined,
       });
     } catch {
       outcome = { kind: 'failed', failure: 'unavailable' };
@@ -874,6 +893,13 @@ export function useLibraryTray({
     retrying.current.delete(sendId);
     update(forPage, state => ({ busy: new Set([...state.busy].filter(id => id !== sendId)) }));
     if (signal().aborted) return null;
+    if (outcome.kind === 'already_transferred' || outcome.kind === 'already_retried') {
+      if (stillShown(forPage)) {
+        sends.reload();
+        notes.reload();
+      }
+      return outcome;
+    }
     if (outcome.kind === 'not_retryable' || outcome.kind === 'failed') {
       const error: TrayRetryError = outcome.kind === 'not_retryable' ? 'refused' : 'unavailable';
       update(forPage, state => ({ retryErrors: new Map(state.retryErrors).set(sendId, error) }));
@@ -929,7 +955,7 @@ export function useLibraryTray({
     listsAsOpen,
     returnOf,
     recipient,
-    writerHarness: notesList.data?.writer?.harness, coordinatorHarness: notesList.data?.coordinator?.harness,
+    writerUnavailable: writerGone, writerHarness: notesList.data?.writer?.harness, coordinatorHarness: notesList.data?.coordinator?.harness,
     writer, coordinator, to, intent: current.intent, summary: current.summary, oversize, previewFailed, retryPreview,
     setTo: value => configure({ to: value }),
     setIntent: value => configure({ intent: value }),

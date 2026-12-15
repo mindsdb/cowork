@@ -9,6 +9,7 @@ import type { LibraryTray } from './useLibraryTray';
 function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness) {
   if (recipient.kind === 'none') return 'missing';
   const state = recipient.state;
+  if (state === 'unavailable') return 'unavailable';
   if (state === 'idle') return harness === 'codex_engine' ? 'idleEngine' : harness === 'anton' ? 'idleChat' : 'idle';
   if (state === 'working' || state === 'needs_you' || state === 'resume' || state === 'resumeWithCoordinator') return state;
   return state === 'tab_gone' ? 'endedRecipient' : 'held';
@@ -29,17 +30,20 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
       <fieldset disabled={tray.sending}>
         <legend className="sr-only">{t('trayDelivery.recipient')}</legend>
         {(['writer', 'coordinator'] as const).map(to => {
-          const who = tray[to];
+          const who = to === tray.to ? tray.recipient : tray[to];
           if (to === 'writer' && who.kind === 'none') return null;
           const title = to === 'writer' ? name : t('writers.coordinator');
           const description = to === 'writer'
             ? workItem ? t('trayDelivery.writer', { workItem }) : t('trayDelivery.pageWriter')
             : t('trayDelivery.coordinator', { project });
+          const status = who.kind === 'writer' && who.state === 'paused'
+            ? factory('tray.reasons.writer_paused', { agent: title })
+            : t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness));
           const labelId = id + '-' + to;
           return <label key={to} aria-labelledby={labelId}>
-            <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none'}
+            <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}
               onChange={() => tray.setTo(to)} />
-            <span id={labelId}><strong>{title}</strong><small>{description} {t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness))}</small></span>
+            <span id={labelId}><strong>{title}</strong><small>{description} {status}</small></span>
           </label>;
         })}
       </fieldset>

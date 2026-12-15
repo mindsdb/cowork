@@ -377,6 +377,10 @@
     "reconnecting": "正在重新连接… 数据截至 {time}",
     "context": "作者的上下文",
     "start": "开始工作",
+    "typedChat": "已输入 Anton 的聊天",
+    "waitingAnswer": "正在等待你在 {agent} 中回答。",
+    "unavailable": "此作者不可用。",
+    "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
     "transfer": "发送给协调员"
   }
 }

@@ -377,6 +377,10 @@
     "reconnecting": "Reconectando… datos de las {time}",
     "context": "Contexto del autor",
     "start": "Iniciar trabajo",
+    "typedChat": "Escrito en el chat de Anton",
+    "waitingAnswer": "Esperando tu respuesta en {agent}.",
+    "unavailable": "Este autor no está disponible.",
+    "replaceDraft": "¿Reemplazar el borrador de inicio sin enviar por esta respuesta?",
     "transfer": "Enviar al coordinador"
   }
 }

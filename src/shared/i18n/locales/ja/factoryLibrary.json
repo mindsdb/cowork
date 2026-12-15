@@ -377,6 +377,10 @@
     "reconnecting": "再接続中… {time} 時点",
     "context": "作成者のコンテキスト",
     "start": "作業を開始",
+    "typedChat": "Anton のチャットに入力しました",
+    "waitingAnswer": "{agent} での回答を待っています。",
+    "unavailable": "この作成者は利用できません。",
+    "replaceDraft": "未送信の開始用下書きをこの返信に置き換えますか？",
     "transfer": "コーディネーターに送信"
   }
 }
