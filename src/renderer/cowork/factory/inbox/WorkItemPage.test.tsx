@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FactoryAsk } from '../asks/types';
 import { WorkItemDescription } from '../library/LibraryPage';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
@@ -129,12 +130,12 @@ describe("the work item page in Linear's layout", () => {
     work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null,
     file_missing: false };
 
-  function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}) {
+  function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk]) {
     const state: InboxSnapshot = snapshot({
       work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH, work_kind: 'feature', flow_step: 'build',
         sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
         session_ids: ['start', 'build', 'anton'], ...fields })],
-      sessions: [startWork, build, anton], open_asks: [planAsk],
+      sessions: [startWork, build, anton], open_asks: openAsks,
       session_costs: [
         { session_id: 'build', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: null, working_seconds: 1800, served_by: [], cost_unavailable: false },
         { session_id: 'start', usd_priced: 620_000, unpriced_requests: 0, usd_list: null, working_seconds: 2280, served_by: [], cost_unavailable: false },
@@ -322,6 +323,35 @@ describe("the work item page in Linear's layout", () => {
     expect(within(comment).getByText('Should this be three?')).toBeVisible();
     expect(within(comment).getByText('three').tagName).toBe('STRONG');
     expect(within(comment).getByText('Build', { selector: 'strong' })).toBeVisible();
+  });
+
+  /* Review's open ended card would say again what its end entry says, so
+     the Activity view and the panel's Activity card leave the card out and
+     keep Build's plan review. */
+  it("leaves an open ended card out of the Activity view and the panel's card, and keeps the agent's end and the other asks", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const at = (seq: number, minutes: number, kind: string, data: Record<string, unknown>): WorkItemEvent =>
+      ({ seq, kind, at: minutesAgo(minutes), session_id: 'review', work_item_id: ID, harness: 'claude_code', source: 'launcher', data });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      at(1, 20, 'session.launching', { name: 'Review', flow_agent: 'review', mode: 'manual' }),
+      at(2, 1, 'session.ended', { reason: 'prompt_input_exit' }),
+      at(3, 1, 'ask.opened', { ask_id: 'ended-review', kind: 'next_agent', handoff: { kind: 'ended', flow_agent: 'review' } }),
+    ], loaded: true, sends: [], failed: false, retry: vi.fn() });
+    const endedCard = ask('ended-review', { kind: 'next_agent', session_id: 'review', agent_name: 'Review', work_item_id: ID,
+      opened_at: minutesAgo(1), summary: 'Review ended without a hand-off.',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    page({}, {}, [endedCard, planAsk]);
+    const texts = (root: Element) => Array.from(root.querySelectorAll('.factory-wi-event__text'), node => node.textContent ?? '');
+    const card = texts(screen.getByRole('complementary'));
+    expect(card).toEqual([expect.stringMatching(/^Review ended without a hand-off · /), expect.stringMatching(/^Build asks you to approve its plan · /),
+      expect.stringMatching(/^Build wrote Where the sync job retries · /)]);
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    expect(texts(view).slice(0, 3)).toEqual(['Review ended without a hand-off', 'Build asks you to approve its plan',
+      'Build wrote Where the sync job retries']);
+    expect(texts(view).filter(text => text.startsWith('Review asks'))).toEqual([]);
+    await user.click(within(view).getByRole('button', { name: 'Asks' }));
+    expect(texts(view)).toEqual(['Build asks you to approve its plan']);
   });
 
   /* The sidecar's TraySendRow: a note the user removed from the tray after

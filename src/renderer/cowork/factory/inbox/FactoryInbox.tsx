@@ -18,7 +18,7 @@ import { askAgentRow } from '../asks/askHeading';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isEndedCard, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -134,19 +134,23 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const agent = agents.get(sessionId);
     return agent && askAgentRow(agent, entry);
   };
+  /* The open asks' cards. Overview draws every one, and the Activity view
+     leaves out an ended card, since its agent's end entry already says the
+     agent ended without a hand-off (activityEntries). */
+  const askCards = (leaveOut?: (ask: FactoryAsk) => boolean) => (storeKey !== undefined
+    ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+        answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
+        models={models} modelMeta={modelMeta} onStarted={onStarted} leaveOut={leaveOut} />
+    : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
+        agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+        onOpenPage={onOpenPage} />);
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={storeKey !== undefined
-        ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
-            answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-            models={models} modelMeta={modelMeta} onStarted={onStarted} />
-        : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
-            agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-            onOpenPage={onOpenPage} />}
+      asks={askCards()} activityAsks={askCards(isEndedCard)}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

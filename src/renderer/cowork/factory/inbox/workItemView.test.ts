@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktree';
+import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
@@ -224,6 +225,60 @@ describe('the Activity timeline', () => {
     ];
     const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
     expect(entries.map(row => row.key)).toEqual(['launch:1', 'created']);
+  });
+
+  /* An open ended card's own line would say again what its agent's end
+     entry says, "Review ended without a hand-off", so Activity leaves the
+     card out and keeps every other open ask. */
+  describe('an open ended card', () => {
+    const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done',
+      launched_at: minutesAgo(30), state_since: minutesAgo(9) });
+    const handoffAsk = (askId: string, sessionId: string, handoff: NonNullable<FactoryAsk['handoff']>['kind'], minutes: number) =>
+      ask(askId, { kind: handoff === 'sign_off' ? 'sign_off' : handoff === 'plan' ? 'plan_review' : 'next_agent', session_id: sessionId,
+        work_item_id: ID, opened_at: minutesAgo(minutes), handoff: { kind: handoff, flow_agent: 'review', report_written: false } });
+    const endedCard = handoffAsk('ended-review', 'review', 'ended', 9);
+    const others = [planAsk, handoffAsk('next', 'start', 'next', 3), handoffAsk('sign-off', 'build', 'sign_off', 4),
+      handoffAsk('plan-handoff', 'build', 'plan', 5), handoffAsk('final', 'anton', 'final', 6)];
+    const sessions = [startWork, build, anton, review];
+    const askKeys = (entries: ActivityEntry[]) => entries.flatMap(row => (row.type === 'ask' ? [row.key] : []));
+
+    it("is left out, and the agent's end without a hand-off and every other open ask stay", () => {
+      const events = [launching(1, 'review', 30, 'Review'), ended(2, 'review', 9), endedHandoff(3, 'review', 9)];
+      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], [], undefined, { events, sends: [] });
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      const end = entries.find(row => row.key === 'end:2');
+      expect(end && end.type === 'end' && end.agent).toBe(review);
+      expect(entries.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['end', 'end:2'], ['finish', 'finish:start']]);
+      expect(entries.filter(row => inFilter(row, 'asks'))).toHaveLength(others.length);
+    });
+
+    /* Before the history's first read answers, or when it fails, the
+       snapshot's finish of the done agent is the end the card names. */
+    it("reads the snapshot's finish of its agent as the end without a hand-off until the history holds the end", () => {
+      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], []);
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      expect(entries.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['end', 'finish:review'], ['finish', 'finish:start']]);
+      /* With no ended card open, the same done agent reads as finished. */
+      const finished = activityEntries(entryOf(sessions, others), [], []);
+      expect(finished.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['finish', 'finish:review'], ['finish', 'finish:start']]);
+    });
+
+    /* A Failed or Interrupted row stays so when its session ends, and the
+       sidecar still opens its ended card, so the card says the agent ended,
+       at the card's opening, and the row's state stays out of it. */
+    it.each(['failed', 'interrupted'] as const)("reads an open ended card as the end of its %s agent until the history holds the end", state => {
+      const stalled = { ...review, state, group: 'stopped' as const, state_since: minutesAgo(20) };
+      const entries = activityEntries(entryOf([startWork, build, anton, stalled], [endedCard, ...others]), [], []);
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      const end = entries.find(row => row.key === 'finish:review');
+      expect(end).toEqual({ type: 'end', key: 'finish:review', at: endedCard.opened_at, agent: stalled });
+      /* With no ended card open, the snapshot adds no end for it. */
+      const open = activityEntries(entryOf([startWork, build, anton, stalled], others), [], []);
+      expect(open.some(row => row.key === 'finish:review')).toBe(false);
+    });
   });
 
   it("names a description version's agent by its flow agent when the snapshot no longer lists it, else by its launch name", () => {

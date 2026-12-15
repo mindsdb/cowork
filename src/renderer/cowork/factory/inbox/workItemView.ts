@@ -9,7 +9,7 @@
  */
 import { LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
-import type { FactoryAsk } from '../asks/types';
+import { isEndedCard, type FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import { dotState, type DotState } from '../parts/StateDot';
@@ -386,24 +386,36 @@ export function versionAgent(version: PageVersion, agents: ReadonlyMap<string, I
 /* The Activity timeline, newest first: the open asks, the agents' launches,
    Stops and ends, the comments, each finding, each description version an
    agent saved, and the work item's creation, by `creator` when an agent
-   captured it. Before the history has an agent's launch or end, its latest
-   launch and a Done agent's finish come from the snapshot. Entries at the
-   same time keep that order. */
+   captured it. An open ended card stays out, since its agent's end entry
+   already says the agent ended without a hand-off. Before the history has
+   an agent's launch or end, its latest launch and a Done agent's finish come
+   from the snapshot, and so does the end without a hand-off of an agent
+   whose ended card is open, whatever its state, at the card's opening.
+   Entries at the same time keep that order. */
 export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
   const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId));
   const launched = new Set(history.events.flatMap(event => (event.kind === 'session.launching' && event.session_id ? [event.session_id] : [])));
   const ended = new Set(history.events.flatMap(event => endedSession(event) ?? []));
+  /* The open ended card of each session that has one. The sidecar opens it
+     when the session ends (agent_ended in cowork-server's
+     cowork/factory/handoffs.py), whatever the agent's row says, and a
+     Failed or Interrupted row stays so at that end (session_state.py). */
+  const endedCards = new Map(entry.asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
   const entries: ActivityEntry[] = [
-    ...entry.asks.map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id, at: ask.opened_at,
-      ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
-    ...entry.agents.flatMap((agent): ActivityEntry[] => [
-      ...(agent.state === 'done' && !ended.has(agent.session_id)
-        ? [{ type: 'finish' as const, key: 'finish:' + agent.session_id, at: agent.state_since, agent }] : []),
-      ...(agent.launched_at && !launched.has(agent.session_id)
-        ? [{ type: 'launch' as const, key: 'launch:' + agent.session_id, at: agent.launched_at, agent, launched: agent }] : []),
-    ]),
+    ...entry.asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
+      at: ask.opened_at, ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
+    ...entry.agents.flatMap((agent): ActivityEntry[] => {
+      const card = endedCards.get(agent.session_id);
+      return [
+        ...((card || agent.state === 'done') && !ended.has(agent.session_id)
+          ? [{ type: card ? 'end' as const : 'finish' as const, key: 'finish:' + agent.session_id,
+            at: card?.opened_at ?? agent.state_since, agent }] : []),
+        ...(agent.launched_at && !launched.has(agent.session_id)
+          ? [{ type: 'launch' as const, key: 'launch:' + agent.session_id, at: agent.launched_at, agent, launched: agent }] : []),
+      ];
+    }),
     ...past,
     ...findings.map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
       page, agent: page.writer_session_id ? agents.get(page.writer_session_id) : undefined })),

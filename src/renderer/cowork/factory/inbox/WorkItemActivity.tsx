@@ -2,12 +2,14 @@
  * A work item's Activity: one timeline, newest first, under day headings,
  * of the open asks, the agents' launches, Stops and ends, the comments sent
  * from the work item's pages, its findings and description notes, and its
- * creation (activityEntries in workItemView.ts). The Activity view shows it
+ * creation (activityEntries in workItemView.ts). An open ended card stays
+ * out, its entry and its card, since its agent's end entry already says the
+ * agent ended without a hand-off. The Activity view shows the timeline
  * whole, with its filter chips, draws each comment's thread in the Library's
- * thread card (SendThreadCard), and draws the open asks' cards under the
- * newest open ask. The right panel's Activity card shows its newest entries
- * with "See all", a comment as its heading alone. A comment's mark is the
- * signed-in user's initials in both.
+ * thread card (SendThreadCard), and draws the cards it is given, the open
+ * asks' but an ended card's, under the newest open ask. The right panel's
+ * Activity card shows its newest entries with "See all", a comment as its
+ * heading alone. A comment's mark is the signed-in user's initials in both.
  */
 import type { ReactNode } from 'react';
 import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
@@ -145,7 +147,8 @@ export interface ActivityListProps {
   entries: ActivityEntry[];
   models: readonly ModelPickerSource[] | undefined;
   onOpenFinding: OpenFinding;
-  /* The open asks' cards, drawn under the newest open ask. */
+  /* The open asks' cards, drawn under the newest open ask. The page leaves
+     an ended card out of them, as the entries leave it out. */
   asks?: ReactNode;
   /* Draws the day headings and the launches' chips: the Activity view. */
   full?: boolean;

@@ -35,13 +35,17 @@ interface WorkItemStartProps extends StartCatalog {
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
+  /* The asks whose cards this copy leaves undrawn, as the Activity view does
+     with an ended card. They still count as the page's cards, so a saved
+     Start that answered one draws no row in their place. */
+  leaveOut?: (ask: FactoryAsk) => boolean;
 }
 
 export function WorkItemStartAsks(props: WorkItemStartProps) {
   return <WorkItemStartPanel key={JSON.stringify([props.storeKey, props.workItemId])} {...props} />;
 }
 
-function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, repositories, projectId, notification, onStarted, models, modelMeta }: WorkItemStartProps) {
+function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, repositories, projectId, notification, onStarted, leaveOut, models, modelMeta }: WorkItemStartProps) {
   const { t } = useTranslation('factory');
   const [revision, setRevision] = useState(0);
   const notifiedAsk = notification?.askId ? asks.find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)
@@ -121,7 +125,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     ...(frame ? [] : saved.map((row, index) => ({ error: savedErrors.has(missing[index].record.opened_seq), row }))),
   ];
   return <>
-    <FactoryAskCards layout="rows" asks={cards} revealedAsk={notifiedAsk} onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
+    <FactoryAskCards layout="rows" asks={leaveOut ? cards.filter(ask => !leaveOut(ask)) : cards} revealedAsk={notifiedAsk} onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
       workItemTitle={() => workItemTitle} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
       onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
       extraRows={extraRows} />

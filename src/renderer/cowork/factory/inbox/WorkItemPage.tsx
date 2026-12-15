@@ -11,9 +11,10 @@
  * agents under a group bar per state, each with the findings it wrote, then
  * Details, folded, with the fields the panel doesn't show. Activity's main
  * column shows the timeline, with the work item's past events and comments
- * (useWorkItemHistory). The right panel
- * holds Description, with a label over each block an agent added, Properties,
- * Steps, Time and cost, and, on Overview, Activity. P and D open Priority
+ * (useWorkItemHistory), and the open asks' cards but an ended card's under
+ * its newest open ask. The right panel holds Description, with a label over
+ * each block an agent added, Properties, Steps, Time and cost, and, on
+ * Overview, Activity. P and D open Priority
  * and Due, showing the panel and the Properties card first when either is
  * hidden. Overview stays mounted on Activity, so an answer typed in an ask's
  * card survives the switch. History lists the work item's closed asks and
@@ -107,9 +108,12 @@ export interface WorkItemPageProps {
   /* Cowork's composer catalog, which names an Anton agent's model, or
      undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
-  /* The open asks' cards, which lead Overview's main column and sit under
-     the newest open ask in Activity. */
+  /* The open asks' cards, which lead Overview's main column. */
   asks?: ReactNode;
+  /* The cards the Activity view draws under its newest open ask: `asks`
+     without an ended card, whose agent's end entry already says the agent
+     ended without a hand-off (activityEntries). */
+  activityAsks?: ReactNode;
   /* A line both views show over their main column, such as a stale load's. */
   notice?: ReactNode;
   /* The rest of the cards the Inbox shows on Overview, under the asks. */
@@ -204,7 +208,7 @@ function LabeledDescription({ changes, agents, ...props }: Parameters<typeof Wor
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
-  notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
+  activityAsks, notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
   const [view, setView] = useState<View>('overview');
@@ -359,7 +363,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
         {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
-          onOpenFinding={openFinding} asks={asks} userInitials={userInitials} />
+          onOpenFinding={openFinding} asks={activityAsks} userInitials={userInitials} />
       </BaseTabs.Panel>
       <BaseTabs.Panel value="history" className="factory-wi__main select-text">
         <AnswerHistoryList history={history} title={t('history.titleWorkItem', { ns: 'factory' })} agentName={historyAgent}

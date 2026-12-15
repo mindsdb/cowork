@@ -1409,6 +1409,38 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
+  /* Review's open ended card says what its agent's end entry says, so the
+     Activity view leaves its card out even while another ask's cards sit
+     under that ask's entry, and Overview keeps the card's Rerun. */
+  it("leaves an open ended card out of the Activity view beside another open ask, and keeps it on Overview", async () => {
+    state.work_items[0] = workItem(1, { title: 'A asks', session_ids: ['a1', 'r1'], work_kind: 'feature', flow_step: 'review' });
+    state.sessions.push(agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended',
+      state_since: minutesAgo(9) }));
+    const ended = ask('ended-review', { kind: 'next_agent', session_id: 'r1', agent_name: 'Review', work_item_id: workItemUuid(1),
+      opened_seq: 38, opened_at: minutesAgo(9), summary: 'Review ended without a hand-off.',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    const question = ask('agent-question', {
+      kind: 'question', summary: 'Which task comes first?', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 35,
+      source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', answerable_in: ['inbox'],
+      questions: [{ text: 'Which task comes first?', options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }],
+    });
+    state.open_asks = [ended, question];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByRole('button', { name: 'Rerun' })).toBeVisible();
+    await userEvent.click(page.getByRole('tab', { name: 'Activity' }));
+    const view = page.getByRole('tabpanel');
+    /* The end entry says it once, and no card heads itself with it. */
+    expect(view.textContent?.match(/Review ended without a hand-off/g)).toHaveLength(1);
+    expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
+      .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
+    expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
+    expect(within(view).getByRole('group', { name: /Which task comes first\?/ })).toBeVisible();
+    await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
+    expect(page.getByRole('button', { name: 'Rerun' })).toBeVisible();
+  });
+
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
     state.open_asks = [commandAsk()];
     const agent = {
