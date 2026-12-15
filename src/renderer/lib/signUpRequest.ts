@@ -122,7 +122,7 @@ export function restoreCarriedSignUpHandoff(
   if (raw === null || at === null || now - at > CARRY_MAX_AGE_MS) return;
   try {
     const own = readAt(storage?.getItem(HANDOFF_KEY) ?? null);
-    if (own !== null && now - own <= REQUEST_MAX_AGE_MS) return;
+    if (own !== null && now - own <= HANDOFF_MAX_AGE_MS) return;
     const handoff = JSON.parse(JSON.parse(raw).handoff);
     // Restamped, so the handoff's own round-trip limit starts now.
     storage?.setItem(HANDOFF_KEY, JSON.stringify({ ...handoff, at: now }));

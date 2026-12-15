@@ -28,7 +28,7 @@ import { endViewSession } from './viewSession';
 import { isMobileShell } from './mobileShell';
 import { MOBILE_KEYCLOAK_CLIENT_ID, createMobileShellAdapter } from './mobileAuth';
 import { clearMobileSession, getMobileSessionStore, restoreMobileSession, saveMobileSession, serializedMobileSessionStore } from './mobileSession';
-import { rememberSignInReturnPath, signInRedirectUri } from './signInReturn';
+import { holdSignInReturnOnLogin, rememberSignInReturnPath, signInRedirectUri } from './signInReturn';
 
 // Single source of truth for the Keycloak host lives in mindsUrls.ts so the
 // login flow and the sign-up link (mindsRegisterUrl) always agree on the
@@ -48,6 +48,7 @@ const keycloak = new Keycloak({
   realm: 'mindsdb',
   clientId: isMobileShell ? MOBILE_KEYCLOAK_CLIENT_ID : 'public-client',
 });
+holdSignInReturnOnLogin(keycloak);
 
 keycloak.onAuthError = () => {
   keycloak.clearToken();

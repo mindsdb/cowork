@@ -16,6 +16,8 @@ const instance = vi.hoisted(() => ({
   updateToken: vi.fn(async (_minValidity?: number) => false),
   isTokenExpired: vi.fn((_minValidity?: number) => false),
   clearToken: vi.fn(),
+  createLoginUrl: vi.fn(async (options?: { redirectUri?: string }) =>
+    `https://auth.example/auth?redirect_uri=${encodeURIComponent(options?.redirectUri ?? '')}&state=s-42`),
 }));
 vi.mock('keycloak-js', () => ({ default: vi.fn(function () { return instance; }) }));
 
@@ -158,14 +160,16 @@ describe('keycloak logout()', () => {
 describe('keycloak sign-in after an auth error', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
-    window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
-  it('signs in through the site root and holds the open page for the return', () => {
+  it('signs in through the site root and holds the open page for the return', async () => {
     window.history.replaceState(null, '', '/c/42');
     instance.onAuthError?.();
     expect(instance.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/` });
-    expect(JSON.parse(window.sessionStorage.getItem('anton.signInReturnPath') ?? 'null'))
+    // keycloak-js's login builds its URL here, which picks the state.
+    await instance.createLoginUrl({ redirectUri: `${window.location.origin}/` });
+    expect(JSON.parse(window.localStorage.getItem('anton.signInReturn.s-42') ?? 'null'))
       .toMatchObject({ path: '/c/42' });
   });
 });

@@ -196,6 +196,12 @@ async function renderOnHost(hostname: string, search = '', pathname = '/', hash 
   return { ...rendered };
 }
 
+/** What keycloak-js does when the login-required redirect leaves this load. */
+async function keycloakBuildsLoginUrl(state: string) {
+  const { holdForLoginUrl } = await import('./lib/signInReturn');
+  holdForLoginUrl(`https://auth.example/auth?redirect_uri=${encodeURIComponent(`https://${window.location.host}/`)}&state=${state}`);
+}
+
 describe('web-main auth wrapper selection', () => {
   const realLocation = window.location;
 
@@ -276,18 +282,19 @@ describe('web-main auth wrapper selection', () => {
   });
 
   it('signs in from a deep link through the root and returns to that page', async () => {
-    window.sessionStorage.clear();
+    window.localStorage.clear();
     const replace = vi.spyOn(window.history, 'replaceState');
     try {
       const first = await renderOnHost('cowork.mindshub.ai', '', '/c/77');
       expect(first.providerInitOptions).toMatchObject({ redirectUri: 'https://cowork.mindshub.ai/' });
+      await keycloakBuildsLoginUrl('s1');
 
       const callback = '#state=s1&session_state=x&code=c1';
       await renderOnHost('cowork.mindshub.ai', '', '/', callback);
       expect(replace).toHaveBeenCalledWith(window.history.state, '', `/c/77${callback}`);
     } finally {
       replace.mockRestore();
-      window.sessionStorage.clear();
+      window.localStorage.clear();
     }
   });
 
@@ -405,6 +412,7 @@ describe('web-main console handoff', () => {
   ])("shows a %s sign-in pop-up its finish page when Keycloak returns it to the root", async (_, finishPath) => {
     const id = 'A'.repeat(43);
     await renderOnHost('cowork.mindshub.ai', '', finishPath, `#${id}`);
+    await keycloakBuildsLoginUrl('s1');
 
     // The real replaceState moves the address bar; the stand-in location follows it.
     const replace = vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => {
