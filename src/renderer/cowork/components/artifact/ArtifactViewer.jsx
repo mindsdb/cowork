@@ -565,7 +565,7 @@ export function ArtifactViewer({
   const blockedComment = useMemo(() => {
     if (!blockedBy?.commentThreadId) return '';
     const thread = (comments.threads || [])
-      .find((item) => item.id === blockedBy.commentThreadId);
+      .find((item) => item.id === blockedBy?.commentThreadId);
     const text = (thread?.payload?.text || '').trim();
     return text.length > 60 ? `${text.slice(0, 60)}…` : text;
   }, [blockedBy?.commentThreadId, comments.threads]);
@@ -1174,9 +1174,9 @@ export function ArtifactViewer({
   // snappy on large files.
   const csvPreview = useMemo(() => {
     if (!isText || textExt !== '.csv' || !textPreview?.content) return null;
-    return summarizeCsvPreview(textPreview.content, {
-      truncated: textPreview.truncated,
-      totalRows: textPreview.totalRows,
+    return summarizeCsvPreview(textPreview?.content, {
+      truncated: textPreview?.truncated,
+      totalRows: textPreview?.totalRows,
     });
   }, [isText, textExt, textPreview?.content, textPreview?.truncated, textPreview?.totalRows]);
 
