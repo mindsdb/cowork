@@ -1898,9 +1898,9 @@ export default function SettingsView({
                   const fallbackPair = recommendedPair[curType] || ['', '', ''];
                   const fallbackModel = fallbackPair[roleIdx] || fallbackPair[1] || '';
                   const provider = visibleProviders.find((p) => p.type === curType);
-                  // Only the planning role takes a router model (MindsHub's `auto`).
+                  // The summarization role never takes a router model (MindsHub's `auto`).
                   const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
-                  const roleModels = (type) => (role === 'planning'
+                  const roleModels = (type) => (role !== 'router'
                     ? (recommendedModels[type] || [])
                     : withoutRouterModels(recommendedModels[type] || [], routerMeta));
                   const modelList = roleModels(curType);

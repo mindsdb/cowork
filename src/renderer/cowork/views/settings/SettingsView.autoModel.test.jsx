@@ -1,5 +1,5 @@
-/* MindsHub's smart router `auto` suits the planning role only: Settings offers
-   it there, first, and hides it from the coding role, which runs one fixed model. */
+/* MindsHub's smart router `auto` suits the planning and coding roles: Settings offers
+   it there, first, and hides it from the summarization role. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -70,21 +70,30 @@ const settingsWith = (over) => ({
 });
 
 describe('SettingsView: the Auto router model', () => {
-  it('lists Auto first in the planning picker, with its description', async () => {
+  it.each(['planning', 'coding'])('lists Auto first in the %s picker, with its description', async (role) => {
     const user = userEvent.setup();
     render(<Harness initialSettings={settingsWith({ modelMode: 'custom' })} />);
-    await user.click(screen.getByTitle(/Pick the model used for planning/));
+    await user.click(screen.getByTitle(new RegExp(`Pick the model used for ${role}`)));
     const rows = await screen.findAllByRole('option');
     expect(rows[0]).toHaveTextContent(/^Auto$/);
     expect(rows[0]).toHaveAttribute('aria-description', 'Picks the best model for each task');
   });
 
-  it('leaves Auto out of the coding picker', async () => {
+  it('saves Auto as the coding model', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith({ modelMode: 'custom' })} />);
+    render(<Harness initialSettings={settingsWith({ modelMode: 'custom', codingProvider: 'minds-cloud', codingModel: 'air' })} />);
     await user.click(screen.getByTitle(/Pick the model used for coding/));
-    await screen.findByRole('option', { name: /GPT-5\.6 Sol/ });
-    expect(screen.queryByRole('option', { name: /^Auto/ })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: /^Auto/ }));
+    expect(screen.getByTitle(/Pick the model used for coding/)).toHaveTextContent('Auto');
+  });
+
+  it('never shows Auto as the coding default when nothing is picked', () => {
+    render(<Harness initialSettings={settingsWith({
+      modelMode: 'custom',
+      codingModel: '',
+      recommendedModels: { 'minds-cloud': ['auto', 'gpt-5.6-sol', 'air'] },
+    })} />);
+    expect(screen.getByTitle(/Pick the model used for coding/)).not.toHaveTextContent(/^Auto$/);
   });
 
   it('leaves Auto out of the routing and summarization picker', async () => {
