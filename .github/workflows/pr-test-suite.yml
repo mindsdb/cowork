@@ -130,6 +130,50 @@ jobs:
       contents: read
     uses: ./.github/workflows/mobile-smoke.yml
 
+  # The apt repository tools need their container test only when the tested
+  # merge changes them; a filter job, as for the mobile shell above.
+  apt-repo-changes:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Does the tested merge change the apt repository tools?
+        id: diff
+        run: |
+          set -euo pipefail
+          paths="$RUNNER_TEMP/apt-repo-paths"
+          if ! git diff --name-only --no-renames -z HEAD^1 HEAD > "$paths"; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            echo 'The changed paths are unavailable. Running the apt repository test.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          changed=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              scripts/apt-repo/*|build/apt/*|.github/workflows/pr-test-suite.yml|.github/workflows/apt-repo-test.yml|.github/workflows/publish-apt-repo.yml)
+                changed=true
+                break ;;
+            esac
+          done < "$paths"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  apt-repo-test:
+    # GitHub-hosted runner, no secrets.
+    needs: [apt-repo-changes]
+    if: ${{ !cancelled() && needs.apt-repo-changes.outputs.changed == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/apt-repo-test.yml
+
   workflow-lint:
     needs: evidence
     if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}

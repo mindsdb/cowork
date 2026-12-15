@@ -1,0 +1,28 @@
+name: apt repository test
+
+# Builds, signs and serves a throwaway apt repository in clean Debian 12 and
+# Ubuntu 24.04 containers, and drives a real apt client through install,
+# upgrade, a half-finished upload, a stale cache, a hand-installed .deb and
+# every input the tools must refuse (scripts/apt-repo/test-repo.sh). No
+# secrets: the test makes its own key.
+
+# `workflow_call` from pr-test-suite.yml when the tested merge changes the apt
+# repository tools or their workflows, so every PR event lands in one run tree.
+# Concurrency belongs to the caller. `workflow_dispatch` for a manual run.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Run the apt repository test
+        run: bash scripts/apt-repo/test-repo.sh
