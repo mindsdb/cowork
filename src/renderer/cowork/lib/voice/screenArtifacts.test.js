@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_ARTIFACT_EXCERPT_CHARS, artifactExcerpt, artifactsOnScreen, describeArtifacts, htmlText, showArtifactOnScreen,
+  MAX_ARTIFACT_EXCERPT_CHARS, artifactExcerpt, artifactsOnScreen, changeArtifactOnScreen, describeArtifacts, htmlText,
+  showArtifactOnScreen,
 } from './screenArtifacts';
 
 describe('artifacts on screen, for the voice operator', () => {
@@ -41,5 +42,36 @@ describe('artifacts on screen, for the voice operator', () => {
   it("reads an HTML document's visible text without its scripts or styles", () => {
     expect(htmlText('<html><head><style>p{}</style></head><body><h1>Hi</h1><script>steal()</script><p>there</p></body></html>').replace(/\s+/g, ' ').trim())
       .toBe('Hi there');
+  });
+});
+
+// A change asked for by voice goes to the artifact on screen the way its
+// "Ask for a change" box asks: the latest opened one that takes changes.
+describe('changes asked for by voice', () => {
+  it('goes to the latest artifact that takes changes, and says so in the snapshot', async () => {
+    const asked = [];
+    const closeA = showArtifactOnScreen(() => ({ title: 'A', text: 'a' }), (r) => { asked.push(['A', r]); return 'A changed'; });
+    const closeB = showArtifactOnScreen(() => ({ title: 'B', text: 'b' }));
+    expect(artifactsOnScreen().map((a) => [a.title, Boolean(a.changeable)])).toEqual([['B', false], ['A', true]]);
+    expect(describeArtifacts(artifactsOnScreen()).join('\n')).toMatch(/"A"\. It takes changes: change_artifact asks for one\./);
+    expect(describeArtifacts(artifactsOnScreen())[0]).not.toMatch(/takes changes/);
+    await expect(changeArtifactOnScreen('  make the title blue ')).resolves.toBe('A changed');
+    expect(asked).toEqual([['A', 'make the title blue']]);
+    closeA();
+    closeB();
+  });
+
+  it('passes over one that takes no changes right now, and says when none does', async () => {
+    const close = showArtifactOnScreen(() => ({ title: 'A' }), () => null);
+    await expect(changeArtifactOnScreen('bigger')).rejects.toThrow('No artifact on screen takes changes right now.');
+    close();
+    await expect(changeArtifactOnScreen('bigger')).rejects.toThrow('No artifact on screen');
+  });
+
+  it('asks for the words first, and passes on why an artifact refused', async () => {
+    const close = showArtifactOnScreen(() => ({ title: 'A' }), () => { throw new Error('unsaved edits'); });
+    await expect(changeArtifactOnScreen('  ')).rejects.toThrow('Say what to change.');
+    await expect(changeArtifactOnScreen('bigger')).rejects.toThrow('unsaved edits');
+    close();
   });
 });

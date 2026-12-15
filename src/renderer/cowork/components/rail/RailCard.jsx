@@ -41,8 +41,9 @@ export function RailCard({
       ) : (
         <button
           type="button"
+          aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="cursor-pointer bg-transparent border-0 py-[11px] px-[14px] w-full flex items-center justify-between text-left [font:inherit] text-inherit"
+          className="cursor-pointer bg-transparent border-0 max-sm:min-h-11 py-[11px] px-[14px] w-full flex items-center justify-between text-left [font:inherit] text-inherit"
         >
           <span className="font-body text-[13px] font-semibold text-ink tracking-[0] min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
             {title}

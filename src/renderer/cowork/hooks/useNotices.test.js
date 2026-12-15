@@ -44,6 +44,12 @@ describe('noticeText', () => {
     expect(noticeText(notice({ kind: 'scheduled_run.succeeded' })).title).toBe('Scheduled task finished');
   });
 
+  it('names a waiting run in the inbox and notification', () => {
+    const result = noticeText(notice({ target: { outcome: 'waiting_for_user' } }));
+    expect(result.title).toBe('Needs your answer');
+    expect(result.line).toBe('“Weekly digest” needs your answer.');
+  });
+
   it('reads a kind it does not know generically', () => {
     expect(noticeText(notice({ kind: 'share.received', subject: 'Q3 plan' }))).toMatchObject({
       kind: null, title: 'New notification', line: 'New notification: Q3 plan',

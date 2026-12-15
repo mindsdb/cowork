@@ -1124,7 +1124,7 @@ describe('a doc in the artifacts rail (desktop)', () => {
     expect(openPath).not.toHaveBeenCalled();
   });
 
-  it('closes the doc and opens the chat it was made in from Open chat', async () => {
+  it('closes the doc and opens the chat it was made in from Open chat, the doc docked beside it', async () => {
     const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
     fetchArtifacts.mockResolvedValue([doc({ originConversationId: 'conv-origin' })]);
     render(
@@ -1139,7 +1139,10 @@ describe('a doc in the artifacts rail (desktop)', () => {
 
     fireEvent.click(button);
 
-    expect(chats.open).toHaveBeenCalledWith('conv-origin');
+    expect(chats.open).toHaveBeenCalledWith('conv-origin', {
+      // The stub pane reports no view, so no tab.
+      dock: { artifact: expect.objectContaining({ title: 'Q4 Hiring Plan', originConversationId: 'conv-origin' }), tabId: null },
+    });
     expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
   });
 

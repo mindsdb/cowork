@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
-const filename = 'eslint-suppressions.json';
+const filename = process.argv[3] ?? 'eslint-suppressions.json';
 const current = JSON.parse(readFileSync(filename, 'utf8'));
 const base = process.argv[2];
 let previous;
@@ -31,7 +31,7 @@ for (const [file, rules] of Object.entries(current)) {
 }
 
 if (!process.exitCode) {
-  console.log(`## Lint suppressions: ${total} in ${Object.keys(current).length} files`);
+  console.log(`## ${filename}: ${total} in ${Object.keys(current).length} files`);
   console.log('| Rule | Count |');
   console.log('|---|---|');
   for (const [rule, count] of [...totals].sort((a, b) => b[1] - a[1])) {

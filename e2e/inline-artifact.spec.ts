@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect, type FrameLocator, type Page, type Route } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 // ENG-4684: a live inline artifact in real frames with the real preview shim.
 // The user ticks boxes in the chat card, opens Preview, ticks in the viewer,
@@ -10,8 +12,8 @@ import { test, expect, type FrameLocator, type Page, type Route } from '@playwri
 //
 // The spec plays cowork-server: the draft route serves the page with the shim
 // injected first in <head>, the workspace route keeps state.json. The shim is
-// cowork-server's (PREVIEW_SHIM, else the sibling worktree); without it the
-// spec is skipped. Set TIMELINE_OUT to keep each run's message timeline.
+// cowork-server's (COWORK_SERVER_SOURCE, else the sibling checkout). Set TIMELINE_OUT
+// to keep each run's message timeline.
 //
 // Pages (e2e/inline-artifact/):
 //   index  the build-html-dashboard SKILL's checklist, as written
@@ -20,13 +22,20 @@ import { test, expect, type FrameLocator, type Page, type Route } from '@playwri
 //   echo   the same, saving from its render (setState in render(), which
 //          also runs at start and for every state it is handed)
 
-const SHIM = process.env.PREVIEW_SHIM
-  || path.resolve(__dirname, '../../../cowork-server-worktrees/eng-4684-inline-artifacts/cowork/services/preview_shim.js');
+const serverSource = process.env.COWORK_SERVER_SOURCE || path.resolve(__dirname, '../../cowork-server');
+let shimMarkup: string;
+test.beforeAll(() => {
+  /* Use the server's HTML injector so the browser gets the same PDF helpers,
+     line offset and escaped script tag as a real preview. */
+  shimMarkup = execFileSync('python3', ['-c',
+    "from cowork.services.preview_shim import inject_shim; print(inject_shim(''), end='')",
+  ], { cwd: serverSource, encoding: 'utf8' });
+});
 const ID = '0123456789abcdef0123456789abcdef';
 const pageFile = (name: string) => fs.readFileSync(
   path.join(__dirname, `inline-artifact/${name === 'index' ? 'checklist' : `checklist-${name}`}.html`), 'utf8');
 const withShim = (html: string) => html.replace(
-  '<head>', `<head><script>${fs.readFileSync(SHIM, 'utf8').replace('__LINE_OFFSET__', '0')}</script>`);
+  '<head>', () => `<head>${shimMarkup}`);
 
 type Server = { saves: string[], state: string | null, rev: number };
 
@@ -70,10 +79,20 @@ const picked = (frame: FrameLocator) => frame.locator('input[type=checkbox]')
 const mark = (page: Page, what: string) => page.evaluate((type) => (window as any).__inlineLog.push({ t: -1, type }), what);
 const stateReports = (page: Page) => page.evaluate(() => (window as any).__inlineLog.filter((e: any) => e.type === 'state').length);
 
+test('artifact viewer accessibility with the preview open', async ({ page }) => {
+  await fakeServer(page);
+  await page.goto('/?page=index');
+  await expect(inline(page).getByText('Ana Ruiz, Acme')).toBeVisible();
+  await page.getByRole('button', { name: 'Contacts to reach', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Contacts to reach' })).toBeVisible();
+  await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
+  expect(await axeViolations(page, '[role="dialog"]')).toEqual([]);
+});
+
 for (const variant of ['index', 'count', 'echo']) {
   test(`picks made in the card and the viewer hold, and the state settles (${variant})`, async ({ page }) => {
-    test.skip(!fs.existsSync(SHIM), `no preview shim at ${SHIM}`);
     const server = await fakeServer(page);
+    const openViewer = page.getByRole('button', { name: 'Contacts to reach', exact: true });
     try {
       await page.goto(`/?page=${variant}`);
       await expect(inline(page).getByText('Ana Ruiz, Acme')).toBeVisible();
@@ -84,7 +103,7 @@ for (const variant of ['index', 'count', 'echo']) {
       await expect.poll(() => server.state).toBe('{"picked":["li","zo"]}');
 
       await mark(page, '---- Preview ----');
-      await page.getByRole('button', { name: 'Preview', exact: true }).first().click();
+      await openViewer.click();
       await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
       await expect.poll(() => picked(viewer(page))).toBe('li,zo');
       // Long enough for a restore to replay and the state to bounce.
@@ -101,7 +120,7 @@ for (const variant of ['index', 'count', 'echo']) {
       await page.getByRole('button', { name: 'Close', exact: true }).click();
       await inline(page).getByText('Li Wei, Globex').click({ timeout: 5000 });
       await expect.poll(() => server.state).toBe('{"picked":[]}');
-      await page.getByRole('button', { name: 'Preview', exact: true }).first().click();
+      await openViewer.click();
       await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
       await page.waitForTimeout(2500);
       expect(await picked(viewer(page))).toBe('');

@@ -1,6 +1,7 @@
-import { offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
+import { useHubUsageContext } from '../lib/hubUsageContext';
 import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 import {
   buildModelPickerOptions,
@@ -176,7 +177,9 @@ export function useNewTaskDraft({
   const workspaceModeFolder = selectedProject ? undefined : standaloneFolderPath || undefined;
   const workspaceModeKey = JSON.stringify([selectedProjectKey, workspaceModeComputer, workspaceModeFolder]);
   const activeModeKey = useRef(workspaceModeKey);
-  activeModeKey.current = workspaceModeKey;
+  useInsertionEffect(() => {
+    activeModeKey.current = workspaceModeKey;
+  });
   const [modeResponse, setModeResponse] = useState<{
     key: string; options: WorkspaceModeOptions; known: boolean;
   } | null>(null);
@@ -393,7 +396,8 @@ export function useNewTaskDraft({
     const configuredProjectModel = selectedProject?.default_model;
     setModel((current) => (
       ids.includes(current) ? current
-        : configuredProjectModel && modelOptions.some((option) => option.value === configuredProjectModel)
+        // A project default zero data retention rules out is skipped for an allowed model.
+        : configuredProjectModel && modelOptions.some((option) => option.value === configuredProjectModel && !option.zdr)
         ? configuredProjectModel
         : preferredCodingModel(current, ids, configuredProjectModel || defaultModel)
     ));
@@ -506,6 +510,8 @@ export function useNewTaskDraft({
     || enabledModelOptions.length === 0;
 
   const readiness = (key: string) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code' });
+  // A member can't add credits, so a locked model asks them to get an admin to.
+  const asksAdmin = asksAdminForFunds(useHubUsageContext()?.usage);
   // Checked by identity below: an empty model list is how a missing MindsHub
   // connection first shows up.
   let noModelsMessage = '';
@@ -522,12 +528,13 @@ export function useNewTaskDraft({
     /* A catalog error already shows in the alert below, so these stay quiet
        rather than repeat it. */
     if (!selectedEngineAvailable) return selectedEngine?.reason || (catalogError ? '' : readiness('noAgent'));
-    /* An admin's model rule is not something credits unlock, so it never
+    /* An admin's model rule or ZDR is not something credits unlock, so neither
        mentions them. */
+    if (selectedModelOption?.zdr) return readiness('zdrRestricted');
     if (selectedModelOption?.restricted) return readiness('modelRestricted');
     if (!offersBilling() && (selectedModelOption?.locked || selectedModelOption?.budgetReached)) return readiness('chooseModel');
     if (selectedModelOption?.budgetReached) return readiness('budgetReached');
-    if (selectedModelOption?.locked) return readiness('addCredits');
+    if (selectedModelOption?.locked) return readiness(asksAdmin ? 'addCreditsMember' : 'addCredits');
     if (enabledModelOptions.length === 0) return catalogError ? '' : (noModelsMessage = readiness('noModels'));
     if (!selectedModelValid) return readiness('chooseModel');
     if (!workspaceSelected) return readiness('chooseFolder');

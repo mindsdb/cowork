@@ -1895,6 +1895,51 @@ describe('the Slack connector switch', () => {
   });
 });
 
+describe('the desktop sandbox switch', () => {
+  const realPlatform = process.platform;
+  const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value });
+
+  afterEach(async () => {
+    envState.kind = 'prod';
+    setPlatform(realPlatform);
+    delete process.env.COWORK_DESKTOP_SANDBOX;
+    if (isServerRunning()) await stopServer();
+  });
+
+  async function spawnedEnvFor(kind: string, platform: string): Promise<Record<string, string>> {
+    envState.kind = kind;
+    setPlatform(platform);
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    return (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
+  }
+
+  it.each(['prod', 'stable', 'preview', 'dev'])('is on for a %s build on macOS', async (kind) => {
+    expect((await spawnedEnvFor(kind, 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('on');
+  });
+
+  it.each(['prod', 'stable', 'preview', 'dev'])('is on for a %s build on Windows', async (kind) => {
+    expect((await spawnedEnvFor(kind, 'win32')).COWORK_DESKTOP_SANDBOX).toBe('on');
+  });
+
+  it.each(['linux'])('is left unset on %s', async (platform) => {
+    expect(await spawnedEnvFor('stable', platform)).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
+  });
+
+  it.each([
+    ['prod', 'darwin'],
+    ['stable', 'darwin'],
+    ['prod', 'win32'],
+  ])('stays off for a %s build on %s launched with COWORK_DESKTOP_SANDBOX=off', async (kind, platform) => {
+    process.env.COWORK_DESKTOP_SANDBOX = 'off';
+    expect((await spawnedEnvFor(kind, platform)).COWORK_DESKTOP_SANDBOX).toBe('off');
+  });
+});
+
 describe('the sidecar analytics destination', () => {
   afterEach(async () => {
     envState.kind = 'prod';
@@ -2315,6 +2360,30 @@ describe('app secret handoff', () => {
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });
   });
 
+  it.each([true, false])('sends Mac connector secrets only on stdin (server support: %s)', async (supported) => {
+    setPlatform('darwin');
+    vi.stubEnv('github_client_secret', 'synthetic-inherited');
+    vi.stubEnv('GOOGLE_DRIVE_CLIENT_ID', 'synthetic-public-id');
+    const { loadBundledServerCredentials } = await import('./credential-provisioning');
+    vi.mocked(loadBundledServerCredentials).mockResolvedValueOnce({ GITHUB_CLIENT_SECRET: 'synthetic-stored' });
+    if (supported) healthCapabilities.push('connector-secrets-stdin');
+    try {
+      const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+      const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+      expect(result.ok).toBe(supported);
+      if (!supported) expect(getServerDiagnostics().lastErrorKind).toBe('incompatible');
+      expect(JSON.parse(child.stdin.written).connector_secrets).toEqual({ GITHUB_CLIENT_SECRET: 'synthetic-stored' });
+      const [, args, options] = vi.mocked(cp.spawn).mock.calls[0];
+      const env = (options as cp.SpawnOptions).env;
+      expect(env).toHaveProperty('GOOGLE_DRIVE_CLIENT_ID', 'synthetic-public-id');
+      expect(env).not.toHaveProperty('github_client_secret');
+      expect(env).not.toHaveProperty('GITHUB_CLIENT_SECRET');
+      expect(JSON.stringify([env, args])).not.toContain('synthetic-stored');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('ends the pipe once a server without the stdin watch answers, so its children never inherit it', async () => {
     healthCapabilities = ['coding'];
     const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
@@ -2633,7 +2702,7 @@ describe("the window's requests to the server across a start and an exit", () =>
    *  with what the listener hands Electron once it lets the fetch go. */
   function windowFetch(): { sent: Promise<BeforeSendResponse>; isSent: () => boolean } {
     const listener = serverTokenListener({
-      guard: { mayCarryServerToken: () => true },
+      guard: { mayCarryServerToken: () => true, mayReadPreviewAssets: () => false },
       serverPort: () => PORT,
       token: getServerAuthToken,
       windowProof: getWindowProof,

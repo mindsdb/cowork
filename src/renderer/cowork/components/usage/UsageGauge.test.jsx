@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false, onWindowVisibility: vi.fn(() => () => {}) }, getAccessToken: vi.fn(async () => null) }));
 vi.mock('../../../platform/host', () => hostMock);
 const analyticsMock = vi.hoisted(() => ({
+  trackBillingOpened: vi.fn(),
   trackUpgradeClicked: vi.fn(),
   trackUsagePanelOpened: vi.fn(),
   trackUsagePanelAction: vi.fn(),
@@ -60,6 +61,32 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. This model isn't in your plan/ })).toBeInTheDocument();
   });
 
+  it('names the plan limit, not an allowance, while the balance pays past a used-up limit', () => {
+    renderRail(plusRead(100, 40, 30));
+    expect(screen.getByRole('button', { name: /Paying from your balance · \$30\.00 left\. Your plan limit: more available at / })).toBeInTheDocument();
+  });
+
+  it('keeps the free allowance\'s own name while the balance pays past it', () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 100, remaining: 0, resetsAt: SOON },
+      balance: { usd: 18.6, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
+  it('keeps the free allowance\'s name when auth sends Free its session and weekly windows', () => {
+    const read = plusRead(100, 40, 18.6);
+    renderRail({ ...read, plan: { ...read.plan, tier: 'free' } });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
   it('draws nothing on an own model key', () => {
     renderRail(plusRead(10, 10), { providerType: 'openai' });
     expect(screen.queryByRole('button')).toBeNull();
@@ -70,33 +97,59 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Usage: Weekly limit · 15% left/ })).toBeInTheDocument();
   });
 
-  it('opens the panel with both limits and the balance, and Manage usage leads to Settings', async () => {
+  it('opens the panel with both limits and the balance, and Manage leads to Settings', async () => {
     const onManage = renderRail(plusRead(30, 85, 3.2));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Your Plus plan')).toBeInTheDocument();
-    expect(screen.getByText('5-hour limit')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText(/counts your last 5 hours of use, the weekly limit your last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('$3.20')).toBeInTheDocument();
     expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith(expect.objectContaining({ tier: 'plus', from: 'rail', balancePays: false }));
-    await userEvent.click(screen.getByRole('button', { name: 'Manage usage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(onManage).toHaveBeenCalledTimes(1);
     expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'plus');
+  });
+
+  it('explains no session or weekly limit when the read carries only the Free allowance', async () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 1000, remaining: 600 },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Your Free allowance')).toBeInTheDocument();
+    expect(screen.getByText('Free allowance')).toBeInTheDocument();
+    expect(screen.queryByText(/counts your last 5 hours/)).toBeNull();
+  });
+
+  it('explains only the session limit when the read carries only that window', async () => {
+    const read = plusRead(30, 0);
+    read.plan.windows = read.plan.windows.filter((w) => w.window === '5h');
+    renderRail(read);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Session limit')).toBeInTheDocument();
+    expect(screen.queryByText('Weekly limit')).toBeNull();
+    expect(screen.getByText("The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+    expect(screen.queryByText(/weekly limit your last 7 days/)).toBeNull();
   });
 
   it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
     renderRail(plusRead(30, 85));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade' }));
     expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('usage_panel', 'pro', 'plus');
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('upgrade')).toBe('pro');
   });
 
-  it('offers no plan to a member of a shared organization, and asks an owner when a task would stop', async () => {
+  it('offers no plan to a member of a shared organization, and asks an admin when a task would stop', async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
-    renderRail(plusRead(100, 40));
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).toBeNull();
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
   it("names the organization's balance in the tooltip for a member, as the panel does", async () => {
@@ -184,12 +237,18 @@ describe('UsageGaugeRail: boot and team billing owners', () => {
     expect(screen.queryByRole('button', { name: /Couldn't load usage/ })).toBeNull();
   });
 
-  it("does not ask a team organization's billing owner to have an owner add funds", async () => {
+  it("asks a member of someone else's personal organization to have an admin add funds", async () => {
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+  });
+
+  it("does not ask a team organization's billing owner to have an admin add funds", async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
     renderRail({ ...plusRead(100, 40), isBillingOwner: true });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     await screen.findByText('Your Plus plan');
-    expect(screen.queryByText('Ask an owner of your organization to add funds.')).toBeNull();
+    expect(screen.queryByText('Ask an admin of your organization to add funds.')).toBeNull();
   });
 
   it('counts opens of the failed state and its retries', async () => {
@@ -229,6 +288,47 @@ describe('UsageGaugeBar', () => {
   });
 });
 
+describe('UsagePanel: a limit waiting on a used-up one', () => {
+  const openPanel = async (usage) => {
+    renderRail(usage);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByText('Weekly limit');
+  };
+
+  it('dims the 5-hour limit and says it waits on the weekly one, instead of showing what is left', async () => {
+    await openPanel(plusRead(4, 100, 247.94));
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByText('Paused')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Session limit')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Weekly limit')).toHaveClass('text-ink');
+    expect(screen.getByText('Waiting on the weekly limit')).toBeInTheDocument();
+    const bar = screen.getByRole('progressbar', { name: 'Session limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Waiting on the weekly limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('pauses the weekly limit while the 5-hour one is used up and nothing can pay', async () => {
+    await openPanel(plusRead(100, 40, 0));
+    expect(screen.queryByText('60% left')).toBeNull();
+    expect(screen.getByText('Waiting on the session limit')).toBeInTheDocument();
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Waiting on the session limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('still says which limit it waits on for a model outside the plan', async () => {
+    renderRail(plusRead(4, 100, 20), { model: 'opus', coveredByTier: 'pro' });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Waiting on the weekly limit')).toBeInTheDocument();
+  });
+
+  it('shows both limits as before while each has room', async () => {
+    await openPanel(plusRead(30, 85, 3.2));
+    expect(screen.getByText('70% left')).toBeInTheDocument();
+    expect(screen.queryByText('Paused')).toBeNull();
+  });
+});
+
 describe('UsagePanel: the balance figure', () => {
   const balanceFigure = async (usage) => {
     renderRail(usage);
@@ -242,5 +342,57 @@ describe('UsagePanel: the balance figure', () => {
 
   it('stays plain when it is empty but the plan still covers the next task', async () => {
     expect(await balanceFigure(plusRead(30, 10, 0))).not.toHaveClass('text-danger');
+  });
+});
+
+describe('UsageGauge with balance use off (ENG-4707)', () => {
+  const offRead = (fiveUsed, balanceUsd) => {
+    const r = plusRead(fiveUsed, 40, balanceUsd);
+    return { ...r, isBillingOwner: true, plan: { ...r.plan, useBalanceBeyondPlan: false } };
+  };
+
+  it('says the limit is used up, not that the balance pays, and leads with Use balance', async () => {
+    renderRail(offRead(100, 9.8));
+    const trigger = screen.getByRole('button', { name: /^Usage:/ });
+    expect(trigger.getAttribute('aria-label')).not.toMatch(/Paying from your balance/);
+    await userEvent.click(trigger);
+    expect(await screen.findByText(/^Tasks pause until/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons.indexOf('Use balance')).toBeLessThan(buttons.indexOf('Upgrade'));
+    await userEvent.click(screen.getByRole('button', { name: 'Use balance' }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+  });
+
+  it('names the setting, not an empty balance, on a model outside the plan', () => {
+    renderRail(offRead(10, 9.8), { model: 'opus', coveredByTier: 'pro' });
+    expect(screen.getByRole('button', { name: /Usage: Balance use is off\. This model isn't in your plan/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    [9.8, 'Ask an owner of your organization to turn on balance use.'],
+    [0, 'Ask an owner of your organization to turn on balance use and add funds.'],
+  ])('asks an owner of a shared organization for the setting (balance %s)', async (usd, line) => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...offRead(100, usd), isBillingOwner: false, walletCanConsume: usd > 0 });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
+  });
+
+  it('asks a role that may add funds itself only for the setting, even with an empty balance', async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...offRead(100, 0), isBillingOwner: false, walletCanConsume: false,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false } });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByText(/and add funds/)).toBeNull();
+  });
+
+  it('offers no Use balance while the balance can pay', async () => {
+    renderRail(plusRead(100, 40, 9.8));
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByRole('button', { name: 'Manage' });
+    expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
   });
 });

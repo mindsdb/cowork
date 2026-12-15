@@ -15,8 +15,15 @@ export const USAGE_ACTIONS: Readonly<{
   setUpAutoTopUp: UsageAction;
   manageAutoTopUp: UsageAction;
   updatePaymentMethod: UsageAction;
+  turnOnBalanceUse: UsageAction;
   upgrade: UsageAction;
 }>;
+
+/** Whether a reachable usage read says the wallet can't pay; false when it says nothing. */
+export function balanceKnownEmpty(usage: unknown): boolean;
+
+/** A reset instant on the viewer's clock ("2:15 PM", or with a date on another day); null when past or unusable. */
+export function formatResetTime(iso: string | null | undefined, now?: Date): string | null;
 
 /** The upgrade action for a tier: "Get Plus", "Upgrade to Pro". */
 export function upgradeAction(tier: 'plus' | 'pro' | string | null | undefined): UsageAction;

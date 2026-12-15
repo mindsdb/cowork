@@ -18,5 +18,3 @@ export function usePresence(show, ms = PRESENCE_EXIT_MS) {
   }, [show, ms]);
   return { mounted: show || mounted, leaving: !show && mounted };
 }
-
-export default usePresence;

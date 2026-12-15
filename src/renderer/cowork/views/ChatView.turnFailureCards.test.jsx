@@ -58,7 +58,7 @@ const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
    overrides it, `over` anything else. */
 const hubUsage = (free, over = {}) => ({
   reachable: true,
-  isBillingOwner: false,
+  isBillingOwner: true,
   freeTokens: { limit: 100, used: 20, remaining: 80, resetsAt: inHours(3), ...free },
   balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
   autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },
@@ -274,6 +274,28 @@ describe('included_allowance_exhausted card for an org with no free grant', () =
     ));
     expect(stopCard().getByText(new RegExp(`wait until more is available at ${formatResetTime(fromGate)}\\.`))).toBeInTheDocument();
     expect(stopCard().queryByText(new RegExp(NO_FREE_GRANT_SENTENCE))).toBeNull();
+  });
+});
+
+describe('zdr_restricted card', () => {
+  it('says zero data retention rules the model out and offers Open Settings only', async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    render(
+      <ChatView
+        task={taskWith(failedTurn('zdr_restricted', 'Zero data retention is on.', { failedModel: 'claude-opus-4-8' }))}
+        onOpenSettings={onOpenSettings}
+        onSwitchToAirAndResend={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Claude Opus 4.8 isn't available under zero data retention")).toBeInTheDocument();
+    expect(screen.queryByText('Claude Opus 4.8 is restricted')).toBeNull();
+    expect(screen.getByText("Zero data retention is on for your organization, so this model isn't available. Choose another model in Settings.")).toBeInTheDocument();
+    expect(screen.queryByText(/admin/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch to MindsHub Air' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open Settings' }));
+    expect(onOpenSettings).toHaveBeenCalledWith('agent');
   });
 });
 

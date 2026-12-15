@@ -45,6 +45,7 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
+import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
 import {
   beginCustomMcpSignIn,
@@ -71,8 +72,6 @@ const ANTON_SERVER_PORT = 26866;
 // tell us the manifest URL over the bridge (ENG-1103).
 const SHELL_MANIFEST_URL = 'https://mindsdb.github.io/antontron-releases/latest.json';
 
-type Bridge = typeof window extends { antontron?: infer T } ? T : never;
-
 const bridge: any =
   typeof window !== 'undefined' ? (window as any).antontron : undefined;
 
@@ -83,6 +82,10 @@ export const isWeb: boolean = !isElectron;
 // iOS/Android shell's webview. Always also `isWeb`. Use it to hide what makes
 // no sense on a phone (installers, "get the desktop app" offers).
 export { isMobileShell, mobileShell };
+
+// Keep the screen from locking until the returned function is called: the
+// mobile app's plugin, else the browser's Screen Wake Lock, else nothing.
+export { keepScreenAwake };
 
 // Static deployment capability. The user's opt-in is intentionally owned by
 // the renderer and stored per device; this flag only answers whether this
@@ -345,7 +348,7 @@ export interface PendingTab {
 // the address. The address passes the same scheme rule as openExternal. Null
 // when the browser blocks the tab.
 export function openPendingTab(): PendingTab | null {
-  let tab: Window | null = null;
+  let tab: Window | null;
   try { tab = window.open('', '_blank'); } catch { tab = null; }
   if (!tab) return null;
   const opened = tab;
@@ -537,13 +540,13 @@ export async function getVersionInfo(): Promise<VersionInfo> {
 
 // ---- Onboarding -------------------------------------------------------
 //
-// The cowork SPA mounts the same arcade onboarding screens (TermsScreen
-// → SetupScreen → OnboardingScreen) under both shells. Electron handlers live in main and
+// The cowork SPA mounts the same arcade onboarding screens (SetupScreen
+// → OnboardingScreen) under both shells. Electron handlers live in main and
 // touch ~/.anton/.env directly. Web handlers are FastAPI endpoints in
 // `server/routes/settings.py` that mirror the IPC shapes 1:1, so the
 // React pages are shell-agnostic once they go through `host.*`.
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) };
   // Web: attach the Keycloak token as a Bearer header so the ingress auth
   // subrequest validates the caller (mirrors cowork/api.js authFetch). Electron
@@ -1841,11 +1844,11 @@ async function persistPickedFiles(
     resourceKey: f.resourceKey ?? null,
     projects: projectName ? [projectName] : [],
   }));
-  const merged = await fetchJson(
+  const merged = await fetchJson<{ files?: DrivePickerFile[] } | null>(
     `/api/v1/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}/picked-files`,
     { method: 'PATCH', body: JSON.stringify({ files: body }) },
   );
-  return (merged?.files as DrivePickerFile[]) || files;
+  return merged?.files || files;
 }
 
 // Web equivalent of the Electron flow above. The Picker renders as an in-page
@@ -1915,7 +1918,6 @@ async function pickDriveFilesWeb(
     // A newer pick supersedes one still on screen — same intent the popup
     // flow had, without the window bookkeeping.
     webPickerCancelPrevious?.();
-    let widget: { setVisible(visible: boolean): void } | undefined;
     webPickerCancelPrevious = () => {
       try { widget?.setVisible(false); } catch { /* already disposed */ }
       finish({ ok: false, reason: 'cancelled' });
@@ -1965,7 +1967,9 @@ async function pickDriveFilesWeb(
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setOwnedByMe(false));
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true));
 
-    widget = builder.build();
+    // The closures above read this only from callbacks that fire after this
+    // line, and each wraps the call in a try.
+    const widget = builder.build();
     widget.setVisible(true);
   });
 
@@ -2442,6 +2446,7 @@ export const host = {
   isElectron,
   isMobileShell,
   mobileShell,
+  keepScreenAwake,
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,

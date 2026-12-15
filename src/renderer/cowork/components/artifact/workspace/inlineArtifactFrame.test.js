@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inlineHtmlFromApi } from '../../../lib/inlineHtmlAssets';
 import {
   absoluteDraftUrl,
+  comparisonSideRevisions,
   inlineArtifactFrameDocument,
+  revisionFilesRootUrl,
   useInlinedFrameDocument,
 } from './inlineArtifactFrame';
 
@@ -11,6 +13,11 @@ vi.mock('../../../../platform/host', () => ({
   host: { getApiOrigin: () => 'http://127.0.0.1:4000' },
 }));
 vi.mock('../../../lib/inlineHtmlAssets', () => ({ inlineHtmlFromApi: vi.fn() }));
+// The image proxy is its own suite (onlineImageProxy.test.js): here it marks
+// what it was given, so a test can see the online-image pass ran last.
+vi.mock('../onlineImageProxy', () => ({
+  withOnlineImages: vi.fn(async (html) => (html.includes('https://') ? `${html}<!-- images -->` : html)),
+}));
 
 const DOC_URL = 'http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/index.html';
 const HTML = '<html><head></head><body><img src="local.png"></body></html>';
@@ -66,16 +73,114 @@ describe('inlineArtifactFrameDocument', () => {
     expect(inlineHtmlFromApi).not.toHaveBeenCalled();
   });
 
+  it('swaps in online images after inlining, and without a folder to inline from', async () => {
+    const page = '<img src="https://example.com/logo.png">';
+    inlineHtmlFromApi.mockResolvedValue(`${page}<i>inlined</i>`);
+    await expect(inlineArtifactFrameDocument(page, DOC_URL)).resolves.toBe(`${page}<i>inlined</i><!-- images -->`);
+    await expect(inlineArtifactFrameDocument(page, '')).resolves.toBe(`${page}<!-- images -->`);
+  });
+
+  /* ENG-5509: an earlier version shows its own images, not today's. */
+  it("reads a revision's files from that revision, falling back to the draft's", async () => {
+    inlineHtmlFromApi.mockResolvedValue('inlined');
+
+    await inlineArtifactFrameDocument(HTML, DOC_URL, { revisionId: 'r 3' });
+
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(HTML, expect.objectContaining({
+      rootUrl: 'http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/r%203/files/',
+      fallbackRootUrl: 'http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/',
+      filePath: 'index.html',
+      chatWorkspaces: false,
+    }));
+  });
+
+  it('fills the map of data: copies it is handed, and empties it when inlining fails', async () => {
+    const originals = new Map();
+    inlineHtmlFromApi.mockImplementation(async (html, options) => {
+      options.originals.set('data:x', 'assets/x.png');
+      return 'inlined';
+    });
+    await inlineArtifactFrameDocument(HTML, DOC_URL, { originals });
+    expect([...originals]).toEqual([['data:x', 'assets/x.png']]);
+
+    inlineHtmlFromApi.mockImplementation(async (html, options) => {
+      options.originals.set('data:y', 'y.png');
+      throw new Error('boom');
+    });
+    await inlineArtifactFrameDocument(HTML, DOC_URL, { originals });
+    expect(originals.size).toBe(0);
+  });
+
   it('returns the document unchanged when the inliner throws', async () => {
     inlineHtmlFromApi.mockRejectedValue(new Error('boom'));
     await expect(inlineArtifactFrameDocument(HTML, DOC_URL)).resolves.toBe(HTML);
   });
 });
 
+describe('revisionFilesRootUrl', () => {
+  it('encodes an odd revision id into one segment', () => {
+    expect(revisionFilesRootUrl(DOC_URL, '../../x?y#z'))
+      .toBe('http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/..%2F..%2Fx%3Fy%23z/files/');
+  });
+
+  it("names the revision's copy of the page's folder", () => {
+    expect(revisionFilesRootUrl(DOC_URL, 'r3'))
+      .toBe('http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/r3/files/');
+    expect(revisionFilesRootUrl('http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/site/q%203.html', 'r3'))
+      .toBe('http://127.0.0.1:4000/api/v1/artifacts/workspace/p/a/revisions/r3/files/site/');
+  });
+
+  it.each([
+    ['no revision', DOC_URL, ''],
+    ['another origin', 'http://evil.test/api/v1/artifacts/drafts/p/a/index.html', 'r3'],
+    ['another route', 'http://127.0.0.1:4000/api/v1/projects/p/files-raw/index.html', 'r3'],
+    ['a .. revision', DOC_URL, '..'],
+    ['a . revision', DOC_URL, '.'],
+    ['an encoded .. revision', DOC_URL, '%2E%2E'],
+    ['a .. project in the draft URL', 'http://127.0.0.1:4000/api/v1/artifacts/drafts/%2e%2e/a/index.html', 'r3'],
+  ])('is empty for %s', (_name, url, revisionId) => {
+    expect(revisionFilesRootUrl(url, revisionId)).toBe('');
+  });
+});
+
+describe('comparisonSideRevisions', () => {
+  it('reads saved revisions by id and the draft for anything not saved', () => {
+    expect(comparisonSideRevisions({ kind: 'revision', before: { id: 'r1' }, after: { id: 'r9' } }))
+      .toEqual({ before: 'r1', after: '' });
+    expect(comparisonSideRevisions({ kind: 'publish', before: { id: 'r1' }, after: { id: 'r2' } }))
+      .toEqual({ before: 'r1', after: 'r2' });
+    expect(comparisonSideRevisions({ kind: 'agent', before: { id: 'r1' } })).toEqual({ before: '', after: '' });
+    expect(comparisonSideRevisions(null)).toEqual({ before: '', after: '' });
+  });
+});
+
 describe('useInlinedFrameDocument', () => {
+  it('hands back the data: copies of the document it shows, and asks for a revision by id', async () => {
+    inlineHtmlFromApi.mockImplementation(async (html, options) => {
+      options.originals.set('data:x', 'assets/x.png');
+      return 'inlined';
+    });
+
+    const { result } = renderHook(() => useInlinedFrameDocument(HTML, DOC_URL, { revisionId: 'r3' }));
+    await act(async () => {});
+
+    expect(result.current.content).toBe('inlined');
+    expect(result.current.originals.get('data:x')).toBe('assets/x.png');
+    expect(inlineHtmlFromApi.mock.calls[0][1].rootUrl).toContain('/revisions/r3/files/');
+  });
+
   it('returns the document in the same render when nothing can be inlined', () => {
     const { result } = renderHook(() => useInlinedFrameDocument(HTML, ''));
-    expect(result.current).toEqual({ content: HTML, pending: false });
+    expect(result.current).toMatchObject({ content: HTML, pending: false });
+    expect(inlineHtmlFromApi).not.toHaveBeenCalled();
+  });
+
+  it('runs for online images even with nothing to inline', async () => {
+    const page = '<img src="https://example.com/logo.png">';
+    const { result } = renderHook(() => useInlinedFrameDocument(page, ''));
+    expect(result.current).toMatchObject({ content: null, pending: true });
+    await act(async () => {});
+    expect(result.current).toMatchObject({ content: `${page}<!-- images -->`, pending: false });
     expect(inlineHtmlFromApi).not.toHaveBeenCalled();
   });
 
@@ -84,10 +189,10 @@ describe('useInlinedFrameDocument', () => {
     inlineHtmlFromApi.mockReturnValue(read.promise);
 
     const { result } = renderHook(() => useInlinedFrameDocument(HTML, DOC_URL));
-    expect(result.current).toEqual({ content: null, pending: true });
+    expect(result.current).toMatchObject({ content: null, pending: true });
 
     await act(async () => { read.resolve('inlined'); });
-    expect(result.current).toEqual({ content: 'inlined', pending: false });
+    expect(result.current).toMatchObject({ content: 'inlined', pending: false });
   });
 
   it('never returns the previous document after the input changes', async () => {
@@ -105,10 +210,10 @@ describe('useInlinedFrameDocument', () => {
     expect(result.current.content).toBe('one inlined');
 
     rerender({ html: 'two' });
-    expect(result.current).toEqual({ content: null, pending: true });
+    expect(result.current).toMatchObject({ content: null, pending: true });
 
     await act(async () => { second.resolve('two inlined'); });
-    expect(result.current).toEqual({ content: 'two inlined', pending: false });
+    expect(result.current).toMatchObject({ content: 'two inlined', pending: false });
   });
 
   it('cancels a run when the input changes and ignores its result', async () => {
@@ -128,7 +233,7 @@ describe('useInlinedFrameDocument', () => {
     expect(firstSignal.aborted).toBe(true);
 
     await act(async () => { first.resolve('one inlined'); });
-    expect(result.current).toEqual({ content: null, pending: true });
+    expect(result.current).toMatchObject({ content: null, pending: true });
 
     await act(async () => { second.resolve('two inlined'); });
     expect(result.current.content).toBe('two inlined');

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 
 // What this device knows about each auto-pause, keyed by schedule id + the
 // time it was paused, so a later pause of the same task counts as new:
@@ -71,7 +71,9 @@ export function unseenAutoPauses(schedules, reviewed) {
 // the user has not reviewed yet. `markReviewed(schedule)` records a review.
 export function useAutoPauseNotifications(schedules, onOpen) {
   const openRef = useRef(onOpen);
-  openRef.current = onOpen;
+  useInsertionEffect(() => {
+    openRef.current = onOpen;
+  });
   const [reviewed, setReviewed] = useState(() => readStore().reviewed);
 
   useEffect(() => {

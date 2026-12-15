@@ -35,12 +35,13 @@
 //   with work still running (`busy`) it calls `onAway`, and the app calls
 //   back (`callBack`) when the work is done.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession } from '../../api';
 import i18n from '../../../lib/i18n';
 import { isGoodbye } from './goodbye';
 import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
+import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
 const CAPTION_CHARS = 180;
@@ -139,6 +140,22 @@ function tail(text) {
   return text.length > CAPTION_CHARS ? `…${text.slice(-CAPTION_CHARS)}` : text;
 }
 
+// A call cut off (ZDR): its line closes once the session confirms the close, or after this.
+export const CUT_OFF_CLOSE_MS = ABANDONED_CLOSE_MS;
+function closeOnceClosed({ channel, peer }, waitForClose) {
+  let timer = null;
+  const close = () => {
+    clearTimeout(timer);
+    try { channel?.close(); } catch { /* already closed */ }
+    try { peer?.close(); } catch { /* already closed */ }
+  };
+  if (!waitForClose || !channel) { close(); return; }
+  timer = setTimeout(close, CUT_OFF_CLOSE_MS);
+  channel.addEventListener('message', ({ data }) => {
+    try { if (JSON.parse(data)?.type === 'session.closed') close(); } catch { /* not an event */ }
+  });
+}
+
 // Whether a call in `phase` still holds the line: an ended one only shows its card.
 export const voiceCallRunning = (phase) => phase !== 'idle' && phase !== 'ended';
 
@@ -146,6 +163,11 @@ const tr = (key, vars) => i18n.t(`voiceCall.${key}`, { ns: 'chat', ...vars });
 
 // MindsHub refused the session for want of credits (its 402, kept by the
 // server): the person can fix it by adding some (ENG-4923).
+// The phases in which the screen stays on (ENG-5274): a phone that locks
+// suspends the page and the microphone with it, ending the call mid-sentence.
+const AWAKE_PHASES = new Set(['starting', 'live', 'ending']);
+export const keepsScreenOn = (phase) => AWAKE_PHASES.has(phase);
+
 export const needsCreditsFailure = (err) => err?.status === 402;
 
 export function voiceStartFailure(err) {
@@ -201,12 +223,18 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const opening = useRef('call');
   const onAskRef = useRef(onAsk);
   const contextRef = useRef(context);
-  onAskRef.current = onAsk;
+  useInsertionEffect(() => {
+    onAskRef.current = onAsk;
+  });
   // Whether the call has work running outside a delegation (a queued request).
   const busyRef = useRef(busy);
-  busyRef.current = busy;
+  useInsertionEffect(() => {
+    busyRef.current = busy;
+  });
   const onAwayRef = useRef(onAway);
-  onAwayRef.current = onAway;
+  useInsertionEffect(() => {
+    onAwayRef.current = onAway;
+  });
   // What a call-back says first, and the last thing the call said before it hung up.
   const news = useRef('');
   // The call-back is about something Anton needs from the person, not a result.
@@ -219,7 +247,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const [analyzing, setAnalyzing] = useState(false);
   const analyzingRef = useRef(false);
   const analyzeTimer = useRef(null);
-  contextRef.current = context;
+  useInsertionEffect(() => {
+    contextRef.current = context;
+  });
 
   const cleanup = useCallback(() => {
     const current = call.current;
@@ -415,7 +445,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const startRef = useRef(null);
   const endRef = useRef(null);
   const afterLineRef = useRef(afterLine);
-  afterLineRef.current = afterLine;
+  useInsertionEffect(() => {
+    afterLineRef.current = afterLine;
+  });
   const foldAndEndRef = useRef(null);
   const goodbyeRef = useRef(null);
   // Folds the card, then hangs up `owner`: a call that replaced it since (a
@@ -428,7 +460,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     if (call.current !== owner) return;
     await endRef.current?.();
   }, []);
-  foldAndEndRef.current = foldAndEnd;
+  useInsertionEffect(() => {
+    foldAndEndRef.current = foldAndEnd;
+  });
 
   const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false } = {}) => {
     if (call.current) return;
@@ -472,7 +506,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
         }
       };
       peer.addEventListener('track', (e) => {
-        if (mine.abandoned) return;
+        if (mine.abandoned || mine.cutOff) return;
         const voice = new MediaStream([e.track]);
         audio.srcObject = voice;
         audio.play().catch(() => {});
@@ -494,7 +528,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
       const channel = peer.createDataChannel(CHANNEL);
       mine.channel = channel;
       channel.addEventListener('message', ({ data }) => {
-        if (mine.abandoned) return;
+        if (mine.abandoned || mine.cutOff) return;
         try { onEvent(JSON.parse(data)); } catch { /* not an event */ }
       });
       channel.addEventListener('close', () => {
@@ -551,8 +585,32 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
       setPhase('idle');
     }
   }, [cleanup, send]);
-  startRef.current = start;
-  endRef.current = end;
+  useInsertionEffect(() => {
+    startRef.current = start;
+    endRef.current = end;
+  });
+
+  // Ends the call at once, not by the person: the card stays on `reason` (ZDR turned on, ENG-5272).
+  // The microphone stops now; the line closes once the session confirms the close.
+  const cutOff = useCallback((reason) => {
+    const current = call.current;
+    if (current && !current.connecting) {
+      current.cutOff = true;
+      const line = { channel: current.channel, peer: current.peer };
+      const sent = send({ type: 'session.close' });
+      current.channel = null;
+      current.peer = null;
+      cleanup();
+      closeOnceClosed(line, sent);
+    } else if (current) {
+      cleanup();
+    }
+    setMicOn(false);
+    setClosing(false);
+    setNeedsCredits(false);
+    setNotice(reason);
+    setPhase('ended');
+  }, [cleanup, send]);
 
   // The microphone of `owner` goes off now, not when the session confirms it closed.
   const stopMicrophone = useCallback((owner) => {
@@ -588,7 +646,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     await afterLine(owner);
     await foldAndEnd(owner);
   }, [afterLine, foldAndEnd, stopMicrophone]);
-  goodbyeRef.current = endOnGoodbye;
+  useInsertionEffect(() => {
+    goodbyeRef.current = endOnGoodbye;
+  });
 
   // Hangs up at once and starts again in `voice`, which says a short line
   // (`kind` 'switch' on a call, 'preview' with no call).
@@ -705,6 +765,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     setMicOn(on);
   }, []);
 
+  const awake = keepsScreenOn(phase);
+  useEffect(() => (awake ? host.keepScreenAwake() : undefined), [awake]);
+
   // Leaving the app hangs up.
   useEffect(() => {
     const leave = () => { send({ type: 'session.close' }); cleanup(); };
@@ -714,7 +777,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
 
   return {
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
-    lingering, analyzing, start, end, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
+    lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }

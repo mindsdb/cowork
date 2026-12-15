@@ -6,11 +6,9 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
-  ProjectCommand,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 
@@ -812,7 +810,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
     if (!recovered.running) {
-      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
+      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }), { cause: error });
     }
     response = await fetch(url, request);
   }

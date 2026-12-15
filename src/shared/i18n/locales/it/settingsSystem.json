@@ -166,7 +166,8 @@
       "addFunds": "Aggiungi fondi",
       "setUpAutoTopUp": "Configura ricarica automatica",
       "manageAutoTopUp": "Gestisci ricarica automatica",
-      "updatePaymentMethod": "Aggiorna metodo di pagamento"
+      "updatePaymentMethod": "Aggiorna metodo di pagamento",
+      "turnOnBalanceUse": "Attiva uso del saldo"
     },
     "free": {
       "title": "Quota gratuita",
@@ -209,6 +210,8 @@
       "spentDate": "di credito usato il {date}",
       "spentThisPeriod": "di credito usato in questo periodo",
       "notOwner": "Solo il responsabile della fatturazione della tua organizzazione può aggiungere fondi o modificare la ricarica automatica.",
+      "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+      "autoTopUpYouCan": "Puoi anche configurare la ricarica automatica.",
       "emptyMobile": "Il tuo saldo è esaurito. I modelli a pagamento non sono disponibili."
     },
     "signIn": {
@@ -231,14 +234,18 @@
       "ending": "In scadenza",
       "pastDue": "Pagamento non riuscito",
       "pastDueBody": "Non siamo riusciti a rinnovare il tuo piano. Aggiorna la carta in Gestisci per mantenerlo.",
-      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di 5 ore}}",
+      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di sessione}}",
       "windowLeft": "{percent} rimanente",
       "windowLeftMore": "{percent} rimanente · Altro disponibile alle {time}",
       "windowUsedUp": "Esaurito",
       "windowUsedUpMore": "Esaurito · Altro disponibile alle {time}",
-      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di 5 ore rimanente}}",
-      "afterCap": "Superato uno dei due limiti, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
-      "refresh": "Entrambi i limiti si rinnovano di continuo: l'utilizzo smette di contare 5 ore, o 7 giorni, dopo che è avvenuto.",
+      "windowPaused": "{window, select, 7d {In pausa · In attesa del limite settimanale} other {In pausa · In attesa del limite di sessione}}",
+      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di sessione rimanente}}",
+      "afterCap": "Quando raggiungi un limite, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
+      "afterCapIfOn": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile, a meno che tu non abbia attivato l'uso del saldo in Fatturazione, che le fa continuare a tariffe API.",
+      "afterCapBalanceOff": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile. Attiva l'uso del saldo in Fatturazione per farle continuare a tariffe API.",
+      "afterCapBalanceOffMember": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "refresh": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
       "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
       "manage": "Gestisci"
     }

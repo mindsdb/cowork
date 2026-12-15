@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/build-deploy.yml:
+    # actionlint 1.7.12 predates GitHub's queue setting (rhysd/actionlint#657).
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

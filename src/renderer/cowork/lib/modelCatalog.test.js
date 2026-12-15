@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelBudgetReached, unavailableModelFields,
+  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, unavailableModelFields,
   knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
 } from './modelCatalog';
 
@@ -250,8 +250,13 @@ describe('isModelLocked', () => {
    lift. The reason map says which rows those are; the enabled map stays the
    authority on whether a row runs at all. */
 describe('isModelRestricted / unavailableModelFields', () => {
-  const ENABLED = { mindshub_air: true, opus: false, fable: false, haiku: false };
-  const REASONS = { opus: 'model_restricted', fable: 'wallet_empty', haiku: 'included_allowance_exhausted' };
+  const ENABLED = { mindshub_air: true, opus: false, fable: false, haiku: false, sonnet: false };
+  const REASONS = {
+    opus: 'model_restricted',
+    fable: 'wallet_empty',
+    haiku: 'included_allowance_exhausted',
+    sonnet: 'zdr_restricted',
+  };
 
   it('names a disabled row with the model_restricted reason as restricted', () => {
     expect(isModelRestricted(ENABLED, REASONS, 'opus')).toBe(true);
@@ -263,12 +268,30 @@ describe('isModelRestricted / unavailableModelFields', () => {
     });
   });
 
+  it('names a disabled row with the zdr_restricted reason as ZDR-restricted, not Needs credits', () => {
+    expect(isModelRestricted(ENABLED, REASONS, 'sonnet')).toBe(true);
+    expect(isModelZdrRestricted(ENABLED, REASONS, 'sonnet')).toBe(true);
+    expect(isModelZdrRestricted(ENABLED, REASONS, 'opus')).toBe(false);
+    expect(unavailableModelFields(ENABLED, REASONS, 'sonnet')).toEqual({
+      disabled: true,
+      restricted: true,
+      zdr: true,
+      tag: 'Zero data retention',
+      title: 'Zero data retention is on, so only models from ZDR-compliant providers can be used.',
+    });
+  });
+
   it.each([
     ['the wallet', 'fable'],
     ['the spent allowance', 'haiku'],
   ])('keeps a row closed by %s on Needs credits, with the credits route', (_label, id) => {
     expect(isModelRestricted(ENABLED, REASONS, id)).toBe(false);
     expect(unavailableModelFields(ENABLED, REASONS, id)).toEqual({ disabled: true, locked: true, tag: 'Needs credits' });
+  });
+
+  it('marks a row a spent plan window closes, still on Needs credits (ENG-4707)', () => {
+    expect(unavailableModelFields({ opus: false }, { opus: 'window_allowance_exhausted' }, 'opus'))
+      .toEqual({ disabled: true, locked: true, windowLocked: true, tag: 'Needs credits' });
   });
 
   it('reads a disabled row with no reason, as an older server sends it, as Needs credits', () => {
@@ -285,6 +308,7 @@ describe('isModelRestricted / unavailableModelFields', () => {
 
   it('never marks a restricted row locked, which is what would attach Add credits', () => {
     expect(unavailableModelFields(ENABLED, REASONS, 'opus').locked).toBeUndefined();
+    expect(unavailableModelFields(ENABLED, REASONS, 'sonnet').locked).toBeUndefined();
   });
 });
 
@@ -317,8 +341,13 @@ describe('isModelBudgetReached / unavailableModelFields', () => {
 /* cowork-server relays any non-empty `disabled_reason` string, so the renderer
    narrows the relay to the reasons it knows before anything reads it. */
 describe('knownModelDisabledReasons', () => {
-  it('keeps each of the three known reasons', () => {
-    const relayed = { opus: 'model_restricted', fable: 'wallet_empty', haiku: 'included_allowance_exhausted' };
+  it('keeps each of the known reasons', () => {
+    const relayed = {
+      opus: 'model_restricted',
+      sonnet: 'zdr_restricted',
+      fable: 'wallet_empty',
+      haiku: 'included_allowance_exhausted',
+    };
     expect(knownModelDisabledReasons(relayed)).toEqual(relayed);
   });
 

@@ -189,7 +189,8 @@
     "patternPlaceholder": "Muster",
     "instructionsPlaceholder": "Persona / Ton für diesen Chat",
     "save": "Speichern",
-    "removeRoute": "Route entfernen"
+    "removeRoute": "Route entfernen",
+    "lockedRoute": "Nur ein Organisations-Admin oder die Person, die diese Route angelegt hat, kann sie ändern oder entfernen."
   },
   "decisionModel": {
     "title": "Entscheidungsmodell",

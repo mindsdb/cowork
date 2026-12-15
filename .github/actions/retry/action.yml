@@ -9,12 +9,6 @@ inputs:
   command:
     description: Shell command to run (and retry).
     required: true
-  attempts:
-    description: Max attempts before giving up.
-    default: "3"
-  delay:
-    description: Seconds to wait between attempts.
-    default: "10"
   working-directory:
     description: Directory to run in.
     default: "."
@@ -28,23 +22,23 @@ runs:
       # command with quotes/specials can't break or inject into the runner.
       env:
         _CMD: ${{ inputs.command }}
-        _ATTEMPTS: ${{ inputs.attempts }}
-        _DELAY: ${{ inputs.delay }}
       run: |
         set -uo pipefail
+        attempts=3
+        delay=10
         n=0
         while :; do
           n=$((n + 1))
-          echo "::group::attempt $n/$_ATTEMPTS: $_CMD"
+          echo "::group::attempt $n/$attempts: $_CMD"
           if bash -c "$_CMD"; then
             echo "::endgroup::"
             exit 0
           fi
           echo "::endgroup::"
-          if [ "$n" -ge "$_ATTEMPTS" ]; then
+          if [ "$n" -ge "$attempts" ]; then
             echo "::error::failed after $n attempts: $_CMD"
             exit 1
           fi
-          echo "::warning::attempt $n failed; retrying in ${_DELAY}s: $_CMD"
-          sleep "$_DELAY"
+          echo "::warning::attempt $n failed; retrying in ${delay}s: $_CMD"
+          sleep "$delay"
         done
