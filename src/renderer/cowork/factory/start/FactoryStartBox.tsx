@@ -679,14 +679,18 @@ function StartDraftForm({
     : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
-     text names the line as its description. */
+     box names a hidden copy of the reason as its description. */
   let offReason: string | null = null;
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
-  /* The coordinator's line sits right under the box, as its board draws
-     it, and the first agent's skill lines under it. Why Start is off
-     follows, then a refused Fix my PR, above the flow line, as their
-     boards draw them. */
+  /* Start's tooltip says why Start is off and which coordinator Start also
+     starts or resumes, as C-StartBox-k8a and Main-TryIt-a draw it. */
+  const startTip = offReason || coordinatorLine
+    ? <>{[offReason, coordinatorLine].filter(Boolean).map(line => <span key={line} className="block">{line}</span>)}</>
+    : null;
+  /* Under the box, only what holds in one state, most of it with a button:
+     a coordinator that didn't start, the first agent's skill lines, a
+     refused Fix my PR or to-do, and starting picks that didn't load. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -694,9 +698,8 @@ function StartDraftForm({
         ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
           {t('startBox.coordinator.openPage')}</button>
         : t('startBox.coordinator.openPage')}</p>}
-    {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
     {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
-    {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
+    {offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
@@ -705,18 +708,8 @@ function StartDraftForm({
         <button type="button" className="factory-ask__link" onClick={() => onOpenItem(todoRefused)}>{t('startBox.todo.open')}</button>
       </>}</span>
     </div>}
-    {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
-      {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
-      {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
-        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
-      {shownKind && <>
-        <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
-        <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
-          {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
-          <span className="factory-start__chip">{writer('writers.' + agent)}</span>
-        </span>)}</div>
-      </>}
-    </div>}
+    {resolution.failed && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
+      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
   </>;
 
   const Frame = embedded ? 'div' : 'main';
@@ -725,7 +718,6 @@ function StartDraftForm({
     {/* Outside the composer, which a launch remounts with a new draft: the
         toast shows once per failure. */}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
-    {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
       startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
@@ -738,7 +730,8 @@ function StartDraftForm({
         ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
-      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
+      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary} startTip={startTip}
+      pickSource={shownSource ? t('startBox.prefillSource.' + shownSource) : null}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
         {draft.workItemId !== undefined && <span className="factory-start__todo">
@@ -760,8 +753,11 @@ function StartDraftForm({
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
-            { value: NO_KIND, label: t('startBox.noKind') },
-            ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
+            /* Each kind names the agents it runs, and "auto" says what Start
+               work does with no kind, as the line under the menu's label. */
+            { value: NO_KIND, label: t('startBox.noKind'), description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
+            ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
+              description: <KindNote>{flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')}</KindNote> })),
             ...(onOpenSkills ? [
               { separator: true },
               {
@@ -791,4 +787,10 @@ function StartDraftForm({
     {/* The sample clones into the home folder, which only the desktop has. */}
     {embedded && !isWeb && !draft.request && <TrySample projects={projects} onReady={fillSample} />}
   </Frame>;
+}
+
+/* An option's second line in the kind menu, which wraps rather than ending
+   in an ellipsis, so the whole note reads. */
+function KindNote({ children }: { children: string }) {
+  return <span className="block whitespace-normal">{children}</span>;
 }

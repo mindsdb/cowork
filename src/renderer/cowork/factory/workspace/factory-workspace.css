@@ -312,12 +312,6 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   font: 600 26px/1.25 var(--font-display);
 }
 
-.factory-start-column__lead {
-  margin: -4px 0 0;
-  color: var(--ink-3);
-  font-size: 15px;
-}
-
 /* The Inbox's groups sit below a rule, under the side bar's rows. */
 .factory-sidebar__list {
   /* The 10px inset is the nav list's gutter, so the groups line up with the rows. */

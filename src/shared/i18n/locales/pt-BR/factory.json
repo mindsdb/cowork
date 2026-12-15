@@ -142,8 +142,8 @@
     "noKindName": "Tipo: Iniciar trabalho escolhe",
     "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
     "offReasons": {
-      "project": "Escolha um projeto",
-      "text": "Descreva o trabalho"
+      "project": "Escolha um projeto para iniciar.",
+      "text": "Descreva o trabalho para iniciar."
     },
     "model": "Modelo",
     "effort": "Esforço",
@@ -162,21 +162,6 @@
     "start": "Iniciar",
     "runsOn": "Roda com",
     "retry": "Tentar novamente",
-    "flows": {
-      "feature": "Três agentes para uma funcionalidade",
-      "small_fix": "Três agentes para uma pequena correção",
-      "debug": "Três agentes para depuração",
-      "pr_review": "Um agente para revisar um PR",
-      "pr_fix": "Um agente para corrigir seu PR",
-      "refactor": "Três agentes para uma refatoração",
-      "tests": "Três agentes para testes",
-      "docs": "Três agentes para documentação",
-      "dependency_update": "Três agentes para atualizar uma dependência",
-      "security": "Três agentes para trabalho de segurança",
-      "ops": "Três agentes para trabalho de operações",
-      "architecture": "Três agentes para trabalho de arquitetura",
-      "general": "Dois agentes para uma pergunta geral"
-    },
     "createFailed": "Não foi possível iniciar este item de trabalho. Tente novamente.",
     "answerFailed": "Não foi possível iniciar este agente. Tente novamente.",
     "kindLabels": {
@@ -971,8 +956,7 @@
     "history": "Histórico",
     "whereYouAre": "Onde você está",
     "welcome": "Boas-vindas",
-    "welcomeTitle": "Comece seu primeiro item de trabalho",
-    "welcomeLead": "Diga o que você quer que seja feito. Factory planeja, coloca agentes para trabalhar e pergunta a você quando precisa de uma decisão."
+    "welcomeTitle": "Comece seu primeiro item de trabalho"
   },
   "parts": {
     "asks": "{count, plural, one {# pergunta} other {# perguntas}}",

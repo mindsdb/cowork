@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import type { FactoryStartPick, FlowAgent, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
@@ -14,6 +14,7 @@ import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../..
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
@@ -414,6 +415,10 @@ interface HostedStartProps extends StartCatalog {
      them and no hand-off, the frame draws a body and a foot. */
   contextPills?: ReactNode;
   summary?: ReactNode;
+  /* The Start box's tooltips: Start's says why Start is off and what else it
+     starts, and the agent's picks' says where they came from. */
+  startTip?: ReactNode;
+  pickSource?: ReactNode;
   /* A hand-off's card: Start sits at the right of the picks row, Not now sits
      alone under the launch checks, and the edited start line must be one this
      harness takes. */
@@ -471,7 +476,7 @@ function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegist
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
-  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
+  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
   onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
@@ -479,9 +484,11 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
+  /* Start names its tooltip's text as its description, for a screen reader. */
+  const tipId = useId();
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
-      onClick={() => { void submit(); }}>
+      aria-describedby={startTip ? tipId : undefined} onClick={() => { void submit(); }}>
       {busy ? t('startBox.preparing') : gate === 'warned' ? t('launch.startAnyway') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
     </Button>
@@ -549,11 +556,14 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           </fieldset>
         </div>
         <div className="factory-start__foot">
-          <div className="factory-start__agent-picks factory-start__pick-group">
+          {withTip(pickSource, <div className="factory-start__agent-picks factory-start__pick-group">
             <span className="factory-start__runs-on">{t('startBox.runsOn')}</span>
             {startPicks}
-          </div>
-          {startButton}
+          </div>)}
+          {/* A turned-off button takes no hover, so the tooltip sits on a
+              wrapper around Start. */}
+          {startTip ? <Tooltip content={startTip}><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
+          {startTip && <span id={tipId} hidden>{startTip}</span>}
         </div>
       </> : <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
         {contextPills && <fieldset className="factory-start__pick-group m-0 border-0 p-0" disabled={busy || freezeContext}>
@@ -576,4 +586,8 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     {onNewDraft && <div><Button type="button" variant="subtle" size="sm" disabled={busy}
       onClick={() => { if (!start.inFlight()) onNewDraft(); }}>{t('startBox.newDraft')}</Button></div>}
   </div></RefusalRegistryContext>;
+}
+
+function withTip(tip: ReactNode, trigger: ReactElement) {
+  return tip ? <Tooltip content={tip}>{trigger}</Tooltip> : trigger;
 }

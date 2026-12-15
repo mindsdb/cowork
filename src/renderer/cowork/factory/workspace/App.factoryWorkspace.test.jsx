@@ -1112,8 +1112,9 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     const title = within(panel).getByRole('heading', { level: 1, name: 'Start work' });
     const column = title.parentElement;
     expect(column).toHaveClass('factory-start-column');
-    expect(within(column).getByText(/^Say what you want done\./)).toHaveClass('factory-start-column__lead');
-    expect(column).toContainElement(box);
+    /* The heading, then the box, with no lead line between them. */
+    expect(title.nextElementSibling).toContainElement(box);
+    expect(within(column).queryByText(/^Say what you want done\./)).toBeNull();
   });
 
   it('asks the Start box to take the caret each time Start work runs', async () => {

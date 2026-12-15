@@ -122,8 +122,16 @@
 }
 
 .factory-start__picks--wrap .factory-start__go,
-.factory-start__foot .factory-start__go {
+.factory-start__foot .factory-start__go,
+.factory-start__foot .factory-start__go-tip {
   margin-left: auto;
+}
+
+/* The wrapper that carries Start's tooltip, so a turned-off Start still
+   shows it. */
+.factory-start__go-tip {
+  display: inline-flex;
+  flex: none;
 }
 
 /* "Build runs on" leads a hand-off's picks, and takes a line of its own in a
@@ -312,17 +320,15 @@
   font-size: 12.5px;
 }
 
-.factory-start__flow {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
+/* Starting picks that didn't load, with Retry. */
+.factory-start__picks-failed {
+  margin: 6px 0 0;
   color: var(--ink-3);
   font-size: 12.5px;
 }
 
-/* A refused Fix my PR, as the board draws it: 8px under the box, and 20px
-   above the flow line, inside the composer's 12px column gap. */
+/* A refused Fix my PR, as the board draws it: 8px under the box, inside the
+   composer's 12px column gap. */
 .factory-start__refusal {
   display: flex;
   align-items: flex-start;
@@ -342,31 +348,8 @@
   margin-top: 2px;
 }
 
-.factory-start__refusal + .factory-start__flow {
+.factory-start__refusal + .factory-start__picks-failed {
   margin-top: 8px;
-}
-
-.factory-start__chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.factory-start__chip {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.factory-start__arrow {
-  color: var(--ink-4);
 }
 
 /* A hand-off's Not now: Cowork's default button at the board's 30px, which
@@ -481,8 +464,7 @@
   .factory-try__spinner { animation: none; }
 }
 
-/* The line under Start that names the project's coordinator, which Start
-   also starts or resumes, or says it didn't start. */
+/* The line under the box that says the project's coordinator didn't start. */
 /* The box's column puts its own 12px gap above the line, so the line pulls
    up to start its text 11.5px under the box, as the board draws it. */
 .factory-start__coordinator {

@@ -142,8 +142,8 @@
     "noKindName": "Type : choisi par « Démarrer le travail »",
     "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
     "offReasons": {
-      "project": "Choisissez un projet",
-      "text": "Décrivez le travail"
+      "project": "Choisissez un projet pour démarrer.",
+      "text": "Décrivez le travail pour démarrer."
     },
     "model": "Modèle",
     "effort": "Effort",
@@ -162,21 +162,6 @@
     "start": "Démarrer",
     "runsOn": "S’exécute avec",
     "retry": "Réessayer",
-    "flows": {
-      "feature": "Trois agents pour une fonctionnalité",
-      "small_fix": "Trois agents pour une petite correction",
-      "debug": "Trois agents pour le débogage",
-      "pr_review": "Un agent pour une revue de PR",
-      "pr_fix": "Un agent pour corriger votre PR",
-      "refactor": "Trois agents pour une refactorisation",
-      "tests": "Trois agents pour des tests",
-      "docs": "Trois agents pour de la documentation",
-      "dependency_update": "Trois agents pour une mise à jour de dépendance",
-      "security": "Trois agents pour un travail de sécurité",
-      "ops": "Trois agents pour un travail d’exploitation",
-      "architecture": "Trois agents pour un travail d’architecture",
-      "general": "Deux agents pour une question générale"
-    },
     "createFailed": "Impossible de démarrer cette tâche. Réessayez.",
     "answerFailed": "Impossible de démarrer cet agent. Réessayez.",
     "kindLabels": {
@@ -971,8 +956,7 @@
     "history": "Historique",
     "whereYouAre": "Où vous êtes",
     "welcome": "Bienvenue",
-    "welcomeTitle": "Commencez votre premier élément de travail",
-    "welcomeLead": "Dites ce que vous voulez faire. Factory le planifie, y fait travailler des agents et vous demande quand une décision est nécessaire."
+    "welcomeTitle": "Commencez votre premier élément de travail"
   },
   "parts": {
     "asks": "{count, plural, one {# question} other {# questions}}",
