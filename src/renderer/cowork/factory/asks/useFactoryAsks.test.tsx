@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASK_MORE_TIME_PATH, type AnswerReceipt } from '../../../../shared/factory-contract';
+import { ASK_MORE_TIME_PATH, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
@@ -1965,6 +1965,26 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
+  /* Only Start work's Sign off refused because the description can't take
+     the draft is sure to have written nothing, and tries no line (a refused
+     Sign off of Start work's draft, below). Start work's Sign off with a lost
+     receipt or a second click's ask_closed may have committed, and another
+     agent's Sign off writes no description, so each still tries the line. */
+  const startWork: FactoryAsk = {
+    ...signOff, agent_name: 'Start work', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+  };
+  const draftRefused = async () => json({ reason: 'page_file_not_text' }, 409);
+  it.each([
+    ["a lost receipt on Start work's Sign off", startWork, lostReceipt],
+    ["a second click’s ask_closed on Start work's Sign off", startWork, askClosed],
+    ["page_file_not_text on PR review's Sign off", signOff, draftRefused],
+  ] as const)('still tries the line after %s', async (_name, ask, post) => {
+    signOffLine.mockResolvedValue(typed);
+    const answer = await showSignOff(ask, post);
+    await act(async () => { await expect(answer('sign_off')).rejects.toThrow(); });
+    await waitFor(() => expect(signOffLine).toHaveBeenCalledExactlyOnceWith('s1', 'sign-1'));
+  });
+
   /* The answer stands whatever the line comes to, and the log names why it
      didn't go: a claim the sidecar refused, no sidecar, or a bridge that threw. */
   it.each([
@@ -2042,6 +2062,16 @@ describe("a refused Sign off of Start work's draft", () => {
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(posts).toEqual([{ decision: 'sign_off', opened_seq: 16 }, { decision: 'sign_off', opened_seq: 16 }]);
+  });
+
+  /* The sidecar wrote nothing of the refused Sign off, so the window tries
+     no sign-off line in a hosted agent's tab, which the sidecar's claim
+     would refuse, and the card says why. */
+  it.each(START_DRAFT_SIGN_OFF_REFUSALS)("tries no sign-off line in a hosted agent's tab after %s, and says why", async reason => {
+    await showRefused({ ...draft, harness: 'claude_code' }, reason);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Sign off can’t add the draft'));
+    expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
+    expect(signOffLine).not.toHaveBeenCalled();
   });
 
   /* Only Start work's Sign off writes the description: another agent's

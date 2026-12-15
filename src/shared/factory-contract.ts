@@ -327,6 +327,19 @@ export interface AnswerReceipt {
    was sent, and the plan's ask stays open. */
 export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
 
+/* Mirrored as START_DRAFT_SIGN_OFF_REFUSALS in cowork-server's
+   cowork/factory/contract.py. The 409 `reason` of Start work's Sign off when
+   the work item's description can't take the signed draft: the description's
+   file isn't text, became a link, is past the Library's size limit or can't
+   be read, the draft would take the description past that limit
+   (`invalid_argument`), or the work item has no description page
+   (`not_found`). Nothing of the answer stays, and the sign-off stays open.
+   The ask card words each code (FactoryAskCard.tsx). */
+export const START_DRAFT_SIGN_OFF_REFUSALS = [
+  'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+] as const;
+export type StartDraftSignOffRefusal = (typeof START_DRAFT_SIGN_OFF_REFUSALS)[number];
+
 /* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
    the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
    gives the ask now, and the branch route's 409 `error` for such a start.

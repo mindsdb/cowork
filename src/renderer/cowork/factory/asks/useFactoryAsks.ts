@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf, REPORT_WRITTEN_KIND,
-  type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
+  START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource, type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
@@ -119,6 +119,17 @@ export class AskAnswerRefused extends Error {
   ) {
     super(String(status));
   }
+}
+
+/* The code with which the sidecar refused `ask`'s Start work Sign off
+   because the work item's description can't take the draft, or null for
+   every other failure. The sidecar wrote nothing of such an answer, and the
+   sign-off stays open (`_add_signed_draft` in cowork-server's
+   cowork/factory/handoff_answers.py). */
+export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
+  if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
+  if (!('decision' in body) || body.decision !== 'sign_off' || ask?.handoff?.flow_agent !== 'start_work') return null;
+  return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
@@ -993,9 +1004,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          types only this agent's answered, due and unclaimed Sign off
          (`claim_typed_line` in cowork-server's
          cowork/factory/sign_off_line.py), so the line is safe to try whether
-         or not the answer committed. */
+         or not the answer committed. A Start work Sign off that the sidecar
+         refused because the description can't take the draft committed
+         nothing, so no line is tried, and the card says why. */
       const lineTab = signOffLineTab(opening);
-      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal) {
+      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal
+        && !startDraftRefusal(opening, body, error)) {
         void sendSignOffLine(lineTab, askId);
       }
       /* The agent's own view answered first. The finally below shows the

@@ -24,7 +24,7 @@ import {
 import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { formatMegabytes } from '../library/sourcePages';
-import { AskAnswerRefused } from './useFactoryAsks';
+import { AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
   askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow,
@@ -186,7 +186,7 @@ const withdrawalLabels = new Map([
    answer's own write, and the sidecar refuses it with the Library's code when
    the description can't take the draft (`_add_signed_draft` in
    cowork-server's cowork/factory/handoff_answers.py). Each such code has its
-   own message, under the code's name (DRAFT_REFUSALS). */
+   own message, under the code's name (START_DRAFT_SIGN_OFF_REFUSALS). */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -208,13 +208,6 @@ type AnswerFailure = keyof typeof failureMessages;
    fixes the description, and its Sign off stays on for that try. */
 const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
-/* The reasons of a 409 to Start work's Sign off: the work item's description
-   file isn't text, became a link, is past the Library's limit or can't be
-   read, the description would pass that limit with the draft added, or the
-   work item has no description page. */
-const DRAFT_REFUSALS = [
-  'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
-] as const satisfies readonly AnswerFailure[];
 
 /* The message of a failed answer. Two of Start work's refused Sign offs name
    the Library's limit on a page's text. */
@@ -231,10 +224,9 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
   }
-  if (cause.status === 409 && 'decision' in body && body.decision === 'sign_off' && ask.handoff?.flow_agent === 'start_work') {
-    const refusal = DRAFT_REFUSALS.find(code => code === cause.bodyReason);
-    if (refusal) return refusal;
-  }
+  /* The type checker holds each code of START_DRAFT_SIGN_OFF_REFUSALS to a message here. */
+  const draftRefusal = startDraftRefusal(ask, body, cause);
+  if (draftRefusal) return draftRefusal;
   if (!isPageQuestion(ask) || cause.status !== 409) return 'notSent';
   if (cause.bodyReason === 'ask_closed') return 'closed';
   return cause.bodyReason && PAGE_FILE_REASONS.has(cause.bodyReason) ? 'pageFile' : 'notSent';
