@@ -71,7 +71,12 @@ export function disconnectPrompt({ engine, name, shared }) {
     : { title };
 }
 
-function useConnectionSlots({ connection, onDelete, onModify, justConnected = false, orgName = null }) {
+/* `onShare` puts a Share button on the card (a database connection the caller
+   manages, while auth says they may share); `sharingOff` says its sharing is
+   on hold because the organization turned member sharing off. */
+function useConnectionSlots({
+  connection, onDelete, onModify, justConnected = false, orgName = null, onShare, sharingOff = false,
+}) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
@@ -150,9 +155,12 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
       </>
     ) : undefined,
     description: subtitle,
-    children: legacy
-      ? <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>
-      : undefined,
+    children: legacy || sharingOff ? (
+      <>
+        {legacy && <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>}
+        {sharingOff && <span className="text-xs text-ink-4" data-testid="sharing-off">{t('datasourceShare.sharingOff')}</span>}
+      </>
+    ) : undefined,
     onActivate: openDetails,
     actions: openDetails ? (
       <Button
@@ -185,6 +193,11 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
             opens the details. */}
         {!managed && (
           <ItemActions className="ml-auto">
+            {onShare && (
+              <Button variant="subtle" size="sm" onClick={() => onShare(connection)} disabled={busy}>
+                {t('datasourceShare.share')}
+              </Button>
+            )}
             <Button variant="subtle" size="sm" onClick={handleRemove} disabled={busy}>
               {busy ? t('connectionCard.removing') : t('connectionCard.disconnect')}
             </Button>

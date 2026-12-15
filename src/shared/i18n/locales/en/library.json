@@ -791,5 +791,22 @@
       "failed": "Couldn't finish the sign-in. Connect again from Cowork.",
       "close": "Close window"
     }
+  },
+  "datasourceShare": {
+    "share": "Share",
+    "title": "Share {name}",
+    "whoCanUse": "Who can use {name}",
+    "reviewTitle": "Check what they'll see",
+    "nameLabel": "Name",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "What's in it, and what it's for",
+    "whatTheySee": "They'll see the name, description and database type. They won't see the host, username or password.",
+    "adminNote": "Admins of {org} will manage this connection.",
+    "sharingDisabled": "Your organization doesn't let members share connections. An admin can turn it on in Settings.",
+    "sharingOff": "Sharing is off for your organization",
+    "back": "Back",
+    "cancel": "Cancel",
+    "next": "Next",
+    "save": "Save"
   }
 }

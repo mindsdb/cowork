@@ -176,8 +176,11 @@ const sharesLikeArtifact = (kind) => kind === SHARED_KIND.ARTIFACT || kind === S
 
 /** Whether the caller may share `kind` with everyone at the org:
     `canShareSkillsOrg` for a skill, `canShareArtifactsOrg` for an artifact
-    or a project. */
+    or a project, always for a database connection. */
 export function canShareWithOrg(capabilities, kind) {
+  // Auth answers whether the caller may share a database connection at all,
+  // with no separate rule for everyone; the Share button shows only then.
+  if (kind === SHARED_KIND.DATASOURCE) return true;
   return sharesLikeArtifact(kind)
     ? capabilities?.canShareArtifactsOrg === true
     : capabilities?.canShareSkillsOrg === true;

@@ -27,7 +27,7 @@ vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
   useSharingOrgName: (active) => (active ? 'Acme' : null),
 }));
 
-import CustomizeView from './CustomizeView';
+import CustomizeView, { memberSharingOnHold } from './CustomizeView';
 
 const NOBODY = { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [] };
 const OWN_SALES = {
@@ -132,5 +132,67 @@ describe('connections shared with you', () => {
     const yours = screen.getByRole('region', { name: 'Yours' });
     expect(within(shared).getByRole('article')).not.toHaveAttribute('data-just-connected');
     expect(within(yours).getByRole('article')).toHaveAttribute('data-just-connected');
+  });
+});
+
+const MEMBER = { can_share: true, shares_to_admins: false, members_can_share: true };
+
+describe('the Share button', () => {
+  it('is on your own card when auth says you may share, and opens the share dialog', async () => {
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [SHARED_SALES], sharing: MEMBER });
+    render(<CustomizeView connectors={[]} />);
+
+    const yours = await screen.findByRole('region', { name: 'Yours' });
+    const shared = screen.getByRole('region', { name: 'Shared with you' });
+    expect(within(shared).queryByRole('button', { name: 'Share' })).toBeNull();
+    await userEvent.click(within(yours).getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('dialog', { name: 'Share Sales' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['auth says you may not', { ...MEMBER, can_share: false }],
+    ['auth could not say, or sharing is off', null],
+  ])('is not there when %s', async (_, sharing) => {
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing });
+    render(<CustomizeView connectors={[]} />);
+
+    expect(await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+  });
+});
+
+describe('a member\'s shared connection while member sharing is off', () => {
+  const ORG_WIDE = { orgAllowed: true, allowedTeamIds: [], allowedUserIds: [] };
+  const NONE = { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] };
+  const OFF = { can_share: false, shares_to_admins: false, members_can_share: false };
+
+  it('says sharing is off on the card', async () => {
+    api.listDatasourceConnections.mockResolvedValue([{ ...OWN_SALES, audience: { ...NOBODY, org_allowed: true } }]);
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing: OFF });
+    render(<CustomizeView connectors={[]} />);
+
+    expect(await screen.findByTestId('sharing-off')).toHaveTextContent('Sharing is off for your organization');
+  });
+
+  it('says nothing on a connection someone else shares with you', async () => {
+    api.listDatasourceConnections.mockResolvedValue([]);
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [SHARED_SALES], sharing: OFF });
+    render(<CustomizeView connectors={[]} />);
+
+    expect(await screen.findByRole('region', { name: 'Shared with you' })).toBeInTheDocument();
+    expect(screen.queryByTestId('sharing-off')).toBeNull();
+  });
+
+  it('is said only for a member\'s own connection that names someone', () => {
+    const row = { audience: ORG_WIDE, managedBy: 'person' };
+
+    expect(memberSharingOnHold(row, OFF)).toBe(true);
+    expect(memberSharingOnHold({ ...row, audience: { ...NONE, allowedUserIds: ['u2'] } }, OFF)).toBe(true);
+    expect(memberSharingOnHold({ ...row, audience: NONE }, OFF)).toBe(false);
+    expect(memberSharingOnHold(row, null)).toBe(false);
+    expect(memberSharingOnHold(row, { ...OFF, members_can_share: true })).toBe(false);
+    expect(memberSharingOnHold(row, { ...OFF, shares_to_admins: true })).toBe(false);
+    expect(memberSharingOnHold({ ...row, managedBy: 'org_admins' }, OFF)).toBe(false);
+    expect(memberSharingOnHold({ managedBy: 'person', audience: null }, OFF)).toBe(false);
   });
 });

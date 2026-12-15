@@ -23,6 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId: vi.fn() }));
 import {
   listDatasourceConnections,
   listSharedDatasourceConnections,
+  shareDatasourceConnection,
   createDatasourceConnection,
   getDatasourceConnection,
   editDatasourceConnection,
@@ -199,5 +200,32 @@ describe('the connections shared with the caller', () => {
 
     expect(await listSharedDatasourceConnections()).toEqual({ sharedWithYou: [], sharing: null });
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('sharing a connection', () => {
+  it('replaces the whole audience, with the name and description they will see', async () => {
+    await shareDatasourceConnection(7, { orgAllowed: false, allowedTeamIds: ['t1'], allowedUserIds: ['u2'],
+      name: 'Sales', description: 'Orders' });
+
+    const { url, init, body } = lastCall();
+    expect(url).toBe('http://127.0.0.1:26866/api/v1/connectors/datasources/7/sharing');
+    expect(init.method).toBe('PUT');
+    expect(body).toEqual({ org_allowed: false, allowed_team_ids: ['t1'], allowed_user_ids: ['u2'],
+      name: 'Sales', description: 'Orders' });
+  });
+
+  it('sends no name or description when it changes only who may use it', async () => {
+    await shareDatasourceConnection(7, { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] });
+
+    expect(lastCall().body).toEqual({ org_allowed: false, allowed_team_ids: [], allowed_user_ids: [] });
+  });
+
+  it('keeps auth\'s code on a refusal', async () => {
+    global.fetch = vi.fn(async () => res({ detail: { code: 'sharing_disabled', message: 'no' } }, { ok: false, status: 403 }));
+
+    const error = await shareDatasourceConnection(7, { orgAllowed: true, allowedTeamIds: [], allowedUserIds: [] })
+      .catch((e) => e);
+    expect(error.code).toBe('sharing_disabled');
   });
 });

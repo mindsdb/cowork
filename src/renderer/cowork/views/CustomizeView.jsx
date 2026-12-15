@@ -35,6 +35,7 @@ import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { isCustomConnectionRow, toCustomConnectionRows } from '../lib/customConnect';
 import { usePendingDatasourceRefresh } from '../hooks/usePendingDatasourceRefresh';
 import DatasourceDetailPanel from '../components/connector/DatasourceDetailPanel';
+import DatasourceShareDialog from '../components/connector/DatasourceShareDialog';
 import { host } from '../../platform/host';
 import Spinner from '../components/ui/Spinner';
 import {
@@ -529,6 +530,19 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 // One connection among all three lists, as the page keys its cards.
 export const connectionKey = (connection) => `${connection.engine}-${connection.name}`;
 
+/**
+ * Whether a member's own connection is shared but on hold: their organization
+ * turned member sharing off, so nobody else can use it until an admin turns it
+ * back on. Never said with no answer from auth, nor for an admin, whose
+ * connections are the organization's.
+ */
+export function memberSharingOnHold(row, sharing) {
+  if (!sharing || sharing.members_can_share !== false || sharing.shares_to_admins) return false;
+  if (row?.managedBy === 'org_admins' || !row?.audience) return false;
+  const { orgAllowed, allowedTeamIds, allowedUserIds } = row.audience;
+  return orgAllowed || allowedTeamIds.length > 0 || allowedUserIds.length > 0;
+}
+
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
@@ -557,6 +571,10 @@ export default function CustomizeView({
   // Database connections other members share with the caller: read-only,
   // listed under "Shared with you", and never removed or edited from here.
   const [sharedDatasources, setSharedDatasources] = useState([]);
+  // Whether the caller may share, as auth answers it; null hides every Share
+  // button (sharing off, an older server, or auth could not say).
+  const [sharing, setSharing] = useState(null);
+  const [sharingDatasource, setSharingDatasource] = useState(null);
   // A member's custom API connections, cloud only, kept apart for the same reason.
   const [customConnections, setCustomConnections] = useState([]);
   const orgMode = useOrgMode();
@@ -606,7 +624,10 @@ export default function CustomizeView({
           })))
           .catch(() => {}),
         listSharedDatasourceConnections()
-          .then(({ sharedWithYou }) => setSharedDatasources(toSharedDatasourceRows(sharedWithYou))),
+          .then(({ sharedWithYou, sharing: ability }) => {
+            setSharedDatasources(toSharedDatasourceRows(sharedWithYou));
+            setSharing(ability);
+          }),
       ]);
     };
   });
@@ -853,11 +874,16 @@ export default function CustomizeView({
   );
   // Asked only while a pill can show, so a page without sharing asks MindsHub nothing.
   const orgName = useSharingOrgName(sharedDatasources.length > 0 || datasources.some((row) => row.audience));
+  // What sharing adds to one card: the Share button and the on-hold note.
+  const sharingProps = (c) => (isDatasourceRow(c) && !isSharedWithYouRow(c) ? {
+    onShare: sharing?.can_share ? setSharingDatasource : undefined,
+    sharingOff: memberSharingOnHold(c, sharing),
+  } : {});
   const renderCard = (c) => (
-    <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} />
+    <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
   );
   const renderRow = (c) => (
-    <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} />
+    <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
   );
 
   // The glow runs its length from when the connection shows, which can be a
@@ -972,6 +998,18 @@ export default function CustomizeView({
             // the connection, so the form patches that one instead of creating
             // a second connection under a new name.
             onEditDatasource?.(connection);
+          }}
+        />
+      )}
+      {sharingDatasource && sharing && (
+        <DatasourceShareDialog
+          connection={sharingDatasource}
+          sharing={sharing}
+          orgName={orgName}
+          onClose={() => setSharingDatasource(null)}
+          onShared={() => {
+            setSharingDatasource(null);
+            void refreshDatasources.current();
           }}
         />
       )}

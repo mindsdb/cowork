@@ -791,5 +791,22 @@
       "failed": "Não foi possível concluir o login. Conecte novamente pelo Cowork.",
       "close": "Fechar janela"
     }
+  },
+  "datasourceShare": {
+    "share": "Compartilhar",
+    "title": "Compartilhar {name}",
+    "whoCanUse": "Quem pode usar {name}",
+    "reviewTitle": "Confira o que vão ver",
+    "nameLabel": "Nome",
+    "descriptionLabel": "Descrição",
+    "descriptionPlaceholder": "O que contém e para que serve",
+    "whatTheySee": "Vão ver o nome, a descrição e o tipo de banco de dados. Não vão ver o host, o usuário nem a senha.",
+    "adminNote": "Os administradores de {org} vão gerenciar esta conexão.",
+    "sharingDisabled": "Sua organização não permite que membros compartilhem conexões. Um administrador pode ativar isso em Configurações.",
+    "sharingOff": "O compartilhamento está desativado na sua organização",
+    "back": "Voltar",
+    "cancel": "Cancelar",
+    "next": "Avançar",
+    "save": "Salvar"
   }
 }

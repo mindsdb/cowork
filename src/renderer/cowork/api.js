@@ -2946,6 +2946,24 @@ export async function deleteDatasourceConnection(connectionId) {
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
 }
 
+/**
+ * Who besides its managers may use a connection, replaced whole, with the
+ * name and description they see. Auth decides who may share; a member whose
+ * organization has member sharing off is refused with code `sharing_disabled`.
+ *
+ * @param {number} connectionId
+ * @param {{ orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[],
+ *   name?: string, description?: string }} share
+ */
+export async function shareDatasourceConnection(connectionId, { orgAllowed, allowedTeamIds, allowedUserIds, name, description }) {
+  requireOrgMode('Sharing a cloud database connection');
+  // A name or description left undefined is left out of the JSON, and unchanged.
+  const body = {
+    org_allowed: orgAllowed, allowed_team_ids: allowedTeamIds, allowed_user_ids: allowedUserIds, name, description,
+  };
+  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/sharing`, { method: 'PUT', body: JSON.stringify(body) });
+}
+
 export async function retryDatasourceValidation(connectionId) {
   requireOrgMode('Retrying a cloud database connection');
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/validation-retry`, { method: 'POST' });

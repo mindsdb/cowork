@@ -791,5 +791,22 @@
       "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
       "close": "Fermer la fenêtre"
     }
+  },
+  "datasourceShare": {
+    "share": "Partager",
+    "title": "Partager {name}",
+    "whoCanUse": "Qui peut utiliser {name}",
+    "reviewTitle": "Vérifiez ce qu'ils verront",
+    "nameLabel": "Nom",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Ce qu'elle contient et à quoi elle sert",
+    "whatTheySee": "Ils verront le nom, la description et le type de base de données. Ils ne verront ni l'hôte, ni le nom d'utilisateur, ni le mot de passe.",
+    "adminNote": "Les administrateurs de {org} géreront cette connexion.",
+    "sharingDisabled": "Votre organisation ne permet pas aux membres de partager des connexions. Un administrateur peut l'activer dans les Paramètres.",
+    "sharingOff": "Le partage est désactivé pour votre organisation",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "next": "Suivant",
+    "save": "Enregistrer"
   }
 }

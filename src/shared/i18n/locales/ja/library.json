@@ -791,5 +791,22 @@
       "failed": "サインインを完了できませんでした。Cowork からもう一度接続してください。",
       "close": "ウィンドウを閉じる"
     }
+  },
+  "datasourceShare": {
+    "share": "共有",
+    "title": "{name} を共有",
+    "whoCanUse": "{name} を使用できるユーザー",
+    "reviewTitle": "表示される内容を確認",
+    "nameLabel": "名前",
+    "descriptionLabel": "説明",
+    "descriptionPlaceholder": "含まれる内容と用途",
+    "whatTheySee": "名前、説明、データベースの種類が表示されます。ホスト、ユーザー名、パスワードは表示されません。",
+    "adminNote": "{org} の管理者がこの接続を管理します。",
+    "sharingDisabled": "あなたの組織では、メンバーによる接続の共有が許可されていません。管理者が設定でオンにできます。",
+    "sharingOff": "組織で共有がオフになっています",
+    "back": "戻る",
+    "cancel": "キャンセル",
+    "next": "次へ",
+    "save": "保存"
   }
 }
