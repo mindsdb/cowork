@@ -3202,7 +3202,7 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
         // A completed turn (status 'done') is a real answer. Its text is never
@@ -4809,7 +4809,7 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
         // A completed turn (status 'done') is a real answer. Its text is never
@@ -5364,7 +5364,7 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
         // A completed turn (status 'done') is a real answer. Its text is never

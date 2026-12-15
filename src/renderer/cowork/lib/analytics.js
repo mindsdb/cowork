@@ -1521,7 +1521,7 @@ export function trackFirstQuery() {
 // React send handlers (ENG-736):
 //   - failed turn → error (wire code, else config_required for auth, else unknown)
 //   - no completion observed → null: outcome unknown, let the next query settle it
-//   - any other completed turn → success (empty body is fine, e.g. artifact-only)
+//   - completed turn → success, whatever its text (empty is fine, e.g. artifact-only)
 export function classifyFirstResponse({ failed = false, completed = false, code, isConfigError = false } = {}) {
   if (failed) {
     return { outcome: 'error', reason: code || (isConfigError ? 'config_required' : 'unknown') };
