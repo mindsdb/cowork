@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
-import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type TodayTotals } from '../inbox/inboxModel';
+import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type InboxWorkItem, type TodayTotals } from '../inbox/inboxModel';
 import {
   AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday,
   viewCounts, viewShowsCoordinators, VIEW_GROUPS, workItemGroups, workItemOptions, workItemTitles, type AgentsFilters, type AgentsView,
@@ -425,6 +425,20 @@ describe('workItemGroups', () => {
     expect(steps('all', 4).map(([, step]) => step)).toEqual([{ kind: 'signed_off' }, { kind: 'signed_off' }, { kind: 'signed_off' }]);
     /* Review's earlier session is no step's newest and sits at the current step, so it names none. */
     expect(steps('ended', 2)).toEqual([['review-2a', null]]);
+  });
+
+  it('lists a general work item\'s Start work and then its Answer, and names the Answer\'s step as any other step\'s', () => {
+    const rows = [
+      agent('answer-5', workItemUuid(5), { flow_agent: 'answer', name: 'answer', harness: 'anton', state_since: minutesAgo(3) }),
+      agent('sw-5', workItemUuid(5), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
+    ];
+    const steps = (fields: Partial<InboxWorkItem>) => {
+      const item = workItem(5, { work_kind: 'general', flow_step: 'answer', agent_step: 'answer', session_ids: ['sw-5', 'answer-5'], ...fields });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW), ALL, 'open');
+      return only.rows.map(row => [row.agent.session_id, row.step]);
+    };
+    expect(steps({})).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'step', step: 'answer' }]]);
+    expect(steps({ state: 'done', agent_step: null })).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'signed_off' }]]);
   });
 });
 
