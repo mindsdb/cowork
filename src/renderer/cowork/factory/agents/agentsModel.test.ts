@@ -159,6 +159,7 @@ describe('the snapshot parts the Agents list reads', () => {
     const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [older] });
     expect(parsed.sessions[0].recurring_crons).toBe(0);
     expect(parsed.sessions[0].tools_cause).toBeNull();
+    expect(parsed.sessions[0].codex_telemetry_missing).toBe(false);
     expect(parsed.sessions[0].records_deleted).toBe(false);
     expect(parsed.sessions[0].launch_seq).toBeNull();
     expect(parsed.sessions[0].trust_step).toBe(false);

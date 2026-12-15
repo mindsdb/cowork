@@ -8,7 +8,7 @@ import { agent, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures
 import type { InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 
-export type AgentsCase = 'list' | 'deleted' | 'mail';
+export type AgentsCase = 'list' | 'deleted' | 'mail' | 'codex-cost';
 
 const LOADED = Date.now();
 
@@ -78,6 +78,20 @@ function deleted(): InboxSnapshot {
 }
 
 export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
+  if (which === 'codex-cost') {
+    const tray = workItem(4, { title: 'Document the Library tray' });
+    return snapshot({
+      work_items: [tray],
+      sessions: [coordinator(), agent('codex-cost', tray.id, {
+        name: handle('start-work', tray), harness: 'codex_tab', flow_agent: 'start_work',
+        state: 'idle', group: 'idle', line_code: null, state_since: ago(31),
+        pick: { model: 'gpt-6.1-sol', effort: 'low' }, codex_telemetry_missing: true,
+      })],
+      session_costs: [{ session_id: 'codex-cost', usd_priced: 210_000, unpriced_requests: 1, usd_list: null,
+        working_seconds: 1860, served_by: [], cost_unavailable: false }],
+      today: { since: ago(720), usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860 },
+    });
+  }
   if (which === 'mail') {
     const sync = workItem(2, { title: 'Add retry to the sync job' });
     const login = workItem(1, { title: 'Fix the flaky login test' });

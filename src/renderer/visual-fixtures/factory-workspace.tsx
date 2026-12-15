@@ -66,6 +66,7 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=codex-cost the Codex row of D-Cost after telemetry stops arriving,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
@@ -105,7 +106,8 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail'
+  || agentsParam === 'codex-cost' ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
@@ -164,7 +166,7 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
 // The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
-if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+if (linear || todoBoard || codexCase || agentsCase === 'codex-cost') document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -281,7 +283,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
-  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
+  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'codex-cost' });
   if (path.endsWith('/factory/state')) return answer(state);
   /* No work item has history beyond the snapshot's: its page's Activity
      shows the snapshot's launches and finishes. */

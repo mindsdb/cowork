@@ -384,6 +384,30 @@ describe('the Agents list', () => {
     }
   });
 
+  it('shows and clears missing Codex telemetry on the affected rows while Show cost is off', async () => {
+    const message = 'Codex telemetry not arriving';
+    state.sessions = [
+      agent('coord', null, { flow_agent: 'coordinator', harness: 'codex_tab' }),
+      agent('build', workItemUuid(1), { harness: 'codex_tab', group: 'idle', state: 'idle', line_code: null }),
+      agent('other', workItemUuid(2), { harness: 'codex_tab' }),
+    ];
+    await loaded('Working');
+    await openStream();
+    expect(saved.show_cost).toBe(false);
+    expect(screen.queryByText(message)).toBeNull();
+
+    // The sidecar notifies the window when the deadline expires, even if the quiet tab sends no further hook.
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: agent.session_id !== 'other' }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    expect(await within(row('coord')).findByText(message)).toBeVisible();
+    expect(within(row('build')).getByText(message)).toBeVisible();
+    expect(within(row('other')).queryByText(message)).toBeNull();
+
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: false }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
+
   it("shows each row's kind over its work item, its chips, its state line and its time", async () => {
     state.open_asks = [ask('a1', { session_id: 'n1' }), ask('a2', { session_id: 'n1' }),
       ask('a3', { session_id: 'n2', state: 'answered' })];

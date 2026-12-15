@@ -3669,8 +3669,8 @@ describe('the Agents list contract with the sidecar', () => {
      (inboxModel.ts). A field the sidecar renamed or dropped would read as no
      owed start line and no launch, so a Codex tab's stopped trust step, or a
      Start again that failed to start, would offer no Start again. */
-  it.skipIf(!sidecar)('reads the trust step, the owed start line and the launch seq the paired sidecar puts on an agent row', () => {
-    const fields = ['trust_step', 'owes_start_line', 'launch_seq'] as const satisfies readonly (keyof InboxAgent)[];
+  it.skipIf(!sidecar)('reads the trust step, owed start line, launch seq and Codex telemetry flag on the paired sidecar’s agent row', () => {
+    const fields = ['trust_step', 'owes_start_line', 'launch_seq', 'codex_telemetry_missing'] as const satisfies readonly (keyof InboxAgent)[];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory.schemas import FactoryState, SnapshotSessionRow',
@@ -3678,7 +3678,8 @@ describe('the Agents list contract with the sidecar', () => {
       'rows = FactoryState.model_json_schema()["properties"]["sessions"]["items"]["$ref"]',
       'print(json.dumps([[schema["properties"].get(name), name in schema.get("required", [])] for name in sys.argv[1:]] + [rows]))',
     ].join('\n'), ...fields], { encoding: 'utf8', timeout: 25_000 });
-    const [[trustStep], [owesStartLine, owedRequired], [launchSeq], rows] = JSON.parse(output);
+    const [[trustStep], [owesStartLine, owedRequired], [launchSeq], [codexTelemetryMissing], rows] = JSON.parse(output);
+    expect(codexTelemetryMissing).toMatchObject({ type: 'boolean', default: false });
     expect(trustStep).toMatchObject({ type: 'boolean', default: false });
     expect(owesStartLine).toMatchObject({ type: 'boolean' });
     expect(owedRequired).toBe(true);
