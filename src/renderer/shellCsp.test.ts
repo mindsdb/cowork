@@ -80,6 +80,19 @@ describe('shell CSP', () => {
     expect(hosts).toEqual(['https://apis.google.com', ARTIFACT_CDN]);
   });
 
+  /*
+   * A srcdoc preview's web fonts (pinned Fontsource packages) come from the
+   * same CDN as its charts: the stylesheet in style-src and the font files it
+   * names in font-src (ENG-5494). That CDN, and no other host or scheme.
+   */
+  it.each(WEB_PAGES)("lets previews in %s load web fonts from the chart CDN only", (_name, html) => {
+    for (const name of ['style-src', 'font-src']) {
+      const sources = directive(html, name);
+      expect(sources.filter((token) => token.startsWith('https://'))).toEqual([ARTIFACT_CDN]);
+      expect(schemeSources(sources).filter((token) => token !== 'data:')).toEqual([]);
+    }
+  });
+
   it('gives the platform-UI web page the template script-src unchanged', () => {
     expect(directive(platformWebPage, 'script-src')).toEqual(directive(webTemplate, 'script-src'));
   });
@@ -137,6 +150,8 @@ describe('shell CSP', () => {
    */
   it('does not widen the desktop shell', () => {
     expect(directive(desktopPage, 'script-src')).not.toContain(ARTIFACT_CDN);
+    expect(directive(desktopPage, 'style-src')).not.toContain(ARTIFACT_CDN);
+    expect(directive(desktopPage, 'font-src')).not.toContain(ARTIFACT_CDN);
     expect(ourDomains(directive(desktopPage, 'frame-src'))).toEqual([]);
     expect(ourDomains(directive(desktopPage, 'child-src'))).toEqual([]);
   });
