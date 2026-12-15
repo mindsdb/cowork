@@ -13,5 +13,9 @@
     "retry": "Retry",
     "adaptNote": "Built-in. Adapt it to make your own version under the same name.",
     "adapt": "Adapt"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Read only here. Your team edits it in the {source} repository.",
+    "teamLoadFailed": "Couldn't read {skill} from {source}."
   }
 }

@@ -13,5 +13,9 @@
     "retry": "重试",
     "adaptNote": "内置技能。自定义后可在同一名称下创建你自己的版本。",
     "adapt": "自定义"
+  },
+  "skillLayers": {
+    "teamReadOnly": "此处为只读。你的团队在 {source} 仓库中编辑它。",
+    "teamLoadFailed": "无法从 {source} 读取 {skill}。"
   }
 }

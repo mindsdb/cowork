@@ -576,6 +576,42 @@
         "overlaps_project_folder": "{folder} ist, enthält oder liegt in einem Projektordner oder dem Worktree-Ordner von Cowork. Agenten arbeiten dort in ihren eigenen Worktrees. Wählen Sie einen anderen Ordner.",
         "unsupported_characters": "{folder} enthält ein Zeichen, das Cowork nicht an seine Agenten übergeben kann: * ? [ ] oder \". Benennen Sie den Ordner um oder wählen Sie einen anderen."
       }
+    },
+    "teamSources": {
+      "title": "Teamquellen",
+      "loading": "Teamquellen werden geladen…",
+      "none": "Noch keine Teamquellen.",
+      "revision": "Revision {revision}",
+      "unversioned": "Ohne Version",
+      "showChanges": "Änderungen anzeigen",
+      "apply": "Anwenden",
+      "applying": "Wird angewendet…",
+      "appliesEverywhere": "Aktualisiert jedes Projekt, das {source} verwendet",
+      "checkFailed": "Die Suche nach Updates ist fehlgeschlagen: {reason}",
+      "applyFailed": "Das Update konnte nicht angewendet werden: {reason}",
+      "changesLoading": "Änderungen werden geladen…",
+      "changesFailed": "Die Änderungen konnten nicht geladen werden.",
+      "changesIn": "Änderungen in {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Zwischen diesen Revisionen hat sich keine Datei geändert.",
+      "truncated": "Dieses Update ist zu lang, um es vollständig anzuzeigen. Die Änderungen enden hier.",
+      "refusals": {
+        "skill_source_not_found": "Cowork findet diese Quelle nicht mehr. Schließen Sie die Projekteinstellungen und öffnen Sie sie erneut.",
+        "skill_source_unavailable": "Die Kopie dieser Quelle auf diesem Computer fehlt. Verbinden Sie sie in der Skills-Bibliothek des Code-Modus neu.",
+        "team_sources_unreadable": "Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus."
+      },
+      "skillInProject": "{skill} in {project}",
+      "add": "Quelle hinzufügen",
+      "addTitle": "Quelle hinzufügen",
+      "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills Ihres Teams. Danach kann jedes Projekt seine Skills einschalten.",
+      "repository": "Git-URL oder Ordner",
+      "chooseFolder": "Ordner auswählen…",
+      "name": "Name",
+      "nameHelp": "Skills aus dieser Quelle zeigen diesen Namen in ihrer Kennzeichnung. Lassen Sie das Feld leer, um den Namen des Repositorys zu verwenden.",
+      "branch": "Branch",
+      "addAction": "Quelle hinzufügen",
+      "adding": "Wird hinzugefügt…",
+      "addFailed": "Die Quelle konnte nicht hinzugefügt werden."
     }
   },
   "health": {
@@ -1419,7 +1455,6 @@
     "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Arbeit starten“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
-    "addSkill": "+ Arbeitsart hinzufügen: zugehörigen Skill in Skills erstellen",
     "kind": "Art",
     "skill": "Skill",
     "startPicks": "Agentenprogramm, Modell und Aufwand für „Arbeit starten“",
@@ -1601,6 +1636,25 @@
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integriert",
+      "managed": "Verwaltet",
+      "yours": "Eigene",
+      "yoursReplacesBuiltIn": "Eigene · ersetzt die integrierte Version",
+      "team": "Team · {source}",
+      "teamReplacesBuiltIn": "Team · {source} · ersetzt die integrierte Version",
+      "unavailable": "{layer, select, managed {Verwaltet · kann nicht gelesen werden} yours {Eigene · kann nicht gelesen werden} team {Team · {source} · kann nicht gelesen werden} other {Integriert · kann nicht gelesen werden}}"
+    },
+    "library": {
+      "yoursInProjects": "Eigene · {projects}",
+      "replacedByYours": "Durch Ihre Version ersetzt",
+      "replacedByManaged": "Durch die Version Ihrer Organisation ersetzt",
+      "openYours": "Ihre Version öffnen"
+    },
+    "startLine": "{layer, select, yours {{agent} führt Ihren Skill {skill} aus (ersetzt die integrierte Version).} team {{agent} führt den Skill {skill} des Teams aus (ersetzt die integrierte Version).} other {{agent} führt den Skill {skill} Ihrer Organisation aus (ersetzt die integrierte Version).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "To-do erfassen",

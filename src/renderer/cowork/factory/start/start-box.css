@@ -246,6 +246,18 @@
   flex: none;
 }
 
+/* A line under Start that names a skill the first agent runs in place of the
+   built-in, in the board's quiet line style. The box's column puts 12px
+   between its parts, so each line pulls up 4px to sit 8px under the part
+   above it, as the board's lines sit. */
+.factory-start__skill-line {
+  margin: -4px 0 0;
+  padding-left: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
 .factory-start__flow {
   display: flex;
   flex-direction: column;

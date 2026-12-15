@@ -7,7 +7,9 @@
    the quit dialog's ask for three running agents a moment after the window
    subscribes; ?stopped adds one running agent that stays stopped. ?folder
    keeps the coordinator back for its missing extra folder ~/factory-notes:
-   on the card with ?restore, and on a card of its own without. */
+   on the card with ?restore, and on a card of its own without. ?layers
+   answers the sidecar as running, so Team sources' check for updates on
+   open, a write, reaches the fixture's routes. */
 const params = new URLSearchParams(window.location.search);
 const hosted = params.has('hosted');
 const restore = params.has('restore');
@@ -72,6 +74,9 @@ window.antontron = hosted || restore || quit || folder ? {
 } : params.has('agents') ? {
   factoryLaunch: { readMemory: async () => ({ level: 'normal', swap: '0.00M' }) },
 } : {};
+
+/* ?layers: Code's writes start the sidecar first (ensureCodeService), and it runs. */
+if (params.has('layers')) window.antontron.serverStart = async () => ({ running: true });
 
 /* The restore fixture gives desktop main's saved layout back to the real restore hook. */
 if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch') {

@@ -139,6 +139,19 @@ export function servesFactoryApiVersion(result, version) {
 }
 
 /**
+ * Whether the sidecar lists `marker` among the contract markers it speaks,
+ * for a gate on a change made after API markers. An older sidecar, one that
+ * answers an integer, speaks no marker.
+ *
+ * @param {FactoryVersionResult|null|undefined} result
+ * @param {string} marker
+ * @returns {boolean}
+ */
+export function servesFactoryApiMarker(result, marker) {
+  return result?.kind === 'version' && result.markers !== null && result.markers.includes(marker);
+}
+
+/**
  * The body's branch when it is a non-empty string of at most
  * BRANCH_MAX_CHARS code points, else null.
  *

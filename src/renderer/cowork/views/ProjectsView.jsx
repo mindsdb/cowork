@@ -15,6 +15,7 @@ import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
 import ProjectRepositories from '../components/project/ProjectRepositories';
 import { UnifiedProjectsContext } from '../code/UnifiedProjectsContext';
+import { useOpenFactoryProjectSettingsIfMounted } from '../factory/projectSettings/FactoryProjectSettings';
 import NewProjectModal from '../components/project/NewProjectModal';
 import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
@@ -321,6 +322,7 @@ function ProjectDetail({
   const accountUser = useAccountUser(false, { active: !!project?.attribution });
   const { t } = useTranslation('projects');
   const projectMerge = useContext(UnifiedProjectsContext);
+  const openFactoryProjectSettings = useOpenFactoryProjectSettingsIfMounted();
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
     .sort((a, b) => timestampOfProject(b, []) - timestampOfProject(a, []) || 0);
@@ -595,6 +597,9 @@ function ProjectDetail({
           {projectMerge.enabled && project.id && (
             <ProjectRepositories key={JSON.stringify([projectMerge.accountScope, project.id])} project={project} connections={projectMerge.connections}
               onOpenProjectKinds={canRunProject(project) ? projectMerge.onOpenProjectKinds : undefined} suspended={projectMerge.projectSettingsSuspended}
+              /* With Factory on, Project settings is Factory's whole dialog, Skills and Team sources included. */
+              onOpenProjectSettings={projectMerge.factoryAvailable && canRunProject(project) && openFactoryProjectSettings
+                ? (onClose) => openFactoryProjectSettings(project.id, { workspace: 'cowork', onClose }) : undefined}
               onNavigateToConnectors={onNavigateToConnectors} />
           )}
           <WorkingFolderBox project={project} />

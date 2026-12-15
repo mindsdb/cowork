@@ -1,12 +1,18 @@
 import { useCallback, useId, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import { WORK_KINDS, type FactoryStartPick, type WorkKind } from '../../../../shared/factory-contract';
+import {
+  WORK_KINDS, type FactorySkillLayers, type FactoryStartPick, type SkillLayerState, type WorkKind,
+} from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
+import { useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
+import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
+import { useSkillLayers } from '../skills/useSkillLayers';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
@@ -22,14 +28,36 @@ interface KindsProps extends StartCatalog {
 /* Cowork Project ids are UUIDs. Base Select reserves the empty string for its placeholder. */
 const ALL_PROJECTS = 'all-projects';
 
+/* A kind's skill as the skill layer read names it for the For project: the
+   slug of the skill an agent gets and the layer it comes from. */
+interface KindSkill {
+  slug: string;
+  state: SkillLayerState;
+}
+
+/* The Skill cell: the winning skill, which opens in Factory's reader, and its
+   layer in Cowork's muted Badge. Without the read's answer it shows the
+   kind's slug as plain text, as it did before the read existed. */
+function SkillCell({ kind, skill, onOpenSkill }: { kind: WorkKind; skill: KindSkill | null; onOpenSkill: (slug: string) => void }) {
+  if (!skill) return <td><code>{kind.replaceAll('_', '-')}</code></td>;
+  return <td>
+    <span className="work-picks-skill">
+      <button type="button" className="work-picks-skill-link" onClick={() => onOpenSkill(skill.slug)}>{skill.slug}</button>
+      <Badge variant="muted" size="sm">{layerOnlyBadge(skill.state)}</Badge>
+    </span>
+  </td>;
+}
+
 interface RowProps extends StartCatalog {
   kind: WorkKind;
   row?: KindPickRow;
   projectId: string | null;
+  skill: KindSkill | null;
+  onOpenSkill: (slug: string) => void;
   onStored: (kind: WorkKind, stored: KindPickRow | null) => void;
 }
 
-function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
+function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalog }: RowProps) {
   const { t } = useTranslation('factory');
   const { availability, options } = availablePicks();
   const { busy, error, run } = usePickWrite(projectId);
@@ -61,7 +89,7 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   const engineHint = row?.harness === 'codex_engine' ? t('workPicks.enginePriority') : undefined;
   return <tr>
     <th scope="row">{name}</th>
-    <td><code>{kind.replaceAll('_', '-')}</code></td>
+    <SkillCell kind={kind} skill={skill} onOpenSkill={onOpenSkill} />
     <td title={engineHint}>
       {row ? <div className="work-picks-controls" aria-description={engineHint}>
         <HarnessMenu availability={availability} agent={t('startBox.title')} value={option?.path ?? null} disabled={busy}
@@ -92,7 +120,25 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   </tr>;
 }
 
-function KindTable({ projectId, ...catalog }: StartCatalog & { projectId: string | null }) {
+interface TableProps extends StartCatalog {
+  projectId: string | null;
+  /* The skill layer read's answer, or null while it loads or can't be read. */
+  layers: FactorySkillLayers | null;
+  onOpenSkill: (slug: string) => void;
+}
+
+/* The kind's skill and its winner for `projectId`, or null when the read
+   holds no answer that names it, as for a Project whose team sources can't
+   be read. */
+function kindSkill(layers: FactorySkillLayers | null, projectId: string | null, kind: WorkKind): KindSkill | null {
+  if (!layers) return null;
+  const answer = answerFor(layers, projectId);
+  const slug = layers.kinds[kind];
+  const state = answer && skillState(answer, slug);
+  return state ? { slug, state } : null;
+}
+
+function KindTable({ projectId, layers, onOpenSkill, ...catalog }: TableProps) {
   const { t } = useTranslation('factory');
   const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
   const { rows, setRows, error, retry } = usePickRows(projectId, read);
@@ -107,7 +153,8 @@ function KindTable({ projectId, ...catalog }: StartCatalog & { projectId: string
     <tbody>{WORK_KINDS.map(kind => {
       const row = rows.find(item => item.work_kind === kind && item.project_id === projectId)
         ?? rows.find(item => item.work_kind === kind && item.project_id === null);
-      return <KindRow key={kind} {...catalog} kind={kind} row={row} projectId={projectId} onStored={onStored} />;
+      return <KindRow key={kind} {...catalog} kind={kind} row={row} projectId={projectId}
+        skill={kindSkill(layers, projectId, kind)} onOpenSkill={onOpenSkill} onStored={onStored} />;
     })}</tbody>
   </table></div>;
 }
@@ -116,6 +163,9 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
   const { t } = useTranslation('factory');
   const [projectId, setProjectId] = useState(initialProjectId ?? null);
   const title = useId();
+  /* Null reads the answer a new Project gets, which "all your projects" means. */
+  const { load, reload: reloadLayers } = useSkillLayers({ projectId, enabled: true });
+  const openSkill = useOpenFactorySkill();
   return <section className="work-picks-pane" aria-labelledby={title}>
     <header><h2 id={title}>{t('workPicks.kindsTitle')}</h2>
       <Select variant="pill" size="sm" ariaLabel={t('workPicks.for')} label={t('workPicks.for')}
@@ -126,9 +176,11 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
     </header>
     <p className="work-picks-intro">{t('workPicks.intro')}</p>
     {projectId && <p className="work-picks-intro">{t('workPicks.projectPriority')}</p>}
-    <KindTable key={projectId ?? ''} projectId={projectId} {...catalog} />
-    <AdaptedSkillsCard />
-    <button type="button" className="work-picks-skills" onClick={onOpenSkills}>{t('workPicks.addSkill')}</button>
+    <KindTable key={projectId ?? ''} projectId={projectId} {...catalog}
+      layers={load.status === 'ready' ? load.layers : null} onOpenSkill={slug => openSkill(slug, { projectId })} />
+    {/* A Reset hands the kind's skill back to the built-in, so the column
+        reads the layers again after each saved write. */}
+    <AdaptedSkillsCard onChanged={reloadLayers} />
   </section>;
 }
 

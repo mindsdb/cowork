@@ -4353,7 +4353,7 @@ function AppCore() {
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
   const projectMergeContext = useMemo(() => ({
-    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey,
+    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
     projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
   }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
@@ -4512,6 +4512,14 @@ function AppCore() {
     setSettingsOpen(false);
     requestSkillsLibrarySkill(label, options);
     navigate('skills');
+  };
+  /* Factory's skill view draws only while Settings is closed and Factory
+     shows, so a skill opened from Settings' Kinds of work closes Settings
+     and brings Factory forward first (FactoryProjectSettingsProvider's
+     opener calls this). */
+  const showFactoryForSkill = () => {
+    setSettingsOpen(false);
+    changeWorkspace('factory');
   };
 
 
@@ -9283,7 +9291,8 @@ function AppCore() {
               <UnifiedProjectsContext.Provider value={projectMergeContext}>
                 <CoworkProvider value={coworkValue}>
                   <FactoryProjectSettingsProvider
-                    suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
+                    suspended={settingsOpen}
+                    workspace={effectiveWorkspaceMode}
                     connections={connectors}
                     defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
                     defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
@@ -9293,6 +9302,7 @@ function AppCore() {
                     onOpenConnectors={openFactoryConnectors}
                     onOpenSkills={openFactorySkills}
                     onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
+                    onShowFactory={showFactoryForSkill}
                   >
                     <AgentResumeProvider scope={codeSkillScopeKey}>
                       <CoworkRouterProvider router={routerRef.current} />

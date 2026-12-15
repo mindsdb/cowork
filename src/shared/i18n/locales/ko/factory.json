@@ -22,7 +22,6 @@
     "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 시작 상자와 같은 메뉴로 작업 시작에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다.",
     "projectPriority": "이 프로젝트에 설정한 행이 모든 프로젝트에 적용되는 내 행보다 우선합니다.",
     "enginePriority": "이 행이 프로젝트의 코드 모드 기본값보다 우선합니다.",
-    "addSkill": "+ 유형 추가: 스킬에서 새 유형의 스킬 만들기",
     "kind": "유형",
     "skill": "스킬",
     "startPicks": "작업 시작에 사용할 하네스, 모델 및 추론 강도",
@@ -641,6 +640,42 @@
         "overlaps_project_folder": "{folder}은(는) 프로젝트 폴더나 Cowork의 워크트리 폴더이거나, 이를 포함하거나, 그 안에 있습니다. 에이전트는 그곳에서 자신의 워크트리로 작업합니다. 다른 폴더를 선택하세요.",
         "unsupported_characters": "{folder}에 Cowork가 에이전트에게 넘길 수 없는 문자(* ? [ ] 또는 \")가 있습니다. 폴더 이름을 바꾸거나 다른 폴더를 선택하세요."
       }
+    },
+    "teamSources": {
+      "title": "팀 소스",
+      "loading": "팀 소스를 불러오는 중…",
+      "none": "아직 팀 소스가 없습니다.",
+      "revision": "리비전 {revision}",
+      "unversioned": "버전 없음",
+      "showChanges": "변경 사항 보기",
+      "apply": "적용",
+      "applying": "적용하는 중…",
+      "appliesEverywhere": "{source}을(를) 사용하는 모든 프로젝트를 업데이트합니다",
+      "checkFailed": "업데이트를 확인하지 못했습니다: {reason}",
+      "applyFailed": "업데이트를 적용하지 못했습니다: {reason}",
+      "changesLoading": "변경 사항을 불러오는 중…",
+      "changesFailed": "변경 사항을 불러오지 못했습니다.",
+      "changesIn": "{path}의 변경 사항",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "이 리비전 사이에 변경된 파일이 없습니다.",
+      "truncated": "이 업데이트는 너무 길어 전체를 표시할 수 없으므로 변경 사항은 여기까지만 표시됩니다.",
+      "refusals": {
+        "skill_source_not_found": "Cowork가 더 이상 이 소스를 찾을 수 없습니다. 프로젝트 설정을 닫았다가 다시 여세요.",
+        "skill_source_unavailable": "이 컴퓨터에 있던 이 소스의 사본이 없어졌습니다. 코드 모드 스킬 라이브러리에서 다시 연결하세요.",
+        "team_sources_unreadable": "Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인하세요."
+      },
+      "skillInProject": "{project}의 {skill}",
+      "add": "소스 추가",
+      "addTitle": "소스 추가",
+      "addLead": "팀의 스킬이 담긴 Git 저장소 또는 이 컴퓨터의 Git 폴더입니다. 추가하면 각 프로젝트에서 해당 스킬을 켤 수 있습니다.",
+      "repository": "Git URL 또는 폴더",
+      "chooseFolder": "폴더 선택…",
+      "name": "이름",
+      "nameHelp": "이 소스의 스킬은 레이블에 이 이름을 표시합니다. 비워 두면 저장소 이름을 사용합니다.",
+      "branch": "브랜치",
+      "addAction": "소스 추가",
+      "adding": "추가하는 중…",
+      "addFailed": "소스를 추가하지 못했습니다."
     }
   },
   "health": {
@@ -1601,6 +1636,25 @@
       "edit": "수정 후 저장",
       "drop": "버림"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "기본 제공",
+      "managed": "관리",
+      "yours": "내 항목",
+      "yoursReplacesBuiltIn": "내 항목 · 기본 제공 버전 대체",
+      "team": "팀 · {source}",
+      "teamReplacesBuiltIn": "팀 · {source} · 기본 제공 버전 대체",
+      "unavailable": "{layer, select, managed {관리 · 읽을 수 없음} yours {내 항목 · 읽을 수 없음} team {팀 · {source} · 읽을 수 없음} other {기본 제공 · 읽을 수 없음}}"
+    },
+    "library": {
+      "yoursInProjects": "내 항목 · {projects}",
+      "replacedByYours": "내 버전으로 대체됨",
+      "replacedByManaged": "내 조직의 버전으로 대체됨",
+      "openYours": "내 버전 열기"
+    },
+    "startLine": "{layer, select, yours {{agent}은(는) 내 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} team {{agent}은(는) 팀의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} other {{agent}은(는) 내 조직의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "할 일 기록",
