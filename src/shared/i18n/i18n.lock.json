@@ -135798,7 +135798,7 @@
   "factory:launch.refusals.skill_files_unsupported": {
     "de": {
       "from": "c06d23d7fc69",
-      "text": "2a6663a5cfa5"
+      "text": "74c3bbf1ddf9"
     },
     "es": {
       "from": "c06d23d7fc69",
@@ -135832,7 +135832,7 @@
   "factory:launch.refusals.skill_paging_required": {
     "de": {
       "from": "a3297663530f",
-      "text": "bab5ba9ca722"
+      "text": "05bef1f6f25e"
     },
     "es": {
       "from": "a3297663530f",
@@ -135895,6 +135895,40 @@
     "zh-CN": {
       "from": "057c0b5bd047",
       "text": "062c32244e64"
+    }
+  },
+  "factory:launch.refusals.skill_warnings_changed": {
+    "de": {
+      "from": "4bde37fd8b3f",
+      "text": "10ebe138f78b"
+    },
+    "es": {
+      "from": "4bde37fd8b3f",
+      "text": "e8c741b9f236"
+    },
+    "fr": {
+      "from": "4bde37fd8b3f",
+      "text": "366b7e1ae141"
+    },
+    "it": {
+      "from": "4bde37fd8b3f",
+      "text": "d2d0d37ba607"
+    },
+    "ja": {
+      "from": "4bde37fd8b3f",
+      "text": "e865f4c0f0b5"
+    },
+    "ko": {
+      "from": "4bde37fd8b3f",
+      "text": "7d7148ac83ca"
+    },
+    "pt-BR": {
+      "from": "4bde37fd8b3f",
+      "text": "a69165880e62"
+    },
+    "zh-CN": {
+      "from": "4bde37fd8b3f",
+      "text": "54ed3082db02"
     }
   },
   "factory:launch.refusals.team_sources_unreadable": {

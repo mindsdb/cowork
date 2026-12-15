@@ -936,6 +936,7 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
+      "skill_warnings_changed": "Les avertissements concernant les compétences ont changé. Consultez les avertissements mis à jour avant de relancer l’agent.",
       "skill_files_unsupported": "Un onglet Codex peut copier jusqu’à 256 fichiers annexes UTF-8 par compétence, chacun à un chemin distinct pris en charge. Modifiez les fichiers de la compétence ou choisissez le moteur Codex.",
       "skill_paging_required": "Mettez Cowork à jour pour charger toutes les compétences de cet agent.",
       "skill_unavailable": "{agent} ne peut pas démarrer : une compétence qu’il utilise, issue de votre bibliothèque de compétences, d’une source d’équipe dans la bibliothèque de compétences du mode Code ou des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis réessayez.",

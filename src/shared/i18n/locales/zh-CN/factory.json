@@ -936,6 +936,7 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
+      "skill_warnings_changed": "技能警告已更改。请先查看更新后的警告，再重新启动智能体。",
       "skill_files_unsupported": "Codex 标签页最多可为每个技能复制 256 个 UTF-8 辅助文件，每个文件都需要使用独立且受支持的路径。请更新技能文件或选择 Codex 引擎。",
       "skill_paging_required": "请更新 Cowork 以加载此智能体的所有技能。",
       "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库、代码模式技能库中的团队来源或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",

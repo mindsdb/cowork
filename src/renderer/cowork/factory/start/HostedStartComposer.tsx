@@ -350,7 +350,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
       if (signal.aborted) return;
       if (result && !result.ok) {
-        if (result.refusal.code === 'go_refused' && result.refusal.go === 'skill_warnings_changed') {
+        if (preview.supported && result.refusal.code === 'go_refused' && result.refusal.go === 'skill_warnings_changed') {
           // The approval is still live. Wait for the new graph before another click can use it.
           setRevision(value => value + 1);
           return;

@@ -120,6 +120,20 @@ it('leaves Start on for an off-project skill and asks for a separate click on a 
   await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
 });
 
+it('announces changed warnings when a preview is unavailable and offers a retry', async () => {
+  vi.mocked(authFetch).mockResolvedValue(json({ ...marker, factory_api_markers: [] }));
+  const onStart = vi.fn(async () => ({ ok: false as const, refusal: { code: 'go_refused' as const, go: 'skill_warnings_changed' as const } }));
+  render(<HostedStartComposer projectId="auth" workKind="feature" flowAgent="build" agent="Build"
+    pick={DEFAULT_START_PICK} onPick={() => {}} ready onStart={onStart} failureMessage="Start failed" />);
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('The skill warnings changed.');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
+});
+
 it.each(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const)(
   'reviews a changed final-go warning and sends the new revision on the next keyboard Start for %s', async harness => {
     const revision = 'b'.repeat(64);

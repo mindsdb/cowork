@@ -936,6 +936,7 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
+      "skill_warnings_changed": "The skill warnings changed. Review the updated warnings before starting again.",
       "skill_files_unsupported": "A Codex tab can copy up to 256 UTF-8 support files per skill at distinct, supported paths. Update the skill’s files or choose the Codex engine.",
       "skill_paging_required": "Update Cowork to load all the skills for this agent.",
       "skill_unavailable": "{agent} can't start: a skill it uses from your Skills library, a team skill source in Code's Skills Library, or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.",
