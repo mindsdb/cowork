@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shownStopReason, stoppedUnfinished } from './stopReasons';
+import { keepsTurnWithoutText, shownStopReason, stoppedUnfinished } from './stopReasons';
 
 const INTERNAL = ['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted'];
 const SHOWN = ['spend_ceiling', 'round_cap', 'time_limit', 'question_unanswered', 'content_filter', 'user_stopped'];
@@ -26,5 +26,21 @@ describe('stoppedUnfinished', () => {
 
   it.each(['handback_verifier_failure', 'something_new', null])('%s reads as finished', (reason) => {
     expect(stoppedUnfinished(reason)).toBe(false);
+  });
+});
+
+describe('keepsTurnWithoutText', () => {
+  it.each(SHOWN.filter((r) => r !== 'user_stopped'))('keeps a turn that ended on %s, with or without steps', (reason) => {
+    expect(keepsTurnWithoutText(reason, [{}])).toBe(true);
+    expect(keepsTurnWithoutText(reason, [])).toBe(true);
+  });
+
+  it('keeps a Stop only when some work had run', () => {
+    expect(keepsTurnWithoutText('user_stopped', [{}])).toBe(true);
+    expect(keepsTurnWithoutText('user_stopped', [])).toBe(false);
+  });
+
+  it.each([...INTERNAL, 'something_new', null])('drops a turn that ended on %s', (reason) => {
+    expect(keepsTurnWithoutText(reason, [{}])).toBe(false);
   });
 });

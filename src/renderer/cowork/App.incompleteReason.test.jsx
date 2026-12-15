@@ -105,6 +105,19 @@ describe('a live answer that stopped early', () => {
     expect(spies.trackFirstResponse).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['spend_ceiling', "Stopped at this task's token limit."],
+    ['round_cap', "Stopped at this task's step limit."],
+    ['time_limit', "Stopped at this task's time limit."],
+    ['content_filter', "The model's safety filter blocked part of this reply."],
+  ])('says why a tool-only turn stopped at %s', async (reason, line) => {
+    await finishTurnWith(userEvent.setup(), { status: 'incomplete', incomplete_details: { reason } }, undefined, {
+      type: 'response.in_progress', thought_role: 'thought.tool_call.progress',
+      tool_use_id: 'shell-1', tool_name: 'shell', content: 'Running command',
+    });
+    expect(await screen.findByTestId('incomplete-reason')).toHaveTextContent(line);
+  });
+
   it('shows nothing for an answer that finished', async () => {
     await finishTurnWith(userEvent.setup(), { status: 'completed', incomplete_details: null });
     expect(screen.queryByTestId('incomplete-reason')).toBeNull();

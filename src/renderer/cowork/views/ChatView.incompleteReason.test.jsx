@@ -59,6 +59,17 @@ describe('incomplete reason under the answer', () => {
     expect(screen.getByTestId('incomplete-reason')).toHaveTextContent(line);
   });
 
+  it('names the limit after a reload when the turn ran tools but wrote no answer', () => {
+    const [question, answer] = persistedTurn({ status: 'incomplete', incomplete_details: { reason: 'time_limit' } });
+    const tool = {
+      type: 'response.in_progress', thought_role: 'thought.tool_call.progress',
+      tool_use_id: 'shell-1', tool_name: 'shell', content: 'Running command',
+    };
+    const events = [answer.events[0], tool, answer.events[1]];
+    render(<ChatView task={taskWith(hydrateMessagesFromServerEvents([question, { ...answer, content: '', events }]))} />);
+    expect(screen.getByTestId('incomplete-reason')).toHaveTextContent("Stopped at this task's time limit.");
+  });
+
   it.each(['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted'])(
     'keeps %s internal: the answer stands alone, live and after a reload',
     (reason) => {

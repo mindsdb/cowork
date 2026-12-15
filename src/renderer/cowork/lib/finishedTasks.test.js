@@ -151,6 +151,7 @@ describe('finishedSummary', () => {
     expect(finishedSummary(loaded([user('Build'), answer('Working'), { role: 'error', content: 'dropped' }])).state).toBe(FINISHED_STATE.FAILED);
     for (const reason of ['spend_ceiling', 'round_cap', 'time_limit', 'content_filter']) {
       expect(finishedSummary(loaded([user('Build'), answer('Partial', { incompleteReason: reason })])).state).toBe(FINISHED_STATE.FAILED);
+      expect(finishedSummary(loaded([user('Build'), answer('', { incompleteReason: reason })])).state).toBe(FINISHED_STATE.FAILED);
     }
     expect(finishedSummary(loaded([user('Build')])).state).toBe(FINISHED_STATE.FAILED);
     // A later message with no answer is a turn that did not finish, not the earlier result.

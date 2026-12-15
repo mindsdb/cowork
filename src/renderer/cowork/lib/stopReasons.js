@@ -31,3 +31,12 @@ export function shownStopReason(reason) {
 export function stoppedUnfinished(reason) {
   return !!reason && (SHOWN.has(reason) || UNFINISHED.has(reason));
 }
+
+/**
+ * Whether a turn that ended with no answer text still gets its row, so the
+ * person sees why it stopped. A Stop before any work leaves nothing to explain.
+ */
+export function keepsTurnWithoutText(reason, steps) {
+  if (reason === 'user_stopped') return !!steps?.length;
+  return !!shownStopReason(reason);
+}
