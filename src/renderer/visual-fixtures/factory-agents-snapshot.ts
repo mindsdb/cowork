@@ -87,7 +87,7 @@ const login = workItem(1, { title: 'Fix the flaky login test', flow_step: 'revie
 const sync = workItem(2, { title: 'Add retry to the sync job' });
 const suite = workItem(3, { title: 'Speed up the test suite', agent_step: 'code' });
 const backoff = workItem(4, { title: 'Fix the retry backoff', state: 'done', flow_step: 'review', agent_step: null, closed_reason: 'done' });
-const question = workItem(5, { title: 'How do we store user sessions today?', work_kind: 'general', flow_step: 'answer', agent_step: null });
+const question = workItem(5, { title: 'How do we store user sessions today?', work_kind: 'general', flow_step: 'answer', agent_step: 'answer' });
 
 function ended(sessionId: string, item: InboxWorkItem, kind: 'start_work' | 'build' | 'review', minutes: number, launch = 0): InboxAgent {
   return agent(sessionId, item.id, { name: handle(kind.replace('_', '-'), item, launch), flow_agent: kind, group: 'ended', state: 'done',

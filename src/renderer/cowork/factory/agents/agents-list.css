@@ -153,13 +153,10 @@
 .factory-group-bar__end:has(+ .factory-group-bar__action) .factory-progress {
   margin-right: 2px;
 }
-.factory-agents__add[aria-expanded="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-/* An ended agent in All: its name and state in the muted ink. */
+/* An ended agent in All: its name, state and cost in the muted ink. */
 .factory-agents__row--quiet .factory-row__name,
-.factory-agents__row--quiet .factory-row__name * {
+.factory-agents__row--quiet .factory-row__name *,
+.factory-agents__row--quiet .factory-agents__cost {
   color: var(--ink-3);
 }
 .factory-agents__row--quiet .factory-agents__word {

@@ -331,7 +331,8 @@
       "idle": "{agent}：空闲",
       "next": "{agent}：下一个"
     },
-    "barWithStep": "{step}。{states}"
+    "barWithStep": "{step}。{states}",
+    "signedOff": "已签核"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 条规则",

@@ -89,11 +89,15 @@ export function stepWords(step: string): string {
 }
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
-   when it has neither. */
+   when it has neither. A done work item's last agent reads "Review · Signed
+   off", whatever step it reported last. A step named as its agent is, as
+   Answer's one step is, reads once: "Answer". */
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
-  const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];
-  const shown = parts.filter((part): part is string => Boolean(part));
+  const agentWords = agent && t('agents.' + agent);
+  const stepText = entry.item.state === 'done' && agent ? t('progress.signedOff')
+    : step && t('steps.' + step, { defaultValue: stepWords(step) });
+  const shown = [agentWords, stepText !== agentWords && stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }
 

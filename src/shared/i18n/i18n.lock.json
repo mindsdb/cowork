@@ -180913,6 +180913,40 @@
       "text": "aaa900f4ed4b"
     }
   },
+  "factoryInbox:progress.signedOff": {
+    "de": {
+      "from": "d65ae3413fb4",
+      "text": "ed04045dd2b0"
+    },
+    "es": {
+      "from": "d65ae3413fb4",
+      "text": "be113ca8d997"
+    },
+    "fr": {
+      "from": "d65ae3413fb4",
+      "text": "14d22432eb6d"
+    },
+    "it": {
+      "from": "d65ae3413fb4",
+      "text": "b5f9824fc04e"
+    },
+    "ja": {
+      "from": "d65ae3413fb4",
+      "text": "9dfb9cda9c92"
+    },
+    "ko": {
+      "from": "d65ae3413fb4",
+      "text": "4131b9418c92"
+    },
+    "pt-BR": {
+      "from": "d65ae3413fb4",
+      "text": "0799ca823124"
+    },
+    "zh-CN": {
+      "from": "d65ae3413fb4",
+      "text": "141b8a3ba875"
+    }
+  },
   "factoryInbox:reminder.chip": {
     "de": {
       "from": "c895019381b9",

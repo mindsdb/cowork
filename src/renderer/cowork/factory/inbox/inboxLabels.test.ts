@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
-import { calendarDate, closedLabel, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate } from './inboxLabels';
+import { calendarDate, closedLabel, dueDayLabel, newLineText, remindedWhen, stateLabel, stepLabel, type Translate } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
 
@@ -143,5 +143,24 @@ describe('remindedWhen', () => {
     expect(remindedWhen(inbox, new Date(2026, 11, 4, 18).toISOString(), NOW, 'en')).toMatch(/^Today, 6\sPM$/);
     expect(remindedWhen(inbox, new Date(2026, 11, 5, 9, 30).toISOString(), NOW, 'en')).toMatch(/^Tomorrow, 9:30\sAM$/);
     expect(remindedWhen(inbox, new Date(2026, 11, 7, 9).toISOString(), NOW, 'en')).toMatch(/^Mon, Dec 7, 9\sAM$/);
+  });
+});
+
+describe('stepLabel', () => {
+  const inbox = sharedTranslator('factoryInbox') as Translate;
+  const label = (fields: Partial<InboxWorkItem>) => stepLabel(inbox, buildEntries(snapshot({ work_items: [workItem(1, fields)] }))[0]);
+
+  it('names the agent and its step', () => {
+    expect(label({ flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
+    expect(label({ flow_step: 'build', agent_step: null })).toBe('Build');
+  });
+
+  it("reads a step named as its agent once, as Answer's one step", () => {
+    expect(label({ work_kind: 'general', flow_step: 'answer', agent_step: 'answer' })).toBe('Answer');
+  });
+
+  it("says a done work item's last agent is signed off, whatever step it reported last", () => {
+    expect(label({ state: 'done', flow_step: 'review', agent_step: null, closed_reason: 'done' })).toBe('Review · Signed off');
+    expect(label({ state: 'done', flow_step: 'review', agent_step: 'fix_plan', closed_reason: 'done' })).toBe('Review · Signed off');
   });
 });

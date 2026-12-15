@@ -331,7 +331,8 @@
       "idle": "{agent}: 待機中",
       "next": "{agent}: 次"
     },
-    "barWithStep": "{step}。{states}"
+    "barWithStep": "{step}。{states}",
+    "signedOff": "承認済み"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 件のルール",
