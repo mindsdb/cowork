@@ -15,6 +15,7 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
 export type AgentsCase = 'list' | 'deleted' | 'mail' | 'steps' | 'codex-cost';
 
 const LOADED = Date.now();
+const LOCAL_MIDNIGHT = new Date(new Date(LOADED).setHours(0, 0, 0, 0)).toISOString();
 
 function ago(minutes: number): string {
   return new Date(LOADED - minutes * 60_000).toISOString();
@@ -143,7 +144,7 @@ function steps(): InboxSnapshot {
       cost('backoff-review-1', 0.2), cost('backoff-review', 0.48), cost('question-answer', 0.08),
     ],
     /* The totals count from the local midnight before the page's load, as the sidecar's do. */
-    today: { since: new Date(new Date(LOADED).setHours(0, 0, 0, 0)).toISOString(), usd_priced: 5_620_000, unpriced_requests: 0,
+    today: { since: LOCAL_MIDNIGHT, usd_priced: 5_620_000, unpriced_requests: 0,
       working_seconds: 147 * 60, agents_without_cost: 0 },
   });
 }
@@ -182,7 +183,7 @@ export function agentsSnapshot(which: AgentsCase): InboxSnapshot {
       })],
       session_costs: [{ session_id: 'codex-cost', usd_priced: 210_000, unpriced_requests: 1, usd_list: null,
         working_seconds: 1860, served_by: [], cost_unavailable: false }],
-      today: { since: ago(720), usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860, agents_without_cost: 0 },
+      today: { since: LOCAL_MIDNIGHT, usd_priced: 210_000, unpriced_requests: 1, working_seconds: 1860, agents_without_cost: 0 },
     });
   }
   if (which === 'mail') {

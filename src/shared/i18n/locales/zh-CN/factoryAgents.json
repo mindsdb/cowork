@@ -150,7 +150,7 @@
     "conversations": "{count, plural, other {# 个对话}}",
     "servedBy": "响应模型：{models}",
     "unpriced": "{count, plural, other {# 个请求没有价格}}",
-    "noCost": "{count, plural, other {# 个代理没有费用}}",
+    "noCost": "{count, plural, other {# 个智能体没有费用}}",
     "unavailable": "费用不可用"
   },
   "attempts": {

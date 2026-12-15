@@ -44,8 +44,10 @@ describe('the coverage contract', () => {
     expect(HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
     /* EngineerCount.harness in cowork/factory/schemas.py. */
     expect(ENGINEER_HARNESSES).toEqual(['claude_code', 'codex', 'anton']);
-    /* UnpricedReason in cowork/factory/prices.py, with ProxyMiss's two. */
-    expect(UNPRICED_REASONS).toEqual(['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied']);
+    /* CountedUnpricedReason in cowork/factory/schemas.py: UnpricedReason in
+       cowork/factory/prices.py, with ProxyMiss's two, plus `unknown`, which a
+       stored reason that is NULL or outside that list reads as. */
+    expect(UNPRICED_REASONS).toEqual(['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied', 'unknown']);
     expect(ANTON_PAYERS).toEqual(['mindshub']);
   });
 
@@ -82,6 +84,12 @@ describe('the coverage contract', () => {
       turns: 1, turns_with_requests: 1, incomplete_turns: 0, requests_by_maker: { session: 2 },
       priced_requests: 1, unpriced_requests_by_reason: { tier_unknown: 1 }, anton_requests_by_payer: {},
     };
+    expect(parseFactoryCoverage({ groups: [group] })?.groups).toEqual([group]);
+  });
+
+  it('keeps a group whose unpriced requests carry a reason the sidecar reads as unknown', () => {
+    const group = { ...ANTON_GROUP, harness_version: null, requests_by_maker: { session: 2 }, unpriced_requests_by_reason: { unknown: 2 },
+      anton_requests_by_payer: { mindshub: 2 } };
     expect(parseFactoryCoverage({ groups: [group] })?.groups).toEqual([group]);
   });
 

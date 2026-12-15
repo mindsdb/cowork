@@ -505,6 +505,17 @@ describe('with no coordinator', () => {
       expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What waits on me?' });
     });
 
+    it('starts nothing on Enter in an empty box', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(none);
+      renderWith(fakeQueue());
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), '{Enter}');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(startCoordinator).not.toHaveBeenCalled();
+      expect(host.launch).not.toHaveBeenCalled();
+      expect(startButton()).toBeEnabled();
+    });
+
     it('starts with an empty box and types nothing', async () => {
       vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
       vi.mocked(startCoordinator).mockResolvedValue(started);
@@ -530,6 +541,9 @@ describe('with no coordinator', () => {
       expect(box()).toHaveValue('What waits on me?');
       expect(queue.bridge.type).not.toHaveBeenCalled();
       expect(startButton()).toBeVisible();
+      /* The Composer's own error, in its menu, says the coordinator didn't start. */
+      await userEvent.click(screen.getByRole('button', { name: 'Add context' }));
+      expect(await screen.findByText('Couldn’t start the coordinator. Try again.')).toBeVisible();
     });
 
     it('keeps the text and types nothing at a warning first seen at the launch, until Start anyway', async () => {

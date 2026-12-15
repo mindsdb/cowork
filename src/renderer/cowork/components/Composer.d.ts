@@ -28,7 +28,8 @@ export interface ComposerProps {
   hideUsage?: boolean;
   /* Drawn in the toolbar in place of the model and effort pickers. */
   modelControl?: ReactNode;
-  /* Words for a labeled primary button in Send's place; it follows `canSend` and runs `onSend`. */
+  /* Words for a labeled primary button in Send's place; it follows `canSend` and runs `onSend`.
+     Enter runs it only with text in the box. */
   sendLabel?: string | null;
   /* Puts `text` in the box each time `bump` changes past 0, and focuses it:
      in place of the draft, or after it on a line of its own with `append`. */

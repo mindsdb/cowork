@@ -30,7 +30,7 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
-  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk,
+  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
 } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
@@ -536,7 +536,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it('pins the two answers to a next-agent ask', () => {
     expectTypeOf<FactoryProposalAnswer['decision']>().toEqualTypeOf<'start' | 'not_now'>();
     expectTypeOf<Extract<FactoryProposalAnswer, { decision: 'not_now' }>>()
-      .toEqualTypeOf<{ readonly decision: 'not_now'; readonly opened_seq: number }>();
+      .toEqualTypeOf<{ readonly decision: 'not_now'; readonly opened_seq: number; readonly memory_level: MemoryLevel | null }>();
     expectTypeOf<Extract<FactoryProposalAnswer, { decision: 'start' }>>().toEqualTypeOf<{
       readonly decision: 'start'; readonly opened_seq: number; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -1966,7 +1966,7 @@ describe('the factory launch contract with the sidecar', () => {
     const unpickedFirstStart = {
       ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
     } satisfies FactoryFirstStart;
-    const notNow = { decision: 'not_now', opened_seq: 18 } satisfies FactoryProposalAnswer;
+    const notNow = { decision: 'not_now', opened_seq: 18, memory_level: 'warning' } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
       coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub' },
@@ -2067,6 +2067,24 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(ASK_ID_MAX_CHARS))',
     ].join('\n')], { input: JSON.stringify([answer, auto]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
+  }, 30_000);
+
+  /* A next-agent card's Not now, and an ended card's Rerun and Start, send
+     the window's memory level with the hand-off answer. The sidecar takes
+     each body as HandoffAnswer and keeps the level. */
+  it.skipIf(!sidecar)("accepts a hand-off's Not now, Rerun and ended Start with their memory level in the paired sidecar", () => {
+    const answers = (['not_now', 'rerun', 'start'] as const).flatMap(decision => (['warning', null] as const).map(
+      memory_level => ({ decision, opened_seq: 21, memory_level }) satisfies HandoffDecision));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.handoff_answers import HandoffAnswer',
+      'answers = json.load(sys.stdin)',
+      'for answer in answers:',
+      '    assert set(answer) <= set(HandoffAnswer.model_fields), (answer, tuple(HandoffAnswer.model_fields))',
+      '    assert HandoffAnswer.model_validate(answer).model_dump(include=set(answer)) == answer, answer',
+      'print(json.dumps(len(answers)))',
+    ].join('\n')], { input: JSON.stringify(answers), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(answers.length);
   }, 30_000);
 
   it("pins the standards and memory folder routes, a standard's sources, bound and refusals, and the memory folder's refusals", () => {

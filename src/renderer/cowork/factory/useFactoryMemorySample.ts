@@ -52,8 +52,10 @@ function readNothing() {
    reads it is open and `enabled`, one reading shared by every such surface;
    null before the first answer and after a failed read. For the Start box the
    last sample is telemetry for the click, and a missing sample never prevents
-   that click or holds up launching the agent. A surface that can't start
-   anything yet passes `enabled` false, reads nothing and gets null. */
+   that click or holds up launching the agent. A next-agent ask card reads it
+   too, for its Not now and for an ended card's Start and Rerun, which carry
+   the level the same way. A surface that sends no answer carrying the memory
+   level passes `enabled` false, reads nothing and gets null. */
 export function useFactoryMemorySample(enabled = true): FactoryMemoryReading | null {
   return useSyncExternalStore(enabled ? subscribe : subscribeNothing, enabled ? readSample : readNothing);
 }
