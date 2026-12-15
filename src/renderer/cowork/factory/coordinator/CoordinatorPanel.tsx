@@ -271,12 +271,13 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     setFootLine(null);
     if (sessionId) return typeTo(sessionId, text);
     /* With no coordinator, the box starts one. A start that launches none
-       keeps the text in the box, under the start's own note. */
+       keeps the text in the box, under the start's own note, and the
+       Composer's own error says the coordinator didn't start. */
     launched.current = null;
     await launcher.submit();
     /* The launch of this click's start sets it, in `launch`. */
     const agent = launched.current as FactoryAgentInfo | null;
-    if (!agent) throw new Error();
+    if (!agent) throw new Error(failureMessage);
     if (text) await typeTo(agent.sessionId, text);
   }
   /* Types the text into a coordinator's tab: the one that runs, or the one
