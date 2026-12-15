@@ -16,30 +16,7 @@ const spies = vi.hoisted(() => ({
   liveAnswerTexts: [],
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: (...args) => spies.fetchInFlightStatus(...args),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  allocateConversationId: vi.fn(() => 'conv-new'),
-}));
+vi.mock('./api');
 
 vi.mock('../platform/host');
 
@@ -57,7 +34,13 @@ vi.mock('./components/markdown/MarkdownContent', async (importOriginal) => {
 });
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSessionResult, fetchInFlightStatus } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchInFlightStatus.mockImplementation((...args) => spies.fetchInFlightStatus(...args));
 
 const ITEMS = 220;
 const encoder = new TextEncoder();

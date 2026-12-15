@@ -7,30 +7,7 @@ import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({ fetchConnector: vi.fn(), connectors: [] }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  listDatasourceConnections: vi.fn(async () => []),
-  listCustomConnections: vi.fn(async () => []),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnectors: vi.fn(async () => spies.connectors),
-  fetchCanBuildCustomConnector: vi.fn(async () => true),
-  fetchConnector: (...args) => spies.fetchConnector(...args),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 // The connections page stands in as the caller that opens the connector picker.
 vi.mock('./views/CustomizeView', () => ({
@@ -53,8 +30,15 @@ vi.mock('./views/ChatView', () => ({
 vi.mock('../platform/host');
 
 import App from './App';
+import { fetchProjects, listCustomConnections, fetchConnectors, fetchCanBuildCustomConnector, fetchConnector } from './api';
 import { DataVaultFormPanel } from './components/datavault/DataVaultFormPanel';
 import { setOrgMode } from '../lib/orgMode';
+
+fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
+listCustomConnections.mockImplementation(async () => []);
+fetchConnectors.mockImplementation(async () => spies.connectors);
+fetchCanBuildCustomConnector.mockImplementation(async () => true);
+fetchConnector.mockImplementation((...args) => spies.fetchConnector(...args));
 
 const DESKTOP_ONLY_TITLE = 'Connectors available in Cowork Desktop App';
 const HASDATA = { id: 'hasdata', label: 'HasData', category: 'web', cloud_available: false, api_key: true };

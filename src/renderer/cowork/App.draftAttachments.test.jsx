@@ -5,27 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => [
-    { id: 'conv-a', title: 'Task A', messages: [], status: 'idle', projectName: 'general' },
-    { id: 'conv-b', title: 'Task B', messages: [], status: 'idle', projectName: 'general' },
-  ]),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 // Each view stands in for its composer: it shows the chips it is handed and
 // attaches a file the way a paste does.
@@ -44,8 +24,14 @@ vi.mock('./views/ChatView', () => ({ default: (props) => composerStub(props.task
 vi.mock('../platform/host');
 
 import App from './App';
-import { fetchHealth } from './api';
+import { fetchHealth, fetchSessions, fetchProjects } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation(async () => [
+  { id: 'conv-a', title: 'Task A', messages: [], status: 'idle', projectName: 'general' },
+  { id: 'conv-b', title: 'Task B', messages: [], status: 'idle', projectName: 'general' },
+]);
+fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
 
 beforeEach(() => {
   vi.mocked(fetchHealth).mockResolvedValue({ status: 'ok', config_ready: true });

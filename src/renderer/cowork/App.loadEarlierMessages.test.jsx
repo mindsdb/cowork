@@ -17,35 +17,18 @@ const spies = vi.hoisted(() => ({
   fetchOlderMessages: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: (...args) => spies.fetchOlderMessages(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  pinTask: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSessionResult, fetchOlderMessages } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchOlderMessages.mockImplementation((...args) => spies.fetchOlderMessages(...args));
 
 const baseTask = (overrides = {}) => ({
   id: 'conv-a',
