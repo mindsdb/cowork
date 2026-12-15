@@ -260,9 +260,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   };
   usePageAction('priority', item.id, navigationActive, () => edit('priority'));
   usePageAction('due', item.id, navigationActive, () => edit('due'));
-  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item or to its note. */
+  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item or to its note.
+     The page list also reads again for a version saved to a page it shows. */
   const fileRead = workItemFileRead(load, item.id, item.notes_page_id);
-  const pages = useWorkItemPages(item.project_id, item.id, fileRead);
+  const pages = useWorkItemPages(item.project_id, item.id, fileRead, load?.libraryWrites?.pages);
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);

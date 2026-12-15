@@ -3,8 +3,9 @@
  * Library pages on the work item, which nest under their writers, and the
  * description's versions that agents saved, with the first line of each
  * block each added, for Activity and the description's labels. Each reads again when the Inbox reports a Library file
- * change that may touch the work item (workItemFileRead), so a finding an
- * agent saves, or a note it appends to the description, shows with no reload.
+ * change that may touch the work item (workItemFileRead), and the page list
+ * also when a version names a page it shows, so a finding an agent saves, or
+ * a note it appends to the description, shows with no reload.
  * A saved version never changes, so the page reads each version's body once
  * and then reads only the version list. It keeps only the bodies the
  * description still shows, so an open page holds no more of them as agents
@@ -30,10 +31,28 @@ function useRetry(): [number, () => void] {
 /* How many of the newest versions agents saved the page reads. */
 export const DESCRIPTION_VERSIONS = 20;
 
-export function useWorkItemPages(projectId: string, workItemId: string, fileRead: number | undefined): Read<PageSummary[]> {
+const NO_WRITES: ReadonlyMap<string, number> = new Map();
+
+/* The Library pages on a work item. The list reads again when `fileRead`
+   moves, and when `writtenPages`, the Inbox's count of the versions saved to
+   each page (LibraryWrites), moves for a page the list shows: an agent
+   started to update one of the work item's pages saves under its own work
+   item, so only the page's id ties its save to this list. */
+export function useWorkItemPages(projectId: string, workItemId: string, fileRead: number | undefined,
+  writtenPages: ReadonlyMap<string, number> = NO_WRITES): Read<PageSummary[]> {
   const [read, setRead] = useState<{ key: string; pages: PageSummary[]; failed: boolean }>({ key: '', pages: [], failed: false });
   const [attempt, retry] = useRetry();
   const key = projectId + '\n' + workItemId;
+  const current = read.key === key;
+  /* How many changes of `writtenPages` moved the count of a page the list
+     shows. It follows the prop during render, React's pattern for state that
+     follows a prop, so a version saved to a page the list doesn't show, or a
+     page the list comes to show after its save, reads nothing. */
+  const [listed, setListed] = useState({ writes: writtenPages, moved: 0 });
+  if (listed.writes !== writtenPages) {
+    const moved = (current ? read.pages : []).some(page => (writtenPages.get(page.page_id) ?? 0) !== (listed.writes.get(page.page_id) ?? 0));
+    setListed({ writes: writtenPages, moved: listed.moved + (moved ? 1 : 0) });
+  }
   useEffect(() => {
     const controller = new AbortController();
     listWorkItemPages(projectId, workItemId, controller.signal).then(
@@ -41,8 +60,7 @@ export function useWorkItemPages(projectId: string, workItemId: string, fileRead
       () => { if (!controller.signal.aborted) setRead(previous => ({ key, pages: previous.key === key ? previous.pages : [], failed: true })); },
     );
     return () => controller.abort();
-  }, [projectId, workItemId, key, fileRead, attempt]);
-  const current = read.key === key;
+  }, [projectId, workItemId, key, fileRead, attempt, listed.moved]);
   return { value: current ? read.pages : [], failed: current && read.failed && read.pages.length === 0, retry };
 }
 

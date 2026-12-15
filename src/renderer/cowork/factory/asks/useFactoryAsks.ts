@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf, REPORT_WRITTEN_KIND,
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource, type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
@@ -27,8 +27,8 @@ import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
-  type FactoryAskSnapshot, type LaunchAnswer,
+  parseReportWritten, type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer, type ReportWritten,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -267,6 +267,9 @@ interface FactoryEventFrame {
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
   at: string | null;
   data: Record<string, unknown>;
+  /** The version a `report.written` frame names; null on a frame of another
+   *  kind, and on one whose fields don't match ReportWritten. */
+  written: ReportWritten | null;
 }
 
 /* The frame one `factory-event` message carries, or null for a message that
@@ -283,6 +286,7 @@ function parseEventFrame(message: string): FactoryEventFrame | null {
       session_id: typeof session === 'string' ? session : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
+      written: parseReportWritten(frame),
     };
   } catch {
     return null;
@@ -709,10 +713,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
              append to a work item's description, changes a file that no
              Inbox row holds. The snapshot read this frame brings counts its
              work item and its page (`libraryWrites`), so the pages that show
-             them read their files again, and no other page does. */
-          if (frame.kind === REPORT_WRITTEN_KIND) {
-            if (frame.work_item_id !== null) writtenItems.add(frame.work_item_id);
-            if (typeof frame.data.page_id === 'string') writtenPages.add(frame.data.page_id);
+             them read their files again, and no other page does. A frame
+             whose fields don't match ReportWritten counts nothing. */
+          if (frame.written) {
+            if (frame.written.work_item_id !== null) writtenItems.add(frame.written.work_item_id);
+            writtenPages.add(frame.written.page_id);
           }
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {

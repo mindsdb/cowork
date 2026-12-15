@@ -86,7 +86,7 @@
   overscroll-behavior: contain;
 }
 .factory-ask:has(.factory-ask__summary) > .code-decision-tray { max-height: none; overflow: visible; }
-/* A hand-off's whole summary on a card that proposes its next agent, folded
+/* A hand-off's summary on a card that proposes its next agent, folded
    under the card's Start box, so Start stays above it (HandoffFold). The
    toggle reads as the card's quiet text, and its chevron points right while
    the fold is closed. Open, the text takes a sign-off's box above, which

@@ -749,6 +749,13 @@ it("counts a report.written frame's work item and page once the snapshot it brin
     stream.frame('session.changed', { session_id: 's1' }, 19);
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* A frame whose data names no page doesn't match ReportWritten, so it counts nothing. */
+  await act(async () => {
+    stream.frame('report.written', { report_kind: 'note', version: 5 }, 20, { work_item_id: other });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
   expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
   /* No append moved the count every page reads its files again on. */

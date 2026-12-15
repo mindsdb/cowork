@@ -37,6 +37,32 @@ describe('the findings read', () => {
     expect(vi.mocked(listWorkItemPages).mock.calls.map(([project, item]) => [project, item])).toEqual([['p1', ITEM], ['p1', ITEM]]);
   });
 
+  /* An agent started to update one of the work item's pages saves under its
+     own work item, so only the page's id ties its save to this list. The
+     Inbox counts each page's saves (LibraryWrites). */
+  it("lists the pages again for a version saved to a page it shows, and not for a page it doesn't show", async () => {
+    const shown = [page('c'), page('a')];
+    vi.mocked(listWorkItemPages).mockResolvedValueOnce([page('a')]).mockResolvedValue(shown);
+    const writes = (entries: [string, number][]): ReadonlyMap<string, number> => new Map(entries);
+    const { result, rerender } = renderHook(({ written }) => useWorkItemPages('p1', ITEM, 1, written), { initialProps: { written: writes([]) } });
+    await waitFor(() => expect(result.current.value.map(row => row.page_id)).toEqual(['a']));
+    /* Saves to pages the list doesn't show read nothing: b, another work item's, and c, before the list shows it. */
+    rerender({ written: writes([['b', 1], ['c', 1]]) });
+    await act(async () => {});
+    expect(listWorkItemPages).toHaveBeenCalledTimes(1);
+    /* A save to a, which the list shows, lists the pages again, and the list now shows c. */
+    rerender({ written: writes([['b', 1], ['c', 1], ['a', 1]]) });
+    await waitFor(() => expect(result.current.value.map(row => row.page_id)).toEqual(['c', 'a']));
+    expect(listWorkItemPages).toHaveBeenCalledTimes(2);
+    /* c's earlier save brings no read now that the list shows c, nor does another save to b. */
+    rerender({ written: writes([['b', 2], ['c', 1], ['a', 1]]) });
+    await act(async () => {});
+    expect(listWorkItemPages).toHaveBeenCalledTimes(2);
+    /* A later save to c does. */
+    rerender({ written: writes([['b', 2], ['c', 2], ['a', 1]]) });
+    await waitFor(() => expect(listWorkItemPages).toHaveBeenCalledTimes(3));
+  });
+
   it('keeps the last pages when a read fails, says it failed only with none, and reads again on retry', async () => {
     vi.mocked(listWorkItemPages).mockResolvedValueOnce([page('a')]).mockRejectedValueOnce(new Error('offline'));
     const { result, rerender } = renderHook(({ fileRead }) => useWorkItemPages('p1', ITEM, fileRead), { initialProps: { fileRead: 1 } });

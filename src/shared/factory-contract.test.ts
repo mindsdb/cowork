@@ -30,7 +30,7 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
-  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk,
+  parseAskProposal, parseDraftPr, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
 } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
@@ -498,6 +498,28 @@ describe('the factory contract with the sidecar', () => {
       'print(json.dumps(ReportWritten.model_fields["kind"].default))',
     ].join('\n')], { encoding: 'utf8' });
     expect(JSON.parse(output)).toBe(REPORT_WRITTEN_KIND);
+  }, 30_000);
+
+  /* parseReportWritten reads the events the sidecar's own model dumps: a
+     coordinator's append to a work item's note, and an update agent's save
+     that raced an outside edit. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's ReportWritten events", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten, ReportWrittenData',
+      'def event(**fields):',
+      '    data = ReportWrittenData(**fields.pop("data"))',
+      '    return ReportWritten(user_id="u1", project_id="p1", session_id="s1", harness="claude_code", data=data, **fields).model_dump(mode="json")',
+      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "note", "version": 2})',
+      'update = event(work_item_id="wi-2", source="mcp", data={"page_id": "pg_f", "report_kind": "findings", "version": 4,',
+      '               "concurrent_with": 3, "concurrent_actor": "external", "actor_name": "review-8b2d"})',
+      'print(json.dumps([note, update]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [note, update] = JSON.parse(output);
+    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'note', version: 2,
+      concurrent_with: null, concurrent_actor: null, actor_name: null });
+    expect(parseReportWritten(update)).toEqual({ work_item_id: 'wi-2', source: 'mcp', page_id: 'pg_f', report_kind: 'findings', version: 4,
+      concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' });
   }, 30_000);
 
   /* The ask card words each code with which the sidecar refuses Start work's

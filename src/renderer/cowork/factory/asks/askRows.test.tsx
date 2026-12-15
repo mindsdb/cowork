@@ -286,7 +286,7 @@ describe("a next-agent hand-off's card", () => {
   const fold = (article: HTMLElement, expanded: boolean) => within(article).getByRole('button', { name: 'Hand-off', expanded });
   const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-  it('folds the whole summary under Start, closed until the user opens it', async () => {
+  it('folds the summary under Start, closed until the user opens it', async () => {
     const article = card({});
     const start = await within(article).findByRole('button', { name: /^Start/ });
     const toggle = fold(article, false);
@@ -296,7 +296,7 @@ describe("a next-agent hand-off's card", () => {
     expect(article).not.toHaveTextContent('What changed');
   });
 
-  it('opens the whole summary as Markdown in the box a sign-off card scrolls its text in, under Start', async () => {
+  it('opens the summary as Markdown in the box a sign-off card scrolls its text in, under Start', async () => {
     const article = card({});
     const start = await within(article).findByRole('button', { name: /^Start/ });
     await userEvent.click(fold(article, false));
@@ -305,7 +305,7 @@ describe("a next-agent hand-off's card", () => {
     expect(box).toHaveClass('factory-ask-details__text');
     expect(toggle).toHaveAttribute('aria-controls', box.id);
     expect(follows(start, box)).toBe(true);
-    /* The whole summary, its TLDR line included, drawn as Markdown. */
+    /* The summary as Markdown. Its TLDR line, which names it last, stays in it, as on a sign-off's card. */
     const text = within(box);
     expect(text.getByRole('heading', { name: 'What changed' })).toBeVisible();
     expect(text.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Parser keeps line breaks', 'Tests pass']);
@@ -318,6 +318,21 @@ describe("a next-agent hand-off's card", () => {
     await userEvent.click(toggle);
     expect(fold(article, false)).toBe(toggle);
     expect(article.querySelector('.factory-ask__summary')).toBeNull();
+  });
+
+  /* As a sign-off's card does under its question, the card says the line once. */
+  it('leaves the line the question says out of the summary it opens', async () => {
+    const article = card({ summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+      proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } });
+    await within(article).findByRole('button', { name: /^Start/ });
+    await userEvent.click(fold(article, false));
+    const box = article.querySelector<HTMLElement>('.factory-ask__summary')!;
+    const question = article.querySelector<HTMLElement>('h3[id$="-summary"]')!;
+    expect(question).toHaveTextContent(/^Add retry to the sync job$/);
+    expect(within(article).getAllByText('Add retry to the sync job')).toEqual([question]);
+    expect(box.querySelector('.markdown-content')!.firstElementChild).toHaveTextContent(/^The sync job fails on the first 503\.$/);
+    expect(within(box).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Acceptance']);
+    expect(box).not.toHaveTextContent('#');
   });
 
   it.each([

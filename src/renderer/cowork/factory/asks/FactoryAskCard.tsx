@@ -440,11 +440,11 @@ function AskText({ text }: { text: string }) {
   return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />;
 }
 
-/* A hand-off's whole summary on a card that proposes its next agent, under
-   the card's Start box: a Hand-off disclosure, closed until the user opens
-   it, which opens the summary as Markdown in the box a sign-off card's text
-   scrolls in (.factory-ask__summary). Start stays above it, so opening it
-   never moves Start. */
+/* A hand-off's summary on a card that proposes its next agent, under the
+   card's Start box: a Hand-off disclosure, closed until the user opens it,
+   which opens the summary as Markdown, without the line the card's question
+   says, in the box a sign-off card's text scrolls in (.factory-ask__summary).
+   Start stays above it, so opening it never moves Start. */
 function HandoffFold({ text }: { text: string }) {
   const { t } = useTranslation('factory');
   const [open, setOpen] = useState(false);

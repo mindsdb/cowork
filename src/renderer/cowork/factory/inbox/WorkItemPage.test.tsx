@@ -581,9 +581,9 @@ describe("the work item page in Linear's layout", () => {
   });
 
   /* The page's own reads and the Library's reader, in place of this file's
-     mocks. A version saved for another work item, such as an agent's append
-     to that work item's description, reads nothing here. */
-  it("reads its pages, versions and description again for a version saved for its work item or to its note, and none for another work item's", async () => {
+     mocks, over a sidecar whose list holds the finding `f1` and whose note
+     holds one version. Answers the reads the page makes, in order. */
+  async function libraryReadsOnPage(): Promise<string[]> {
     const reads = await vi.importActual<typeof import('./useWorkItemReads')>('./useWorkItemReads');
     const library = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
     vi.mocked(useWorkItemPages).mockImplementation(reads.useWorkItemPages);
@@ -606,8 +606,15 @@ describe("the work item page in Linear's layout", () => {
         : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
       return new Response(JSON.stringify(answer));
     });
-    const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
-    const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
+    return libraryReads;
+  }
+  const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
+  const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
+
+  /* A version saved for another work item, such as an agent's append to
+     that work item's description, reads nothing here. */
+  it("reads its pages, versions and description again for a version saved for its work item or to its note, and none for another work item's", async () => {
+    const libraryReads = await libraryReadsOnPage();
     const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
     await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
 
@@ -626,6 +633,27 @@ describe("the work item page in Linear's layout", () => {
     libraryReads.length = 0;
     view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 3], [ID, 1]], [['other-note', 2], ['note', 1]])));
     await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
+  });
+
+  /* An agent started to update one of this work item's findings saves under
+     its own work item, so the save names this page's finding and another
+     work item. */
+  it("lists its pages again for a version another work item's agent saved to a page it lists, and reads nothing for a page it doesn't list", async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+
+    /* The agent on the other work item saves to that work item's own finding, which this page doesn't list. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 1]], [['f9', 1]])));
+    await act(async () => {});
+    expect(libraryReads).toEqual([]);
+
+    /* Then it updates this work item's finding f1: the list reads again, and the description doesn't. */
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2]], [['f9', 1], [finding.page_id, 1]])));
+    await waitFor(() => expect(libraryReads).toEqual(['pages of ' + ID]));
+    await act(async () => {});
+    expect(libraryReads).toEqual(['pages of ' + ID]);
   });
 
   it("opens a Claude Code agent on its Terminal, and in the other pane with ⌘", async () => {
