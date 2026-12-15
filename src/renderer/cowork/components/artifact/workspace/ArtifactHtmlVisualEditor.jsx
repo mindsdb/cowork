@@ -11,6 +11,7 @@ import {
   HTML_VISUAL_EDITOR_SOURCE,
 } from './htmlVisualEditorRuntime';
 import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { restoreOnlineImageUrls } from '../onlineImageProxy';
 import { normalizePreviewView } from '../usePreviewView';
 import { EditModeSwitch } from './EditModeSwitch';
 import { LiveEditControls } from './LiveEditPanel';
@@ -307,7 +308,8 @@ export function ArtifactHtmlVisualEditor({
             previous.content,
             previous.elements,
             message.elementId,
-            message.html,
+            // The canvas shows online images as data: copies; save the URLs.
+            restoreOnlineImageUrls(message.html),
           );
           recordChange(message.elementId, next.content, next.elements, previous);
           if (previous.elements.find((element) => element.id === message.elementId)?.kind) scriptEditedRef.current = true;

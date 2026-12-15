@@ -56,6 +56,7 @@ import { downloadFailedNote, DocumentPreview, previewFailedDownloadedNote } from
 import { useTranslation } from '../../../lib/i18n';
 import { documentPreviewType } from '../../preview/kinds';
 import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../../../../shared/document-preview';
+import { withOnlineImages } from '../artifact/onlineImageProxy';
 
 /* Where the file's bytes are read from: an attachment's raw URL, else the
    project file's download URL. */
@@ -512,8 +513,10 @@ export default function ContextFileModal({
               filePath,
               signal: reading.signal,
             });
+            // The shell's CSP blocks online images in srcdoc; see onlineImageProxy.
+            const withImages = await withOnlineImages(html, { signal: reading.signal });
             if (cancelled) return;
-            setPreviewHtml(html);
+            setPreviewHtml(withImages);
             setMode('html');
           })
           .catch((e) => {
