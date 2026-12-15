@@ -200,7 +200,9 @@
       "invalidInput": "Check the description and the Project’s repository settings, then try again.",
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
-      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again."
+      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again.",
+      "notADraftTodo": "This to-do already started or closed.",
+      "todoGone": "This to-do is gone."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -209,6 +211,19 @@
       "pr_not_open": "This PR is closed. Fix my PR works on an open PR.",
       "pr_head_in_fork": "This PR’s branch is in a fork. Fix my PR pushes only to a branch in {project}’s repository.",
       "pr_not_yours": "This PR is someone else’s: use PR review."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "This to-do’s note can’t be saved: the page’s file is a link.",
+      "page_file_unreadable": "This to-do’s note can’t be saved: Cowork can’t read the page’s file.",
+      "page_file_not_text": "This to-do’s note can’t be saved: the page’s file isn’t valid UTF-8 text.",
+      "page_file_too_large": "This to-do’s note can’t be saved: the page’s file is too large.",
+      "invalid_argument": "This to-do’s note can’t be saved: the Library refused the text."
+    },
+    "todo": {
+      "starts": "Starts to-do: {title}",
+      "drop": "Start without this to-do",
+      "open": "Open it",
+      "noteUnreadable": "Couldn’t read this to-do’s note. Try again."
     },
     "editInSkills": "Edit in Skills",
     "forThisProject": "for this project",
@@ -1007,6 +1022,8 @@
     "retry": "Retry",
     "reconnecting": "Reconnecting… your notes as of {time}",
     "sendWaits": "Send waits until Cowork reconnects.",
+    "makeTodo": "Make a to-do",
+    "makeTodoLabel": "Make a to-do from note {number}",
     "remove": "Remove",
     "removeLabel": "Remove note {number}",
     "held": {
@@ -1094,7 +1111,13 @@
         "answered": "Answered",
         "resolved": "Resolved",
         "queued": "Queued",
-        "queuedWhy": "Queued: {reason}"
+        "queuedWhy": "Queued: {reason}",
+        "queuedReasons": {
+          "needs_you": "waits for your answer in {agent}",
+          "no_input_state": "waits until {agent} can take text",
+          "stopped": "waits until {agent} resumes",
+          "writer_paused": "waits while Factory pauses {agent}"
+        }
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",
@@ -1115,7 +1138,8 @@
     "toolbar": {
       "label": "Selection",
       "highlight": "Highlight",
-      "note": "Note"
+      "note": "Note",
+      "todo": "To-do"
     }
   },
   "sendQueue": {
@@ -1576,6 +1600,57 @@
       "save": "Saved",
       "edit": "Edited and saved",
       "drop": "Dropped"
+    }
+  },
+  "capture": {
+    "title": "Capture a to-do",
+    "titleField": "To-do title",
+    "placeholder": "What needs doing?",
+    "escHint": "Esc keeps what you typed for next time",
+    "startWork": "Start work",
+    "add": "Add",
+    "priority": "Priority",
+    "due": "Due",
+    "dueOn": "Due {day}",
+    "project": "Project",
+    "projectIs": "Project: {project}",
+    "noProject": "No project",
+    "source": {
+      "chat": "From {agent}’s chat",
+      "pages": {
+        "findings": "From the finding {title}",
+        "plans": "From the plan {title}",
+        "answers": "From the answer {title}",
+        "projectNotes": "From the project note {title}",
+        "sources": "From the source {title}",
+        "other": "From the page {title}"
+      },
+      "onWorkItem": "{source} · on {workItem}"
+    },
+    "errors": {
+      "failed": "Couldn’t add the to-do. Your text is still here, so you can try Add again.",
+      "originPageUnknown": "The page this text came from is gone, so the to-do keeps the text without its link. Add again to save it.",
+      "signIn": "Sign in to Cowork, then add the to-do again.",
+      "reopen": "Reopen Capture in the Cowork window and try again.",
+      "invalid": "Cowork can’t add this to-do as written. Check it, then add it again.",
+      "invalidField": "Cowork can’t add this to-do as written. Check its {field}, then add it again."
+    },
+    "fields": {
+      "title": "title",
+      "project_id": "project",
+      "note": "note",
+      "quote": "quoted text",
+      "origin": "source",
+      "priority": "priority",
+      "due": "due date",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "To-do added: {title}",
+      "open": "Open",
+      "undo": "Undo",
+      "undoRefused": "This to-do changed since you added it, so it stays.",
+      "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
     }
   },
   "sendRecord": {

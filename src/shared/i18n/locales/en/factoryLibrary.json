@@ -322,6 +322,7 @@
   },
   "descriptionEdit": {
     "shared": "You and the agents keep it up to date",
+    "yours": "You keep it up to date",
     "edit": "click to edit",
     "done": "Done",
     "versions": "Versions"

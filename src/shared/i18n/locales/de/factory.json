@@ -200,7 +200,9 @@
       "invalidInput": "Prüfen Sie die Beschreibung und die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
-      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
+      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut.",
+      "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
+      "todoGone": "Dieses To-do gibt es nicht mehr."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -209,6 +211,19 @@
       "pr_not_open": "Dieser PR ist geschlossen. „Meinen PR korrigieren“ arbeitet mit einem offenen PR.",
       "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist ein symbolischer Link.",
+      "page_file_unreadable": "Die Notiz dieses To-dos kann nicht gespeichert werden: Cowork kann die Datei der Seite nicht lesen.",
+      "page_file_not_text": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist kein gültiger UTF-8-Text.",
+      "page_file_too_large": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist zu groß.",
+      "invalid_argument": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Bibliothek hat den Text abgelehnt."
+    },
+    "todo": {
+      "starts": "Startet To-do: {title}",
+      "drop": "Ohne dieses To-do starten",
+      "open": "Öffnen",
+      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt",
@@ -1007,6 +1022,8 @@
     "retry": "Erneut versuchen",
     "reconnecting": "Verbindung wird wiederhergestellt… Ihre Notizen mit Stand {time}",
     "sendWaits": "Senden ist möglich, sobald Cowork wieder verbunden ist.",
+    "makeTodo": "To-do erstellen",
+    "makeTodoLabel": "To-do aus Notiz {number} erstellen",
     "remove": "Entfernen",
     "removeLabel": "Notiz {number} entfernen",
     "held": {
@@ -1094,7 +1111,13 @@
         "answered": "Beantwortet",
         "resolved": "Erledigt",
         "queued": "In der Warteschlange",
-        "queuedWhy": "In der Warteschlange: {reason}"
+        "queuedWhy": "In der Warteschlange: {reason}",
+        "queuedReasons": {
+          "needs_you": "wartet auf Ihre Antwort in {agent}",
+          "no_input_state": "wartet, bis {agent} Text annehmen kann",
+          "stopped": "wartet, bis {agent} fortgesetzt wird",
+          "writer_paused": "wartet, solange Factory {agent} pausiert"
+        }
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
       "resolve": "Erledigen",
@@ -1115,7 +1138,8 @@
     "toolbar": {
       "label": "Auswahl",
       "highlight": "Hervorheben",
-      "note": "Notiz"
+      "note": "Notiz",
+      "todo": "To-do"
     }
   },
   "sendQueue": {
@@ -1576,6 +1600,57 @@
       "save": "Gespeichert",
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
+    }
+  },
+  "capture": {
+    "title": "To-do erfassen",
+    "titleField": "Titel des To-dos",
+    "placeholder": "Was ist zu tun?",
+    "escHint": "Esc behält Ihre Eingabe für das nächste Mal",
+    "startWork": "Arbeit starten",
+    "add": "Hinzufügen",
+    "priority": "Priorität",
+    "due": "Fällig",
+    "dueOn": "Fällig {day}",
+    "project": "Projekt",
+    "projectIs": "Projekt: {project}",
+    "noProject": "Kein Projekt",
+    "source": {
+      "chat": "Aus dem Chat von {agent}",
+      "pages": {
+        "findings": "Aus der Erkenntnis {title}",
+        "plans": "Aus dem Plan {title}",
+        "answers": "Aus der Antwort {title}",
+        "projectNotes": "Aus der Projektnotiz {title}",
+        "sources": "Aus der Quelle {title}",
+        "other": "Aus der Seite {title}"
+      },
+      "onWorkItem": "{source} · zu {workItem}"
+    },
+    "errors": {
+      "failed": "Das To-do konnte nicht hinzugefügt werden. Ihr Text bleibt erhalten, versuchen Sie es mit Hinzufügen erneut.",
+      "originPageUnknown": "Die Seite, aus der dieser Text stammt, gibt es nicht mehr. Das To-do behält den Text daher ohne Link. Fügen Sie es erneut hinzu, um es zu speichern.",
+      "signIn": "Melden Sie sich bei Cowork an und fügen Sie das To-do dann erneut hinzu.",
+      "reopen": "Öffnen Sie „To-do erfassen“ erneut im Cowork-Fenster und versuchen Sie es noch einmal.",
+      "invalid": "Cowork kann dieses To-do so nicht hinzufügen. Prüfen Sie es und fügen Sie es dann erneut hinzu.",
+      "invalidField": "Cowork kann dieses To-do so nicht hinzufügen. Prüfen Sie dieses Feld: {field}. Fügen Sie es dann erneut hinzu."
+    },
+    "fields": {
+      "title": "Titel",
+      "project_id": "Projekt",
+      "note": "Notiz",
+      "quote": "zitierter Text",
+      "origin": "Quelle",
+      "priority": "Priorität",
+      "due": "Fälligkeitsdatum",
+      "ticket_refs": "Ticket"
+    },
+    "toast": {
+      "added": "To-do hinzugefügt: {title}",
+      "open": "Öffnen",
+      "undo": "Rückgängig",
+      "undoRefused": "Dieses To-do hat sich seit dem Hinzufügen geändert und bleibt daher bestehen.",
+      "undoFailed": "Rückgängig machen ist fehlgeschlagen. Das To-do ist weiterhin im Posteingang."
     }
   },
   "sendRecord": {

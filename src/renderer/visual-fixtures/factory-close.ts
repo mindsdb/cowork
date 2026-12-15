@@ -8,6 +8,10 @@ export const doneSamples = ([
   ['Upgrade Electron to 39', 'dependency_update'], ['Renew the staging TLS certificate', 'ops'],
   ['Show the build’s version in Settings', 'small_fix'], ['Speed up the docs build', 'refactor'],
 ] as const).map(([title, kind], index) => workItem(52 + index, { title, work_kind: kind, state: 'done', closed_reason: 'done' }));
+/* C-Done-Todo's TLS certificate is a Low to-do that Mark done ended from
+   Draft, so it never had a kind, as the sidecar stores one. */
+export const markedDoneSamples = doneSamples.map(item => (item.title === 'Renew the staging TLS certificate'
+  ? { ...item, item_type: 'todo' as const, work_kind: null, flow_step: null, agent_step: null, priority: 4 as const } : item));
 
 const undo = new Map<string, InboxSnapshot['work_items']>();
 const receipts = new Map<string, CloseCheck>();
@@ -36,7 +40,12 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
   if (!Array.isArray(ids)) return new Response(null, { status: 422 });
   const selected = snapshot.work_items.filter(item => ids.includes(item.id));
   if (action === 'reopen') {
-    selected.forEach(item => { item.state = 'in_progress'; item.closed_reason = null; item.changed_seq = ++snapshot.as_of_seq; });
+    /* Reopen sends a to-do back to Draft, as the sidecar does, and a work item to In progress. */
+    selected.forEach(item => {
+      item.state = item.item_type === 'todo' ? 'draft' : 'in_progress';
+      item.closed_reason = null;
+      item.changed_seq = ++snapshot.as_of_seq;
+    });
     return Response.json({ results: selected });
   }
   if (action !== 'done' && action !== 'drop') return null;

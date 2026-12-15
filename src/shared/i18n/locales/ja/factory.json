@@ -267,7 +267,9 @@
       "invalidInput": "説明とプロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
-      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。"
+      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。",
+      "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
+      "todoGone": "このToDoはもうありません。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -276,6 +278,19 @@
       "pr_not_open": "このPRはクローズされています。「自分のPRを修正」はオープンなPRで動作します。",
       "pr_head_in_fork": "このPRのブランチはフォークにあります。「自分のPRを修正」は {project} のリポジトリ内のブランチにのみプッシュします。",
       "pr_not_yours": "このPRは他の人のものです。PRレビューを使ってください。"
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "このToDoのメモを保存できません（ページのファイルがシンボリックリンクです）。",
+      "page_file_unreadable": "このToDoのメモを保存できません（Coworkがページのファイルを読み込めません）。",
+      "page_file_not_text": "このToDoのメモを保存できません（ページのファイルが有効なUTF-8テキストではありません）。",
+      "page_file_too_large": "このToDoのメモを保存できません（ページのファイルが大きすぎます）。",
+      "invalid_argument": "このToDoのメモを保存できません（ライブラリがテキストを受け付けませんでした）。"
+    },
+    "todo": {
+      "starts": "ToDoを開始: {title}",
+      "drop": "このToDoなしで開始",
+      "open": "開く",
+      "noteUnreadable": "このToDoのメモを読み込めませんでした。もう一度お試しください。"
     },
     "coordinator": {
       "starts": "「開始」は {project} のコーディネーターも起動します。",
@@ -1072,6 +1087,8 @@
     "retry": "再試行",
     "reconnecting": "再接続中… {time} 時点のメモ",
     "sendWaits": "Cowork が再接続されると送信できます。",
+    "makeTodo": "ToDoを作成",
+    "makeTodoLabel": "メモ {number} からToDoを作成",
     "remove": "削除",
     "removeLabel": "メモ {number} を削除",
     "held": {
@@ -1159,7 +1176,13 @@
         "answered": "回答済み",
         "resolved": "解決済み",
         "queued": "送信待ち",
-        "queuedWhy": "送信待ち：{reason}"
+        "queuedWhy": "送信待ち：{reason}",
+        "queuedReasons": {
+          "needs_you": "{agent} であなたの応答を待っています",
+          "no_input_state": "{agent} がテキストを受け取れるようになるまで待ちます",
+          "stopped": "{agent} が再開するまで待ちます",
+          "writer_paused": "Factory が {agent} を一時停止している間は待ちます"
+        }
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
       "resolve": "解決済みにする",
@@ -1180,7 +1203,8 @@
     "toolbar": {
       "label": "選択範囲",
       "highlight": "ハイライト",
-      "note": "メモ"
+      "note": "メモ",
+      "todo": "ToDo"
     }
   },
   "sendQueue": {
@@ -1576,6 +1600,57 @@
       "save": "保存済み",
       "edit": "編集して保存",
       "drop": "破棄"
+    }
+  },
+  "capture": {
+    "title": "ToDoを記録",
+    "titleField": "ToDoのタイトル",
+    "placeholder": "何をする必要がありますか？",
+    "escHint": "Escを押すと、入力した内容が次回のために残ります",
+    "startWork": "作業開始",
+    "add": "追加",
+    "priority": "優先度",
+    "due": "期限",
+    "dueOn": "期限 {day}",
+    "project": "プロジェクト",
+    "projectIs": "プロジェクト: {project}",
+    "noProject": "プロジェクトなし",
+    "source": {
+      "chat": "{agent}のチャットから",
+      "pages": {
+        "findings": "調査結果「{title}」から",
+        "plans": "計画「{title}」から",
+        "answers": "回答「{title}」から",
+        "projectNotes": "プロジェクトノート「{title}」から",
+        "sources": "資料「{title}」から",
+        "other": "ページ「{title}」から"
+      },
+      "onWorkItem": "{source} · 作業項目: {workItem}"
+    },
+    "errors": {
+      "failed": "ToDoを追加できませんでした。入力したテキストは残っているので、もう一度追加をお試しください。",
+      "originPageUnknown": "このテキストの元のページはもう存在しないため、ToDoにはリンクなしでテキストが保存されます。もう一度追加して保存してください。",
+      "signIn": "Coworkにサインインしてから、もう一度ToDoを追加してください。",
+      "reopen": "CoworkのウィンドウでToDoの記録を開き直して、もう一度お試しください。",
+      "invalid": "このままではToDoを追加できません。内容を確認してから、もう一度追加してください。",
+      "invalidField": "このままではToDoを追加できません。{field}を確認してから、もう一度追加してください。"
+    },
+    "fields": {
+      "title": "タイトル",
+      "project_id": "プロジェクト",
+      "note": "メモ",
+      "quote": "引用したテキスト",
+      "origin": "出典",
+      "priority": "優先度",
+      "due": "期限",
+      "ticket_refs": "チケット"
+    },
+    "toast": {
+      "added": "ToDoを追加しました: {title}",
+      "open": "開く",
+      "undo": "元に戻す",
+      "undoRefused": "このToDoは追加後に変更されたため、そのまま残ります。",
+      "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     }
   },
   "sendRecord": {

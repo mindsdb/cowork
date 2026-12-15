@@ -168,6 +168,16 @@ function recordWait(waits: Set<string>, event: FactoryNotificationEvent): boolea
   return false;
 }
 
+/* An agent's name as the Agents list shows it (agentsLabels.ts agentTitle):
+   its kind's name, such as Build, else its handle for a kind this build
+   doesn't name. */
+function agentTitle(translate: ActivityOptions['translate'], session: { name: string; flow_agent?: string }): string {
+  if (!session.flow_agent) return session.name;
+  const key = 'agents.' + session.flow_agent;
+  const title = translate('factoryInbox:' + key);
+  return title === key || title === 'factoryInbox:' + key ? session.name : title;
+}
+
 export class FactoryActivityNotifier {
   private snapshot?: FactoryNotificationSnapshot;
   private waits = new Set<string>();
@@ -244,7 +254,7 @@ export class FactoryActivityNotifier {
     const session = snapshot.sessions.find(row => row.session_id === event.session_id);
     const itemId = event.work_item_id ?? session?.work_item_id;
     const item = snapshot.work_items.find(row => row.id === itemId);
-    const agent = session?.name;
+    const agent = session && agentTitle(this.options.translate, session);
     const t = this.options.translate;
     const change = ciChange(event);
     const part = partChange(event);

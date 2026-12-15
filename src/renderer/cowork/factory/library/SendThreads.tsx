@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -62,6 +62,51 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
 }
 
 const GAP = 8;
+/* How long an opened thread stays in view while the page above it lays
+   out, unless the user scrolls, types or clicks first. */
+const PIN_MS = 5000;
+const STOP_EVENTS = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const;
+
+/* The card's nearest ancestor that scrolls its overflow, or null. */
+function scrollerOf(card: HTMLElement): HTMLElement | null {
+  for (let node = card.parentElement; node; node = node.parentElement) {
+    if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
+}
+
+/* Brings the card to the middle of the reader's own scroller, or a card
+   taller than it to its top, and keeps it there while the page lays out:
+   a page that opens from another view grows after the card first renders. Only that scroller moves, since
+   scrollIntoView also scrolls the window's clipped frame. Without a
+   scroller the card falls back to scrollIntoView. Returns the stop. */
+function pinInView(card: HTMLElement): () => void {
+  const scroller = scrollerOf(card);
+  if (!scroller) {
+    card.scrollIntoView({ block: 'center' });
+    return () => undefined;
+  }
+  const center = () => {
+    const offset = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    /* A card taller than the scroller shows from its top. */
+    scroller.scrollTop += offset - Math.max(0, (scroller.clientHeight - card.offsetHeight) / 2);
+  };
+  center();
+  if (typeof ResizeObserver !== 'function') return () => undefined;
+  /* The page beside the card grows the scroller's children, and the
+     margins that place the threads grow the card's own column. */
+  const observer = new ResizeObserver(center);
+  Array.from(scroller.children).forEach(child => observer.observe(child));
+  for (let node = card.parentElement; node && node !== scroller; node = node.parentElement) observer.observe(node);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    STOP_EVENTS.forEach(kind => scroller.removeEventListener(kind, stop));
+  };
+  const timer = setTimeout(stop, PIN_MS);
+  STOP_EVENTS.forEach(kind => scroller.addEventListener(kind, stop, { passive: true }));
+  return stop;
+}
 
 /* The margin is outside the page's Markdown body. A thread's words therefore
    never become candidates when another passage is placed. Cards flow down
@@ -71,6 +116,7 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
   const rail = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const lastTarget = useRef<ReaderTray['threadTarget']>(null);
+  const unpin = useRef<() => void>(() => undefined);
   const anchored = threads.filter(thread => thread.top !== null && thread.send.state !== 'resolved')
     .sort((a, b) => a.top! - b.top!);
   const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
@@ -111,9 +157,11 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
       .find(node => node.dataset.sendThread === target.sendId);
     if (!card) return;
     lastTarget.current = target;
-    card.scrollIntoView({ block: 'center' });
+    unpin.current();
+    unpin.current = pinInView(card);
     card.focus({ preventScroll: true });
   }, [tray.threadTarget, threads]);
+  useEffect(() => () => unpin.current(), []);
   return <div className="library-thread-margin" ref={rail}>
     <div className="library-thread-stack" ref={cards}>
       {anchored.map(thread => <div key={thread.send.send_id} data-top={thread.top}>

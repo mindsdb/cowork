@@ -2077,9 +2077,21 @@ export interface TrayRelease {
    again. `attempt_id` names the try as a release's does, and the sidecar
    answers a repeat of the try that moved the send to `sending`, while
    nothing typed it yet, with `to_type` and the stored parts again. */
+/* Mirrored as TrayRetryNote: one note a send carries, as the reader found
+   it again on the page's head just before the user's Retry or Ask again. */
+export interface TrayRetryNote {
+  readonly note_id: string;
+  readonly resolved_version: number;
+  readonly line: number;
+}
+
 export interface TrayRetry {
   readonly screen: TrayScreenRead | null;
   readonly attempt_id: string;
+  /* The send's notes the reader found on the version it shows, so a version
+     saved since the send leaves a passage the reader still finds sendable.
+     A note left out keeps the version the send carried it from. */
+  readonly notes: readonly TrayRetryNote[];
 }
 
 /* A release attempt's id (TrayRelease.attempt_id), which desktop main makes:
@@ -2951,7 +2963,82 @@ export interface FactoryStartRequest {
   /** The Library page the work item's first agent may update. Sent only when
    *  the user chose "Update it with an agent" on that page, and never null. */
   readonly update_page_id?: string;
+  /** The Draft to-do this Start turns into a work item, in place. Sent only
+   *  when the Start box opened on a to-do; without it, Start makes a new item. */
+  readonly work_item_id?: string;
+  /** The to-do's note version the Start box read its text from. Sent only
+   *  with `work_item_id`. The sidecar saves the Start text as the note on this
+   *  base, so a newer edit to the note is kept beside it rather than lost. */
+  readonly note_base_version?: number;
 }
+
+/* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.
+   Where a captured to-do's text came from: a Library page and its line, an
+   agent's session, or a URL. The sidecar takes exactly one of the three
+   sources, so a capture with none sends `origin: null`. */
+export interface WorkItemOrigin {
+  readonly page_id: string | null;
+  readonly session_id: string | null;
+  readonly url: string | null;
+  readonly line: number | null;
+}
+
+/* Mirrored as TodoCapture in cowork-server's cowork/factory/work_item_contracts.py.
+   Capture's Add and Start work post it to FACTORY_TODOS_PATH. The sidecar
+   quotes `quote` in the to-do's note under a source-text label, after `note`
+   (a tray row's note), and links the origin's line. */
+export const FACTORY_TODOS_PATH = '/api/v1/factory/work-items/todos';
+export interface TodoCapture {
+  readonly title: string;
+  readonly project_id: string;
+  readonly note: string | null;
+  readonly quote: string | null;
+  readonly origin: WorkItemOrigin | null;
+  readonly priority: 0 | 1 | 2 | 3 | 4;
+  readonly due: string | null;
+  /** Up to TODO_TICKET_REFS_MAX ticket-like words from the title, in order, or
+   *  null when it has none. The sidecar links the first one Linear names. */
+  readonly ticket_refs: readonly string[] | null;
+}
+/* A Linear ticket number in Capture's title, such as NW-128. The sidecar's
+   TodoCapture.ticket_refs takes the same pattern. */
+export const TODO_TICKET_REF = /^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$/;
+export const TODO_TICKET_REFS_MAX = 3;
+export const TODO_TEXT_MAX = 20_000;
+/* Mirrored as TODO_TITLE_MAX_CHARS in cowork-server's
+   cowork/factory/work_item_contracts.py: the most code points a to-do's
+   title holds. */
+export const TODO_TITLE_MAX = 512;
+
+/* Mirrored as WorkItemComment in cowork-server's cowork/factory/work_item_contracts.py.
+   A comment on a to-do's page, read and added at FACTORY_WORK_ITEM_COMMENTS_PATH. */
+export interface WorkItemComment {
+  readonly id: string;
+  readonly work_item_id: string;
+  readonly body: string;
+  readonly created_at: string;
+}
+export const WORK_ITEM_COMMENT_MAX = 10_000;
+/* Mirrored as TODO_COMMENTS_PATH in cowork-server's cowork/factory/todo_routes.py,
+   under the Factory router's /api/v1/factory prefix. */
+export const FACTORY_WORK_ITEM_COMMENTS_PATH = '/api/v1/factory/work-items/{work_item_id}/comments';
+
+/* Mirrored as TODO_REFUSALS in cowork-server's cowork/factory/work_item_contracts.py.
+   The codes of the sidecar's refusals on a to-do: a delete of anything but a
+   fresh Draft to-do, a Start on an item that isn't a Draft to-do, a comment
+   on a work item, and a capture whose origin names no Library page. */
+export const TODO_REFUSALS = ['not_removable', 'not_a_draft_todo', 'not_a_todo', 'origin_page_unknown'] as const;
+export type TodoRefusal = (typeof TODO_REFUSALS)[number];
+/* Mirrored as TODO_NOTE_REFUSALS in cowork-server's cowork/factory/work_item_contracts.py.
+   The `reason` of a 409 on a Start with `work_item_id` when the sidecar can't
+   save the Start text as the to-do's note: the note's file became a link, an
+   unreadable file, a file that isn't text or one too large, or the Library
+   refused the text itself, as one too large or a base version the note
+   doesn't have. */
+export const TODO_NOTE_REFUSALS = [
+  'page_file_link', 'page_file_unreadable', 'page_file_not_text', 'page_file_too_large', 'invalid_argument',
+] as const;
+export type TodoNoteRefusal = (typeof TODO_NOTE_REFUSALS)[number];
 
 export interface FactoryStartReceipt {
   readonly id: string;

@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { FactoryAskCard } from '../asks/FactoryAskCard';
 import type { FactoryAsk } from '../asks/types';
 import { ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
+import { openCapture } from '../capture/captureStore';
 import { FactoryKeysHost } from './FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from './workItemActions';
 
@@ -19,6 +20,9 @@ vi.mock('../../../platform/host', async importActual => ({
 vi.mock('../../code/api', () => ({
   codingApi: { project: async () => ({ resources: [{ kind: 'repository', local_path: '/work/project' }] }) },
   projectResources: (project: { resources: unknown[] }) => project.resources,
+}));
+vi.mock('../capture/captureStore', async importActual => ({
+  ...await importActual<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
 }));
 
 function fixture({
@@ -62,7 +66,7 @@ describe('scoped Factory shortcuts', () => {
   it('leaves unavailable page actions, reserved chords, repeats, and composition untouched', () => {
     const view = render(fixture());
     const content = screen.getByText('Content');
-    for (const key of ['e', 'x', 'z', 's', '/', 'F2', 'p', 'd', 'c']) {
+    for (const key of ['e', 'x', 'z', 's', '/', 'F2', 'p', 'd']) {
       expect(fireEvent.keyDown(content, { key })).toBe(true);
     }
     const close = vi.fn();
@@ -318,5 +322,78 @@ describe('scoped Factory shortcuts', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once', rule: null });
+  });
+});
+
+describe('Capture keys', () => {
+  afterEach(() => {
+    vi.mocked(openCapture).mockClear();
+    window.getSelection()?.removeAllRanges();
+  });
+
+  function selectText(element: HTMLElement) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  it('opens Capture with C, from the view and from the side bar', () => {
+    render(<>{fixture()}<aside data-factory-inbox-sidebar=""><button>Inbox row</button></aside></>);
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'c' })).toBe(false);
+    expect(openCapture).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(fireEvent.keyDown(screen.getByText('Inbox row'), { key: 'C' })).toBe(false);
+    expect(openCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('quotes the selected text with ⇧C, and opens as C does with nothing selected', () => {
+    render(fixture({ children: <><button>Content</button><p>Run the login test 50 times before review</p></> }));
+    const content = screen.getByText('Content');
+    expect(fireEvent.keyDown(content, { key: 'C', shiftKey: true })).toBe(false);
+    expect(openCapture).toHaveBeenLastCalledWith(undefined);
+    selectText(screen.getByText('Run the login test 50 times before review'));
+    expect(fireEvent.keyDown(content, { key: 'C', shiftKey: true })).toBe(false);
+    expect(openCapture).toHaveBeenLastCalledWith({ quote: 'Run the login test 50 times before review', origin: null, sourceLabel: null });
+  });
+
+  it("quotes an agent's Chat with its session as the origin", () => {
+    render(fixture({ children: <div data-session="sess-12" data-agent="build-12">
+      <button>Content</button><p>The cookie parser throws</p>
+    </div> }));
+    selectText(screen.getByText('The cookie parser throws'));
+    fireEvent.keyDown(screen.getByText('Content'), { key: 'C', shiftKey: true });
+    expect(openCapture).toHaveBeenCalledExactlyOnceWith({
+      quote: 'The cookie parser throws', origin: { page_id: null, session_id: 'sess-12', url: null, line: null },
+      sourceLabel: 'From build-12’s chat',
+    });
+  });
+
+  it('leaves C and ⇧C to a textarea, a terminal and the agent terminal that has focus', () => {
+    render(fixture({ children: <>
+      <textarea aria-label="Notes" />
+      <div className="xterm"><button type="button">Terminal</button></div>
+      <div className="factory-agent__terminal"><button type="button">Agent terminal</button></div>
+    </> }));
+    for (const target of [screen.getByLabelText('Notes'), screen.getByText('Terminal'), screen.getByText('Agent terminal')]) {
+      target.focus();
+      expect(target).toHaveFocus();
+      expect(fireEvent.keyDown(target, { key: 'c' })).toBe(true);
+      expect(fireEvent.keyDown(target, { key: 'C', shiftKey: true })).toBe(true);
+    }
+    expect(openCapture).not.toHaveBeenCalled();
+  });
+
+  it("does nothing outside Factory's view, with a modifier, or while a dialog is open", () => {
+    const view = render(fixture({ active: false }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'c' })).toBe(true);
+    view.rerender(fixture());
+    expect(fireEvent.keyDown(screen.getByText('Outside Factory'), { key: 'c' })).toBe(true);
+    for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }]) {
+      expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'c', ...modifiers })).toBe(true);
+    }
+    view.rerender(fixture({ children: <><button>Content</button><div role="dialog" aria-modal="true">Capture a to-do</div></> }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'c' })).toBe(true);
+    expect(openCapture).not.toHaveBeenCalled();
   });
 });

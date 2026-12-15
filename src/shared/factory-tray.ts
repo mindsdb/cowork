@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayAttentionReason, TrayReason, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayReason, TrayRetryNote, TraySendNote } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -146,6 +146,8 @@ export interface TrayRetryIpcRequest {
   /* The notes the send carries, which the writer's send queue shows when
      the retry waits there. */
   readonly noteCount: number;
+  /* The send's notes the reader found on the version it shows (TrayRetry.notes). */
+  readonly notes: readonly TrayRetryNote[];
 }
 
 /* What a Retry or Ask again came to: a send's outcomes, or `not_retryable`
