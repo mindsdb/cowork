@@ -780,6 +780,19 @@
   },
   "agent": {
     "position": "에이전트 {position}/{total}",
+    "waitingOnYou": "답변 대기 중",
+    "signOffStep": {
+      "name": "승인",
+      "open": "승인, 답변 대기 중. 승인을 엽니다.",
+      "signedOff": "승인함 {time}"
+    },
+    "continue": {
+      "label": "{agent} 계속",
+      "head": "{time}에 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
+      "line": "계속을 누르면 승인 시 보내는 줄을 {agent}에 보내 다음 차례를 시작하게 합니다.",
+      "button": "계속",
+      "failed": "계속이 {agent}에 닿지 않았습니다. 다시 시도하세요."
+    },
     "messages": "메시지",
     "terminalUnavailable": "이 에이전트의 터미널을 사용할 수 없습니다.",
     "openFailed": "이 에이전트를 열 수 없습니다.",

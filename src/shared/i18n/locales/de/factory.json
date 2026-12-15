@@ -716,6 +716,19 @@
   },
   "agent": {
     "position": "Agent {position} von {total}",
+    "waitingOnYou": "Wartet auf Sie",
+    "signOffStep": {
+      "name": "Freigabe",
+      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "signedOff": "Freigegeben {time}"
+    },
+    "continue": {
+      "label": "{agent} fortsetzen",
+      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
+      "button": "Fortfahren",
+      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
+    },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
