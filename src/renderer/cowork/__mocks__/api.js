@@ -55,6 +55,8 @@ export const fetchComparisons = vi.fn(async () => ({ comparisons: [], hasMore: f
 export const listDatasourceConnections = vi.fn(async () => []);
 export const listSharedDatasourceConnections = vi.fn(async () => ({ sharedWithYou: [], sharing: null }));
 export const shareDatasourceConnection = vi.fn(async () => ({}));
+export const fetchOrgConnectionSharing = vi.fn(async () => null);
+export const setOrgConnectionSharing = vi.fn(async () => ({}));
 
 export const deleteArtifact = vi.fn(real.deleteArtifact);
 export const embedBrowser = vi.fn(real.embedBrowser);

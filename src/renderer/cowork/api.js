@@ -2964,6 +2964,38 @@ export async function shareDatasourceConnection(connectionId, { orgAllowed, allo
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/sharing`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
+/**
+ * The organization's switch for members sharing their database connections,
+ * and how many connections turning it off would stop sharing. Null when the
+ * caller may not change it or the server has no switch (404, sharing off):
+ * Settings then shows nothing.
+ *
+ * @returns {Promise<{ membersCanShare: boolean, memberSharedConnections: number } | null>}
+ */
+export async function fetchOrgConnectionSharing() {
+  if (!getOrgMode()) return null;
+  try {
+    const body = await req(`${DATASOURCES}org-sharing`);
+    if (typeof body?.members_can_share_connections !== 'boolean') return null;
+    const count = body.member_shared_connections;
+    return {
+      membersCanShare: body.members_can_share_connections,
+      memberSharedConnections: Number.isSafeInteger(count) && count > 0 ? count : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Turns member sharing of database connections on or off for the organization. */
+export async function setOrgConnectionSharing(enabled) {
+  requireOrgMode('Member sharing of database connections');
+  return req(`${DATASOURCES}org-sharing`, {
+    method: 'PUT',
+    body: JSON.stringify({ members_can_share_connections: enabled }),
+  });
+}
+
 export async function retryDatasourceValidation(connectionId) {
   requireOrgMode('Retrying a cloud database connection');
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/validation-retry`, { method: 'POST' });

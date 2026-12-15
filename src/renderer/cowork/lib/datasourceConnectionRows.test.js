@@ -88,10 +88,10 @@ describe('the fields sharing adds', () => {
     const [after] = toDatasourceRows([withSharing]);
 
     for (const [key, value] of Object.entries(before)) {
-      if (['description', 'audience', 'editable', 'managedBy'].includes(key)) continue;
+      if (['description', 'audience', 'editable', 'managedBy', 'maxConcurrent', 'maxPerMinute'].includes(key)) continue;
       expect(after[key]).toEqual(value);
     }
-    expect(after).toMatchObject({ section: 'mine', description: 'Orders', editable: true, managedBy: 'person',
+    expect(after).toMatchObject({ section: 'mine', description: 'Orders', editable: true, managedBy: 'person', maxConcurrent: 2, maxPerMinute: 60,
       audience: { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] } });
   });
 

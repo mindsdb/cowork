@@ -87,6 +87,8 @@ export function toDatasourceRows(connections) {
       audience: readAudience(c.audience),
       editable: typeof c.editable === 'boolean' ? c.editable : null,
       managedBy: c.managed_by || null,
+      maxConcurrent: c.max_concurrent ?? null,
+      maxPerMinute: c.max_per_minute ?? null,
     }));
 }
 

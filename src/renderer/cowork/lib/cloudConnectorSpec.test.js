@@ -255,3 +255,23 @@ describe('a connector with both a cloud form and an OAuth method', () => {
     expect(toCloudSpec(GMAIL)).toBe(GMAIL);
   });
 });
+
+describe('the budget limit fields', () => {
+  const fieldNames = (spec) => spec.methods.find((m) => m.id === 'host-port').fields.map((f) => f.name);
+
+  it('are offered only when asked for', () => {
+    expect(fieldNames(toCloudSpec(POSTGRES))).not.toContain('max_concurrent');
+    expect(fieldNames(toCloudSpec(POSTGRES, null, { budget: true }))).toEqual(
+      expect.arrayContaining(['max_concurrent', 'max_per_minute']),
+    );
+  });
+
+  it('open an edit with the limits the connection has', () => {
+    const [row] = toDatasourceRows([{ id: 7, connector_id: 'postgres', name: 'Sales', status: 'verified',
+      revision: 2, max_concurrent: 3, max_per_minute: 120, editable: true }]);
+    const fields = toCloudSpec(POSTGRES, row, { budget: true }).methods.find((m) => m.id === 'host-port').fields;
+
+    expect(fields.find((f) => f.name === 'max_concurrent')).toMatchObject({ default: '3', required: false });
+    expect(fields.find((f) => f.name === 'max_per_minute')).toMatchObject({ default: '120', required: false });
+  });
+});

@@ -357,3 +357,23 @@ describe('the success screen after a connect', () => {
     expect(connectSuccessSubtitle(required, { api_key: 'k' }, [])).toMatch(/your credentials are stored/);
   });
 });
+
+describe('the budget limits on a database form', () => {
+  const SPEC = { engine: 'postgres', methods: [{ id: 'host-port', cloud: { available: true, fields: [{ name: 'host' }] } }] };
+  const names = (spec) => spec.methods[0].fields.map((f) => f.name);
+
+  it('are on a new connection while sharing is on', () => {
+    expect(names(connectSpecFor({ full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: true }))).toContain('max_concurrent');
+    expect(names(connectSpecFor({ full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: false }))).not.toContain('max_concurrent');
+  });
+
+  it('are on an edit only for a connection you manage', () => {
+    const edit = (editable) => connectSpecFor({
+      full: {}, baseSpec: SPEC, label: 'x', orgMode: true, sharingOn: true,
+      editingConnection: { datasourceId: 7, name: 'Sales', revision: 1, editable },
+    });
+
+    expect(names(edit(true))).toContain('max_per_minute');
+    expect(names(edit(null))).not.toContain('max_per_minute');
+  });
+});

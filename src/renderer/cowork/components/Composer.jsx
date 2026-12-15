@@ -35,7 +35,7 @@ import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
-import { connectionMuteKey } from '../lib/connectionMutes';
+import { matchesConnectionEntry, normalizeComposerDisabledConnections } from '../lib/connectionMutes';
 import { listedConnectionIdentity } from '../lib/connectionIdentity';
 import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
@@ -1050,8 +1050,7 @@ export default function Composer({
   };
 
   function isConnectionDisabled(connector) {
-    const k = connectionMuteKey(connector.engine, connector.name);
-    return (disabledConnections || []).some((d) => connectionMuteKey(d.engine, d.name) === k);
+    return normalizeComposerDisabledConnections(disabledConnections).some((d) => matchesConnectionEntry(d, connector));
   }
 
   const canMuteConnectors = typeof onUpdateConnectorMute === 'function';

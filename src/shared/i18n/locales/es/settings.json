@@ -546,5 +546,14 @@
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva.",
     "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada."
   },
-  "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."
+  "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento.",
+  "connectionSharing": {
+    "groupTitle": "Conexiones a bases de datos",
+    "title": "Los miembros pueden compartir conexiones a bases de datos",
+    "subtitle": "Los miembros pueden permitir que otras personas de tu organización usen una conexión a base de datos que crearon. Las conexiones que comparten los administradores no se ven afectadas.",
+    "confirmTitle": "¿Desactivar el uso compartido de los miembros?",
+    "confirmMessage": "{count, plural, one {# conexión compartida por miembros dejará de compartirse hasta que vuelvas a activar esto.} other {# conexiones compartidas por miembros dejarán de compartirse hasta que vuelvas a activar esto.}}",
+    "confirmLabel": "Desactivar",
+    "failed": "No se pudo cambiar esta configuración. Inténtalo de nuevo."
+  }
 }

@@ -1,31 +1,22 @@
-import { connectionMuteKey } from './connectionMutes';
+// A scheduled task's left-out connections. They follow the server's rules for
+// a run, which are the composer's rules for a mute (connectionMutes.js).
 
+import { connectionEntryFor, matchesConnectionEntry, normalizeConnectionEntry } from './connectionMutes';
+
+/** A task's stored exclusions, trimmed, keeping each database's id and shared mark. */
 export function scheduleConnectionExclusions(list) {
   if (!Array.isArray(list)) return [];
-  return list.flatMap((item) => {
-    const engine = String(item?.engine || '').trim();
-    const name = String(item?.name || '').trim();
-    if (!engine || !name) return [];
-    const id = item.datasource_id ?? item.datasourceId;
-    return [{ engine, name, ...(Number.isSafeInteger(id) && id > 0 ? { datasource_id: id } : {}) }];
-  });
+  return list.map(normalizeConnectionEntry).filter(Boolean);
 }
 
-// Whether a task's exclusion leaves `connector` out, as the server decides
-// it for a run. A database is matched by its id, which survives a rename.
-// Once no listed connection (`connectors`) holds that id, the database was
-// deleted, and the exclusion falls back to its name: one added again under
-// that name stays left out until the user gives it back.
+/** Whether a task's exclusion leaves `connector` out, as the server decides it for a run. */
 export function matchesScheduleExclusion(exclusion, connector, connectors = []) {
-  const sameName = connectionMuteKey(exclusion.engine, exclusion.name) === connectionMuteKey(connector.engine, connector.name);
-  if (exclusion.datasource_id == null) return sameName;
-  if (exclusion.engine !== connector.engine) return false;
-  if (exclusion.datasource_id === connector.datasourceId) return true;
-  const listed = connectors.some((c) => c.engine === exclusion.engine && c.datasourceId === exclusion.datasource_id);
-  return !listed && sameName;
+  return matchesConnectionEntry(exclusion, connector, connectors);
 }
 
+/** A task's exclusions with `connector` given back (`allowed`) or left out. */
 export function toggleScheduleExclusion(exclusions, connector, allowed, connectors = []) {
   const remaining = exclusions.filter((entry) => !matchesScheduleExclusion(entry, connector, connectors));
-  return allowed ? remaining : [...remaining, ...scheduleConnectionExclusions([connector])];
+  const entry = connectionEntryFor(connector);
+  return allowed || !entry ? remaining : [...remaining, entry];
 }
