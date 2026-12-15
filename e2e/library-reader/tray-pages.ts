@@ -28,7 +28,12 @@ import {
   type TrayReturned,
   type TraySendRow,
   type TraySendState,
+  type TrayWriter,
 } from '../../src/shared/factory-contract';
+
+import type { FactoryTrayClient } from '../../src/shared/factory-tray';
+
+export let deliveryBridge: FactoryTrayClient | null = null;
 
 export interface TrayFixture {
   answer: (url: URL, init?: RequestInit) => Response | null;
@@ -47,7 +52,8 @@ function sendRow(sendId: string, state: TraySendState, minutes: number, more: Pa
   return {
     send_id: sendId, page_id: PAGE_ID, project_id: PROJECT_ID, session_id: WRITER.session_id,
     agent_name: WRITER.agent_name, state, reason: null, note_count: 1, created_at: at, updated_at: at, read_at: null,
-    answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: state === 'resolved', notes: [], ...more,
+    answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: state === 'resolved', notes: [],
+    work_item_id: null, sent_notes: [], sent_message: null, ...more,
   };
 }
 
@@ -139,12 +145,38 @@ const BLOCKS_BODY = [
 
 export function trayFixture(params: URLSearchParams): TrayFixture | null {
   if (!params.has('tray')) return null;
+  const delivery = params.get('tray') === 'delivery';
   const seeded = params.get('tray') === 'sends';
   const back = params.get('tray') === 'back';
   const thread = params.get('tray') === 'threads';
-  const notes: TrayNote[] = seeded ? [RETURNED_NOTE] : [];
+  const notes: TrayNote[] = seeded || delivery ? [RETURNED_NOTE] : [];
   let sends: TraySendRow[] = seeded ? seededSends(seededReason(params))
     : back ? [ANSWERED(), sendRow('send-open', 'next_step', 2, { note_count: OPEN_NOTES.length })] : [];
+  if (delivery) {
+    const proposal = 'Cache the planner’s file hashes for the duration of each turn.';
+    const answered = sendRow('send-answered', 'answered', 10, {
+      intent: 'start_line', reply: proposal, answered_at: minutesAgo(9),
+    });
+    sends = [answered, sendRow('send-stalled', 'needs_attention', 4, { to: 'writer', reason: 'writer_ended' })];
+    deliveryBridge = {
+      send: async request => {
+        const agent = request.to === 'coordinator' ? 'Coordinator' : WRITER.agent_name;
+        sends.push(sendRow('send-new', 'read', 0, {
+          to: request.to, intent: request.intent, agent_name: agent,
+          session_id: request.to === 'coordinator' ? 'session-coordinator' : WRITER.session_id,
+        }));
+        notes.splice(0, notes.length);
+        return { kind: 'typed', sendId: 'send-new', agentName: agent, state: 'read' };
+      },
+      transfer: async request => {
+        sends = sends.map(row => row.send_id === request.sendId ? {
+          ...row, state: 'read', to: 'coordinator', reason: null, agent_name: 'Coordinator', session_id: 'session-coordinator',
+        } : row);
+        return { kind: 'typed', sendId: request.sendId, agentName: 'Coordinator', state: 'read' };
+      },
+      retry: async () => ({ kind: 'not_retryable' }),
+    };
+  }
   if (thread) {
     sends = [sendRow('send-answered', 'answered', 12, {
       note_count: OPEN_NOTES.length, read_at: minutesAgo(11), answered_at: minutesAgo(9), answered_version: 3,
@@ -158,11 +190,17 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
   function answer(url: URL, init?: RequestInit): Response | null {
     const pageId = url.searchParams.get('page_id');
     const method = init?.method ?? 'GET';
+    if (delivery && url.pathname.endsWith('/factory/library/tray/preview') && method === 'POST') {
+      return Response.json({ length: params.has('oversize') ? 200001 : 426, limit: 200000 });
+    }
     if (url.pathname.endsWith('/factory/library/tray/notes')) {
       if (method !== 'POST') {
         const inTray = notes.filter(row => row.page_id === pageId);
+        const writer: TrayWriter = delivery ? { ...WRITER, harness: 'codex_engine', state: 'idle' } : WRITER;
         const list: TrayNoteList = {
-          notes: inTray, writer: WRITER, returned: lastReturn(sends.filter(row => row.page_id === pageId), carried, inTray),
+          notes: inTray, writer, coordinator: delivery ? {
+            session_id: 'session-coordinator', agent_name: 'Coordinator', state: 'working', harness: 'anton',
+          } : null, returned: lastReturn(sends.filter(row => row.page_id === pageId), carried, inTray),
         };
         return Response.json(list);
       }

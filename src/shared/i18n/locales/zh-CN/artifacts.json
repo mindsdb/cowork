@@ -753,8 +753,7 @@
     "placeholderChat": "询问或修改此产物…",
     "openInChat": "在聊天中打开",
     "needsAnswer": "需要你在聊天中回答",
-    "workingInChat": "正在聊天中处理…",
-    "sentToChat": "已发送到聊天。",
+    "workingOnIt": "正在处理…",
     "chatStopped": "聊天轮次在回答前停止了。",
     "resolveThread": {
       "question": "将评论标记为已解决？",

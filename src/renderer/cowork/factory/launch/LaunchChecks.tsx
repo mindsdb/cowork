@@ -1,12 +1,12 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isHeldRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type AntonRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
-import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { useOpenBackendSettings, useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isWorktreesFolderUnavailable, type RefusedSkill } from '../../../../shared/factory-contract';
+import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type RefusedSkill } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -215,9 +215,10 @@ type LaunchHarness = AskProposal['harness'] | undefined;
    that CLI, and Codex refuses a start line for what it holds (codex-args.ts
    isRefusedCodexStartLine), never for naming a command. */
 function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Translate): string {
-  const codex = harness === 'codex_tab';
-  if (codex && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
-  return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
+  if (harness === 'codex_tab' && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
+  const cli = harness === 'anton' ? t('harnessMenu.anton')
+    : harness === 'codex_tab' || harness === 'codex_engine' ? t('agent.codex') : t('agent.claudeCode');
+  return t(`launch.failed.${reason}`, { cli });
 }
 
 /* Why a Library folder stopped a launch, a Resume or a Start again: the
@@ -261,6 +262,40 @@ function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
     body={body} action={retry ?? settings} secondary={retry ? settings : undefined} />;
 }
 
+/* Why the sidecar's Anton can't run a Factory agent, by the problem the
+   sidecar named. */
+function antonRefusalText(refusal: AntonTooOld, t: Translate): { title: string; body: string } {
+  const { required } = refusal;
+  switch (refusal.problem) {
+    case 'not_installed':
+      return { title: t('launch.refusals.antonNotInstalled'), body: t('launch.refusals.antonUpdate', { required }) };
+    case 'too_old':
+      return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.antonUpdate', { required }) };
+    case 'missing_support':
+      return {
+        title: t('launch.refusals.antonMissingSupport', { installed: refusal.installed }),
+        body: t('launch.refusals.antonInstallSupported', { required }),
+      };
+  }
+}
+
+/* The line that names an Anton refusal on a next-agent row, where starting
+   again on Anton can't help: the version's title, or the refusal's own
+   sentence. */
+export function antonRefusalLine(refusal: AntonRefusal, t: Translate): string {
+  if (refusal.code === 'anton_too_old') return antonRefusalText(refusal, t).title;
+  if (refusal.code === 'anton_port_name_not_supported') return t('launch.refusals.antonPortName', { port: refusal.port });
+  return t(`launch.refusals.${refusal.go}`);
+}
+
+function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {
+  const { t } = useTranslation('factory');
+  const openBackendSettings = useOpenBackendSettings();
+  const { title, body } = antonRefusalText(refusal, t);
+  return <RefusalCard title={title} body={body}
+    action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
+}
+
 /* Why a launch started nothing, under the Start box or on the ask. */
 export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
@@ -276,6 +311,13 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
+  if (refusal.code === 'anton_too_old') return <AntonVersionRefusal refusal={refusal} />;
+  if (refusal.code === 'anton_start_unconfirmed') return (
+    <div role="status">
+      <p>{t('launch.refusals.anton_start_unconfirmed')}</p>
+      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
+    </div>
+  );
   const pending = (refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
     || (refusal.code === 'launch_failed' && refusal.reason === 'mindshub_cost_records_pending');
   if (pending || refusal.code === 'mindshub_unavailable') {
@@ -309,12 +351,16 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
   if (refusal.code === 'branch_refused') return null;
   let text: string;
-  if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
+  if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
+  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
     ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
   else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
   else text = t(`launch.refusals.${refusal.code}`, { agent });
+  /* Anton's own refusals stand until Anton or the Project changes, so a
+     Retry would only meet them again: another harness starts instead. */
+  const standing = refusal.code === 'anton_port_name_not_supported' || (refusal.code === 'go_refused' && isAntonReopenReason(refusal.go));
   return <RefusalCard title={t('launch.refusals.title', { agent })} body={text}
-    action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+    action={onRetry && !standing ? { label: t('launch.retry'), onClick: onRetry } : undefined} />;
 }

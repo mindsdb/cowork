@@ -62,11 +62,13 @@
     "idle": "Inactifs",
     "stopped": "Arrêtés",
     "ended": "Terminés",
-    "coordinator": "Coordinateur"
+    "coordinator": "Coordinateur",
+    "none": "Aucun élément de travail",
+    "openWorkItem": "Ouvrir l’élément de travail {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Ouvrir la coordination : {details}",
-    "open": "ouvert depuis {time}",
     "project": "Le projet {name}"
   },
   "row": {
@@ -80,16 +82,22 @@
     "deleteRecords": "Supprimer les enregistrements…",
     "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois arrêté)",
     "stop": "Arrêter",
-    "stopHint": "Écrit une note sur où il en est, puis s’arrête. Vous pouvez le reprendre à tout moment."
+    "stopHint": "Écrit une note sur où il en est, puis s’arrête. Vous pouvez le reprendre à tout moment.",
+    "signedOff": "Validé",
+    "sentBack": "Renvoyé"
   },
   "time": {
-    "waiting": "en attente depuis {time}",
-    "running": "en cours depuis {time}",
-    "idle": "inactif depuis {time}",
-    "stopped": "arrêté {day}",
-    "ended": "terminé {day}",
     "noNewsSince": "aucune nouvelle depuis {day}",
     "recordsDeleted": "enregistrements supprimés"
+  },
+  "state": {
+    "needs_you": "En attente de vous",
+    "working": "Au travail",
+    "waiting": "En attente",
+    "idle": "Inactif",
+    "stopped": "Arrêté",
+    "ended": "Terminé",
+    "failed": "Échec"
   },
   "line": {
     "codexMayRetry": "Échec de la requête au modèle, Codex peut réessayer",
@@ -139,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversation} other {# conversations}}",
     "servedBy": "servi par {models}",
     "unpriced": "{count, plural, one {# requête n’a pas de prix} other {# requêtes n’ont pas de prix}}",
+    "noCost": "{count, plural, one {# agent n’a pas de coût} other {# agents n’ont pas de coût}}",
     "unavailable": "coût indisponible"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# tentative précédente} other {# tentatives précédentes}}",
+    "name": "Tentative {number}",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir la tentative {number} de {agent}, en lecture seule",
+    "reasons": {
+      "sent_back": "Renvoyé avec une note",
+      "no_handoff": "Aucun passage de relais",
+      "run_again": "Relancé"
+    },
+    "note": "« {note} »",
+    "loadFailed": "Impossible de charger la raison de la fin de ces tentatives."
   },
   "end": {
     "title": "Terminer {name} ?",

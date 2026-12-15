@@ -1,8 +1,12 @@
-/* A work item's page in Linear's layout (WI-Linear-a4 and
-   WI-Linear-a-Activity on the Factory canvas): the main column with its
-   title row, view pills and body, and the right panel's cards. Every color is
+/* A work item's page in Linear's layout (WI-Linear-a6 and its Wide, Narrow,
+   Findings and Edit boards on the Factory canvas): the title row and the view
+   pills across the page, then two halves, the left with the view's body and
+   the right with what waits on you, the agents and the cards. Every color is
    a Cowork theme token or a Factory part token (parts/parts.css). Every left
-   edge in the main column sits on its 22px gutter. */
+   edge in the left half sits on its 22px gutter.
+
+   The page measures its own width, so a split pane under 900px draws one
+   column, as a narrow window does. */
 
 .factory-wi {
   display: flex;
@@ -10,6 +14,7 @@
   min-width: 0;
   min-height: 0;
   width: 100%;
+  container: factory-wi / inline-size;
 }
 .factory-wi__col {
   display: flex;
@@ -20,19 +25,22 @@
 }
 
 /* The title row: the title, then the ticket and the agent count in the
-   muted ink, then the state once, with its dot. */
+   muted ink, then the state once, with its dot, and its buttons at its end,
+   12px inside the column as WI-Linear-a5 draws them. The title field keeps
+   the gutter on both sides. */
 .factory-wi-title {
   display: flex;
   flex: none;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 14px 22px 4px;
+  padding: 14px 12px 4px 22px;
 }
 .factory-wi-title--editing {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
+  padding-right: 22px;
 }
 .factory-wi-title__heading {
   min-width: 0;
@@ -87,7 +95,23 @@
   font-size: 12px;
 }
 
-/* The main column's body under the pills: 18px down from the row's line. */
+/* The two halves under the pills, with the rule under the pills on their
+   top edge. */
+.factory-wi__halves {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+/* The left half: 50% of the page at every width, holding the views. */
+.factory-wi__left {
+  display: flex;
+  flex: 0 0 50%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* A view's body: 18px down from the pills' rule, scrolling on its own. */
 .factory-wi__main {
   display: flex;
   flex: 1;
@@ -96,57 +120,296 @@
   min-height: 0;
   overflow-y: auto;
   padding: 18px 22px;
-  border-top: 1px solid var(--line);
   outline: none;
 }
-/* Overview stays mounted while Activity shows, so its hidden panel needs
-   the display its own rule would otherwise override. */
+.factory-wi__main--overview {
+  gap: 6px;
+}
+/* Overview stays mounted while another view shows, so its hidden panel
+   needs the display its own rule would otherwise override. */
 .factory-wi__main[hidden] {
   display: none;
 }
+/* In Edit the Description card fills the half, down to its bottom, and the
+   Library's editor fills the card (WorkItemDescription's `fill`). In Read
+   the card is as tall as its text, and the half scrolls. */
+.factory-wi-description {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+.factory-wi-description[data-editing="true"] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.factory-wi-description[data-editing="true"] > .factory-panel-card {
+  flex: 1;
+  min-height: 0;
+}
+.factory-wi-description[data-editing="true"] .factory-panel-card__body:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* In Edit the editor's box starts 4px under the card's head, as the Edit
+   board draws it. The editor's save line and its notices sit above the box,
+   each a live region that is empty until it has something to say, and each
+   would still take the edit section's 8px gap. While empty they leave the
+   flow but stay in the page, so a screen reader still hears what they say
+   once they say it, and then they take their place again. */
+.factory-wi-description[data-editing="true"] .factory-panel-card__body section > span:has(> [aria-live]:empty:only-child),
+.factory-wi-description[data-editing="true"] .factory-panel-card__body section > [role="status"]:empty:not(:last-child) {
+  position: absolute;
+}
+/* A line's trailing spaces hang at its end, as the Edit board's source
+   shows them, so the two spaces of a Markdown hard break don't wrap onto a
+   line of their own and read as a blank line. CodeMirror's own wrapping
+   (break-spaces) wraps them; pre-wrap is the mode it falls back to. */
+.factory-wi-description[data-editing="true"] .cm-editor .cm-content.cm-lineWrapping {
+  white-space: pre-wrap;
+}
+/* The ticket's first heading sits 8px under the card's head, not the 20px
+   a heading takes under text (the a6 boards' `.dx h2:first-child`). */
+.factory-wi-description .markdown-content > .library-passage-heading:first-child > :is(h1, h2, h3) {
+  margin-top: 8px;
+}
+/* A checklist, as the a6 boards draw the ticket's acceptance criteria: no
+   bullets, each item 6px under the last, and its box 9px before its words,
+   which wrap under the words, not under the box. The box is 15px, with a
+   1.5px border in the chip's hover line and 4px corners, 3px down so it sits
+   on the first 21px line; a ticked box takes the accent with a check. */
+.factory-wi-description .contains-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 0;
+  list-style: none;
+}
+.factory-wi-description .task-list-item {
+  margin-top: 0;
+  list-style: none;
+}
+.factory-wi-description .task-list-item > .library-passage > :first-child {
+  position: relative;
+  padding-left: 24px;
+}
+.factory-wi-description .task-list-item input[type="checkbox"] {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1.5px solid var(--factory-line-hover);
+  border-radius: 4px;
+  background: none;
+  appearance: none;
+}
+.factory-wi-description .task-list-item input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2304202a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / 10px no-repeat;
+}
 
-/* The agents run edge to edge, under their group bars. */
+/* The right half: the rest of the page, on the panel surface, with its
+   cards 12px in. */
+.factory-wi__right {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+/* What waits on you, then the agents, 14px apart. */
+.factory-wi__top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 0;
+}
+.factory-wi__waits {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.factory-wi__waits:empty {
+  display: none;
+}
+/* The Findings card, then the cards, flow in their order into columns of
+   at least 360px, four at most, 6px apart; a card never breaks across two. */
+.factory-wi__cards {
+  flex: none;
+  columns: 360px 4;
+  column-gap: 6px;
+}
+.factory-wi__cards > * {
+  margin: 0 0 6px;
+  break-inside: avoid;
+}
+.factory-wi__cards > :last-child {
+  margin-bottom: 0;
+}
+.factory-wi__cards:empty {
+  display: none;
+}
+.factory-wi__details {
+  flex: none;
+}
+
+/* The agents run edge to edge across the right half, under their group bars. */
 .factory-wi-agents {
   display: flex;
   flex-direction: column;
-  margin: 0 -22px;
+  margin: 0 -12px;
+  container: factory-wi-agents / inline-size;
 }
-.factory-wi-agent,
-.factory-wi-finding {
+.factory-wi-agent {
   cursor: pointer;
 }
-.factory-wi-agent:hover,
-.factory-wi-finding:hover {
+.factory-wi-agent:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
-.factory-wi-agent:focus-visible,
-.factory-wi-finding:focus-visible {
+.factory-wi-agent:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* A finding sits under its writer, on a tree line from the writer's dot. */
-.factory-wi-finding {
-  position: relative;
-  padding-left: 48px;
-}
-.factory-wi-finding::before {
-  content: "";
-  position: absolute;
-  top: -6px;
-  left: 25px;
-  width: 13px;
-  height: 26px;
-  border-bottom: 1px solid var(--line-2);
-  border-left: 1px solid var(--line-2);
-  border-bottom-left-radius: 6px;
-}
-.factory-wi-finding__icon {
+/* The row's state, 132px wide before the time column, so it starts 228px
+   before the row's end on every row: --ink-2, and the warning ink while it
+   waits on you, as the title row's state is. */
+.factory-wi-agent__state {
   flex: none;
+  width: 132px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-agent__state[data-state="waiting"] {
+  color: var(--warning-text);
+}
+/* Under 660px of list, the chips move to a line of their own under the
+   name, past the dot's 7px and the 10px gap. */
+@container factory-wi-agents (width < 660px) {
+  .factory-row.factory-wi-agent {
+    height: auto;
+  }
+  .factory-wi-agent > .factory-row__line {
+    flex-wrap: wrap;
+    row-gap: 7px;
+    height: auto;
+    padding-top: 10px;
+    padding-bottom: 11px;
+  }
+  .factory-wi-agent .factory-row__chips {
+    flex: 0 0 100%;
+    order: 5;
+    padding-left: 17px;
+  }
+}
+
+/* The Findings card: a row per page, 40px tall and one link, with the
+   page glyph, the title on one line, and under it the agent that wrote it
+   and its date. Its hover fill reaches 6px past the text. The head's count
+   is 12px, as a group bar's is. */
+.factory-wi__cards .factory-panel-card__count {
+  font-size: 12px;
+}
+.factory-wi-findings {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.factory-wi-findings__row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 8px;
+  width: calc(100% + 12px);
+  height: 40px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.factory-wi-findings__row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.factory-wi-findings__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-wi-findings__icon {
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 2.5px;
   color: var(--ink-3);
 }
-.factory-wi-finding__title {
-  color: var(--ink-2);
-  font-size: 13.5px;
+.factory-wi-findings__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-findings__meta {
+  display: flex;
+  grid-column: 2;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.factory-wi-findings__writer {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-wi-findings__meta time {
+  flex: none;
+}
+
+/* Under 900px of page, one column that scrolls as one: what waits on you,
+   the view's body, the agents, the cards, then Details, on the left half's
+   gutter and surface. This block follows the rules it changes, so it wins
+   over them. */
+@container factory-wi (width < 900px) {
+  .factory-wi__halves {
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+    padding: 18px 22px;
+  }
+  .factory-wi__left,
+  .factory-wi__right,
+  .factory-wi__top {
+    display: contents;
+  }
+  .factory-wi__waits { order: 1; }
+  .factory-wi__main { order: 2; flex: none; overflow: visible; padding: 0; }
+  .factory-wi-agents { order: 3; margin: 0 -22px; }
+  .factory-wi__cards { order: 4; }
+  .factory-wi__details { order: 5; }
+  .factory-wi-description[data-editing="true"] { flex: none; }
 }
 
 .factory-wi-empty {
@@ -161,19 +424,6 @@
   gap: 8px;
 }
 
-/* The right panel: 440px of cards on the panel surface. */
-.factory-wi__panel {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 6px;
-  width: 440px;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px 12px;
-  border-left: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
-}
 /* Properties: a 78px label column and 24px rows. */
 .factory-wi-props {
   display: grid;
@@ -444,10 +694,15 @@
   padding: 0;
   list-style: none;
 }
+/* An entry is a grid, in the card as in the view: the icon, then the
+   words, with what an entry shows under its words (a description note's
+   quote, a comment's thread, the asks' cards) on its own row under them. */
 .factory-wi-event {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 6px;
   color: var(--ink-2);
   font-size: 12.5px;
   line-height: 1.45;
@@ -470,6 +725,23 @@
 .factory-wi-event__done {
   color: var(--ok);
 }
+/* A comment's mark, as WI-Linear-a-Activity draws it: the user's initials
+   on a --surface-3 disc in --ink-2 at weight 600. In the card it is 14px,
+   with the view's share of initials to disc (9.5 / 24). */
+.factory-wi-event__avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 5.54px;
+  font-weight: 600;
+  user-select: none;
+}
 .factory-wi-event__text {
   display: inline-flex;
   flex-wrap: wrap;
@@ -480,6 +752,12 @@
 .factory-wi-event__text b {
   color: var(--ink);
   font-weight: 500;
+}
+/* A draft PR's branch, as code at the page's code size; a long one wraps
+   anywhere in the side panel's card rather than overflow it. */
+.factory-wi-event__text code {
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .factory-wi-event__ago {
   color: var(--ink-3);
@@ -502,9 +780,20 @@
 }
 .factory-wi-event__more {
   display: flex;
+  grid-column: 2;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+/* A to-do comment's words, kept as the user wrote them, as the to-do's page
+   shows them (.factory-todo-comment__body). */
+.factory-wi-event__body {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .factory-wi-event__quote {
   overflow: hidden;
@@ -548,6 +837,12 @@
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface);
+}
+/* In the view, the avatar fills the 24px ring, over its border. */
+.factory-wi-events--full .factory-wi-event__avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
 }
 /* The view keeps each entry on one line: a long page title ends in an
    ellipsis before the time column. */

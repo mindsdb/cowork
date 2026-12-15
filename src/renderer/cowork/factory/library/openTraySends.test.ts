@@ -8,7 +8,8 @@ function send(id: string, state: TraySendState, more: Partial<TraySendRow> = {})
   return {
     send_id: id, page_id: 'pg', project_id: 'auth', session_id: 'build-1', agent_name: 'build-1', state, reason: null,
     note_count: 2, created_at: '2026-12-13T10:00:00Z', updated_at: '2026-12-13T10:00:00Z', read_at: null, answered_at: null,
-    resolved_at: null, reply: null, answered_version: null, closed: false, notes: [], ...more,
+    resolved_at: null, reply: null, answered_version: null, closed: false, notes: [], work_item_id: null, sent_notes: [],
+    sent_message: null, ...more,
   };
 }
 
@@ -42,7 +43,7 @@ describe('the window’s open tray sends', () => {
     await settle();
     expect(store.getState().map(row => row.state)).toEqual(['typed']);
     expect(followed.current?.kinds).toEqual(new Set([TRAY_SEND_CHANGED]));
-    followed.current!.onFrame({ kind: TRAY_SEND_CHANGED, sessionId: 'build-1', data: {} });
+    followed.current!.onFrame({ kind: TRAY_SEND_CHANGED, sessionId: 'build-1', workItemId: null, data: {} });
     await settle();
     expect(store.getState().map(row => row.state)).toEqual(['read']);
     expect(heard).toHaveBeenCalledTimes(2);

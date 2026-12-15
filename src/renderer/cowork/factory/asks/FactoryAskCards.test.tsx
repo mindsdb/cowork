@@ -638,7 +638,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar writes for an engine ask, in its own words', reason => {
+  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar’s EngineWithdrawal holds, in its own words', reason => {
     render(cards([{ ...engine, state: 'withdrawn', withdrawal_reason: reason }]));
     const status = screen.getByRole('article').querySelector('.factory-ask__line')?.textContent?.split(' · ').at(-1);
     expect(status).not.toBe(english.asks.states.withdrawn);
@@ -1118,6 +1118,41 @@ it.each<[string, Partial<FactoryAsk>]>([
   render(list([{ ...base, kind: 'plan_review', grant: null, opened_seq: 24, plan: 'Patch the retry loop', source: 'sidecar',
     handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, ...change }]));
   expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+});
+
+/* A Claude Code agent's own AskUserQuestion the Inbox can't answer: its
+   multi-select option label holds ", ". The sidecar keeps its questions for
+   display and leaves the answer to the agent's tab. */
+const checksQuestion = { text: 'Which checks run?', multi_select: true, is_other: false, options: choices('Lint, format', 'Unit tests') };
+const claudeTabQuestion = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+  ...base, kind: 'question', source: 'hook', harness: 'claude_code', grant: null, summary: 'AskUserQuestion',
+  questions: [checksQuestion], answerable_in: ['tab'], ...fields,
+});
+
+describe("a Claude Code question only its tab can answer", () => {
+  it('heads its card with the question, with Open Terminal and no answer, and its row reads the same', async () => {
+    const view = render(list([claudeTabQuestion()]));
+    expect(screen.getByRole('heading', { name: 'Which checks run?' })).toBeVisible();
+    expect(screen.queryByText('AskUserQuestion')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Lint, format/ })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+    view.rerender(<FactoryAskCards layout="rows" asks={[claudeTabQuestion()]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    expect(askRow(/^Question Which checks run\?$/)).toBeVisible();
+    expect(screen.queryByText('AskUserQuestion')).toBeNull();
+  });
+
+  it('says a question with no text, or none at all, asks in its Terminal, and draws no empty heading', () => {
+    const view = render(list([claudeTabQuestion({ questions: [{ ...checksQuestion, text: '' }] })]));
+    expect(screen.getByRole('heading', { name: 'Claude Code asks a question in its Terminal' })).toBeVisible();
+    for (const heading of screen.getAllByRole('heading')) expect(heading.textContent?.trim()).not.toBe('');
+    view.rerender(list([claudeTabQuestion({ questions: [] })]));
+    expect(screen.getByRole('heading', { name: 'Claude Code asks a question in its Terminal' })).toBeVisible();
+    expect(screen.queryByText('AskUserQuestion')).toBeNull();
+  });
 });
 
 describe('which Plan asks take Approve plan', () => {
@@ -1621,7 +1656,7 @@ describe('a History row', () => {
 
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Details / }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
   });
 
@@ -1633,6 +1668,16 @@ describe('a History row', () => {
     cleanup();
     chip({ ...hookQuestion, questions: [...hookQuestion.questions, { ...hookQuestion.questions[0], text: 'Which backoff?' }] });
     expect(screen.getByRole('listitem')).toHaveTextContent('2 questions');
+  });
+
+  it("names a Claude Code question its tab answered by its text, and one with no text as asked in its Terminal", () => {
+    chip(claudeTabQuestion({ state: 'answered_in_tab', closed_at: '2026-12-01T09:31:00Z' }));
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__question')).toHaveTextContent(/^Which checks run\?$/);
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('AskUserQuestion');
+    cleanup();
+    chip(claudeTabQuestion({ state: 'answered_in_tab', closed_at: '2026-12-01T09:31:00Z', questions: [] }));
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__question'))
+      .toHaveTextContent(/^Claude Code asks a question in its Terminal$/);
   });
 
   it.each([

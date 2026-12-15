@@ -1,4 +1,4 @@
-import { MODEL_ROUTER_ID, isModelLocked, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
+import { MODEL_ROUTER_ID, isModelLocked, isModelZdrRestricted, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
 import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
 import { effortLabel, effortLevelsFor, resolveEffort } from '../code/reasoning';
 import { offersBilling } from './billingLinks';
@@ -149,6 +149,38 @@ export function offeredModelId(
 ): string | null {
   if (!modelId || modelId === MODEL_ROUTER_ID) return modelId || null;
   return offered.some((model) => model.id === modelId) ? modelId : MODEL_ROUTER_ID;
+}
+
+/** What MindsHub says about each model, as settings hold it. */
+export interface ModelAvailability {
+  modelEnabled?: Record<string, boolean>;
+  modelDisabledReasons?: Record<string, ModelDisabledReason>;
+}
+
+/** Whether zero data retention now rules out the pick `modelId`. */
+export function zdrBlockedPick(modelId: string | null | undefined, { modelEnabled = {}, modelDisabledReasons = {} }: ModelAvailability): boolean {
+  return Boolean(modelId) && isModelZdrRestricted(modelEnabled, modelDisabledReasons, modelId as string);
+}
+
+/**
+ * What a composer shows for its pick: Model Router (`router`) while ZDR rules the pick out, as the
+ * send does, so the picker matches what's sent. The pick itself is kept, and shows again once ZDR is off.
+ */
+export function shownModelPick<T extends { id: string }, R>(picked: T | null | undefined, availability: ModelAvailability, router: R): T | R | null | undefined {
+  return picked && zdrBlockedPick(picked.id, availability) ? router : picked;
+}
+
+/**
+ * The model a question sends. A pick zero data retention now rules out becomes MODEL_ROUTER_ID,
+ * so a pinned model isn't refused again once settings report it blocked; otherwise the operator's
+ * picker decides (offeredModelId), and with no picker the pick goes as it is.
+ */
+export function sendableModelPick(
+  modelId: string | null | undefined,
+  { pickerMode, models = [], ...availability }: ModelAvailability & { pickerMode: string; models?: ModelPickerSource[] },
+): string | null {
+  if (zdrBlockedPick(modelId, availability)) return MODEL_ROUTER_ID;
+  return pickerMode === 'off' ? (modelId ?? null) : offeredModelId(modelId, offeredModels(models, availability.modelEnabled));
 }
 
 

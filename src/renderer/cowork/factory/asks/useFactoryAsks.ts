@@ -18,16 +18,17 @@ import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
-import { record } from '../health/parseHelpers';
-import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { MalformedBody, record } from '../health/parseHelpers';
+import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
+import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isHookPlan, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -102,7 +103,9 @@ export class AskAnswerRefused extends Error {
 }
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
-    throws an Error whose message is the body's reason or detail. A Start that
+    throws an Error whose message is the body's reason or detail. A refused
+    change card answer throws AskAnswerRefused, whose `bodyReason` is
+    CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
@@ -122,7 +125,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        go no longer holds, such as an engine pick whose Code Project's mode
        changed since the card showed it; any other answer's detail names a
        refusal the card acts on, such as `unsupported_start_proposal`. */
-    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
     if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
@@ -214,6 +217,8 @@ interface FactoryEventFrame {
    *  the frame names none. A body can name an ID the store has since
    *  rewritten, so readers take this one. */
   work_item_id: string | null;
+  /** The session the event belongs to; null when the frame names none. */
+  session_id: string | null;
   /** The event's producer; null when the frame names none, or one this build doesn't know. */
   source: FactoryEventSource | null;
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
@@ -226,12 +231,13 @@ interface FactoryEventFrame {
 function parseEventFrame(message: string): FactoryEventFrame | null {
   try {
     const frame = record(JSON.parse(message));
-    const { kind, seq, project_id: project, work_item_id: workItem, at } = frame;
+    const { kind, seq, project_id: project, work_item_id: workItem, session_id: session, at } = frame;
     if (typeof kind !== 'string' || typeof seq !== 'number' || !Number.isSafeInteger(seq)) return null;
     return {
       kind, seq, data: record(frame.data),
       project_id: typeof project === 'string' ? project : null,
       work_item_id: typeof workItem === 'string' ? workItem : null,
+      session_id: typeof session === 'string' ? session : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
     };
@@ -279,6 +285,18 @@ function isAskKind(value: unknown): value is AskKind {
   return typeof value === 'string' && askKinds.has(value);
 }
 
+/* The questions an opening's preview carries, read as the snapshot reads
+   them, so History words a Claude Code agent's own question from its text.
+   A preview the stream cut to another shape carries none. */
+function previewQuestions(value: unknown): AskQuestion[] {
+  try {
+    return askQuestions(value);
+  } catch (error) {
+    if (error instanceof MalformedBody) return [];
+    throw error;
+  }
+}
+
 /** A short-lived opening may never appear in a snapshot. Keep its historical
  * label for a later close. Only a snapshot can supply an actionable card. */
 function openingPreview({ project_id: project, work_item_id: workItem, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
@@ -295,7 +313,7 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
       || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
-    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    questions: previewQuestions(data.questions), grant: null, secret: data.secret === true, answerable_in: [],
     sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
     repeatedly_asking_until: null, queue_blocked: false,
     /* A page question's opening names its page and item but not the page's
@@ -331,7 +349,11 @@ interface FactoryAsksOptions {
  * any other but a model request's telemetry or a tray send's change
  * (IGNORED_FRAME_KINDS), and a
  * store that another one replaced, so a view that reads more than asks reads
- * again with no stream of its own. */
+ * again with no stream of its own. `live` is true while the view follows an
+ * open stream and has read the store since it opened, the state an answer
+ * needs. `workItemChanges` counts the frames that name each work item, a
+ * tray send's and a comment's included, but not a model request's telemetry
+ * (WorkItemFrameCounter). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
@@ -343,6 +365,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
+  const [live, setLive] = useState(false);
+  const [workItemChanges] = useState(() => new WorkItemFrameCounter());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
@@ -369,6 +393,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     setAsks([]);
     setError(false);
     setLoading(store.enabled);
+    setLive(false);
   }
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
@@ -408,6 +433,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let epoch: number | undefined;
     let lastSeq: number | undefined;
     let lastAskSeq = 0;
+    /* Each session's work item, as the last snapshot names it, for a frame
+       that names its session but no work item. A session that joined a work
+       item since that snapshot is known by the frame that named both, until
+       a snapshot lists it; the store's next epoch forgets those. */
+    let sessionItems = new Map<string, string>();
+    const joinedItems = new Map<string, string>();
     /* Keep the card when its resolution arrives on the stream. Snapshots can
        also restore recently expired MCP questions after the window reopens. */
     const seen = new Map<string, FactoryAsk>();
@@ -433,6 +464,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     movedOn.current = new Set();
     antonSent.current = new Map();
     synchronized.current = false;
+
+    /* `synchronized` for the answers, which read it at click time, and
+       `live` for the views. */
+    function synchronize(value: boolean) {
+      synchronized.current = value;
+      setLive(value);
+    }
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
       map.set(askProjectionKey(ask), ask);
@@ -508,7 +546,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       stream = undefined;
       openedStream = undefined;
       if (synchronized.current) setSyncedAt(Date.now());
-      synchronized.current = false;
+      synchronize(false);
       if (signal.aborted) return;
       show();
       setError(true);
@@ -561,15 +599,19 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         }
         if (lastSeq !== undefined && frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
+        const session = frame.session_id;
+        if (session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
+        const workItem = frame.work_item_id ?? (session === null ? undefined : sessionItems.get(session) ?? joinedItems.get(session));
+        if (workItem) workItemChanges.count(workItem, frame.kind);
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          /* A text send record changes no Inbox row, and its views follow it
-             themselves. A tray send changes one only once answered: it
-             marks its work item New (`new_line` in cowork-server's
-             cowork/factory/inbox_new.py). A settled request changes only
-             costs, so it reads only while a view shows them, and at most
-             once per INBOX_USAGE_READ_MS. */
-          if (frame.kind === 'send_record.changed') return;
+          /* A text send record and a to-do's comment change no Inbox row,
+             and their views follow them themselves. A tray send changes one
+             only once answered: it marks its work item New (`new_line` in
+             cowork-server's cowork/factory/inbox_new.py). A settled request
+             changes only costs, so it reads only while a view shows them,
+             and at most once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
@@ -664,13 +706,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             stream?.close();
             stream = undefined;
             openedStream = undefined;
-            synchronized.current = false;
+            synchronize(false);
             lastAskSeq = 0;
             lastDeadline = 0;
             lastSeq = undefined;
+            joinedItems.clear();
           }
           epoch = snapshot.epoch;
           setSnapshot(snapshot);
+          sessionItems = new Map(snapshot.sessions.flatMap(row => (row.work_item_id ? [[row.session_id, row.work_item_id]] : [])));
           if (filesChanged) {
             filesChanged = false;
             setFileRead(read => read + 1);
@@ -696,6 +740,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
               recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
             }
           }
+          /* An answered change card shows its rows' results, and its Undo
+             while the field holds the applied value, in a window opened
+             after the answer too. */
+          for (const card of snapshot.recent_change_cards ?? []) recentHistory.set(askProjectionKey(card), card);
           const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
           for (const [rowKey, row] of seen) {
             if (!openKeys.has(rowKey)) {
@@ -718,7 +766,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           }
           scheduleRefresh(snapshot.open_asks);
           if (connection && connection === openedStream) {
-            synchronized.current = true;
+            synchronize(true);
             setSyncedAt(Date.now());
             setError(false);
           }
@@ -788,7 +836,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         showPending.current = () => {};
       }
     };
-  }, [store]);
+  }, [store, workItemChanges]);
 
   /* Plan input that the send queue gives back unsent becomes its plan's
      note, whichever view of the window answered the plan. */
@@ -861,7 +909,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -899,7 +947,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
@@ -960,5 +1008,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
-  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage };
+  return {
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage, live,
+    epoch: snapshot?.epoch, workItemChanges,
+  };
 }

@@ -3,26 +3,21 @@ import { stateLabel } from './inboxLabels';
  * The Inbox's groups in the side bar: the .env notice, the updates line, and
  * the four groups of open work items, each with its count and a fold. The
  * side bar's own Inbox row, above them, opens every work item in the main
- * area. The work item in view is marked and expanded, with its agents and its
- * newest findings, so the side bar shows where the user is.
+ * area. The work item in view is marked, so the side bar shows where the
+ * user is. Its agents and findings show on its page, not here.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Book } from 'lucide-react';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
-import { StatusDot } from '../../components/collection';
 import { askAgentRow, askCardHeading } from '../asks/askHeading';
-import { Icon } from '../../components/ui/Icon';
 import Menu from '../../components/ui/Menu';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { agentTitle, stateLine } from '../agents/agentsLabels';
-import { useLibraryPages } from '../library/useLibraryPages';
+import { stateLine } from '../agents/agentsLabels';
 import type { OpenOptions, WorkspaceRoute } from '../workspace/workspaceModel';
-import { agentTone } from './WorkItemAgents';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
 import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
@@ -75,9 +70,6 @@ export interface SideBarSelection {
   pageId?: string;
 }
 
-/* The findings an expanded work item lists before "Show all". */
-const FINDINGS_SHOWN = 3;
-
 /* ⌘-click, or Ctrl-click off macOS, opens in the other pane. */
 function opensInOtherPane(event: MouseEvent) {
   return usesMacShortcuts() ? event.metaKey : event.ctrlKey;
@@ -86,54 +78,8 @@ function opensInOtherPane(event: MouseEvent) {
 type Open = (route: WorkspaceRoute, options?: OpenOptions) => void;
 type SplitMenu = (route: WorkspaceRoute) => (event: MouseEvent<HTMLElement>) => void;
 
-/* The selected work item's agents, then its newest findings: the Library
-   pages written for it. "Show all" opens the Library list filtered to it. */
-function ItemViews({ entry, selection, online, onOpen, splitMenu }: {
-  entry: InboxEntry; selection: SideBarSelection; online: boolean; onOpen: Open; splitMenu: SplitMenu;
-}) {
-  const { t } = useTranslation('factoryInbox');
-  const { t: agentsT } = useTranslation('factoryAgents');
-  const { item } = entry;
-  const { pages } = useLibraryPages(item.project_id, online);
-  const findings = pages.filter(page => page.work_item_id === item.id)
-    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
-  const open = (route: WorkspaceRoute) => (event: MouseEvent) => onOpen(route, { otherPane: opensInOtherPane(event) });
-  return <>
-    {entry.agents.length > 0 && <div role="group" aria-label={t('sidebar.agentsOn', { title: item.title })} className="factory-sidebar__subrows">
-      {entry.agents.map(agent => {
-        const route: WorkspaceRoute = { kind: 'agent', id: agent.session_id };
-        const here = selection.agentId === agent.session_id;
-        /* Lowercase, since the state follows the agent's name, as in "Build needs you". */
-        const state = agent.state ? t('sideBarAgentStates.' + agent.state) : agentsT('groups.' + agent.group);
-        return <button key={agent.session_id} type="button" className="factory-sidebar__subrow"
-          aria-current={here ? 'page' : undefined} onClick={open(route)} onContextMenu={splitMenu(route)}>
-          <StatusDot tone={agentTone(agent)} />
-          <span className="factory-sidebar__subrow-title">{agentTitle(t, agent)}</span>
-          <span className="factory-sidebar__subrow-state">{state}</span>
-        </button>;
-      })}
-    </div>}
-    {findings.length > 0 && <div role="group" aria-label={t('sidebar.findingsFrom', { title: item.title })} className="factory-sidebar__subrows">
-      <span className="factory-sidebar__findings-label" aria-hidden="true">{t('sidebar.findings')}<span className="tabular-nums">{findings.length}</span></span>
-      {findings.slice(0, FINDINGS_SHOWN).map(page => {
-        const route: WorkspaceRoute = { kind: 'page', id: page.page_id, workItemId: item.id };
-        return <button key={page.page_id} type="button" className="factory-sidebar__subrow"
-          aria-current={selection.pageId === page.page_id ? 'page' : undefined} onClick={open(route)} onContextMenu={splitMenu(route)}>
-          <Icon of={Book} size={12} />
-          <span className="factory-sidebar__subrow-title">{page.title}</span>
-        </button>;
-      })}
-      {findings.length > FINDINGS_SHOWN && (() => {
-        const route: WorkspaceRoute = { kind: 'library', projectId: item.project_id, workItemId: item.id };
-        return <button type="button" className="factory-sidebar__subrow factory-sidebar__show-all"
-          onClick={open(route)} onContextMenu={splitMenu(route)}>{t('sidebar.showAll')}</button>;
-      })()}
-    </div>}
-  </>;
-}
-
-function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, keys }: {
-  entry: InboxEntry; now: number; selection: SideBarSelection | null; online: boolean; onOpen?: Open; onOpenItem: () => void;
+function Row({ entry, now, selection, onOpen, onOpenItem, splitMenu, keys }: {
+  entry: InboxEntry; now: number; selection: SideBarSelection | null; onOpen?: Open; onOpenItem: () => void;
   splitMenu: SplitMenu; keys?: WorkItemListKeys;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
@@ -173,7 +119,6 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
         </span>
       </span>
     </button>
-    {selection && onOpen && <ItemViews entry={entry} selection={selection} online={online} onOpen={onOpen} splitMenu={splitMenu} />}
   </li>;
 }
 
@@ -187,12 +132,10 @@ interface InboxSidebarSectionProps {
   notificationsUnavailable?: boolean;
   /* Start work's shortcut, once the Start box is on the build: the empty line then says how to start one. */
   startShortcut?: string;
-  /* Where the active view is. Its work item is marked and expanded. */
+  /* Where the active view is. Its work item is marked. */
   selection?: SideBarSelection;
   /* Opens a view in the active pane, or with otherPane in the other. Absent, a row opens through the Inbox alone. */
   onOpen?: Open;
-  /* Whether Cowork's service answers, so the expanded work item can list its findings. */
-  online?: boolean;
 }
 
 export function InboxSidebarSection(props: InboxSidebarSectionProps) {
@@ -201,7 +144,7 @@ export function InboxSidebarSection(props: InboxSidebarSectionProps) {
 }
 
 function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, keysActive, startShortcut,
-  selection, onOpen, online = true }: InboxSidebarSectionProps) {
+  selection, onOpen }: InboxSidebarSectionProps) {
   const { t } = useTranslation('factoryInbox');
   /* A right-click on a row offers to open it in split view. */
   const [splitTarget, setSplitTarget] = useState<{ route: WorkspaceRoute; anchor: Element } | null>(null);
@@ -290,8 +233,8 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         </div>
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
-            selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null} online={online}
-            onOpen={onOpen} splitMenu={splitMenu} onOpenItem={() => inbox.showItem(entry.item.id)} />)}
+            selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null}
+            onOpen={onOpen} splitMenu={splitMenu} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
         </ul>}
       </div>;
     })}

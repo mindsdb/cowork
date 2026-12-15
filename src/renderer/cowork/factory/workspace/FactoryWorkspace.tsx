@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { ChevronLeft, ChevronRight, Columns2, Folder, MoreHorizontal, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
-import StatusDot from '../../components/collection/StatusDot';
+import { StatusDot } from '../../components/collection/StatusDot';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Kbd from '../../components/ui/Kbd';
 import { useToastManager } from '../../components/ui/Toast';
@@ -325,7 +325,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   };
   const slot = (route: WorkspaceRoute, context: ViewRenderContext): ReactNode => {
     if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
-    return <FactoryStartColumn title={t('workspace.welcomeTitle')} lead={t('workspace.welcomeLead')}>{startBox}</FactoryStartColumn>;
+    return <FactoryStartColumn title={t('workspace.welcomeTitle')}>{startBox}</FactoryStartColumn>;
   };
   const splitLabel = t('workspace.splitRight');
   const closeLabel = t('workspace.closeSplit');

@@ -8,7 +8,10 @@ import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
+import { hookQuestionHeading } from './askHeading';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { agent, draftPrAsk, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -368,6 +371,38 @@ it('sends once across two mounted views, updates both cards and preserves unrela
   expect(vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
 });
 
+it("sends a draft PR ask's Allow once once across two mounted views, as the decision alone, and shows the answer on both", async () => {
+  const draft = draftPrAsk('draft-1', { session_id: 's1', opened_at: '2026-12-02T11:00:00Z' });
+  let current = snapshot([draft]);
+  let deliver: (response: Response) => void = () => {};
+  vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+    if (init?.method === 'POST') return new Promise<Response>(resolve => { deliver = resolve; });
+    return json(current);
+  });
+  function Views() {
+    const { asks, answer } = useFactoryAsks('one');
+    return <><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /></>;
+  }
+  render(<Views />);
+  await openStream();
+  const [first, second] = await screen.findAllByRole('button', { name: 'Allow once' });
+  fireEvent.click(first);
+  expect(second).toBeDisabled();
+  for (const deny of screen.getAllByRole('button', { name: 'Deny' })) expect(deny).toBeDisabled();
+  fireEvent.click(second);
+  const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(String(posts[0][0])).toBe('http://localhost/api/v1/factory/asks/draft-1/answer');
+  expect(JSON.parse(String(posts[0][1]?.body))).toStrictEqual({ decision: 'allow_once' });
+  current = snapshot([{ ...draft, sent_at: draft.opened_at }]);
+  await act(async () => { deliver(json({ ask_id: draft.ask_id, state: 'open', sent_at: draft.opened_at })); });
+  expect(screen.getAllByText(/· Sent$/)).toHaveLength(2);
+  current = snapshot([], 13);
+  await act(async () => { Stream.instances[0].frame('ask.answered', { ask_id: draft.ask_id, answered_in: 'inbox', decision: 'allow_once' }); });
+  expect(screen.getAllByText(/· Allowed once by you$/)).toHaveLength(2);
+  expect(screen.getAllByText('Fix the flaky login test')).toHaveLength(2);
+});
+
 it('counts each open of the event stream, a replacement stream after an error too', async () => {
   vi.useFakeTimers();
   vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
@@ -466,6 +501,73 @@ it("tells a view of no tray send's change, and the Inbox reads nothing for it", 
   expect(moved).toHaveBeenCalledOnce();
 });
 
+describe("the stream's state a work item's page follows", () => {
+  it('is live only while the stream is open and read since it opened, and names the store epoch', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
+    expect(view.result.current).toMatchObject({ live: false, epoch: 7 });
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    vi.useFakeTimers();
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(view.result.current.live).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    vi.useRealTimers();
+    expect(view.result.current.live).toBe(false);
+    await openStream(1);
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+  });
+
+  it("counts each frame that names a work item, by its own ID or its session's, a tray send's and a comment's too, but no model request", async () => {
+    const item = workItemUuid(1);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const heard = vi.fn();
+    changes.subscribe(heard);
+    const stream = Stream.instances[0];
+    act(() => {
+      stream.frame('stopped', {}, 13, { work_item_id: item });
+      stream.frame('turn.started', {}, 14, { session_id: 's9' });
+      stream.frame('tray_send.changed', { send_id: 'snd_1', page_id: 'pg_1' }, 15, { work_item_id: item, session_id: 's9' });
+      stream.frame('usage.request', {}, 16, { work_item_id: item });
+      stream.frame('mail.sent', {}, 17, { session_id: 'another' });
+      stream.frame('work_item.comment_added', { comment_id: 'c1' }, 18, { work_item_id: item });
+      stream.frame('stopped', {}, 15, { work_item_id: item });
+    });
+    expect(changes.of(item)).toEqual({ events: 4, sends: 1, chat: 1, comments: 1 });
+    expect(changes.of(workItemUuid(2))).toEqual({ events: 0, sends: 0, chat: 0, comments: 0 });
+    expect(heard).toHaveBeenCalledTimes(4);
+    expect(view.result.current.workItemChanges).toBe(changes);
+  });
+
+  /* A launch's own frames name its work item; a later frame of the session
+     may name none before the next snapshot lists the session. */
+  it("counts a frame of a session that joined a work item after the last snapshot, by the frame that named both", async () => {
+    const item = workItemUuid(1);
+    const other = workItemUuid(2);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const stream = Stream.instances[0];
+    act(() => {
+      stream.frame('stopped', {}, 13, { session_id: 'new' });
+      stream.frame('session.launching', {}, 14, { session_id: 'new', work_item_id: other });
+      stream.frame('stopped', {}, 15, { session_id: 'new' });
+      /* The snapshot's own session keeps its work item. */
+      stream.frame('mail.sent', {}, 16, { session_id: 's9', work_item_id: other });
+      stream.frame('stopped', {}, 17, { session_id: 's9' });
+    });
+    expect(changes.of(other)).toEqual({ events: 3, sends: 0, chat: 0, comments: 0 });
+    expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
+  });
+});
+
 it("reads a refused answer's status and detail", async () => {
   const body = { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null } as const;
   vi.mocked(authFetch).mockResolvedValueOnce(json({ detail: 'unsupported_start_proposal' }, 422));
@@ -483,6 +585,14 @@ it("reads a refused rule answer's reason, not a proposal's detail", async () => 
     await expect(refused).rejects.toThrow('quote_changed');
     await expect(refused).rejects.not.toBeInstanceOf(AskAnswerRefused);
   }
+});
+
+it("reads a refused change card answer's reason, so the card can draw itself again", async () => {
+  const body = { items: [{ index: 0, apply: true }] };
+  vi.mocked(authFetch).mockResolvedValueOnce(json({ reason: 'card_changed' }, 409));
+  const refused = postFactoryAnswer('change-1', body, new AbortController().signal);
+  await expect(refused).rejects.toBeInstanceOf(AskAnswerRefused);
+  await expect(refused).rejects.toMatchObject({ status: 409, bodyReason: 'card_changed' });
 });
 
 it('accepts refreshed ask data when unrelated stream traffic passes the snapshot cursor', async () => {
@@ -586,6 +696,33 @@ it('retains a replayed opening that closes before the snapshot can contain it', 
     ask_id: open.ask_id, project_id: open.project_id, summary: open.summary,
     kind: 'permission', state: 'answered_in_tab', answerable_in: [],
   });
+});
+
+/* A Claude Code agent's own question that its tab answered before any
+   snapshot listed it keeps the questions its opening carried, so History
+   words it by its text, not by AskUserQuestion, its summary. A question the
+   stream cut out of shape reads as none. */
+it("keeps a Claude Code question's text from its opening when its tab answers it before any snapshot lists it", async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([])));
+  const view = renderHook(() => useFactoryAsks('one'));
+  await openStream();
+  fetch.mockImplementation(async () => json(snapshot([], 16)));
+  const stream = Stream.instances[0];
+  const checks = { text: 'Which checks run?', multi_select: true, is_other: false,
+    options: [{ label: 'Lint, format', description: null }, { label: 'Unit tests', description: null }] };
+  const question = { ...open, kind: 'question', harness: 'claude_code', grant: null, summary: 'AskUserQuestion', answerable_in: ['tab'] };
+  await act(async () => {
+    stream.frame('ask.opened', { ...question, questions: [checks] }, 13, { source: 'hook' });
+    stream.frame('ask.answered', { ask_id: open.ask_id, opened_seq: 13, answered_in: 'tab' }, 14);
+    stream.frame('ask.opened', { ...question, ask_id: 'ask/2', questions: [{ text: 'Which checks run?' }] }, 15, { source: 'hook' });
+    stream.frame('ask.answered', { ask_id: 'ask/2', opened_seq: 15, answered_in: 'tab' }, 16);
+  });
+  const t = sharedTranslator('factory');
+  const closed = (askId: string) => view.result.current.asks.find(row => row.ask_id === askId)!;
+  expect(closed(open.ask_id)).toMatchObject({ state: 'answered_in_tab', source: 'hook', questions: [checks] });
+  expect(hookQuestionHeading(closed(open.ask_id), t)).toBe('Which checks run?');
+  expect(closed('ask/2')).toMatchObject({ state: 'answered_in_tab', questions: [] });
+  expect(hookQuestionHeading(closed('ask/2'), t)).toBe('Claude Code asks a question in its Terminal');
 });
 
 /* A replayed opening's body is history: it can name an ID the store has

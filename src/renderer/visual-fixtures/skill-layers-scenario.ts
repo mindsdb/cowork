@@ -1,0 +1,126 @@
+/*
+ * The ENG-5314 boards' scenario, for the fixtures that draw a skill's layer:
+ * the projects auth and billing. The team source factory-skills is switched
+ * on for auth and gives it kickoff-ticket. The user's own feature replaces
+ * the built-in everywhere, and their own kickoff-ticket is limited to
+ * billing. The organization manages security, and every other Factory skill
+ * is Built-in. The winners and the Project ids are skillLayerFixtures'. The
+ * routes answer the skill layer read, the source update read, and Code's
+ * skill library and its refresh, as a desktop sidecar on this build's
+ * Factory API would. All data is synthetic.
+ */
+import {
+  FACTORY_SKILL_LAYERS_PATH, skillSourceUpdatePath,
+  type FactorySkillLayers, type SkillLayerAnswer, type SkillLayerState, type SkillLayerWinner, type SkillSourceUpdate,
+} from '../../shared/factory-contract';
+import type { SkillLibraryDocument, SkillLibraryItem, SkillLibraryPage, SkillLibrarySource } from '../cowork/code/api';
+import { FACTORY_API_MARKERS, FACTORY_VERSION_PATH } from '../cowork/factory/factoryVersion';
+import {
+  AGENT_SKILLS, AUTH_PROJECT_ID, BILLING_PROJECT_ID, BUILT_IN, FACTORY_SKILL_SLUGS, KIND_SKILLS, MANAGED, TEAM, YOURS,
+} from '../cowork/factory/skills/skillLayerFixtures';
+
+export { AUTH_PROJECT_ID, BILLING_PROJECT_ID };
+
+export const AUTH = { id: AUTH_PROJECT_ID, name: 'auth' } as const;
+export const BILLING = { id: BILLING_PROJECT_ID, name: 'billing' } as const;
+
+/* Every Factory skill on its built-in, with `winners` in their place. */
+function answer(project: { id: string; name: string } | null, winners: Readonly<Record<string, SkillLayerState>>): SkillLayerAnswer {
+  return {
+    project_id: project?.id ?? null, project_name: project?.name ?? null, error: null,
+    skills: Object.fromEntries(FACTORY_SKILL_SLUGS.map((slug) => [slug, winners[slug] ?? BUILT_IN])),
+  };
+}
+
+const APPLIED = '3f2a91c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6';
+const FETCHED = '8c04d7e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7';
+
+/* factory-skills after the check on open found an update. */
+export const FACTORY_SKILLS_SOURCE: SkillLibrarySource = {
+  id: 'src_3f9a1c2e', name: 'factory-skills', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
+  current_revision: APPLIED, available_revision: FETCHED, update_available: true, last_checked_at: '2026-12-13T09:00:00Z',
+  item_count: 2, enabled_project_count: 1, diff: ' kickoff-ticket/SKILL.md | 5 +++--', error: null,
+};
+
+/* A team skill from factory-skills, as auth's kickoff-ticket wins, at
+   skillLayerFixtures' TEAM version. */
+const FROM_FACTORY_SKILLS: SkillLayerWinner = {
+  state: 'resolved', layer: 'team', source_id: FACTORY_SKILLS_SOURCE.id, source_name: FACTORY_SKILLS_SOURCE.name,
+  version: TEAM.version, replaced: TEAM.replaced,
+};
+
+/* A new Project gets the user's own feature and the organization's security. */
+const EVERYWHERE = { feature: YOURS, security: MANAGED };
+
+export const SCENARIO_LAYERS: FactorySkillLayers = {
+  kinds: KIND_SKILLS,
+  agents: AGENT_SKILLS,
+  default: answer(null, EVERYWHERE),
+  projects: [
+    answer(AUTH, { ...EVERYWHERE, 'kickoff-ticket': FROM_FACTORY_SKILLS }),
+    answer(BILLING, { ...EVERYWHERE, 'kickoff-ticket': YOURS }),
+  ],
+};
+
+/* The read's answer for one Project, or with null for every Project. */
+function layersFor(projectId: string | null): FactorySkillLayers {
+  if (projectId === null) return SCENARIO_LAYERS;
+  return { ...SCENARIO_LAYERS, projects: SCENARIO_LAYERS.projects.filter((project) => project.project_id === projectId) };
+}
+
+function teamItem(name: string, description: string, enabledIn: readonly string[]): SkillLibraryItem {
+  return {
+    id: `${FACTORY_SKILLS_SOURCE.id}:${name}/SKILL.md`, kind: 'skill', name, description, origin: 'team',
+    source_id: FACTORY_SKILLS_SOURCE.id, source_name: FACTORY_SKILLS_SOURCE.name, path: `${name}/SKILL.md`,
+    enabled: enabledIn.length > 0, enabled_project_ids: [...enabledIn],
+  };
+}
+
+const KICKOFF_DESCRIPTION = 'Build a planned work item in its own worktree, commit as it goes, open the PR, and report what changed.';
+export const KICKOFF_ITEM = teamItem('kickoff-ticket', KICKOFF_DESCRIPTION, [AUTH_PROJECT_ID]);
+const RELEASE_NOTES_ITEM = teamItem('release-notes', 'Draft the release notes from the merged PRs since the last tag.', []);
+
+/* auth's saved switches: kickoff-ticket on, release-notes off. */
+export const AUTH_SKILL_SOURCES = [{ source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path] }];
+
+const LIBRARY: SkillLibraryPage = { sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM] };
+
+const KICKOFF_DOCUMENT: SkillLibraryDocument = {
+  item: KICKOFF_ITEM, files: [KICKOFF_ITEM.path], selected_path: KICKOFF_ITEM.path,
+  content: `---\nname: kickoff-ticket\ndescription: ${KICKOFF_DESCRIPTION}\n---\n## Steps\n\nPicks, Plan, Code, Your sign-off.\n`,
+};
+
+const PATCH = [
+  'diff --git a/kickoff-ticket/SKILL.md b/kickoff-ticket/SKILL.md',
+  'index 3f2a91c..8c04d7e 100644',
+  '--- a/kickoff-ticket/SKILL.md',
+  '+++ b/kickoff-ticket/SKILL.md',
+  '@@ -14,4 +14,5 @@ ## Before you open a PR',
+  ' 1. Rebase on the base branch and resolve any conflicts.',
+  '-2. Run the unit tests for the files you changed.',
+  '-3. Open the PR as a draft.',
+  '+2. Run the auth tests with `make test-auth` and fix every failure.',
+  '+3. Run the unit tests for the files you changed.',
+  '+4. Open the PR as a draft, with the test summary in its body.',
+  ' Never push to the base branch.',
+  '',
+].join('\n');
+
+const SOURCE_UPDATE: SkillSourceUpdate = {
+  source_id: FACTORY_SKILLS_SOURCE.id, name: FACTORY_SKILLS_SOURCE.name,
+  applied_revision: APPLIED, available_revision: FETCHED, patch: PATCH, truncated: false,
+};
+
+/* The body a scenario route answers `url` with, or undefined for a path the
+   scenario doesn't serve. The check on open answers the source as it stands,
+   so the update stays available. */
+export function skillLayerRoute(url: URL): unknown {
+  const path = url.pathname;
+  if (path.endsWith(FACTORY_VERSION_PATH)) return { factory_api_version: '0123456789ab', factory_api_markers: FACTORY_API_MARKERS };
+  if (path.endsWith(FACTORY_SKILL_LAYERS_PATH)) return layersFor(url.searchParams.get('project_id'));
+  if (path.endsWith(skillSourceUpdatePath(FACTORY_SKILLS_SOURCE.id))) return SOURCE_UPDATE;
+  if (path.endsWith(`/coding/skills/sources/${FACTORY_SKILLS_SOURCE.id}/refresh`)) return FACTORY_SKILLS_SOURCE;
+  if (path.endsWith('/coding/skills/library/content') && url.searchParams.get('itemId') === KICKOFF_ITEM.id) return KICKOFF_DOCUMENT;
+  if (path.endsWith('/coding/skills/library')) return LIBRARY;
+  return undefined;
+}

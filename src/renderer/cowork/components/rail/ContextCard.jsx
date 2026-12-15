@@ -34,6 +34,7 @@ import * as host from '../../../platform/host';
 import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
 import { notUploadedSentence } from '../../lib/projectUploads';
+import { refusedUploadsSentence, splitRefusedUploads } from '../../lib/uploadFileTypes';
 import { canUseSharedResource } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
@@ -922,10 +923,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               const files = Array.from(e.target.files || []);
               e.target.value = '';
               if (!files.length || !project?.name || !conversationId) return;
+              const { allowed, refused } = splitRefusedUploads(files);
+              setTaskUploadError(refusedUploadsSentence(refused));
+              if (!allowed.length) return;
               setTaskUploadBusy(true);
-              setTaskUploadError('');
               try {
-                await uploadAttachments(files, { projectName: project.name, sessionId: conversationId });
+                await uploadAttachments(allowed, { projectName: project.name, sessionId: conversationId });
                 bumpAttachments();
               } catch (err) {
                 setTaskUploadError(err?.message || t('rail.context.uploadFailed'));

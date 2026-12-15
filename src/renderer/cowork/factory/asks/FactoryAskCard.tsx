@@ -6,7 +6,7 @@ import { startPath } from '../harness/harnessOptions';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
-import { LaunchRefusalNote } from '../launch/LaunchChecks';
+import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
@@ -17,14 +17,17 @@ import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { PLAN_NOTE_MAX_CHARS } from '../../../../shared/factory-contract';
 import {
-  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
+import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
-import { askHeadings, askTabOnly, buildsAfterPlan, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow } from './askHeading';
+import {
+  askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow,
+} from './askHeading';
 import {
   answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
   useKeptContent,
@@ -37,6 +40,7 @@ import { closedAt } from './useAnswerHistory';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
+import { isAntonReopenReason } from '../../../../shared/factory-contract';
 import './ask-cards.css';
 
 export interface AskCardProps extends StartCatalog {
@@ -75,8 +79,9 @@ export interface AskCardProps extends StartCatalog {
    * closed and how, and Details read-only, as the ask was when it closed. */
   layout?: 'card' | 'row' | 'history';
   /** A kept Start that failed after its ask closed: the row shows it as an
-   * error, and Retry opens Details, where the Start's own Retry sits. */
-  keptError?: string | null;
+   * error, and Retry opens Details, where the Start's own Retry sits. An
+   * Anton refusal names itself on the row, with no Retry. */
+  keptError?: Pick<StartState, 'antonRefusal'> | null;
   /** What the kept Start's failure adds in Details, such as its refusal. */
   keptNote?: ReactNode;
   /** Whether the row shows an error, so the list puts it first. */
@@ -130,10 +135,10 @@ function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened
 }
 
 /* A withdrawn ask's label, by the reason the sidecar wrote. The keys include
-   each reason the sidecar writes when it withdraws a Codex engine's ask:
-   EngineWithdrawal in cowork-server's cowork/factory/contract.py, which
-   ENGINE_WITHDRAWALS mirrors. FactoryAskCards.test.tsx checks that each one
-   has its own label. */
+   each reason the sidecar writes when it withdraws a Codex engine's ask or
+   supersedes a draft PR hook ask: EngineWithdrawal in cowork-server's
+   cowork/factory/contract.py, which ENGINE_WITHDRAWALS mirrors.
+   FactoryAskCards.test.tsx checks that each one has its own label. */
 const withdrawalLabels = new Map([
   ['Cowork restarted', 'restarted'],
   ['Agent ended', 'agentEnded'],
@@ -155,6 +160,10 @@ const withdrawalLabels = new Map([
   ['Agent withdrew the request', 'engineWithdrew'],
   ['Approval could not start', 'engineFailed'],
   ['Agent withdrew the question', 'questionCanceled'],
+  /* A pr_create_draft call withdraws an older Claude Code hook ask for the
+     same draft when the agent's retry raised a newer one, which answers the
+     call (cowork-server's DraftPrCalls._admit, cowork/factory/draft_prs.py). */
+  ['Superseded by a newer request', 'superseded'],
   /* The sidecar withdraws a writer's open Plan ask when the writer reports a
      revised plan (cowork-server's _plan_submission, cowork/factory/handoffs.py). */
   ['Plan revised', 'planRevised'],
@@ -237,7 +246,7 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
-  if (ask.state === 'answered' && ask.kind === 'permission') {
+  if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (ask.decision === 'allow_rule') return 'remembered';
     if (ask.decision === 'deny') return 'denied';
@@ -251,7 +260,10 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
-    if (tabOnly) return isEngineAsk(ask) || isAntonAsk(ask) ? 'onAgentPage' : 'terminal';
+    if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
+    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
+       the tool, which then takes the ask over and waits for Allow once here. */
+    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -438,6 +450,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const [pageAnswer, setPageAnswer] = useState('');
   const pageInput = useRef<HTMLTextAreaElement>(null);
   const radioGroupId = useId();
+  /* A History row's ids, which name its Details after the row. */
+  const historyId = useId();
   const summaryButton = useRef<HTMLButtonElement>(null);
   const seconds = useDeadline(ask.state === 'open' ? ask.expires_at : null);
   const minute = seconds !== null && seconds > 0 && seconds <= 60
@@ -504,6 +518,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
+  /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
+  const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
   const hookPlan = isHookPlan(ask);
   const hookQuestion = isHookQuestion(ask);
@@ -609,7 +625,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const proposalShown = proposal !== null && !tabOnly && !ask.secret && !history;
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
-  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
+  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && !isAntonReopenReason(ask.launch_failure_reason)
+    && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
@@ -646,6 +663,17 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     if (rule) actions.tertiary = {
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
+  } else if (open && !tabOnly && !ask.secret && draftPr) {
+    /* A draft PR ask takes Allow once or Deny alone, with no rule and no
+       note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
+       Allow once shows its ⌘↵ beside its label, and Deny is bordered, as
+       the D-DraftPR board draws them. */
+    const describedBy = queued ? queuedLineId : undefined;
+    actions.primary = {
+      label: <>{t('asks.allow')}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
+    };
+    actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
   } else if (open && !tabOnly && !ask.secret && pageQuestion) {
     actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: answerShortcut, disabled: !canAnswer || !pageAnswer.trim(),
       onClick: sendPageAnswer };
@@ -709,8 +737,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const card = cardElement.current;
     if (event.key === 'Escape') {
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
-         folded: Escape there has nothing to close. */
-      if (row || planLine) return;
+         folded: Escape there has nothing to close. A draft PR card never
+         folds: it has no line to fold under, and its PR always shows. */
+      if (row || planLine || draftPr) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -719,7 +748,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
       if (actions.primary?.shortcut && !actions.primary.disabled
-        && (ask.kind === 'permission' || chordAnywhere || event.target === card)) {
+        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -778,8 +807,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* A row shows an answer that failed to send, or a kept Start's failure, as
      an error, which the list puts first. */
   const failedAnswer = keptError === null && open && !ask.sent_at ? failure : null;
-  const errorMessage = keptError ?? (failedAnswer ? t(failureMessages[failedAnswer]) : null)
-    ?? (startState?.failed ? t('startBox.answerFailed') : null);
+  /* A Start that failed: the kept Start's, else the card's own. Starting
+     again on Anton meets Anton's refusal again, so the row names it, as the
+     Start box does, where any other failure asks for a Retry. */
+  const failedStart = keptError ?? (startState?.failed ? startState : null);
+  const startError = failedStart && (failedStart.antonRefusal ? antonRefusalLine(failedStart.antonRefusal, t) : t('startBox.answerFailed'));
+  const errorMessage = (failedAnswer ? t(failureMessages[failedAnswer]) : null) ?? startError;
   const reportError = useEffectEvent((error: boolean) => onErrorChange?.(error));
   const hasError = row && errorMessage !== null;
   /* A row that leaves while it shows an error takes it off the list's errors. */
@@ -923,6 +956,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
+            {draftPr && <DraftPrLines draft={draftPr} />}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
@@ -968,7 +1002,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow} />}
-            {ask.grant && !headings.grant && <div className="code-decision-tray__detail">
+            {/* A draft PR card's question and lines already say what Allow
+                once runs, so the tool grant that every draft PR ask carries
+                draws no box of its own. */}
+            {ask.grant && !headings.grant && !draftPr && <div className="code-decision-tray__detail">
               {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
             </div>}
             {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
@@ -1040,11 +1077,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {antonWaits ? seconds !== null && seconds > 0 && open && !ask.sent_at && !tabOnly && !movedOn
               && <p className="factory-ask__waits">{t(antonWaits, { minutes: Math.ceil(seconds / 60) })}</p>
               : <>
-                {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p>{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
+                {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p className="factory-ask__deadline">{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
                   style: 'unit', unit: seconds > 60 ? 'minute' : 'second', unitDisplay: 'short',
                 }).format(seconds > 60 ? Math.ceil(seconds / 60) : seconds) })}</p>}
                 {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
-                  <p>{t('asks.expiry.' + ask.expiry_effect)}</p>}
+                  <p className="factory-ask__deadline">{t('asks.expiry.' + ask.expiry_effect)}</p>}
               </>}
             {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
             {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
@@ -1076,16 +1113,19 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
-        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
+        <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={oneLineText(hookAsked ?? asked ?? summary) || undefined}>
-            {ask.kind === 'permission' && headings.grant ? headings.grant : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+            {ask.kind === 'permission' && headings.grant ? headings.grant
+              : draftPr ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
           {note}
         </div>
         {chip}
         {hasDetails
-          ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+          /* Named after the row, "Details Review · Your sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
+          ? <Button id={`${historyId}-details`} size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}
+            aria-labelledby={`${historyId}-details ${historyId}-kind ${historyId}-asked`}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
@@ -1155,8 +1195,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       && onlyQuestion.options.length > 0 && onlyQuestion.options.length <= ROW_CHOICES_MAX ? onlyQuestion.options : null;
     const startOff = proposalShown && startState !== null && !startState.canStart && !startState.busy && startState.refused > 0;
     /* Retry sends a failed answer again when sending again can work. A
-       Start's Retry is in Details, and a refusal that stands has only
-       Details. */
+       Start's Retry is in Details, and a refusal that stands, Anton's
+       included, has only Details. */
     const resend = failedAnswer !== null && RESENDABLE_FAILURES.has(failedAnswer);
     /* A row has no room under its line, so an open row says beside its
        buttons what the card says under the question: why its answers are
@@ -1169,7 +1209,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const describedBy = rowNoteText ? rowNoteId : undefined;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
-        : !failedAnswer && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
+        : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
         <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
@@ -1243,21 +1283,26 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* The card's keys, and a focus on the card itself, which unfolds it, bubble to
      the wrapper, which only catches them. A closed Anton card (answered,
      answered in its chat, or withdrawn) takes the closed row's neutral frame,
-     so it never reads as a question that still waits. */
+     so it never reads as a question that still waits. A draft PR card draws
+     no who-line while it is open, as the D-DraftPR board draws it: its agent
+     line names who asks. It never folds, and once closed it shows the line
+     as plain text. */
+  const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
+    : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask';
   return (
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} tabIndex={-1}
-      className={anton && !open ? 'factory-ask factory-ask--closed' : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask'}>
+    <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
-            if (planLive && !folded) focusPlanCard.current = true;
-            setFolded(!folded);
-          }} className="factory-ask__line">{line}</button>
+          {draftPr ? status !== 'open' && <p className="factory-ask__line">{line}</p>
+            : <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
+              if (planLive && !folded) focusPlanCard.current = true;
+              setFolded(!folded);
+            }} className="factory-ask__line">{line}</button>}
           {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}

@@ -179,6 +179,7 @@
       "ownSharedHint": "{label}. Das Aktivieren oder Deaktivieren gilt für alle, mit denen er geteilt ist."
     },
     "updatedAge": "Aktualisiert {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Geteilt von {email}",
     "sharedByPrefix": "Geteilt von {email}. ",
     "upload": {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
-import { calendarDate, dueDayLabel, newLineText, remindedWhen, type Translate } from './inboxLabels';
+import { calendarDate, closedLabel, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate } from './inboxLabels';
+import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxWorkItem } from './inboxModel';
 
 /* Friday 4 December 2026, at noon local time. */
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -37,6 +39,34 @@ describe('calendarDate', () => {
   });
 });
 
+describe('closedLabel', () => {
+  const named: Translate = (key, vars) => key === 'lifecycle.closedRunning' ? `Done · ${vars?.count} still running` : key;
+  const entry = (fields: Partial<InboxWorkItem>) => buildEntries(snapshot({ work_items: [workItem(9, fields)] }))[0];
+
+  it('names a to-do that Mark done ended, in its label and in its state', () => {
+    const done = entry({ item_type: 'todo', state: 'done', closed_reason: 'done' });
+    expect(closedLabel(named, done)).toBe('state.markedDone');
+    expect(stateLabel(named, done, Date.now(), 'en')).toBe('state.markedDone');
+  });
+
+  it('says nothing of a done work item, a dropped to-do or a Draft to-do', () => {
+    for (const fields of [
+      { state: 'done', closed_reason: 'done' },
+      { item_type: 'todo', state: 'dropped', closed_reason: 'dropped' },
+      { item_type: 'todo', state: 'draft' },
+    ] as const) expect(closedLabel(named, entry(fields))).toBeNull();
+    expect(stateLabel(named, entry({ state: 'done', closed_reason: 'done' }), Date.now(), 'en')).toBe('state.done');
+  });
+
+  it("puts a closed work item's running agents first", () => {
+    const state = snapshot({
+      work_items: [workItem(9, { state: 'done', closed_reason: 'done', session_ids: ['build-9'] })],
+      sessions: [agent('build-9', workItemUuid(9))],
+    });
+    expect(closedLabel(named, buildEntries(state)[0])).toBe('Done · 1 still running');
+  });
+});
+
 describe('newLineText', () => {
   const inbox = sharedTranslator('factoryInbox');
 
@@ -50,6 +80,9 @@ describe('newLineText', () => {
     [{ code: 'trust_pending', params: { agent: 'build' } }, 'Answer the trust prompt in Build’s terminal'],
     [{ code: 'trust_pending', params: {} }, 'Answer the trust prompt in its terminal'],
     [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/ENG-123-login-flake', repo: 'mindsdb/cowork' } },
+      'Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build' } }, 'Build asks to reach other people'],
     [{ code: 'report.findings', params: { agent: 'debug', summary: 'The retry loop never backs off' } }, 'New finding: The retry loop never backs off'],
     [{ code: 'report.plan', params: { agent: 'build', summary: '  ' } }, 'New plan'],
     [{ code: 'pr.merged', params: { number: 812 } }, 'PR #812 merged'],
@@ -75,6 +108,16 @@ describe('newLineText', () => {
       const checks = new Intl.ListFormat('ja', { type: 'unit', style: 'short' }).format(['unit', 'lint']);
       expect(checks).not.toBe('unit, lint');
       expect(newLineText(inbox, { code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint'] } })).toContain(checks);
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it("words a draft PR ask in the window's language", async () => {
+    await changeLocale('de');
+    try {
+      expect(newLineText(inbox, { code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } }))
+        .toBe('Umsetzung möchte jdoe/login pushen und auf mindsdb/cowork einen PR-Entwurf öffnen');
     } finally {
       await changeLocale('en');
     }

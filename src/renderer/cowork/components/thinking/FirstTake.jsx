@@ -7,7 +7,7 @@
 // first words show at once and the whole take is in within about a second and
 // a half. Reduced motion shows it whole.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import clsx from 'clsx';
 import { GENTLE_FOLD_MS, useFold } from '../../hooks/useFold';
 
@@ -29,7 +29,9 @@ function prefersReducedMotion() {
 export function useTypedText(text, { reduced = prefersReducedMotion() } = {}) {
   const [shown, setShown] = useState(reduced ? text.length : 0);
   const target = useRef(text.length);
-  target.current = text.length;
+  useInsertionEffect(() => {
+    target.current = text.length;
+  });
 
   useEffect(() => {
     if (reduced) {

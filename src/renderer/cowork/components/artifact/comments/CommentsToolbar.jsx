@@ -27,5 +27,3 @@ export function CommentsToolbar({
     />
   );
 }
-
-export default CommentsToolbar;

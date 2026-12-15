@@ -1,5 +1,5 @@
 import { authFetch, BASE } from '../../api';
-import type { FlowAgent } from '../../../../shared/factory-contract';
+import type { FlowAgent, TrayWriterContext } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { samePagePath, type RelativePageTarget } from './relativePage';
 
@@ -137,6 +137,7 @@ export function sharedTitles(titles: Iterable<string | null>): Set<string> {
 }
 
 export interface PageDetail extends PageSummary {
+  writer_context?: TrayWriterContext | null;
   // Absent on older sidecars. Only a recorded attachment can create a file card.
   attachment?: { name: string } | null;
   version: number;
@@ -398,6 +399,7 @@ export async function readPage(pageId: string, signal: AbortSignal, projectId?: 
   if (response.status === 404) return null;
   if (!response.ok) throw await refusal(response);
   const page: PageDetail = await response.json();
+  if (page.writer_context != null && !['same', 'restarted', 'ended', 'unknown'].includes(page.writer_context)) page.writer_context = 'unknown';
   if (page.page_id !== pageId) throw new Error('Library returned a different page');
   return projectId === undefined || page.project_id === projectId ? page : null;
 }

@@ -8,7 +8,8 @@ import Input from '../components/ui/Input';
 import type { ProjectSkillSource, SkillLibraryItem } from './api';
 import { skillSupersedesHint } from './presentation';
 
-function includesPath(sources: ProjectSkillSource[], sourceId: string, path: string): boolean {
+/* Whether a project's switched-on team items include `path` of `sourceId`. */
+export function includesPath(sources: readonly ProjectSkillSource[], sourceId: string, path: string): boolean {
   return sources.some((source) => source.source_id === sourceId && source.enabled_paths.includes(path));
 }
 
@@ -34,8 +35,10 @@ function skillPickerHeading(
   return t('projectSkills.heading.choose');
 }
 
-function toggleProjectSkill(
-  sources: ProjectSkillSource[],
+/* A project's switched-on team items with `path` of `sourceId` switched on or
+   off, as a new list. A source left with no item drops out of the list. */
+export function toggleProjectSkill(
+  sources: readonly ProjectSkillSource[],
   sourceId: string,
   path: string,
   enabled: boolean,

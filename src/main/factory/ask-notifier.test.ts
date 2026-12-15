@@ -112,7 +112,9 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners).toHaveLength(1);
     expect(d.banners[0].title).toBe('Coordinator · Team Docs');
     d.banners[0].click();
-    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id, sessionId: 'coord' });
+    /* The change card shows in the coordinator's Chat, so its click opens there. */
+    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id,
+      sessionId: 'coord', section: 'chat' });
     expect(d.setBadge).toHaveBeenLastCalledWith(1);
     d.notifier.onEvent(event(10, 'ask.withdrawn', { ask_id: '[redacted]', opened_seq: 8 }));
     expect(d.setBadge).toHaveBeenLastCalledWith(0);
@@ -221,6 +223,36 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0].body).toBe('Build needs you');
   });
 
+  it("names a draft PR ask's asker by its kind, its branch and repository, and falls back to its summary without them", () => {
+    const d = desktop();
+    /* The session's own name, which the Activity line never shows. */
+    const named = (seq: number, asks: NotificationAsk[]) => ({ ...state(seq, asks),
+      sessions: [{ session_id: 's', name: 'build-3f9a1c2e', work_item_id: 'w1', flow_agent: 'build' }] });
+    const draft = ask(1, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const draftPr = { repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
+      body: 'Waits for the cookie.', merge_after: [], agent: 'build' };
+    d.notifier.onSnapshot(named(1, [draft]));
+    d.notifier.onEvent(opened(draft, { grant: null, draft_pr: draftPr }));
+    expect(d.banners[0].body).toBe('Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    const review = ask(2, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    d.advance(15_000);
+    d.notifier.onSnapshot(named(2, [review]));
+    /* The tool's own ask carries its grant, and the Depends-On lines after the body. */
+    d.notifier.onEvent(opened(review, { grant: { type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [] },
+      draft_pr: { ...draftPr, agent: 'review', published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12' } }));
+    expect(d.banners.at(-1)?.body).toBe('Review asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    /* A draft PR the window's card would refuse, such as one whose head isn't
+       text or whose agent never calls the tool, reads as the summary. */
+    for (const [seq, refused] of [[3, { ...draftPr, head: 7 }], [4, { ...draftPr, agent: 'answer' }]] as const) {
+      const people = ask(seq, { kind: 'reaches_people', summary: 'Post to the team channel?' });
+      d.advance(15_000);
+      d.notifier.onSnapshot(named(seq, [people]));
+      d.notifier.onEvent(opened(people, { grant: null, draft_pr: refused }));
+      expect(d.banners.at(-1)?.body).toBe('build-3f9a1c2e: Post to the team channel?');
+    }
+    expect(d.banners).toHaveLength(4);
+  });
+
   /* The sidecar gives a Codex tab's Plan mode question the tool's name as its
      summary, and the question itself shows in Codex's Terminal. */
   it.each([
@@ -298,6 +330,29 @@ describe('Factory ask notifications in desktop main', () => {
     ])('reads %s, never AskUserQuestion', (_, questions, body) => {
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
       expect(banner(question, { questions }, 'build')).toBe(body);
+    });
+
+    /* A question the Inbox can't answer, such as one whose multi-select option
+       label holds ", ", goes to the tab alone, and the sidecar keeps its
+       questions for display, a blank text included. */
+    const checks = { text: 'Which checks run?', options: [{ label: 'Lint, format' }, { label: 'Unit tests' }], multi_select: true, is_other: false };
+    it.each([
+      ['a question only its tab can answer by its text', { questions: [checks] }, 'build-12: Which checks run?'],
+      ['a question with a blank text as asked in its Terminal', { questions: [{ ...checks, text: ' ' }] },
+        'build-12: Claude Code asks a question in its Terminal'],
+      ['a question its preview carries no question for as asked in its Terminal', {},
+        'build-12: Claude Code asks a question in its Terminal'],
+    ])('reads %s, never AskUserQuestion', (_, data, body) => {
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(question, data, 'build')).toBe(body);
+    });
+
+    it('words the Terminal line in the window’s language', () => {
+      const d = desktop('de');
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      d.notifier.onSnapshot(state(1, [question]));
+      d.notifier.onEvent(opened(question, { questions: [{ ...checks, text: '' }] }));
+      expect(d.banners[0].body).toBe('build-12: Claude Code stellt in seinem Terminal eine Frage');
     });
 
     it('keeps the summary of a form an MCP server asks for, which names the server', () => {

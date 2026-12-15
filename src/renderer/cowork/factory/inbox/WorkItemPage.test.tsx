@@ -1,21 +1,44 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
-import type { PageSummary } from '../library/pages';
+import { ToastProvider } from '../../components/ui/Toast';
+import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FactoryAsk } from '../asks/types';
+import { WorkItemDescription } from '../library/LibraryPage';
+import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
+import type { PageSave, PageSummary, PageVersion } from '../library/pages';
+/* The Description's edit loads the editor as its own chunk. Loading it here
+   first keeps that load out of the edit test's wait for the editor. */
+import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
+import { ActivityList } from './WorkItemActivity';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The account line's read (useAccountLine) waits: WorkItemControls.test.tsx covers the line. */
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
+  BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
+vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
+/* The signed-in account, whose initials mark a comment. */
+vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'Ada Mills', email: 'ada@example.test' }) }));
+vi.mock('../library/LibraryPage', async importOriginal => ({
+  ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
+}));
 beforeEach(() => {
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -28,9 +51,13 @@ function entry(fields: Partial<InboxWorkItem> = {}) {
   })] }))[0];
 }
 
+/* The Details fold's button, whose summary follows its name; the cards'
+   toggle is named Details alone. */
+const DETAILS = { name: /^Details.*ID, sources, repositories, parts$/ };
+
 /* Opens Details and answers its panel. */
 async function openDetails() {
-  const toggle = screen.getByRole('button', { name: /^Details/ });
+  const toggle = screen.getByRole('button', DETAILS);
   await userEvent.click(toggle);
   return toggle.closest('[data-open]') as HTMLElement;
 }
@@ -117,12 +144,12 @@ describe("the work item page in Linear's layout", () => {
     work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null,
     file_missing: false };
 
-  function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}) {
+  function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk]) {
     const state: InboxSnapshot = snapshot({
       work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH, work_kind: 'feature', flow_step: 'build',
         sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
         session_ids: ['start', 'build', 'anton'], ...fields })],
-      sessions: [startWork, build, anton], open_asks: [planAsk],
+      sessions: [startWork, build, anton], open_asks: openAsks,
       session_costs: [
         { session_id: 'build', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: null, working_seconds: 1800, served_by: [], cost_unavailable: false },
         { session_id: 'start', usd_priced: 620_000, unpriced_requests: 0, usd_list: null, working_seconds: 2280, served_by: [], cost_unavailable: false },
@@ -145,37 +172,86 @@ describe("the work item page in Linear's layout", () => {
     expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
   });
 
-  it('puts the asks first on Overview, then the agents grouped by state with their findings, then Details', () => {
-    page();
-    const overview = screen.getByRole('tabpanel');
-    const asks = within(overview).getByRole('region', { name: 'Plan review' });
-    expect(overview.firstElementChild).toBe(asks);
-    expect(Array.from(overview.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
-    const rows = Array.from(overview.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'));
-    expect(rows).toEqual([
-      'Build · Plan · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting 2 min', 'Where the sync job retries',
-      'Answer · Anton · Opus 5.5 · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done /),
+  /* The board at 1,440: what waits on you, the agents, the Findings card,
+     then Properties and the other cards, then Details, all in the right
+     half, and the Description alone in the left. */
+  it('puts what waits on you, then the agents grouped by state, then Findings and the cards, then Details in the right half', () => {
+    page({}, { notes_page_id: 'note' });
+    const right = screen.getByRole('complementary', { name: 'What waits on you, the agents, the findings and the details' });
+    const asks = within(right).getByRole('region', { name: 'Plan review' });
+    const agents = right.querySelector('.factory-wi-agents') as HTMLElement;
+    const findings = within(right).getByRole('group', { name: 'Findings' });
+    const properties = within(right).getByRole('group', { name: 'Properties' });
+    const details = within(right).getByRole('button', DETAILS);
+    for (const [before, after] of [[asks, agents], [agents, findings], [findings, properties], [properties, details]]) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
+    expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
+      'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
+      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done · Done /),
     ]);
-    const details = within(overview).getByRole('button', { name: /^Details/ });
-    expect(overview.querySelector('.factory-wi-agents')?.compareDocumentPosition(details)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    /* The finding shows once, in the card, never under its writer. */
+    expect(right.querySelector('.factory-wi-finding')).toBeNull();
+    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, a findings note by Build, today, / })).toBeVisible();
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
+      .toEqual(['Findings1', 'Properties', 'Steps', 'Time and cost', 'Activity']);
+    const overview = screen.getByRole('tabpanel');
+    expect(overview.closest('.factory-wi__left')).not.toBeNull();
+    expect(within(overview).queryByRole('complementary')).toBeNull();
+    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({ notesPageId: 'note', fill: true, frame: expect.any(Function) });
   });
 
-  it('holds Properties, Steps, Time and cost, and Activity in the right panel, and hides it from the toggle', async () => {
+  it('shows the state of each agent in words in place of its step, and a sign-off with its time', () => {
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      { seq: 1, kind: 'ask.opened', at: minutesAgo(60), session_id: 'start', work_item_id: ID, harness: 'claude_code', source: 'sidecar',
+        data: { ask_id: 'so-1', kind: 'sign_off' } },
+      { seq: 2, kind: 'ask.answered', at: minutesAgo(45), session_id: 'start', work_item_id: ID, harness: 'claude_code', source: 'sidecar',
+        data: { ask_id: 'so-1', kind: 'sign_off', decision: 'sign_off' } },
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
+    const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off ' + signedOff]);
+    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Plan');
+  });
+
+  it('hides the cards from the toggle, and keeps what waits on you, the agents and the Findings card', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
-    const panel = screen.getByRole('complementary', { name: 'Work item panel' });
-    expect(Array.from(panel.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
-      .toEqual(['Properties', 'Steps', 'Time and cost', 'Activity']);
-    expect(within(panel).getByText('$3.72 so far')).toBeVisible();
-    expect(within(panel).getByText('83%')).toBeVisible();
-    const toggle = screen.getByRole('button', { name: 'Side panel' });
+    const right = screen.getByRole('complementary');
+    expect(within(right).getByText('$3.72 so far')).toBeVisible();
+    expect(within(right).getByText('83%')).toBeVisible();
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
-    expect(screen.queryByRole('complementary')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent)).toEqual(['Findings1']);
+    expect(within(right).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(within(right).getByRole('button', { name: /^Build · / })).toBeVisible();
+    expect(within(right).getByRole('button', DETAILS)).toBeVisible();
+    await user.click(toggle);
+    expect(within(right).getByRole('group', { name: 'Properties' })).toBeVisible();
   });
 
-  it('opens Priority from P and Due from D with the panel hidden or Properties folded', async () => {
+  /* The page measures itself, so a split pane under 900px gets one column,
+     in the board's order: what waits on you, the view's body, the agents,
+     the cards, then Details. */
+  it('draws one column under 900px of page, in the order of the Narrow board', () => {
+    const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
+    expect(css).toContain('container: factory-wi / inline-size;');
+    const start = css.indexOf('@container factory-wi (width < 900px) {');
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('\n}', start));
+    for (const [selector, order] of [['.factory-wi__waits', 1], ['.factory-wi__main', 2], ['.factory-wi-agents', 3],
+      ['.factory-wi__cards', 4], ['.factory-wi__details', 5]] as const) {
+      expect(block).toContain(`  ${selector} { order: ${order};`);
+    }
+    /* It follows the rules it changes, so it wins over them. */
+    expect(start).toBeGreaterThan(css.indexOf('\n.factory-wi-agents {'));
+  });
+
+  it('opens Priority from P and Due from D with the cards hidden or Properties folded', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     let keys: WorkItemActions = {};
     function Keys() {
@@ -186,8 +262,8 @@ describe("the work item page in Linear's layout", () => {
     render(<FactoryWorkItemActions><Keys />
       <WorkItemPage entry={buildEntries(state)[0]} titleOf={() => undefined} models={undefined} navigationActive />
     </FactoryWorkItemActions>);
-    await user.click(screen.getByRole('button', { name: 'Side panel' }));
-    expect(screen.queryByRole('complementary')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.queryByRole('group', { name: 'Properties' })).toBeNull();
     act(() => keys.priority?.(ID));
     expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
     await user.keyboard('{Escape}');
@@ -196,7 +272,7 @@ describe("the work item page in Linear's layout", () => {
     expect(properties).toHaveAttribute('aria-expanded', 'false');
     act(() => keys.due?.(ID));
     expect(properties).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByLabelText('Due')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
   });
 
   it('keeps an answer typed in an ask while the user looks at Activity', async () => {
@@ -212,21 +288,46 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retryPages = vi.fn();
     const retryDescription = vi.fn();
+    const retryHistory = vi.fn();
     page({ notice: <p role="status">Showing the last snapshot</p> });
     vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: true, retry: retryPages });
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: true, retry: retryDescription });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], comments: [], failed: true, commentsFailure: null, retry: retryHistory });
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
     expect(within(view).getAllByRole('alert').map(alert => alert.textContent)).toEqual([
       'Couldn’t load this work item’s findings.Retry', 'Couldn’t load the description’s history.Retry',
+      'Couldn’t load this work item’s activity.Retry',
     ]);
     await user.click(within(view).getAllByRole('button', { name: 'Retry' })[1]);
     expect(retryDescription).toHaveBeenCalledOnce();
+    await user.click(within(view).getAllByRole('button', { name: 'Retry' })[2]);
+    expect(retryHistory).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
-    await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
+    /* The findings' line sits over the Findings card, on every view. */
+    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Retry' }));
     expect(retryPages).toHaveBeenCalledOnce();
+  });
+
+  /* A failed comments read with none landed says so, as the to-do page's
+     comments do, so a to-do's comments never read as none. */
+  it('says the comments could not load, with Retry only for a failure a later try can fix', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const retryHistory = vi.fn();
+    const history = { events: [], loaded: true, sends: [], comments: [], failed: false, retry: retryHistory };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ ...history, commentsFailure: { retry: false } });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    expect(within(screen.getByRole('tabpanel')).getByRole('alert')).toHaveTextContent(/^Couldn’t load the comments\.$/);
+    expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Retry' })).toBeNull();
+    /* The switch draws the page again, with the history's new failure. */
+    vi.mocked(useWorkItemHistory).mockReturnValue({ ...history, commentsFailure: { retry: true } });
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
+    expect(retryHistory).toHaveBeenCalledOnce();
   });
 
   it('names the agent that captured the work item, in Properties and in Activity', async () => {
@@ -252,10 +353,139 @@ describe("the work item page in Linear's layout", () => {
     const texts = () => Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent);
     expect(texts()[0]).toBe('Build asks you to approve its plan');
     expect(texts().at(-1)).toBe('You created the work item');
-    expect(within(view).queryByRole('button', { name: 'Comments' })).toBeNull();
+    expect(Array.from(within(view).getByRole('group', { name: 'Show' }).querySelectorAll('button'), chip => chip.textContent))
+      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Description', 'Comments']);
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
+  });
+
+  it("lists the history's launches, Stops, ends and comments, each with its own mark, and the comments alone under Comments", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const at = (seq: number, minutes: number, kind: string, sessionId: string, data: Record<string, unknown>): WorkItemEvent =>
+      ({ seq, kind, at: minutesAgo(minutes), session_id: sessionId, work_item_id: ID, harness: 'codex_engine', source: 'launcher', data });
+    const anchor = { page_id: 'f1', version: 1, block_line: 3, quote: 'retries twice', end_quote: null, prefix: '', suffix: '' };
+    const sent: TraySendRow = {
+      send_id: 'snd-1', page_id: 'f1', project_id: 'p1', session_id: 'build', agent_name: 'build-3f9a', state: 'answered', reason: null,
+      note_count: 2, created_at: minutesAgo(4), updated_at: minutesAgo(3), read_at: null, answered_at: minutesAgo(3), resolved_at: null,
+      reply: 'It retries **three** times now.', answered_version: 2, closed: false, notes: [], work_item_id: ID, sent_message: null,
+      sent_notes: [{ note_id: 'n1', anchor, note: 'Should this be three?', line: 3 },
+        { note_id: 'n2', anchor: { ...anchor, quote: 'the wait', end_quote: 'doubles' }, note: null, line: 4 }],
+    };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      at(1, 30, 'session.launching', 'review', { name: 'Review', flow_agent: 'review', model: 'gpt-5.5', effort: 'high', mode: 'manual' }),
+      /* The window's Stop, which the sidecar held until the turn ended. */
+      { ...at(2, 26, 'stop.requested', 'review', { attempt_id: 'stop-1', how: 'now', interrupt_pending: false }), source: 'window' },
+      { ...at(3, 25, 'stopped', 'review', { attempt_id: 'stop-1', how: 'now' }), source: 'sidecar' },
+      at(4, 24, 'session.ended', 'review', { reason: 'other' }),
+      at(5, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
+    ], loaded: true, sends: [sent], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    /* The panel's Activity card marks the comment with the same initials. */
+    expect(screen.getByRole('complementary').querySelector('[data-type="comment"] .factory-wi-event__avatar')?.textContent).toBe('AM');
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    /* Each row's mark: its glyph's class, or a comment's avatar's initials. */
+    const rows = () => Array.from(view.querySelectorAll('.factory-wi-event'), row => [row.getAttribute('data-type'),
+      row.querySelector('.factory-wi-event__text')?.textContent, row.querySelector('.factory-wi-event__icon svg')?.getAttribute('class')
+        ?? row.querySelector('.factory-wi-event__icon .factory-wi-event__avatar')?.textContent]);
+    expect(rows().filter(([type]) => ['stop', 'end', 'comment'].includes(type!) || type === 'launch')).toEqual([
+      ['comment', 'You commented on Where the sync job retries', 'AM'],
+      ['launch', 'Answer startedAnton · Opus 5.5', expect.stringContaining('square-terminal')],
+      ['end', 'Review ended without a hand-off', expect.stringContaining('power')],
+      ['stop', 'You stopped Review', expect.stringContaining('factory-stop')],
+      ['launch', 'Review startedCodex · GPT-5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Build startedClaude Code · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
+      ['launch', 'Start work startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
+    ]);
+    await user.click(within(view).getByRole('button', { name: 'Comments' }));
+    expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You commented on Where the sync job retries']]);
+    const comment = view.querySelector('.factory-wi-event') as HTMLElement;
+    expect(comment.querySelector('.factory-wi-event__more > .library-send-thread')).not.toBeNull();
+    expect(Array.from(comment.querySelectorAll('blockquote'), quote => quote.textContent)).toEqual(['retries twice', 'the wait…doubles']);
+    expect(within(comment).getByText('Should this be three?')).toBeVisible();
+    expect(within(comment).getByText('three').tagName).toBe('STRONG');
+    expect(within(comment).getByText('Build', { selector: 'strong' })).toBeVisible();
+  });
+
+  /* Review's open ended card would say again what its end entry says, so
+     the Activity view and the panel's Activity card leave the card out and
+     keep Build's plan review. */
+  it("leaves an open ended card out of the Activity view and the panel's card, and keeps the agent's end and the other asks", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const at = (seq: number, minutes: number, kind: string, data: Record<string, unknown>): WorkItemEvent =>
+      ({ seq, kind, at: minutesAgo(minutes), session_id: 'review', work_item_id: ID, harness: 'claude_code', source: 'launcher', data });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      at(1, 20, 'session.launching', { name: 'Review', flow_agent: 'review', mode: 'manual' }),
+      at(2, 1, 'session.ended', { reason: 'prompt_input_exit' }),
+      at(3, 1, 'ask.opened', { ask_id: 'ended-review', kind: 'next_agent', handoff: { kind: 'ended', flow_agent: 'review' } }),
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    const endedCard = ask('ended-review', { kind: 'next_agent', session_id: 'review', agent_name: 'Review', work_item_id: ID,
+      opened_at: minutesAgo(1), summary: 'Review ended without a hand-off.',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    page({}, {}, [endedCard, planAsk]);
+    const texts = (root: Element) => Array.from(root.querySelectorAll('.factory-wi-event__text'), node => node.textContent ?? '');
+    const card = texts(screen.getByRole('complementary'));
+    expect(card).toEqual([expect.stringMatching(/^Review ended without a hand-off · /), expect.stringMatching(/^Build asks you to approve its plan · /),
+      expect.stringMatching(/^Build wrote Where the sync job retries · /)]);
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    expect(texts(view).slice(0, 3)).toEqual(['Review ended without a hand-off', 'Build asks you to approve its plan',
+      'Build wrote Where the sync job retries']);
+    expect(texts(view).filter(text => text.startsWith('Review asks'))).toEqual([]);
+    await user.click(within(view).getByRole('button', { name: 'Asks' }));
+    expect(texts(view)).toEqual(['Build asks you to approve its plan']);
+  });
+
+  /* The sidecar's TraySendRow: a note the user removed from the tray after
+     the send came back leaves sent_notes, and sent_message holds the text. */
+  it('shows the message a comment typed, and counts every note it sent, once a note it carried left the tray', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const anchor = { page_id: 'f1', version: 1, block_line: 3, quote: 'retries twice', end_quote: null, prefix: '', suffix: '' };
+    const sent: TraySendRow = {
+      send_id: 'snd-2', page_id: 'f1', project_id: 'p1', session_id: 'build', agent_name: 'build-3f9a', state: 'resolved', reason: null,
+      note_count: 2, created_at: minutesAgo(4), updated_at: minutesAgo(3), read_at: null, answered_at: minutesAgo(3), resolved_at: minutesAgo(3),
+      reply: 'Both are fixed.', answered_version: 2, closed: true, notes: [], work_item_id: ID,
+      sent_notes: [{ note_id: 'n1', anchor, note: 'Should this be three?', line: 3 }],
+      sent_message: 'snd-2: notes from the Library tray on f1.md.\n\nPassage 1 at f1.md:3.\nMy note: Should this be three?\n\n'
+        + 'Passage 2 at f1.md:9.\nMy note: Log **each** wait.',
+    };
+    const empty: TraySendRow = { ...sent, send_id: 'snd-3', created_at: minutesAgo(6), note_count: 1, sent_notes: [], sent_message: null, reply: null };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [sent, empty], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const view = screen.getByRole('tabpanel');
+    await user.click(within(view).getByRole('button', { name: 'Comments' }));
+    const rows = Array.from(view.querySelectorAll('.factory-wi-event'), row => row as HTMLElement);
+    expect(rows.map(row => row.querySelector('.factory-wi-event__text')?.textContent))
+      .toEqual(['You commented on Where the sync job retries', 'You commented on Where the sync job retries']);
+    expect(rows[0].querySelector('blockquote')).toBeNull();
+    expect(within(rows[0]).getByText(/Passage 2 at f1\.md:9/)).toBeVisible();
+    expect(within(rows[0]).getByText('each').tagName).toBe('STRONG');
+    expect(within(rows[0]).getByText('Both are fixed.')).toBeVisible();
+    expect(rows[1].querySelector('.factory-wi-event__more')).toBeNull();
+  });
+
+  it('labels each block an agent added to the description with its agent and age, from its version', () => {
+    const version = (n: number, id: string, minutes: number, more: Partial<PageVersion> = {}): PageVersion => ({
+      page_id: 'note', version: n, sha256: 'v' + n, base_version: n - 1, actor: { kind: 'session', id }, summary: null, restored_from: null,
+      created_at: minutesAgo(minutes), ...more });
+    vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
+      { version: version(5, 'build', 12, { actor_name: 'build-3f9a' }), blocks: ['- Keep the timeout.', 'Log each wait.'] },
+      { version: version(4, 'gone', 30, { actor_name: 'Review' }), blocks: ['Older words.'] },
+      { version: version(3, 'build', 3 * 60 + 5), blocks: ['From this morning.'] },
+      /* Yesterday, by an agent the snapshot no longer lists: its label is
+         its flow agent's, not its launch name. */
+      { version: version(2, 'gone-review', 26 * 60, { actor_name: 'review-3f9a', actor_flow_agent: 'review' }), blocks: ['From yesterday.'] },
+    ], failed: false, retry: vi.fn() });
+    const labels = vi.fn();
+    vi.mocked(WorkItemDescription).mockImplementation(props => { labels(props.blockLabels); return <></>; });
+    page({}, { notes_page_id: 'note' });
+    expect(labels).toHaveBeenLastCalledWith([
+      { line: '- Keep the timeout.', label: 'Build, 12 min ago:' }, { line: 'Log each wait.', label: 'Build, 12 min ago:' },
+      { line: 'Older words.', label: 'Review, 30 min ago:' }, { line: 'From this morning.', label: 'Build, 3 h ago:' },
+      { line: 'From yesterday.', label: 'Review, 1 d ago:' },
+    ]);
   });
 
   it("opens a Claude Code agent on its Terminal, and in the other pane with ⌘", async () => {
@@ -263,14 +493,45 @@ describe("the work item page in Linear's layout", () => {
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
     page({ onOpenAgent, onOpenPage });
-    await user.click(screen.getByRole('button', { name: /^Build · Plan/ }));
+    await user.click(screen.getByRole('button', { name: /^Build · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true, otherPane: false });
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
-    await user.click(screen.getByRole('button', { name: 'Where the sync job retries' }));
+    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+});
+
+describe("a draft PR ask's Activity line", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['build', 'Build'], ['review', 'Review'], ['debug', 'Debug']] as const)(
+    'names the branch %s pushes and the repository it opens the PR on', (flowAgent, name) => {
+      const writer = agent('w1', ID, { name, flow_agent: flowAgent });
+      const draft = draftPrAsk('draft', { session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) }, { agent: flowAgent });
+      render(<ActivityList entries={[{ type: 'ask', key: 'ask:draft', at: draft.opened_at, ask: draft, agent: writer }]}
+        models={undefined} onOpenFinding={vi.fn()} userInitials="" />);
+      const line = document.querySelector('.factory-wi-event__text');
+      expect(line?.firstChild?.textContent).toBe(name);
+      expect(line?.firstChild?.nodeName).toBe('B');
+      expect(line?.textContent?.split(' · ')[0]).toBe(`${name} asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork`);
+      /* The branch reads as code, as the card's question draws it. */
+      const head = line?.querySelector('code');
+      expect(head?.textContent).toBe('jdoe/ENG-123-login-flake');
+      expect(line?.querySelectorAll('code')).toHaveLength(1);
+    });
+
+  it('keeps the kind\'s own line for a reaches_people ask with no draft PR', () => {
+    const people = ask('people', { kind: 'reaches_people', session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) });
+    render(<ActivityList entries={[{ type: 'ask', key: 'ask:people', at: people.opened_at, ask: people, agent: agent('w1', ID) }]}
+      models={undefined} onOpenFinding={vi.fn()} userInitials="" />);
+    expect(document.querySelector('.factory-wi-event__text')?.textContent?.split(' · ')[0]).toBe('Build asks before it reaches people');
   });
 });
 
@@ -288,6 +549,38 @@ describe('a reminded work item page', () => {
     expect(chip.closest('[data-remind-anchor]')).not.toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Clear reminder' }));
     expect(clearReminder).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  /* ENG-4763's host gives the page actions.remind: the bell and More's
+     Remind me later open its menu of times, and a pick reminds this work
+     item alone. */
+  it("opens WorkItemRemindHost's menu of times from the bell and from More, and a pick reminds this work item", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json(workItem(12, { id: ID })));
+    const latest = [entry()];
+    render(<ToastProvider><FactoryWorkItemActions>
+      <WorkItemPage entry={latest[0]} titleOf={() => undefined} models={undefined} />
+      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn() } }} />
+    </FactoryWorkItemActions></ToastProvider>);
+    const snoozes = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/snooze'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remind me later (Z)' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+    await waitFor(() => expect(snoozes()).toHaveLength(1));
+    expect(snoozes()[0][0]).toBe(`http://localhost/api/v1/factory/work-items/${ID}/snooze`);
+    expect(snoozes()[0][1]).toMatchObject({ method: 'PUT' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    /* More's item leaves the page as More closes, so the menu of times opens
+       beside More's button, and a pick puts focus back on it. */
+    const more = screen.getByRole('button', { name: 'More for this work item' });
+    await userEvent.click(more);
+    await userEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Remind me later/ }));
+    const tomorrow = await screen.findByRole('menuitem', { name: /Tomorrow/ });
+    expect(tomorrow).toBeVisible();
+    await userEvent.click(tomorrow);
+    await waitFor(() => expect(snoozes()).toHaveLength(2));
+    expect(snoozes()[1][0]).toBe(`http://localhost/api/v1/factory/work-items/${ID}/snooze`);
+    expect(snoozes()[1][1]).toMatchObject({ method: 'PUT' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(more).toHaveFocus());
   });
 
   it('shows no chip once the reminder has come due, and keeps the spot the menu opens beside', () => {
@@ -353,5 +646,74 @@ describe('the History pill', () => {
     await user.click(await screen.findByRole('tab', { name: 'History 1' }));
     const row = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
     expect(row).toHaveTextContent('Review · Permission');
+  });
+});
+
+/* The Library's own Description, in the left half's card, with the page's
+   read and save routes of the sidecar. */
+describe("the work item page's Description", () => {
+  const NOTE = 'wi-page-note';
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  afterEach(async () => {
+    /* Closing an editor can save, so it meets this test's sidecar. */
+    cleanup();
+    await new Promise(resolve => { setTimeout(resolve, 0); });
+    clearPageDraft(NOTE);
+    flushPageDrafts();
+    localStorage.clear();
+  });
+
+  /* The note's page and save routes; a save becomes the head version. */
+  function sidecar(body: string) {
+    const page: PageSummary = { page_id: NOTE, project_id: 'p1', project_name: 'general', kind: 'note', title: 'Add retry to the sync job',
+      path: 'note/add-retry.md', writer_session_id: null, writer_flow_agent: null, work_item_id: ID, work_item_title: null,
+      head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, asked: null, trashed_at: null, file_missing: false };
+    const bodies = [body];
+    const saves: Omit<PageSave, 'save_id'>[] = [];
+    const version = (number: number): PageVersion => ({ page_id: NOTE, version: number, sha256: 'sha-' + number,
+      base_version: number > 1 ? number - 1 : null, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: null,
+      created_at: '2026-12-04T11:00:00Z' });
+    vi.mocked(authFetch).mockImplementation(async (url: string, options: RequestInit = {}) => {
+      const [, id, list, number] = new URL(url).pathname.match(/\/pages\/([^/]+)(\/versions(?:\/(\d+))?)?$/) ?? [];
+      if (id !== NOTE) return json({ detail: 'not_found' }, 404);
+      if (list && options.method === 'POST') {
+        const { save_id: saveId, ...save }: PageSave = JSON.parse(String(options.body));
+        expect(saveId).toEqual(expect.any(String));
+        saves.push(save);
+        bodies.push(save.body_markdown);
+        return json({ page_id: NOTE, version: bodies.length, concurrent_with: null }, 201);
+      }
+      if (number) return json({ ...version(Number(number)), body_markdown: bodies[Number(number) - 1] });
+      if (list) return json({ versions: bodies.map((_, index) => version(index + 1)).reverse() });
+      return json({ ...page, head_version: bodies.length, version: bodies.length, body_markdown: bodies.at(-1), file_state: 'ok' });
+    });
+    return { saves };
+  }
+
+  it('opens the editor from the card head link in the left half, and shows the saved text after Done', async () => {
+    const actual = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(WorkItemDescription).mockImplementation(actual.WorkItemDescription);
+    const { saves } = sidecar('Retry a slow call.');
+    const user = userEvent.setup();
+    const load = { loading: false, failed: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined} />);
+    const overview = screen.getByRole('tabpanel');
+    expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
+    const card = within(overview).getByRole('group', { name: 'Description' });
+    const frame = card.closest('.factory-wi-description') as HTMLElement;
+    expect(frame).toHaveAttribute('data-editing', 'false');
+    const head = card.querySelector('.factory-panel-card__head') as HTMLElement;
+    await user.click(within(head).getByRole('button', { name: 'Edit' }));
+    await within(overview).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+    expect(frame).toHaveAttribute('data-editing', 'true');
+    const view = EditorView.findFromDOM(overview.querySelector('.cm-editor') as HTMLElement);
+    if (!view) throw new Error('No editor view is mounted.');
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: ' Cap the wait.' }, userEvent: 'input.type' }));
+    await user.click(within(head).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(overview).queryByRole('textbox', { name: 'Markdown' })).toBeNull());
+    expect(await within(overview).findByText('Retry a slow call. Cap the wait.')).toBeVisible();
+    expect(saves).toEqual([{ base_version: 1, body_markdown: 'Retry a slow call. Cap the wait.' }]);
+    expect(frame).toHaveAttribute('data-editing', 'false');
   });
 });

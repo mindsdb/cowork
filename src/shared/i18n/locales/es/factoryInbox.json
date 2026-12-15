@@ -17,11 +17,13 @@
     "reopen": "Reabrir",
     "undo": "Deshacer",
     "closed": "Cerrado: {titles}",
+    "markedDone": "Marcado como hecho: {titles}",
     "stopUnavailable": "{name} no se puede detener en esta etapa y seguirá en ejecución.",
     "dropped": "Descartado: {titles}",
     "retry": "Reintentar",
     "changed": "Los resultados de las comprobaciones han cambiado. Revísalos de nuevo.",
     "failure": "No se pudo actualizar el elemento de trabajo. Comprueba su estado actual y vuelve a intentarlo.",
+    "todoFailure": "No se pudo actualizar el pendiente. Comprueba su estado actual y vuelve a intentarlo.",
     "stopFailed": "No se pudo detener a {name}. Abre el agente para volver a intentarlo.",
     "closedRunning": "{count, plural, one {Cerrado, # agente sigue en ejecución} other {Cerrado, # agentes siguen en ejecución}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente sigue en ejecución} other {Descartado, # agentes siguen en ejecución}}",
@@ -32,7 +34,9 @@
     "stopHelp": "El agente escribe una nota sobre su progreso y luego se detiene.",
     "keepHelp": "El elemento de trabajo permanece en «En curso» hasta que finalice el agente.",
     "closeHelp": "Al cerrar, se retiran las solicitudes abiertas. El elemento de trabajo pasa a «Hecho» y se puede reabrir.",
-    "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción."
+    "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción.",
+    "closeWaits": "Podrás cerrar cuando Cowork vuelva a conectarse.",
+    "dropWaits": "Podrás descartar cuando Cowork vuelva a conectarse."
   },
   "keys": {
     "title": "Atajos de teclado",
@@ -78,8 +82,10 @@
   },
   "selection": {
     "cannotClose": "La acción Cerrar no está disponible para {titles}.",
+    "cannotMarkDone": "La acción Marcar como hecho no está disponible para {titles}.",
     "cannotDrop": "La acción Descartar no está disponible para {titles}.",
     "cannotCloseOrDrop": "Las acciones Cerrar y Descartar no están disponibles para {titles}.",
+    "cannotMarkDoneOrDrop": "Las acciones Marcar como hecho y Descartar no están disponibles para {titles}.",
     "cannotRemind": "La acción Recordármelo más tarde no está disponible para {titles}.",
     "row": "Seleccionar {title}",
     "all": "Selección: {selected} de {total}",
@@ -90,6 +96,7 @@
     "remind": "Recordármelo más tarde (Z)",
     "combine": "Combinar…",
     "close": "Cerrar (E)",
+    "markDone": "Marcar como hecho (E)",
     "drop": "Descartar (X)",
     "clear": "Borrar la selección",
     "apply": "Aplicar",
@@ -102,10 +109,6 @@
   },
   "inbox": "Bandeja de entrada",
   "sidebar": {
-    "agentsOn": "Agentes de {title}",
-    "findings": "Hallazgos",
-    "findingsFrom": "Hallazgos de {title}",
-    "showAll": "Mostrar todo",
     "openInSplit": "Abrir en vista dividida"
   },
   "workItems": "Elementos de trabajo",
@@ -147,6 +150,7 @@
     "inProgressFor": "En curso · {time}",
     "todo": "Pendiente",
     "done": "Hecho",
+    "markedDone": "Hecho · marcado como hecho",
     "dropped": "Descartado",
     "combined": "Combinado"
   },
@@ -168,7 +172,9 @@
     "stale": "Reconectando… Se muestra la bandeja de entrada tal como se cargó por última vez",
     "staleAsOf": "Reconectando… Se muestra la bandeja de entrada tal como estaba a las {time}",
     "listStale": "Reconectando… Se muestra la lista tal como se cargó por última vez. Las respuestas esperan hasta que Cowork se reconecte.",
-    "listStaleAsOf": "Reconectando… Se muestra la lista tal como estaba a las {time}. Las respuestas esperan hasta que Cowork se reconecte."
+    "listStaleAsOf": "Reconectando… Se muestra la lista tal como estaba a las {time}. Las respuestas esperan hasta que Cowork se reconecte.",
+    "pageStale": "Reconectando… Las respuestas esperan hasta que Cowork se reconecte.",
+    "pageStaleAsOf": "Reconectando… con los datos de las {time}. Las respuestas esperan hasta que Cowork se reconecte."
   },
   "envNotice": {
     "title": "Cowork ignoró una línea de .env",
@@ -292,21 +298,6 @@
     "interrupted": "Interrumpido",
     "failed": "Fallido",
     "done": "Hecho"
-  },
-  "sideBarAgentStates": {
-    "starting": "iniciando",
-    "waiting_on_trust": "esperando confianza",
-    "waiting_on_approval": "esperando aprobación",
-    "working": "trabajando",
-    "needs_you": "te necesita",
-    "waiting_outside": "esperando algo externo",
-    "limit_reached": "límite de uso",
-    "idle": "inactivo",
-    "stopping": "deteniéndose",
-    "stopped": "detenido",
-    "interrupted": "interrumpido",
-    "failed": "fallido",
-    "done": "hecho"
   },
   "partStates": {
     "proposed": "Propuesta",
@@ -441,21 +432,38 @@
     "agentCount": "{count, plural, one {# agente} other {# agentes}}",
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
-    "panel": "Panel del elemento de trabajo",
-    "panelToggle": "Panel lateral",
-    "today": "hoy",
+    "rightHalf": "Lo que espera tu respuesta, los agentes, los hallazgos y los detalles",
+    "cardsToggle": "Detalles",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
+    "loadError": "No se pudo cargar este elemento de trabajo.",
+    "activityFailed": "No se pudo cargar la actividad de este elemento de trabajo.",
     "detailsSummary": "ID, fuentes, repositorios, partes",
     "standing": {
       "todo": "Pendiente"
     },
     "groupDone": "Hecho",
+    "rowState": {
+      "waiting": "Espera tu respuesta",
+      "working": "Trabajando",
+      "signed_off": "Aprobado {time}",
+      "idle": "Inactivo",
+      "done": "Hecho",
+      "stopped": "Detenido",
+      "failed": "Fallido"
+    },
     "cards": {
       "description": "Descripción",
+      "findings": "Hallazgos",
       "properties": "Propiedades",
       "steps": "Pasos",
       "cost": "Tiempo y coste"
+    },
+    "findings": {
+      "list": "Notas de hallazgos, las más recientes primero",
+      "today": "hoy, {time}",
+      "rowBy": "{title}, una nota de hallazgos de {agent}, {date}",
+      "row": "{title}, una nota de hallazgos, {date}"
     },
     "properties": {
       "due": "Vence",
@@ -493,6 +501,7 @@
         "asks": "Preguntas",
         "agents": "Agentes",
         "findings": "Hallazgos",
+        "comments": "Comentarios",
         "description": "Descripción"
       },
       "today": "Hoy",
@@ -501,8 +510,16 @@
       "anAgent": "Un agente",
       "started": "{agent} empezó",
       "finished": "{agent} terminó",
+      "stopped": "{agent} se detuvo",
+      "youStopped": "Detuviste a {agent}",
+      "youStoppedAnAgent": "Detuviste a un agente",
+      "endedWithoutHandoff": "{agent} terminó sin hacer el traspaso",
       "wrote": "{agent} escribió {title}",
       "description": "{agent} añadió una nota a la descripción",
+      "commented": "Comentaste en {title}",
+      "commentedOnDescription": "Comentaste en la descripción",
+      "commentedOnPage": "Comentaste en una página",
+      "youCommented": "Comentaste",
       "created": "Creaste el elemento de trabajo",
       "createdBy": "{agent} creó el elemento de trabajo",
       "ask": {
@@ -512,9 +529,85 @@
         "question": "{agent} te hace una pregunta",
         "permission": "{agent} pide tu permiso",
         "reachesPeople": "{agent} pregunta antes de contactar con personas",
+        "draftPr": "{agent} pide hacer push de {head} y abrir una PR en borrador en {repo}",
         "sessionClose": "{agent} pide terminar",
         "other": "{agent} te pregunta"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
+    },
+    "controls": {
+      "notOpen": "Este elemento de trabajo no está en curso.",
+      "gone": "Este elemento de trabajo ya no existe."
+    },
+    "start": {
+      "label": "Siguiente agente",
+      "lineSignedOffPr": "{agent} abrió la PR #{number} y la aprobaste. Inicia {next} cuando quieras.",
+      "lineSignedOff": "{agent} está aprobado. Inicia {next} cuando quieras.",
+      "linePr": "{agent} abrió la PR #{number}. Inicia {next} cuando quieras.",
+      "line": "Inicia {next} cuando quieras.",
+      "lineAgain": "Vuelve a iniciar {agent} cuando quieras.",
+      "lineAgainStartWork": "Vuelve a iniciar cuando quieras.",
+      "button": "Iniciar {agent}",
+      "failed": "No se pudo iniciar {agent}.",
+      "notNext": "{agent} no es el siguiente agente de este elemento de trabajo.",
+      "redoUnavailable": "{agent} no puede volver a ejecutarse: se borraron los registros de su última sesión.",
+      "goPending": "{agent} ya se está iniciando.",
+      "running": "{agent} sigue en ejecución.",
+      "signOffRequired": "Aprueba el borrador de {first} antes de que se inicie {agent}.",
+      "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
+      "refused": "Cowork no inició {agent}."
+    },
+    "signOff": {
+      "open": "Abrir la aprobación de {agent}",
+      "failed": "No se pudo abrir la aprobación de {agent}.",
+      "signedOff": "{agent} ya está aprobado.",
+      "notCurrent": "{agent} no es el agente actual de este elemento de trabajo.",
+      "noStep": "{agent} no tiene un paso de aprobación.",
+      "nextStarting": "El agente que sigue a {agent} ya se está iniciando."
+    },
+    "draft": {
+      "title": "Todavía no hay ningún agente.",
+      "description": "Iniciar muestra primero las elecciones de {agent}.",
+      "starting": "{agent} se está iniciando.",
+      "none": "Cowork no encuentra el primer inicio de este elemento de trabajo.",
+      "failed": "No se pudieron abrir las elecciones de {agent}."
+    },
+    "more": {
+      "label": "Más opciones para este elemento de trabajo",
+      "tooltip": "Más",
+      "combine": "Combinar con otro elemento de trabajo…"
+    },
+    "account": {
+      "line": "{repo} no tiene ninguna conexión de GitHub.",
+      "pick": "Elige una en Configuración del proyecto"
+    }
+  },
+  "todoPage": {
+    "markDone": "Marcar como hecho",
+    "markDoneWaits": "Podrás marcar como hecho cuando Cowork vuelva a conectarse.",
+    "meta": "Pendiente · {project} · añadido {day}",
+    "startWork": "Iniciar trabajo",
+    "more": "Más acciones",
+    "note": "Nota",
+    "comments": "Comentarios",
+    "commentsCount": "Comentarios {count}",
+    "addComment": "Añadir un comentario",
+    "commentFailed": "No se pudo añadir el comentario. Tu texto sigue aquí.",
+    "commentsFailed": "No se pudieron cargar los comentarios.",
+    "hint": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita, y ahí eliges el tipo de trabajo.",
+    "loadError": "No se pudo cargar este pendiente.",
+    "missing": "Este pendiente no está en la bandeja de entrada.",
+    "stale": "Reconectando… Se muestra el pendiente tal como se cargó por última vez",
+    "staleAsOf": "Reconectando… a las {time}",
+    "source": {
+      "key": "Capturado con C, {day}",
+      "from": "Capturado de {source}, {day}",
+      "fromLine": "Capturado de {source}, línea {line}, {day}",
+      "chat": "Capturado del chat de {source}, {day}",
+      "aPage": "una página de la biblioteca",
+      "anAgent": "un agente"
     }
   },
   "filters": {
@@ -547,6 +640,69 @@
     "noMatch": "Ningún elemento de trabajo coincide con estos filtros.",
     "hidden": "{count, plural, one {# elemento de trabajo oculto por los filtros} other {# elementos de trabajo ocultos por los filtros}}"
   },
+  "calendar": {
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente"
+  },
+  "changes": {
+    "label": "Cambios que propone el coordinador",
+    "appliedLabel": "Cambios aplicados",
+    "heading": "Plan · espera por ti",
+    "applied": "Aplicados: {applied} de {total}",
+    "dismiss": "Descartar",
+    "apply": "Aplicar selección",
+    "ended": "El coordinador terminó. Aún puedes aplicar estos cambios.",
+    "changed": "El coordinador añadió un cambio desde que miraste. Revisa la lista y vuelve a aplicar.",
+    "skipped": "Omitido",
+    "appliedJustNow": "Aplicado hace un momento",
+    "appliedAgo": "Aplicado hace {time}",
+    "undo": "Deshacer",
+    "undoLabel": "Deshacer: {change}",
+    "undoFailed": "No se pudo deshacer. Inténtalo de nuevo.",
+    "undoRefused": "No se pudo deshacer.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Marcar {title} como urgente} high {Dar prioridad alta a {title}} medium {Dar prioridad media a {title}} low {Dar prioridad baja a {title}} other {Quitar la prioridad de {title}}}",
+      "set_kind": "Cambiar {title} a {kind}",
+      "combine": "Combinar {title} en {target}",
+      "split": "{count, plural, one {Dividir {title} en # parte} other {Dividir {title} en # partes}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {Se marcó {title} como urgente} high {Se dio prioridad alta a {title}} medium {Se dio prioridad media a {title}} low {Se dio prioridad baja a {title}} other {Se quitó la prioridad de {title}}}",
+      "set_kind": "Se cambió {title} a {kind}",
+      "combine": "Se combinó {title} en {target}",
+      "split": "{count, plural, one {Se dividió {title} en # parte} other {Se dividió {title} en # partes}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {No se pudo marcar {title} como urgente} high {No se pudo dar prioridad alta a {title}} medium {No se pudo dar prioridad media a {title}} low {No se pudo dar prioridad baja a {title}} other {No se pudo quitar la prioridad de {title}}}",
+      "set_kind": "No se pudo cambiar {title} a {kind}",
+      "combine": "No se pudo combinar {title} en {target}",
+      "split": "{count, plural, one {No se pudo dividir {title} en # parte} other {No se pudo dividir {title} en # partes}}"
+    },
+    "effect": {
+      "top": "Pasa al primer lugar de {group}.",
+      "up": "Sube en {group}.",
+      "down": "Baja en {group}.",
+      "same": "Mantiene su lugar en {group}.",
+      "set_kind": "Sus próximos agentes siguen el flujo {kind}.",
+      "combine": "Sus notas, agentes y PR se trasladan.",
+      "split": "{count, plural, one {La implementación lo planifica en hasta # parte.} other {La implementación lo planifica en hasta # partes.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combinar aún no está disponible.",
+      "split_unavailable": "Dividir aún no está disponible.",
+      "unknown": "Cowork no pudo aplicar este cambio."
+    },
+    "receiptLabel": "El cambio del coordinador",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {El coordinador lo marcó como urgente} high {El coordinador le dio prioridad alta} medium {El coordinador le dio prioridad media} low {El coordinador le dio prioridad baja} other {El coordinador le quitó la prioridad}}",
+      "set_kind": "El coordinador lo cambió a {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} {priority, select, urgent {Vuelve a ser urgente.} high {Vuelve a tener prioridad alta.} medium {Vuelve a tener prioridad media.} low {Vuelve a tener prioridad baja.} other {Vuelve a no tener prioridad.}}",
+      "set_kind": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} Vuelve a ser {kind}.",
+      "no_kind": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} Vuelve a no tener tipo."
+    }
+  },
   "newLine": {
     "label": "Nuevo",
     "ask": {
@@ -562,7 +718,8 @@
       "next_agent_final": "{agent} terminó",
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "sign_off": "{agent} pide tu aprobación",
-      "reaches_people": "{agent} pide: {target}"
+      "reaches_people": "{agent} pide: {target}",
+      "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}"
     },
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
     "waiting": "{agent} te está esperando",

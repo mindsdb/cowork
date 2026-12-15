@@ -240,6 +240,57 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 /* A hand-off's question, at the board's size and weight. */
 .factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }
 
+/* A draft PR card, as the D-DraftPR board draws it: its text centered beside
+   its buttons, at the board's line height of 1.5, its lines 2px apart, the
+   PR's title in 12px --ink-2, and its body and quiet lines in 12px --ink-3.
+   The body keeps its own line breaks and is never cut. A body taller than
+   18rem scrolls in its own box; a shorter body draws as the board draws it.
+   Deny and Allow once stay on the bottom edge of the box that scrolls the
+   card, such as the agent tab's cards, even when a narrow card wraps them
+   under the whole text: the card clips its corners without scrolling, the
+   tray drops the Code tray's own scroller, and the buttons stick to that
+   edge on the header's fill, since wrapped buttons pass over the body.
+   Wrapped buttons take a line of their own, which grows to the card's
+   width, so that fill covers the body passing under them; beside the text
+   they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
+   muted sub line, the quiet lines' style. The buttons are the board's 30px
+   with 12px sides, 8px apart, and Allow once's ⌘↵ sits 6px after its
+   label. */
+.factory-ask--draft-pr,
+.factory-ask--draft-pr .code-decision-tray__question { line-height: 1.5; }
+.factory-ask--draft-pr { overflow: clip; }
+.factory-ask--draft-pr > .code-decision-tray { align-items: center; max-height: none; overflow: visible; }
+/* :last-child matches the specificity of the Factory card's static rule above. */
+.factory-ask--draft-pr .code-decision-tray__actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-grow: 1;
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+}
+.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
+.factory-ask--draft-pr .factory-ask__body,
+.factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
+.factory-ask--draft-pr .factory-ask__line { cursor: auto; }
+.factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
+.factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+.factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
+.factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body,
+.factory-ask__quiet,
+.factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; }
+/* The D-DraftPR board's 10px paragraph gap, specific enough to win over
+   the zero margin every Factory card's tray sets on its paragraphs. */
+.factory-ask--draft-pr .factory-ask__pr-body > p + p { margin-top: 10px; }
+/* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
+   as it does for .factory-ask__waits, so these lines take --ink-2 there,
+   and the title takes --ink, so it still stands one step above the body. */
+body:not([data-theme="dark"]) .factory-ask__pr-body,
+body:not([data-theme="dark"]) .factory-ask__quiet,
+body:not([data-theme="dark"]) .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-2); }
+body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
+
 /* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-Agent's input
    field): the plan, the effort, the input, then the buttons on a row of
    their own, aligned right, and the keys' line under them. The plan's box

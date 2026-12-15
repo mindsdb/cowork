@@ -9,6 +9,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { ask, fourGroups, workItemUuid } from './factory/inbox/inboxFixtures';
 
+/* A Factory sidecar's version read, in the shape fetchFactoryVersion gives:
+   its digest and markers, with no checkout named. */
+const SIDECAR = vi.hoisted(() => ({
+  kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null,
+}));
+
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
   inbox: null,
@@ -65,7 +71,7 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 vi.mock('./factory/useFactoryVersion', () => ({
-  useFactoryVersion: () => ({ result: { kind: spies.inbox ? 'version' : 'missing' }, refresh: () => {} }),
+  useFactoryVersion: () => ({ result: spies.inbox ? SIDECAR : { kind: 'missing' }, refresh: () => {} }),
 }));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({

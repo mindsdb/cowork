@@ -62,11 +62,13 @@
     "idle": "待機中",
     "stopped": "停止済み",
     "ended": "終了済み",
-    "coordinator": "コーディネーター"
+    "coordinator": "コーディネーター",
+    "none": "作業項目なし",
+    "openWorkItem": "作業項目「{title}」を開く",
+    "barLabel": "{title}、{state}"
   },
   "coordinator": {
     "openLabel": "コーディネーターを開く: {details}",
-    "open": "起動から{time}",
     "project": "{name} プロジェクト"
   },
   "row": {
@@ -80,16 +82,22 @@
     "deleteRecords": "記録を削除…",
     "deleteRecordsOnceStopped": "記録を削除…（停止後）",
     "stop": "停止",
-    "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。"
+    "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。",
+    "signedOff": "承認済み",
+    "sentBack": "差し戻し"
   },
   "time": {
-    "waiting": "{time}待ち",
-    "running": "{time}実行中",
-    "idle": "{time}待機中",
-    "stopped": "停止（{day}）",
-    "ended": "終了（{day}）",
     "noNewsSince": "最終更新（{day}）",
     "recordsDeleted": "記録削除済み"
+  },
+  "state": {
+    "needs_you": "あなたの対応待ち",
+    "working": "作業中",
+    "waiting": "待機中",
+    "idle": "アイドル",
+    "stopped": "停止済み",
+    "ended": "終了済み",
+    "failed": "失敗"
   },
   "line": {
     "codexMayRetry": "モデルへのリクエストに失敗しましたが、Codexが再試行する場合があります",
@@ -139,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost}・{time}",
     "conversations": "{count, plural, other {#件の会話}}",
     "servedBy": "応答モデル: {models}",
     "unpriced": "{count, plural, other {#件のリクエストに価格がありません}}",
+    "noCost": "{count, plural, other {#件のエージェントにコストがありません}}",
     "unavailable": "コストは利用できません"
+  },
+  "attempts": {
+    "button": "{count, plural, other {以前の試行 #件}}",
+    "name": "試行{number}",
+    "open": "開く",
+    "openLabel": "{agent}の試行{number}を開く（読み取り専用）",
+    "reasons": {
+      "sent_back": "メモ付きで差し戻し",
+      "no_handoff": "引き継ぎなし",
+      "run_again": "再実行"
+    },
+    "note": "「{note}」",
+    "loadFailed": "これらの試行が終了した理由を読み込めませんでした。"
   },
   "end": {
     "title": "{name}を終了しますか？",

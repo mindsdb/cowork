@@ -1,19 +1,28 @@
 /*
  * What a work item's page shows, worked out from the Inbox's entry, the
- * snapshot's costs, the Library's pages on the work item and the description's
- * versions, with no drawing: the agents grouped by state with each finding
- * under its writer, the Steps card's rows, the Time and cost card's sums and
- * shares, and the Activity timeline with its filters. WorkItemPage draws it.
+ * snapshot's costs, the Library's pages on the work item, the description's
+ * versions and the work item's history (useWorkItemHistory), with no
+ * drawing: the agents grouped by state with each one's state words, the
+ * Findings card's pages,
+ * the Steps card's rows, the Time and cost card's sums and shares, the
+ * Activity timeline with its filters, and the labels over the description's
+ * blocks that agents added. WorkItemPage draws it.
  */
-import type { FlowAgent } from '../../../../shared/factory-contract';
+import {
+  LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
+} from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
-import type { FactoryAsk } from '../asks/types';
+import { isEndedCard, type FactoryAsk } from '../asks/types';
+import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import { dotState, type DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
-import { AGENT_GROUPS, BLOCKING_ASK_KINDS, type AgentGroup, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
+import {
+  AGENT_GROUPS, BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry, type SessionCost,
+} from './inboxModel';
 import type { SegmentState } from './progress';
+import { signedOffAt } from './workItemControlView';
 
 /* The dot each group's bar shows. The sidecar files only `done` under
    `ended` (state_group in cowork-server's cowork/factory/session_state.py),
@@ -29,16 +38,23 @@ const GROUP_TIMES: Readonly<Record<AgentGroup, PartTimeKind>> = {
   needs_you: 'waiting', working: 'running', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
+/* The words an agent's row reads in its state column (WI-Linear-a6):
+   "Waiting on you" while it waits on the user, "Working" while a turn runs,
+   "Signed off 2:16 PM" once the user signed it off, and otherwise Idle,
+   Stopped, Failed or Done. */
+export type AgentRowState =
+  | { kind: 'waiting' | 'working' | 'idle' | 'stopped' | 'failed' | 'done' }
+  | { kind: 'signed_off'; at: string };
+
 export interface AgentRowView {
   agent: InboxAgent;
   dot: DotState;
   /* The agent's current step, such as `plan`, or null. */
   step: string | null;
+  state: AgentRowState;
   /* Its open asks that wait on the user. */
   asks: number;
   time: PartTimeKind;
-  /* The Library pages it wrote on this work item, newest first. */
-  findings: PageSummary[];
 }
 
 export interface AgentGroupView {
@@ -76,18 +92,36 @@ export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): n
   return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
 }
 
-/* One group per state that has agents, in the Agents list's order, each
-   agent with the findings it wrote nested under it. */
-export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: readonly FactoryAsk[], findings: readonly PageSummary[]): AgentGroupView[] {
+/* A row's state words: waiting while the agent has an open ask or sits in
+   Needs you, working while a turn runs, then the user's sign-off with its
+   time (signedOffAt), then the agent's group. */
+export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | 'group'>, asks: number,
+  events: readonly WorkItemEvent[]): AgentRowState {
+  if (asks > 0 || agent.group === 'needs_you') return { kind: 'waiting' };
+  if (agent.group === 'working') return { kind: 'working' };
+  const at = signedOffAt(events, agent.session_id);
+  if (at) return { kind: 'signed_off', at };
+  if (agent.state === 'failed') return { kind: 'failed' };
+  return { kind: agent.group === 'ended' ? 'done' : agent.group };
+}
+
+/* One group per state that has agents, each sorted as the Agents list sorts
+   it (GROUP_ORDER), so Done lists the latest end first. The agents' pages
+   show once, in the Findings card (workItemFindings), never under an agent. */
+export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: readonly FactoryAsk[],
+  events: readonly WorkItemEvent[]): AgentGroupView[] {
   return AGENT_GROUPS.flatMap(group => {
-    const rows = entry.agents.filter(agent => agent.group === group).map((agent): AgentRowView => ({
-      agent,
-      dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
-      step: agentStep(entry.item, entry.agents, agent),
-      asks: agentAskCount(asks, agent),
-      time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],
-      findings: findings.filter(page => page.writer_session_id === agent.session_id),
-    }));
+    const rows = entry.agents.filter(agent => agent.group === group).sort(GROUP_ORDER[group]).map((agent): AgentRowView => {
+      const count = agentAskCount(asks, agent);
+      return {
+        agent,
+        dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
+        step: agentStep(entry.item, entry.agents, agent),
+        state: agentRowState(agent, count, events),
+        asks: count,
+        time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],
+      };
+    });
     return rows.length ? [{ group, dot: GROUP_DOTS[group], rows }] : [];
   });
 }
@@ -181,50 +215,250 @@ export function costSummary(agents: readonly InboxAgent[], costs: readonly Sessi
   };
 }
 
-export type ActivityFilter = 'all' | 'asks' | 'agents' | 'findings' | 'description';
-export const ACTIVITY_FILTERS: readonly ActivityFilter[] = ['all', 'asks', 'agents', 'findings', 'description'];
+export type ActivityFilter = 'all' | 'asks' | 'agents' | 'findings' | 'description' | 'comments';
+export const ACTIVITY_FILTERS: readonly ActivityFilter[] = ['all', 'asks', 'agents', 'findings', 'description', 'comments'];
+
+/* Who an entry names: the agent's row, or the name and flow agent its launch
+   recorded when the snapshot no longer lists it. */
+export type EntryAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
+
+/* What a launch ran, for its chip: the harness and the picks. */
+export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
+
+/* The page a comment's send was made from, as its heading names it: a page
+   the work item lists, by its title; the work item's description; or a
+   page the work item no longer lists, such as one in the Trash or one
+   moved to another work item. */
+export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
 
 export type ActivityEntry =
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
-  | { type: 'launch'; key: string; at: string; agent: InboxAgent }
-  | { type: 'finish'; key: string; at: string; agent: InboxAgent }
+  | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
+  | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
+  /* `byYou`: the window asked for the Stop, as its `stop.requested` event's
+     source says. The `stopped` event's own source says only when the Stop
+     took: `sidecar` for a Stop the sidecar held until the turn ended (a
+     Stop's wrap-up, or a Stop held while the agent waited on an ask or a
+     usage limit), whoever asked for it. */
+  | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean }
+  | { type: 'end'; key: string; at: string; agent: EntryAgent | undefined }
+  | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined; page: CommentPage }
+  /* A comment the user wrote on the work item while it was a to-do, which
+     names no page and no writer (workItemComments). */
+  | { type: 'todoComment'; key: string; at: string; comment: WorkItemComment }
   | { type: 'finding'; key: string; at: string; page: PageSummary; agent: InboxAgent | undefined }
-  | { type: 'description'; key: string; at: string; version: PageVersion; agent: InboxAgent | undefined; added: string | null }
+  | { type: 'description'; key: string; at: string; version: PageVersion; agent: EntryAgent | undefined; added: string | null }
   | { type: 'created'; key: string; at: string; agent: InboxAgent | undefined };
 
 const FILTER_OF: Readonly<Record<ActivityEntry['type'], ActivityFilter | null>> = {
-  ask: 'asks', launch: 'agents', finish: 'agents', finding: 'findings', description: 'description', created: null,
+  ask: 'asks', launch: 'agents', finish: 'agents', stop: 'agents', end: 'agents', comment: 'comments', todoComment: 'comments',
+  finding: 'findings', description: 'description', created: null,
 };
 
 export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean {
   return filter === 'all' || FILTER_OF[entry.type] === filter;
 }
 
-/* A description version an agent saved, with the first line it added. */
+/* A description version an agent saved, with the line of each block it
+   added that takes the block's label (addedBlocks). */
 export interface DescriptionChange {
   version: PageVersion;
-  added: string | null;
+  blocks: string[];
 }
 
-/* The Activity timeline, newest first, from what the window holds today:
-   the open asks, each agent's latest launch and a Done agent's finish, each
-   finding, each description version an agent saved, and the work item's
-   creation, by `creator` when an agent captured it. Entries at the same
-   time keep that order. */
+/* The work item's history as its page read it (useWorkItemHistory). */
+export interface ActivityHistory {
+  events: readonly WorkItemEvent[];
+  sends: readonly TraySendRow[];
+  comments: readonly WorkItemComment[];
+}
+
+const NO_HISTORY: ActivityHistory = { events: [], sends: [], comments: [] };
+
+/* A `session.ended` reason that starts a new conversation in the same
+   session rather than ending it (`/clear`, `/resume` and a fork). */
+const NOT_AN_END = new Set(['clear', 'resume', 'fork']);
+
+function stringField(data: Readonly<Record<string, unknown>>, key: string): string | null {
+  const value = data[key];
+  return typeof value === 'string' ? value : null;
+}
+
+/* The session an event ends, or null for any other event. A launch that
+   failed before its agent ran ends with the launcher's LaunchFailedReason,
+   which no reader counts as a finish (agent_ended in cowork-server's
+   cowork/factory/handoffs.py skips it, and session_state files the agent as
+   failed), so it is no end here either. */
+function endedSession(event: WorkItemEvent): string | null {
+  if (event.kind !== 'session.ended') return null;
+  const reason = stringField(event.data, 'reason') ?? '';
+  if (NOT_AN_END.has(reason) || (event.source === 'launcher' && isOneOf(LAUNCH_FAILED_REASONS, reason))) return null;
+  return event.session_id;
+}
+
+/* The hand-off an `ask.opened` event's ask carries (Handoff in cowork-server's
+   cowork/factory/ask_records.py). */
+export interface OpenedHandoff {
+  /* The agent whose hand-off it is: the ask's session. */
+  session: string | null;
+  /* `next`, `sign_off`, `plan`, `final`, or `ended` for the card of an
+     agent that ended without a hand-off. */
+  kind: string;
+  /* On a run again's next-agent ask, the session it runs again. */
+  redoOf: string | null;
+}
+
+/** The hand-off an event opens, or null for an event that opens no hand-off ask. */
+export function openedHandoff(event: WorkItemEvent): OpenedHandoff | null {
+  if (event.kind !== 'ask.opened') return null;
+  const handoff = event.data.handoff;
+  if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) return null;
+  const fields = handoff as Readonly<Record<string, unknown>>;
+  return {
+    session: event.session_id ?? stringField(event.data, 'session_id'), kind: stringField(fields, 'kind') ?? '',
+    redoOf: stringField(fields, 'redo_of'),
+  };
+}
+
+/* The session an ended hand-off ask names: the agent that ended without one. */
+function endedHandoffSession(event: WorkItemEvent): string | null {
+  const handoff = openedHandoff(event);
+  return handoff?.kind === 'ended' ? handoff.session : null;
+}
+
+/* A Stop's attempt, by its session and the attempt id its `stop.requested`
+   and `stopped` events both carry (claim_stop in cowork-server's
+   cowork/factory/stop_commands.py). Null for an event that names none. */
+function stopAttempt(event: WorkItemEvent): string | null {
+  const attempt = stringField(event.data, 'attempt_id');
+  return event.session_id && attempt ? event.session_id + '\n' + attempt : null;
+}
+
+/* The Stops the window asked for: the attempts of the `stop.requested`
+   events whose source is `window`. */
+function windowStops(events: readonly WorkItemEvent[]): Set<string> {
+  return new Set(events.flatMap(event => (event.kind === 'stop.requested' && event.source === 'window' ? stopAttempt(event) ?? [] : [])));
+}
+
+/* The page a comment names: the work item's description, else the page the
+   work item lists, among `pages`, the work item's pages but its
+   description (workItemFindings). */
+function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly PageSummary[], pageId: string): CommentPage {
+  if (pageId === item.notes_page_id) return { on: 'description' };
+  const page = pages.find(candidate => candidate.page_id === pageId);
+  return page ? { on: 'page', title: page.title } : { on: 'other' };
+}
+
+/* The entries the work item's events add: each launch, each Stop that took,
+   the user's when the window asked for it, and each end, one per launch,
+   which reads as a finish unless the agent ended without a hand-off (the
+   ended hand-off ask that followed it). Then
+   one comment per tray send made from the work item's pages, with the page
+   `pageOf` names, and one per comment the user wrote on the work item while
+   it was a to-do. An entry names the agent's row when the snapshot lists
+   the session, else the name and flow agent its launch recorded. */
+export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<string, InboxAgent>,
+  pageOf: (pageId: string) => CommentPage): ActivityEntry[] {
+  const launches = new Map<string, EntryAgent>();
+  for (const event of history.events) {
+    const name = stringField(event.data, 'name');
+    const flowAgent = stringField(event.data, 'flow_agent');
+    if (event.kind === 'session.launching' && event.session_id && name && flowAgent) {
+      launches.set(event.session_id, { name, flow_agent: flowAgent });
+    }
+  }
+  const agentOf = (sessionId: string | null): EntryAgent | undefined =>
+    sessionId === null ? undefined : agents.get(sessionId) ?? launches.get(sessionId);
+  const askedStops = windowStops(history.events);
+  const entries: ActivityEntry[] = [];
+  /* Where each session's end since its latest launch sits in `entries`, so a
+     second report of the same end (a hook's and the launcher's) adds
+     nothing, and an ended hand-off ask marks it. */
+  const ends = new Map<string, number>();
+  for (const event of history.events) {
+    const session = event.session_id;
+    const ended = endedSession(event);
+    const unhanded = endedHandoffSession(event);
+    if (event.kind === 'session.launching' && session) {
+      ends.delete(session);
+      const row = agents.get(session);
+      const agent = row ?? launches.get(session);
+      if (!agent) continue;
+      entries.push({ type: 'launch', key: 'launch:' + event.seq, at: event.at, agent, launched: {
+        harness: isAgentHarness(event.harness) ? event.harness : row?.harness ?? null,
+        pick: { model: stringField(event.data, 'model'), effort: stringField(event.data, 'effort') },
+      } });
+    } else if (event.kind === 'stopped') {
+      const attempt = stopAttempt(event);
+      entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session),
+        byYou: attempt !== null && askedStops.has(attempt) });
+    } else if (ended) {
+      if (!ends.has(ended)) ends.set(ended, entries.push({ type: 'finish', key: 'end:' + event.seq, at: event.at, agent: agentOf(ended) }) - 1);
+    } else if (unhanded) {
+      const index = ends.get(unhanded);
+      const end = index === undefined ? undefined : entries[index];
+      if (index !== undefined && end?.type === 'finish') entries[index] = { ...end, type: 'end' };
+    }
+  }
+  for (const send of history.sends) {
+    entries.push({ type: 'comment', key: 'comment:' + send.send_id, at: send.created_at, send,
+      agent: agents.get(send.session_id) ?? launches.get(send.session_id), page: pageOf(send.page_id) });
+  }
+  for (const comment of history.comments) {
+    entries.push({ type: 'todoComment', key: 'todoComment:' + comment.id, at: comment.created_at, comment });
+  }
+  return entries;
+}
+
+/* The agent that saved a version: its row when the snapshot lists the
+   session, else the name and flow agent the version recorded, as the
+   Library's version labels name it (useVersionLabels). Undefined when the
+   version names no flow agent. */
+export function versionAgent(version: PageVersion, agents: ReadonlyMap<string, InboxAgent>): EntryAgent | undefined {
+  const row = version.actor.id ? agents.get(version.actor.id) : undefined;
+  if (row) return row;
+  const name = version.actor_name ?? version.actor.name;
+  return name && version.actor_flow_agent ? { name, flow_agent: version.actor_flow_agent } : undefined;
+}
+
+/* The Activity timeline, newest first: the open asks, the agents' launches,
+   Stops and ends, the comments, a to-do's included, each finding, each description version an
+   agent saved, and the work item's creation, by `creator` when an agent
+   captured it. An open ended card stays out, since its agent's end entry
+   already says the agent ended without a hand-off. Before the history has
+   an agent's launch or end, its latest launch and a Done agent's finish come
+   from the snapshot, and so does the end without a hand-off of an agent
+   whose ended card is open, whatever its state, at the card's opening.
+   Entries at the same time keep that order. */
 export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
-  description: readonly DescriptionChange[], creator?: InboxAgent): ActivityEntry[] {
+  description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
+  const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId));
+  const launched = new Set(history.events.flatMap(event => (event.kind === 'session.launching' && event.session_id ? [event.session_id] : [])));
+  const ended = new Set(history.events.flatMap(event => endedSession(event) ?? []));
+  /* The open ended card of each session that has one. The sidecar opens it
+     when the session ends (agent_ended in cowork-server's
+     cowork/factory/handoffs.py), whatever the agent's row says, and a
+     Failed or Interrupted row stays so at that end (session_state.py). */
+  const endedCards = new Map(entry.asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
   const entries: ActivityEntry[] = [
-    ...entry.asks.map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id, at: ask.opened_at,
-      ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
-    ...entry.agents.flatMap((agent): ActivityEntry[] => [
-      ...(agent.state === 'done' ? [{ type: 'finish' as const, key: 'finish:' + agent.session_id, at: agent.state_since, agent }] : []),
-      ...(agent.launched_at ? [{ type: 'launch' as const, key: 'launch:' + agent.session_id, at: agent.launched_at, agent }] : []),
-    ]),
+    ...entry.asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
+      at: ask.opened_at, ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
+    ...entry.agents.flatMap((agent): ActivityEntry[] => {
+      const card = endedCards.get(agent.session_id);
+      return [
+        ...((card || agent.state === 'done') && !ended.has(agent.session_id)
+          ? [{ type: card ? 'end' as const : 'finish' as const, key: 'finish:' + agent.session_id,
+            at: card?.opened_at ?? agent.state_since, agent }] : []),
+        ...(agent.launched_at && !launched.has(agent.session_id)
+          ? [{ type: 'launch' as const, key: 'launch:' + agent.session_id, at: agent.launched_at, agent, launched: agent }] : []),
+      ];
+    }),
+    ...past,
     ...findings.map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
       page, agent: page.writer_session_id ? agents.get(page.writer_session_id) : undefined })),
-    ...description.map(({ version, added }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
-      at: version.created_at, version, added, agent: version.actor.id ? agents.get(version.actor.id) : undefined })),
+    ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
+      at: version.created_at, version, added: blocks[0] ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },
   ];
   return entries
@@ -233,11 +467,98 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
     .map(({ row }) => row);
 }
 
-/* The first non-blank line of `after` that `before` doesn't hold, trimmed. */
-export function firstAddedLine(before: string, after: string): string | null {
+/* A line's opening markers that a label goes after: indentation, quote
+   marks, and a list item's marker. */
+const LINE_MARKERS = /^ {0,3}(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/;
+/* What a label must not go before: a heading's hashes, whose text names the
+   heading's address, a table row, HTML, a task's box, and a thematic break. */
+const UNLABELED = /^(?:#{1,6}(?:\s|$)|\||<|\[[ xX]\]\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+/* A line that opens or closes a fenced code or math block. */
+const FENCE = /^ {0,3}(`{3,}|~{3,}|\$\$)/;
+
+/* For each line, whether it sits outside every fenced code or math block.
+   A fence's own lines count as inside. */
+function outsideFences(lines: readonly string[]): boolean[] {
+  let fence: string | null = null;
+  return lines.map(line => {
+    const opener = FENCE.exec(line)?.[1];
+    if (fence !== null) {
+      if (opener && opener[0] === fence[0] && opener.length >= fence.length) fence = null;
+      return false;
+    }
+    if (opener) {
+      fence = opener;
+      return false;
+    }
+    return true;
+  });
+}
+
+/* Where a label goes in a line outside a fenced block: after its quote and
+   list marks. Null for a line that takes none: a blank one, an indented
+   code line, or one that starts a heading, a table, HTML, a task box or a
+   thematic break. */
+function labelOffset(line: string): number | null {
+  if (/^( {4}|\t)/.test(line)) return null;
+  const at = LINE_MARKERS.exec(line)![0].length;
+  const rest = line.slice(at);
+  return !rest.trim() || UNLABELED.test(rest) ? null : at;
+}
+
+/* For each block of `after` that `before` doesn't hold, the line, trimmed,
+   that takes the block's label: its first line outside a fenced block that
+   a label can go before, else its first line. A block is a run of lines
+   `before` lacks; a blank line neither starts nor ends one, so an append of
+   two paragraphs is one block, and a heading's block is labeled on the
+   paragraph under it. */
+export function addedBlocks(before: string, after: string): string[] {
   const old = new Set(before.split('\n').map(line => line.trim()));
-  const line = after.split('\n').map(text => text.trim()).find(text => text && !old.has(text));
-  return line ?? null;
+  const lines = after.split('\n');
+  const outside = outsideFences(lines);
+  const blocks: { first: string; labeled: string | null }[] = [];
+  let open = false;
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    const added = !old.has(trimmed);
+    if (added && !open) blocks.push({ first: trimmed, labeled: null });
+    const block = blocks.at(-1);
+    if (added && block && block.labeled === null && outside[index] && labelOffset(line) !== null) block.labeled = trimmed;
+    open = added;
+  });
+  return blocks.map(block => block.labeled ?? block.first);
+}
+
+/* A label over the block whose labeled line, trimmed, is `line`
+   (addedBlocks). */
+export interface BlockLabel {
+  line: string;
+  label: string;
+}
+
+function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~$&]/g, '\\$&');
+}
+
+/* The description's Markdown with each label, in bold, at the start of its
+   block's labeled line, after the line's quote and list marks, so the reader
+   draws "Build, 12 min ago:" before the words. A label goes on the first
+   line outside a fenced block that matches and can take one (labelOffset).
+   Every line stays on its own line number, so the reader's line addresses
+   still hold. */
+export function labelBlocks(body: string, labels: readonly BlockLabel[]): string {
+  if (!labels.length) return body;
+  const pending = new Map<string, string>();
+  for (const { line, label } of labels) if (!pending.has(line)) pending.set(line, label);
+  const lines = body.split('\n');
+  const outside = outsideFences(lines);
+  return lines.map((line, index) => {
+    const label = outside[index] ? pending.get(line.trim()) : undefined;
+    const at = label === undefined ? null : labelOffset(line);
+    if (label === undefined || at === null) return line;
+    pending.delete(line.trim());
+    return line.slice(0, at) + '**' + escapeMarkdown(label) + '** ' + line.slice(at);
+  }).join('\n');
 }
 
 /* A Markdown line as its words: no list marker, quote mark or heading

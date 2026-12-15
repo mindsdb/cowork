@@ -54,6 +54,26 @@ const taskWith = (messages) => ({
 const indexOf = (container, text) => container.textContent.indexOf(text);
 
 describe('ask_user card renders above the text that follows the answer', () => {
+  it.each(['ask:1', 'write:1'])('shows a live %s card until the Factory projection owns it', qid => {
+    const task = taskWith([{ role: '_streaming', content: '', streamStatus: 'in_progress', steps: [askStep(qid, null)] }]);
+    const view = render(<ChatView pane task={task} projectedQuestionIds={[]} />);
+    expect(view.getByText('Prompt ' + qid)).toBeVisible();
+    view.rerender(<ChatView pane task={task} projectedQuestionIds={[qid]} />);
+    expect(view.queryByText('Prompt ' + qid)).toBeNull();
+  });
+
+  /* A reopened Anton tab reads the open question from its saved turn. */
+  it.each(['ask:1', 'write:1'])('shows a saved turn’s open %s card until the Factory projection owns it', qid => {
+    const task = taskWith([
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: '', steps: [askStep(qid, null)], startedAt: 1 },
+    ]);
+    const view = render(<ChatView pane task={task} onSend={vi.fn()} projectedQuestionIds={[]} />);
+    expect(view.getByText('Prompt ' + qid)).toBeVisible();
+    view.rerender(<ChatView pane task={task} onSend={vi.fn()} projectedQuestionIds={[qid]} />);
+    expect(view.queryByText('Prompt ' + qid)).toBeNull();
+  });
+
   it('completed turn: the card comes before the reply text, not after', () => {
     const { container } = render(
       <ChatView

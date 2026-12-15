@@ -13,5 +13,9 @@
     "retry": "再試行",
     "adaptNote": "組み込みです。カスタマイズすると、同じ名前で自分の版を作れます。",
     "adapt": "カスタマイズ"
+  },
+  "skillLayers": {
+    "teamReadOnly": "ここでは読み取り専用です。チームが {source} リポジトリで編集します。",
+    "teamLoadFailed": "{source} から {skill} を読み込めませんでした。"
   }
 }

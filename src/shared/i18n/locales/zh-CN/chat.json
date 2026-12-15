@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "连接器",
       "image": "图片",
+      "imageRef": "图片 {n}",
       "file": "文件",
       "queued": "排队中",
       "remove": "移除附件"
@@ -729,6 +730,8 @@
       "placeholder": "选择一个示例，或描述你自己的任务"
     },
     "samplePrompts": "示例提示词",
+    "startNew": "开始新任务",
+    "allActions": "全部操作",
     "pillsAriaLabel": "任务类型",
     "own-work": {
       "chipLabel": "你的工作",
@@ -900,6 +903,7 @@
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
     "endedReason": "通话已结束（{reason}）。",
+    "endedZdr": "零数据保留已开启，通话已结束。",
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",

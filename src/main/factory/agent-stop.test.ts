@@ -5,7 +5,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
-  type TrayPrompt, type TraySendAnswer,
+  type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
   STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type StopKeyReceipt, type StopPromptContext,
@@ -1029,9 +1029,11 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
   const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
   const KEY_AT = new Date('2026-12-05T15:00:07.250Z');
   const ENTERED_AT = new Date('2026-12-05T15:00:06.000Z');
-  const WRITTEN: TrayDelivery = { result: 'written', reason: null, at: null, entered_at: ENTERED_AT.toISOString(), evidence: null };
+  const WRITTEN: TrayDelivery = {
+    result: 'written', reason: null, at: null, entered_at: ENTERED_AT.toISOString(), evidence: null, recipient_session_id: SESSION,
+  };
   const TAKEN_BACK: TrayDelivery = {
-    result: 'taken_back', reason: null, at: KEY_AT.toISOString(), entered_at: null, evidence: 'fresh',
+    result: 'taken_back', reason: null, at: KEY_AT.toISOString(), entered_at: null, evidence: 'fresh', recipient_session_id: SESSION,
   };
   /* The writer's screen as the stop key goes in: the send's prompt row, and
      its turn's spinner and tip, or a reply row once the turn showed one. */

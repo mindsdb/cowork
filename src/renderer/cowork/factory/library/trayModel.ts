@@ -10,7 +10,6 @@ import {
   type TraySendRow,
   type TraySendState,
   type TrayWriter,
-  type TrayWriterHarness,
 } from '../../../../shared/factory-contract';
 import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
@@ -21,7 +20,8 @@ import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel'
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
 
 /* Where a note's passage sits on the version the reader rendered. A found or
-   moved passage carries the words of its block on either side of it, cut to
+   moved passage carries its whole words, which a long anchor keeps only the
+   two ends of, and the words of its block on either side of it, cut to
    CONTEXT_CHARS, and says where the cut fell inside the block. */
 export type TrayPlacement =
   | {
@@ -29,6 +29,7 @@ export type TrayPlacement =
     line: number;
     start: number;
     end: number;
+    passage: string;
     before: string;
     after: string;
     cutBefore: boolean;
@@ -41,6 +42,9 @@ export interface TrayPlacements {
   pageId: string;
   version: number;
   byNote: ReadonlyMap<string, TrayPlacement>;
+  /* The source line of each open send's passage the reader found on this
+     version, by note id, which a Retry carries (TrayRetry.notes). */
+  sent: ReadonlyMap<string, number>;
 }
 
 export const CONTEXT_CHARS = 48;
@@ -89,7 +93,8 @@ export function placeNote(anchor: TrayAnchor, rendered: RenderedText): TrayPlace
   const before = wordsBefore(rendered.text, block.start, found.start, CONTEXT_CHARS);
   const after = wordsAfter(rendered.text, found.end, block.end, CONTEXT_CHARS);
   return {
-    ...found, before: before.words, after: after.words, cutBefore: before.cut, cutAfter: after.cut,
+    ...found, passage: rendered.text.slice(found.start, found.end), before: before.words, after: after.words,
+    cutBefore: before.cut, cutAfter: after.cut,
   };
 }
 
@@ -125,10 +130,6 @@ export function isOpenSend(send: Pick<TraySendRow, 'state'>): boolean {
   return (TRAY_OPEN_STATES as readonly TraySendState[]).includes(send.state);
 }
 
-/* The harnesses whose writers take a tray send today. The sidecar refuses a
-   writer on any other harness with harness_not_supported. */
-export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWriterHarness[];
-
 /* What the writer's Agents row answers a send by its state alone, as the
    sidecar's STATE_ANSWERS in cowork/factory/tray.py reads it. */
 export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_input_state' | 'tab_gone';
@@ -144,7 +145,7 @@ export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_i
    `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
-export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown';
+export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown' | 'unavailable';
 
 /* Who Send reaches: no writer, a writer on a harness the tray doesn't send to
    yet, or the writer with what its state does to a send. `name` is the name
@@ -156,7 +157,6 @@ export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator'
    (writerOpenAsk). */
 export type TrayRecipient =
   | { kind: 'none' }
-  | { kind: 'unsupported'; sessionId: string; name: string }
   | {
     kind: 'writer';
     sessionId: string;
@@ -311,25 +311,31 @@ export function writerWatchCause(session: InboxAgent | null): WatchCause | null 
   return session && session.watch_level !== 'full' ? session.watch_cause : null;
 }
 
-/* The writer Send goes to, the page's writer. Its name and harness come from the notes
+/* A possible recipient. Its name and harness come from the notes
    list (`listed`, undefined until the list first answers), and its state from
    the Inbox snapshot. */
-export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null): TrayRecipient {
-  const sessionId = listed === undefined ? page.sessionId : listed?.session_id ?? null;
+export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null, ended = false): TrayRecipient {
+  const sessionId = listed?.session_id ?? page.sessionId;
   if (!sessionId) return { kind: 'none' };
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
-  if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', sessionId, name };
   const openAsk = writerOpenAsk(snapshot, sessionId);
-  let state = writerState(session, openAsk);
+  let state: TrayWriterState = !session && listed?.state ? STATE_ANSWERS[listed.state] : writerState(session, openAsk);
+  const liveState = session?.state ?? listed?.state;
+  if ((listed?.harness === 'codex_engine' || listed?.harness === 'anton') && liveState) {
+    state = STATE_ANSWERS[liveState];
+    if (openAsk && (state === 'idle' || state === 'working')) state = 'needs_you';
+  }
+  if (listed === null) state = 'unavailable';
+  if (liveState === 'done' || ended) state = 'tab_gone';
   let coordinatorId: string | undefined;
-  if (session?.state === 'stopped' && state === 'stopped') {
-    const coordinator = snapshot && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
+  if (listed !== null && listed?.harness !== 'codex_engine' && listed?.harness !== 'anton' && liveState === 'stopped' && state === 'stopped') {
+    const coordinator = snapshot && session && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
     if (coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done')) coordinatorId = coordinator.session_id;
     state = coordinatorId ? 'resumeWithCoordinator' : 'resume';
   }
   return {
-    kind: 'writer', sessionId, name, state, row: rowAnswer(session), ...(coordinatorId && { coordinatorId }),
+    kind: 'writer', sessionId, name, state, row: listed === null ? null : rowAnswer(session), ...(coordinatorId && { coordinatorId }),
     watchCause: writerWatchCause(session), openAsk,
   };
 }

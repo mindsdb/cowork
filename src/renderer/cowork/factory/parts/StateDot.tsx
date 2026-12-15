@@ -49,6 +49,17 @@ export function standingDot(standing: EntryStanding): DotState {
   return STANDING_DOTS[standing];
 }
 
+/* Where a work item stands in words, as its own page's title row and its
+   bar on the Agents list say it: a key of the `factoryInbox` catalog. */
+const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
+  needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'workItemPage.standing.todo',
+  done: 'state.done', dropped: 'state.dropped', combined: 'state.combined',
+};
+
+export function standingWordsKey(standing: EntryStanding): string {
+  return STANDING_WORDS[standing];
+}
+
 export interface StateDotProps {
   state: DotState;
   label?: string;

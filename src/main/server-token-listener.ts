@@ -4,7 +4,7 @@ import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH,
-  FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
+  FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
   factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
   STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
@@ -26,7 +26,10 @@ import type { FactoryEditScope } from './server-process';
  * `localhost` at the server's port gets neither header.
  *
  * The bearer goes on every request to the local server from a frame the
- * document preview guard allows. The proof goes only on a fetch or
+ * document preview guard allows, and on a GET of the preview-asset route from
+ * a frame inside the project HTML preview frame: the server requires the
+ * bearer on every route, and that frame loads the previewed file and its
+ * relative assets from there. The proof goes only on a fetch or
  * XMLHttpRequest (Electron's `xhr` resource type) from the main window's own
  * top-level frame, and the listener removes any proof header every other
  * request to the local server carries. A frame inside the window, an image, a
@@ -153,16 +156,23 @@ const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
 const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_item_id}');
+/* A to-do's delete, by its id, a UUID: no other work item route, such as
+   /work-items/bulk or /work-items/todos, is signed for DELETE. */
+const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
-   the first-start and launch-opening reads, a work item's manual gate, a
-   session's submitted input, an ask's conflict hunks, rule sources, memory
-   diff and undo, an Anton ask's More time (cowork-server's more_time,
+   the first-start and launch-opening reads, a work item's manual gate and
+   its next agent by hand (WORK_ITEM_NEXT_AGENT_PATH, whose route checks the
+   account through start_owner as the gate's does), a session's submitted
+   input, an ask's conflict hunks, rule sources, memory diff and undo, an
+   Anton ask's More time (cowork-server's more_time,
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
    distinguishes a Start from ordinary answers, Delete records… on an
-   agent's row, Save on a Project's Extra folders row, which widens what
+   agent's row, Capture's Add, the Undo that deletes the to-do it added and
+   a comment on a to-do (cowork-server's work item routes, which check the
+   account through start_owner), Save on a Project's Extra folders row, which widens what
    every agent of the Project can write, Settings' saves and clears of a
    standard and the memory folder (cowork-server's
    cowork/factory/standards_routes.py, which checks the account through
@@ -171,6 +181,7 @@ const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_it
 function isFactorySessionRequest(method: string, path: string): boolean {
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
+  if (method === 'DELETE' && WORK_ITEM_DELETE_ROUTE.test(path)) return true;
   if (method === 'PUT' && SESSION_PICKS_ROUTE.test(path)) return true;
   if (method === 'POST' && /^\/api\/v1\/coding\/sessions\/[^/]+\/(turns|steer|queue)$/.test(path)) return true;
   if (method === 'GET') {
@@ -189,17 +200,20 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH || path === FACTORY_REPOSITORY_FACT_REMOVE_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
-      || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|done|drop|reopen)$/.test(path) || WORK_ITEM_READ_ROUTE.test(path)
+      || path === FACTORY_TODOS_PATH || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|next-agent|done|drop|reopen|comments)$/.test(path)
+      || WORK_ITEM_READ_ROUTE.test(path)
       || path === '/api/v1/factory/work-items/bulk' || path === '/api/v1/factory/work-items/bulk/undo'
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }
 
 /* The requests the sidecar checks the assertion on: every PATCH, a Library
    folder's Save among them, a Library page's create, a Library folder's
-   "Look for new files", the attachment name check and the tray's writes. */
+   "Look for new files", the attachment name check, the tray's Anton answer
+   and the tray's writes. */
 function needsFactoryAssertion(method: string, path: string): boolean {
   return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)))
-    || (method === 'GET' && path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH) || trayStoreRequest(path, method) === 'write';
+    || (method === 'GET' && (path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH || path === FACTORY_TRAY_ANTON_RESPONSE_PATH))
+    || trayStoreRequest(path, method) === 'write';
 }
 
 /* In development the listener sees the request to Vite, which proxies only
@@ -330,6 +344,14 @@ export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGa
   };
 }
 
+const PREVIEW_ASSET_PATH = '/api/v1/projects/preview-asset/';
+
+/* Whether the request reads the project preview-asset route. URL parsing has
+   already resolved any dot segments in the path. */
+function isPreviewAssetRead(method: string, url: URL): boolean {
+  return method === 'GET' && url.pathname.startsWith(PREVIEW_ASSET_PATH);
+}
+
 /* Removes the header under any capitalization the request used. */
 function removeHeader(headers: Record<string, string>, name: string): void {
   const lower = name.toLowerCase();
@@ -341,6 +363,7 @@ function removeHeader(headers: Record<string, string>, name: string): void {
 export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenListener {
   return (details, callback) => {
     const tokenAllowed = deps.guard.mayCarryServerToken(details.frame);
+    const previewAssetsOnly = !tokenAllowed && deps.guard.mayReadPreviewAssets(details.frame);
     const proofAllowed = tokenAllowed && isMainWindowFetch(details, deps.mainWindow);
     let url: URL | null;
     try { url = new URL(details.url); } catch { url = null; }
@@ -367,7 +390,7 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
           callback({ requestHeaders: details.requestHeaders });
           return;
         }
-        const token = tokenAllowed ? deps.token() : null;
+        const token = tokenAllowed || (previewAssetsOnly && isPreviewAssetRead(details.method, url)) ? deps.token() : null;
         if (token) {
           details.requestHeaders['Authorization'] = `Bearer ${token}`;
           const proof = proofAllowed ? deps.windowProof() : null;

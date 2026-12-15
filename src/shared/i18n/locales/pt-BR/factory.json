@@ -142,8 +142,8 @@
     "noKindName": "Tipo: Iniciar trabalho escolhe",
     "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
     "offReasons": {
-      "project": "Escolha um projeto",
-      "text": "Descreva o trabalho"
+      "project": "Escolha um projeto para iniciar.",
+      "text": "Descreva o trabalho para iniciar."
     },
     "model": "Modelo",
     "effort": "Esforço",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "Iniciar fica desativado até que o Cowork consiga lê-los.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "runsOn": "Roda com",
     "retry": "Tentar novamente",
-    "flows": {
-      "feature": "Três agentes para uma funcionalidade",
-      "small_fix": "Três agentes para uma pequena correção",
-      "debug": "Três agentes para depuração",
-      "pr_review": "Um agente para revisar um PR",
-      "pr_fix": "Um agente para corrigir seu PR",
-      "refactor": "Três agentes para uma refatoração",
-      "tests": "Três agentes para testes",
-      "docs": "Três agentes para documentação",
-      "dependency_update": "Três agentes para atualizar uma dependência",
-      "security": "Três agentes para trabalho de segurança",
-      "ops": "Três agentes para trabalho de operações",
-      "architecture": "Três agentes para trabalho de arquitetura",
-      "general": "Dois agentes para uma pergunta geral"
-    },
     "createFailed": "Não foi possível iniciar este item de trabalho. Tente novamente.",
     "answerFailed": "Não foi possível iniciar este agente. Tente novamente.",
     "kindLabels": {
@@ -200,7 +186,9 @@
       "invalidInput": "Confira a descrição e as configurações dos repositórios do projeto e tente novamente.",
       "existingItem": "Esta solicitação já pertence a um item de trabalho. Abra-o pela caixa de entrada.",
       "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
-      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente."
+      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente.",
+      "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
+      "todoGone": "Este afazer não existe mais."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -209,6 +197,19 @@
       "pr_not_open": "Este PR está fechado. Corrigir meu PR funciona em um PR aberto.",
       "pr_head_in_fork": "A branch deste PR está em um fork. Corrigir meu PR só faz push para uma branch no repositório de {project}.",
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "Não é possível salvar a nota deste afazer: o arquivo da página é um link simbólico.",
+      "page_file_unreadable": "Não é possível salvar a nota deste afazer: o Cowork não consegue ler o arquivo da página.",
+      "page_file_not_text": "Não é possível salvar a nota deste afazer: o arquivo da página não é um texto UTF-8 válido.",
+      "page_file_too_large": "Não é possível salvar a nota deste afazer: o arquivo da página é grande demais.",
+      "invalid_argument": "Não é possível salvar a nota deste afazer: a biblioteca recusou o texto."
+    },
+    "todo": {
+      "starts": "Inicia o afazer: {title}",
+      "drop": "Iniciar sem este afazer",
+      "open": "Abrir",
+      "noteUnreadable": "Não foi possível ler a nota deste afazer. Tente novamente."
     },
     "editInSkills": "Editar em Habilidades",
     "forThisProject": "para este projeto",
@@ -334,6 +335,11 @@
       "memory_change": "Alteração na memória",
       "session_close": "Encerrar agente"
     },
+    "draftPr": {
+      "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
+      "mergesAfter": "É mesclado depois de {prs}",
+      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir."
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",
@@ -346,6 +352,7 @@
       "restarted": "O Cowork foi reiniciado",
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
+      "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
       "denied": "Negado por você",
       "remembered": "Regra aprovada por você",
       "timeUp": "Tempo esgotado",
@@ -360,6 +367,7 @@
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
+      "superseded": "Substituída por uma solicitação mais recente",
       "planRevised": "O plano foi revisado",
       "conversationChanged": "A conversa mudou",
       "notStarted": "Não iniciado",
@@ -380,6 +388,7 @@
     "stillAsksInTerminal": "O Claude Code ainda está perguntando no próprio terminal.",
     "codexOutsideSandbox": "É possível que o Codex execute o comando fora do próprio sandbox.",
     "codexTabQuestion": "O Codex está fazendo uma pergunta no próprio terminal",
+    "claudeTabQuestion": "O Claude Code está fazendo uma pergunta no próprio terminal",
     "earlierAskFirst": "Responda primeiro à solicitação anterior de {agent}.",
     "earlierAskFirstUnknown": "Responda primeiro à solicitação anterior do agente.",
     "reconnecting": "Reconectando ao Cowork…",
@@ -595,6 +604,42 @@
         "link": "Esta pasta agora é um link. Substitua o link pela pasta e procure arquivos novos outra vez.",
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la e procure arquivos novos outra vez."
       }
+    },
+    "teamSources": {
+      "title": "Fontes da equipe",
+      "loading": "Carregando fontes da equipe…",
+      "none": "Ainda não há fontes da equipe.",
+      "revision": "Revisão {revision}",
+      "unversioned": "Sem versão",
+      "showChanges": "Mostrar alterações",
+      "apply": "Aplicar",
+      "applying": "Aplicando…",
+      "appliesEverywhere": "Atualiza todos os projetos que usam {source}",
+      "checkFailed": "Não foi possível verificar atualizações: {reason}",
+      "applyFailed": "Não foi possível aplicar a atualização: {reason}",
+      "changesLoading": "Carregando as alterações…",
+      "changesFailed": "Não foi possível carregar as alterações.",
+      "changesIn": "Alterações em {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Nenhum arquivo mudou entre essas revisões.",
+      "truncated": "Esta atualização é longa demais para ser mostrada por inteiro, então as alterações param aqui.",
+      "refusals": {
+        "skill_source_not_found": "O Cowork não encontra mais esta fonte. Feche as configurações do projeto e abra-as de novo.",
+        "skill_source_unavailable": "A cópia desta fonte neste computador sumiu. Reconecte-a na biblioteca de habilidades do modo Código.",
+        "team_sources_unreadable": "O Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código."
+      },
+      "skillInProject": "{skill} em {project}",
+      "add": "Adicionar uma fonte",
+      "addTitle": "Adicionar uma fonte",
+      "addLead": "Um repositório Git, ou uma pasta Git neste computador, com as habilidades da sua equipe. Depois, cada projeto pode ativar as habilidades dela.",
+      "repository": "URL do Git ou pasta",
+      "chooseFolder": "Escolher pasta…",
+      "name": "Nome",
+      "nameHelp": "As habilidades desta fonte mostram este nome no rótulo. Deixe em branco para usar o nome do repositório.",
+      "branch": "Branch",
+      "addAction": "Adicionar fonte",
+      "adding": "Adicionando…",
+      "addFailed": "Não foi possível adicionar a fonte."
     }
   },
   "health": {
@@ -689,6 +734,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Resumo de uso",
+      "title": "Exportar um resumo de uso",
+      "line": "Um .zip dos seus registros do Factory de cada dia até agora: tempo, custo, pedidos e respostas. Sem transcrições e sem código.",
+      "button": "Exportar…",
+      "exporting": "Exportando…",
+      "waits": "A exportação espera até o Cowork se reconectar.",
+      "failed": "Não foi possível exportar o resumo de uso. Tente de novo.",
+      "missing": "Este serviço do Cowork ainda não consegue exportar um resumo de uso.",
+      "unavailable": "Este app não consegue salvar arquivos. Exporte pelo Cowork no seu computador."
+    },
     "states": {
       "reconnecting": "Reconectando… dados das {time}",
       "stale": "Não foi possível atualizar. Dados das {time}.",
@@ -699,11 +755,25 @@
   },
   "agent": {
     "position": "Agente {position} de {total}",
+    "waitingOnYou": "Aguardando você",
+    "signOffStep": {
+      "name": "Aprovação",
+      "open": "Aprovação, aguardando você. Abra a aprovação.",
+      "signedOff": "Aprovado {time}"
+    },
+    "continue": {
+      "label": "Continuar {agent}",
+      "head": "Você aprovou às {time}, e {agent} ainda não começou o próximo turno.",
+      "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
+      "button": "Continuar",
+      "failed": "Continuar não chegou a {agent}. Tente de novo."
+    },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
     "openFailed": "Não foi possível abrir este agente.",
     "backgroundOff": "As sessões em segundo plano ficam desativadas nas abas do Cowork, e /fork inicia um subagente.",
     "messagesUnchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",
+    "antonNoTerminal": "O Anton é executado dentro do serviço do Cowork, então esta aba tem Chat e Mensagens, e não tem Terminal.",
     "ownCodex": "O próprio Codex de {agent}, com sua conta, em execução no Cowork. O chat mostra a mesma sessão nas palavras do Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
@@ -877,6 +947,18 @@
       "go_cancelled": "Esta inicialização foi cancelada.",
       "not_main_frame": "Iniciar só funciona na janela principal do Cowork.",
       "launch_running": "{agent} já está iniciando.",
+      "antonTooOld": "O Anton {installed} é antigo demais para a Factory",
+      "antonUpdate": "A Factory precisa do Anton {required} ou mais recente. Atualize o Anton em Configurações › Backend e tente iniciar novamente.",
+      "antonNotInstalled": "O Anton não está instalado no serviço do Cowork",
+      "antonMissingSupport": "O Anton {installed} não tem o suporte a worktrees de que a Factory precisa",
+      "antonInstallSupported": "Instale o {required} ou uma build posterior que tenha esse suporte.",
+      "anton_start_failed": "Não foi possível iniciar o Anton. Tente novamente.",
+      "anton_git_source_unwritable": "O Anton não consegue preparar alterações para commit em um repositório fora deste projeto. Abra esse repositório como a pasta do projeto e inicie novamente.",
+      "anton_port_name_not_supported": "O Anton não consegue passar uma das portas configuradas para as células. Renomeie a porta nas configurações do projeto e inicie novamente.",
+      "anton_too_old": "O Anton do serviço do Cowork não consegue executar agentes da Factory. Atualize o Anton em Configurações › Backend e tente iniciar novamente.",
+      "antonPortName": "O Anton não consegue passar a porta {port} para as células. Renomeie a porta nas configurações do projeto e inicie novamente.",
+      "anton_start_unconfirmed": "O Cowork não conseguiu confirmar se o Anton iniciou. Tente novamente para verificar esta mesma inicialização.",
+      "anton_worktree_not_ready": "A árvore de trabalho do agente ainda não está pronta. Tente novamente.",
       "engine_start_failed": "Não foi possível iniciar o mecanismo. Tente novamente.",
       "engine_worktree_not_ready": "A árvore de trabalho do agente ainda não está pronta. Tente novamente.",
       "folder_busy": "Outro agente está trabalhando nesta pasta. Tente novamente quando ele terminar.",
@@ -954,8 +1036,7 @@
     "history": "Histórico",
     "whereYouAre": "Onde você está",
     "welcome": "Boas-vindas",
-    "welcomeTitle": "Comece seu primeiro item de trabalho",
-    "welcomeLead": "Diga o que você quer que seja feito. Factory planeja, coloca agentes para trabalhar e pergunta a você quando precisa de uma decisão."
+    "welcomeTitle": "Comece seu primeiro item de trabalho"
   },
   "parts": {
     "asks": "{count, plural, one {# pergunta} other {# perguntas}}",
@@ -1042,6 +1123,8 @@
     "retry": "Tentar novamente",
     "reconnecting": "Reconectando… suas notas atualizadas às {time}",
     "sendWaits": "O envio aguarda o Cowork se reconectar.",
+    "makeTodo": "Criar um afazer",
+    "makeTodoLabel": "Criar um afazer a partir da nota {number}",
     "remove": "Remover",
     "removeLabel": "Remover a nota {number}",
     "held": {
@@ -1064,6 +1147,10 @@
       "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura"
     },
     "reasons": {
+      "no_coordinator": "Nenhum coordenador está em execução neste projeto do Cowork.",
+      "message_too_long": "A mensagem formatada excede o limite do destinatário. Encurte as notas e tente novamente.",
+      "queue_full": "O motor já tem 20 instruções na fila. Suas notas voltaram para a bandeja.",
+      "engine_unavailable": "O motor não conseguiu receber as notas. Tente novamente.",
       "needs_you": "Não enviado: {agent} precisa de você. Responda à solicitação dele e depois reenvie as notas.",
       "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto",
       "input_not_clear": "Não enviado: em {agent}, feche menus e diálogos, aperte Ctrl+U ao menos uma vez e até esvaziar a entrada, depois Backspace, e envie uma mensagem. No vim, após G e A, tudo no modo inserção. Depois reenvie as notas.",
@@ -1129,7 +1216,13 @@
         "answered": "Respondido",
         "resolved": "Resolvido",
         "queued": "Na fila",
-        "queuedWhy": "Na fila: {reason}"
+        "queuedWhy": "Na fila: {reason}",
+        "queuedReasons": {
+          "needs_you": "aguarda sua resposta em {agent}",
+          "no_input_state": "aguarda até {agent} poder receber texto",
+          "stopped": "aguarda até {agent} ser retomado",
+          "writer_paused": "aguarda enquanto o Factory pausa {agent}"
+        }
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
       "resolve": "Resolver",
@@ -1150,7 +1243,8 @@
     "toolbar": {
       "label": "Seleção",
       "highlight": "Destacar",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Afazer"
     }
   },
   "sendQueue": {
@@ -1240,6 +1334,7 @@
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
     "noMessages": "Ainda não há mensagens.",
+    "terminalWaits": "O terminal do coordenador aparece aqui assim que ele inicia.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",
     "messages": "Mensagens",
     "replyFrom": "{sender} · {time}",
@@ -1431,7 +1526,6 @@
     "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Iniciar trabalho usando os mesmos menus da caixa de início e o modo em que um novo item de trabalho começa.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
-    "addSkill": "+ Adicionar um tipo: crie a habilidade em Habilidades",
     "kind": "Tipo",
     "skill": "Habilidade",
     "startPicks": "Ambiente, modelo e esforço de Iniciar trabalho",
@@ -1612,6 +1706,76 @@
       "save": "Salvo",
       "edit": "Editado e salvo",
       "drop": "Descartado"
+    }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integrada",
+      "managed": "Gerenciada",
+      "yours": "Sua",
+      "yoursReplacesBuiltIn": "Sua · substitui a integrada",
+      "team": "Equipe · {source}",
+      "teamReplacesBuiltIn": "Equipe · {source} · substitui a integrada",
+      "unavailable": "{layer, select, managed {Gerenciada · não pode ser lida} yours {Sua · não pode ser lida} team {Equipe · {source} · não pode ser lida} other {Integrada · não pode ser lida}}"
+    },
+    "library": {
+      "yoursInProjects": "Sua · {projects}",
+      "replacedByYours": "Substituída pela sua",
+      "replacedByManaged": "Substituída pela da sua organização",
+      "openYours": "Abrir a sua"
+    },
+    "startLine": "{layer, select, yours {{agent} executa sua habilidade {skill} (substitui a integrada).} team {{agent} executa a habilidade {skill} da equipe (substitui a integrada).} other {{agent} executa a habilidade {skill} da sua organização (substitui a integrada).}}",
+    "readerSource": "{skill} · {label}"
+  },
+  "capture": {
+    "title": "Registrar um afazer",
+    "titleField": "Título do afazer",
+    "placeholder": "O que precisa ser feito?",
+    "escHint": "Esc guarda o que você digitou para a próxima vez",
+    "startWork": "Iniciar trabalho",
+    "add": "Adicionar",
+    "priority": "Prioridade",
+    "due": "Vence",
+    "dueOn": "Vence {day}",
+    "project": "Projeto",
+    "projectIs": "Projeto: {project}",
+    "noProject": "Sem projeto",
+    "source": {
+      "chat": "Do chat de {agent}",
+      "pages": {
+        "findings": "Do resultado {title}",
+        "plans": "Do plano {title}",
+        "answers": "Da resposta {title}",
+        "projectNotes": "Da nota do projeto {title}",
+        "sources": "Da fonte {title}",
+        "other": "Da página {title}"
+      },
+      "onWorkItem": "{source} · em {workItem}"
+    },
+    "errors": {
+      "failed": "Não foi possível adicionar o afazer. Seu texto continua aqui, então você pode tentar Adicionar de novo.",
+      "originPageUnknown": "A página de onde veio este texto não existe mais, então o afazer guarda o texto sem o link. Adicione de novo para salvá-lo.",
+      "signIn": "Entre no Cowork e adicione o afazer de novo.",
+      "reopen": "Abra novamente Registrar um afazer na janela do Cowork e tente de novo.",
+      "invalid": "O Cowork não pode adicionar este afazer como está escrito. Confira e adicione de novo.",
+      "invalidField": "O Cowork não pode adicionar este afazer como está escrito. Confira este campo: {field}. Depois, adicione de novo."
+    },
+    "fields": {
+      "title": "título",
+      "project_id": "projeto",
+      "note": "nota",
+      "quote": "texto citado",
+      "origin": "origem",
+      "priority": "prioridade",
+      "due": "data de vencimento",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "Afazer adicionado: {title}",
+      "open": "Abrir",
+      "undo": "Desfazer",
+      "undoRefused": "Este afazer mudou desde que você o adicionou, então ele continua.",
+      "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
     }
   },
   "sendRecord": {

@@ -1,7 +1,7 @@
-import { FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent } from '../../shared/factory-contract';
+import { CLAUDE_QUESTION_TOOL, FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent, readDraftPr } from '../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isCodexTabQuestion, isNotificationRecord,
-  isRemindedLater, remindedWorkItemIds,
+  claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
+  lightsCoordinator, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
@@ -171,11 +171,20 @@ export class FactoryAskNotifier {
     // Use the redacted event preview for banner text. Raw card detail stays
     // in the window, and a secret question shows only who needs the user.
     const { grant, proposal, summary, handoff, questions } = event.data;
+    /* The draft PR as the window's card reads it, so a preview that lost a
+       field falls back to the summary. */
+    const draftPr = readDraftPr(event.data.draft_pr);
     let body = t('asks.needsYou', { agent });
     if (!ask.secret) {
       const question = this.hookQuestionHeading(ask, questions);
       if (ask.kind === 'permission' && isNotificationRecord(grant) && typeof grant.command === 'string' && grant.command) {
         body = t('notifications.banner.permission', { agent, command: grant.command });
+      } else if (ask.kind === 'reaches_people' && draftPr) {
+        /* A draft PR ask reads as the work item page's Activity line does,
+           which names the asker by its kind, such as Build, not by its session. */
+        body = t('factoryInbox:workItemPage.activity.ask.draftPr', {
+          agent: t('factoryInbox:agents.' + draftPr.agent), head: draftPr.head, repo: draftPr.repo,
+        });
       } else if (ask.kind === 'next_agent' && isNotificationRecord(proposal)
         && isOneOf(FLOW_AGENTS, proposal.flow_agent)) {
         const next = t('factoryInbox:agents.' + proposal.flow_agent);
@@ -217,7 +226,7 @@ export class FactoryAskNotifier {
     let target: FactoryNotificationTarget;
     if (!itemId) {
       target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
-        ...(isActionableCoordinatorAsk(ask) && { section: 'chat' as const }), ...anton };
+        ...(lightsCoordinator(ask) && { section: 'chat' as const }), ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {
@@ -255,15 +264,17 @@ export class FactoryAskNotifier {
 
   /* A Claude Code agent's own question (isHookQuestion in the renderer's
      asks/types.ts) names its tool in the summary, so the banner reads its one
-     question's text, or counts several, as its card does. Null for any other
-     ask, and for a form an MCP server asks for, which has no questions and
-     keeps the summary that names the server. */
+     question's text, counts several, or says it asks in its Terminal, as its
+     card does (claudeQuestionHeading). A question whose preview lost its
+     text reads as one with none. Null for any other ask, and for a form an
+     MCP server asks for, which has no questions and keeps the summary that
+     names the server. */
   private hookQuestionHeading(ask: NotificationAsk, questions: unknown): string | null {
-    if (ask.kind !== 'question' || ask.source !== 'hook' || ask.harness !== 'claude_code'
-      || !Array.isArray(questions) || questions.length === 0) return null;
-    const [only] = questions;
-    return questions.length === 1 && isNotificationRecord(only) && typeof only.text === 'string' && only.text.trim()
-      ? only.text : this.options.translate('asks.questionCount', { count: questions.length });
+    if (ask.kind !== 'question' || ask.source !== 'hook' || ask.harness !== 'claude_code') return null;
+    const texts = Array.isArray(questions)
+      ? questions.map(question => isNotificationRecord(question) && typeof question.text === 'string' ? question.text : '') : [];
+    if (texts.length === 0 && ask.summary !== CLAUDE_QUESTION_TOOL) return null;
+    return claudeQuestionHeading(texts, this.options.translate);
   }
 
   private showOpening(ask: AskBanner): void {

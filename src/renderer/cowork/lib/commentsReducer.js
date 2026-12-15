@@ -56,9 +56,6 @@ export function viewerCanEdit(entry, viewer) {
   const aid = entry && entry.author && entry.author.user_id;
   return !!uid && !!aid && String(aid) === String(uid);
 }
-export function isEdited(entry) {
-  return !!(entry && entry.edited_at);
-}
 // Still to review: resolved and dismissed threads are done with.
 export function isOpenThread(t) {
   return t.status !== 'resolved' && t.status !== 'dismissed';

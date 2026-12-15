@@ -1,32 +1,52 @@
 /*
  * A work item's Activity: one timeline, newest first, under day headings,
- * of what the window holds today (activityEntries in workItemView.ts). The
- * Activity view shows it whole, with its filter chips, and draws the open
- * asks' cards under the newest open ask. The right panel's Activity card shows
- * its newest entries with "See all".
+ * of the open asks, the agents' launches, Stops and ends, the comments sent
+ * from the work item's pages and those the user wrote while it was a to-do,
+ * its findings and description notes, and its creation (activityEntries in
+ * workItemView.ts). An open ended card stays
+ * out, its entry and its card, since its agent's end entry already says the
+ * agent ended without a hand-off. The Activity view shows the timeline
+ * whole, with its filter chips, draws each comment's thread in the Library's
+ * thread card (SendThreadCard) and a to-do comment's words under its line.
+ * The open asks' cards sit in the page's right half on every view. The
+ * right half's Activity card shows its newest
+ * entries with "See all", a comment as its heading alone. A comment's mark
+ * is the signed-in user's initials in both.
  */
 import type { ReactNode } from 'react';
-import { Check, CirclePlus, SquareTerminal } from 'lucide-react';
+import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
+import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
-import type { FactoryAsk } from '../asks/types';
+import { isDraftPrAsk, type FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
 import { Chip } from '../parts';
-import { NoteGlyph, PageGlyph } from '../parts/glyphs';
+import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
+import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { clockTime, dayLabel, duration, type Translate } from './inboxLabels';
 import { harnessModel, type OpenFinding } from './WorkItemAgents';
 import { useNow } from './useNow';
-import { ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter } from './workItemView';
+import {
+  ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
+} from './workItemView';
 
 const HOUR = 60 * 60_000;
 
 /* Each entry's mark: an open ask is the amber dot of a state that waits on
-   you, a finish the green check, the rest an icon in the muted ink. */
-function EntryMark({ type }: { type: ActivityEntry['type'] }) {
+   you, a comment the user's avatar, a finish the green check, the rest an
+   icon in the muted ink: the terminal for a launch, the stop square for a
+   Stop and the power mark for an end without a hand-off. The avatar is the
+   user's initials on a disc that fills the mark's ring, as the approved
+   Activity board draws it. It is hidden from screen readers, as Cowork's
+   own avatar is (UserMenu), since the heading's "You" names the writer. */
+function EntryMark({ type, userInitials }: { type: ActivityEntry['type']; userInitials: string }) {
   if (type === 'ask') return <span className="factory-wi-event__dot" />;
-  const icon = { launch: SquareTerminal, finish: Check, finding: PageGlyph, description: NoteGlyph, created: CirclePlus }[type];
+  if (type === 'comment' || type === 'todoComment') return <span className="factory-wi-event__avatar" aria-hidden="true">{userInitials}</span>;
+  const icon = {
+    launch: SquareTerminal, finish: Check, stop: StopGlyph, end: Power, finding: PageGlyph, description: NoteGlyph, created: CirclePlus,
+  }[type];
   return <Icon of={icon} size={12} className={type === 'finish' ? 'factory-wi-event__done' : undefined} />;
 }
 
@@ -45,42 +65,83 @@ const ASK_WORDS: Readonly<Partial<Record<FactoryAsk['kind'], string>>> = {
   session_close: 'workItemPage.activity.ask.sessionClose',
 };
 
-/* "2 min ago" within the hour, the clock time later today, else the day. */
-export function entryTime(t: Translate, at: string, now: number, locale: string): string {
+/* "2 min ago" within the hour, the clock time later today, else the day.
+   Under a day's heading (`underDay`), an earlier day's entry shows its
+   clock time too, since the heading already names the day. */
+export function entryTime(t: Translate, at: string, now: number, locale: string, underDay = false): string {
   const today = new Date(at).toDateString() === new Date(now).toDateString();
   if (today && now - Date.parse(at) < HOUR) return t('workItemPage.activity.ago', { time: duration(t, at, now) });
-  return today ? clockTime(at, locale) : dayLabel(at, now, locale);
+  return today || underDay ? clockTime(at, locale) : dayLabel(at, now, locale);
 }
 
-function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
+export function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
   return agent ? agentTitle(t, agent) : fallback || t('workItemPage.activity.anAgent');
 }
 
-/* Stand-ins for the agent and the page title in a translated sentence, so
-   each language keeps its own word order around the two strong names. */
+/* Stand-ins for the agent, the page title and a draft PR's branch in a
+   translated sentence, so each language keeps its own word order around the
+   two strong names and the branch, which reads as code. */
 const AGENT_SLOT = '\u0000';
 const TITLE_SLOT = '\u0001';
+const HEAD_SLOT = '\u0002';
 
-function withNames(text: string, agent: string, title?: string): ReactNode {
+/* What fills the title and branch slots, where the sentence has them. */
+interface SlotValues {
+  title?: string;
+  head?: string;
+}
+
+function withNames(text: string, agent: string, { title, head }: SlotValues = {}): ReactNode {
   const parts: ReactNode[] = [];
-  text.split(AGENT_SLOT).forEach((piece, index) => {
-    if (index > 0) parts.push(<b key={'agent' + index}>{agent}</b>);
-    piece.split(TITLE_SLOT).forEach((part, slot) => {
-      if (slot > 0) parts.push(<b key={'title' + index + '-' + slot}>{title}</b>);
-      if (part) parts.push(part);
-    });
+  let plain = '';
+  [...text].forEach((char, index) => {
+    const name = char === AGENT_SLOT ? <b key={index}>{agent}</b> : char === TITLE_SLOT ? <b key={index}>{title}</b>
+      : char === HEAD_SLOT ? <code key={index}>{head}</code> : null;
+    if (!name) {
+      plain += char;
+      return;
+    }
+    if (plain) parts.push(plain);
+    plain = '';
+    parts.push(name);
   });
+  if (plain) parts.push(plain);
   return <>{parts}</>;
 }
+
+/* A comment's heading, by the page it was made on: "You commented on
+   {title}", "You commented on the description", or, for a page the work
+   item no longer lists, "You commented on a page". */
+const COMMENT_WORDS: Readonly<Record<CommentPage['on'], string>> = {
+  page: 'workItemPage.activity.commented',
+  description: 'workItemPage.activity.commentedOnDescription',
+  other: 'workItemPage.activity.commentedOnPage',
+};
 
 /* The entry's words, with its agent and its page title in the strong ink. */
 function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   const say = (key: string, agent: string, title?: string) =>
-    withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, title);
+    withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, { title });
   switch (entry.type) {
-    case 'ask': return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agentName(t, entry.agent, entry.ask.agent_name));
+    case 'ask': {
+      const agent = agentName(t, entry.agent, entry.ask.agent_name);
+      /* A draft PR ask names the branch it pushes and the repository it opens the PR on. */
+      if (isDraftPrAsk(entry.ask)) {
+        const { head, repo } = entry.ask.draft_pr;
+        return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head: HEAD_SLOT, repo }), agent, { head });
+      }
+      return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agent);
+    }
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
-    case 'finish': return say('workItemPage.activity.finished', agentTitle(t, entry.agent));
+    case 'finish': return say('workItemPage.activity.finished', agentName(t, entry.agent, null));
+    case 'stop':
+      /* "You stopped {agent}" names the agent mid-sentence, so an agent the
+         work item no longer lists takes the sentence that names none. */
+      if (entry.byYou && !entry.agent) return t('workItemPage.activity.youStoppedAnAgent');
+      return say(entry.byYou ? 'workItemPage.activity.youStopped' : 'workItemPage.activity.stopped', agentName(t, entry.agent, null));
+    case 'end': return say('workItemPage.activity.endedWithoutHandoff', agentName(t, entry.agent, null));
+    case 'comment': return say(COMMENT_WORDS[entry.page.on], '', entry.page.on === 'page' ? entry.page.title : undefined);
+    case 'todoComment': return t('workItemPage.activity.youCommented');
     case 'finding': return say('workItemPage.activity.wrote', agentName(t, entry.agent, entry.page.writer_name), entry.page.title);
     case 'description':
       return say('workItemPage.activity.description', agentName(t, entry.agent, entry.version.actor_name ?? entry.version.actor.name));
@@ -88,40 +149,65 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   }
 }
 
+/* The text a comment's thread shows for what the user sent: the message the
+   send typed once a note it carried has left the tray, since the passages
+   that are left no longer say everything it sent; else null, and the thread
+   shows each passage with its note. */
+function sentMessage(send: TraySendRow): string | null {
+  return send.sent_notes.length < send.note_count ? send.sent_message : null;
+}
+
+/* Whether a comment has a thread to show under its line. */
+function hasThread(send: TraySendRow): boolean {
+  return send.sent_notes.length > 0 || sentMessage(send) !== null || Boolean(send.reply);
+}
+
+/* A comment's thread in the Library's thread card: its passages, each over
+   the user's note, or the message it typed when some of its notes left the
+   tray, then the reply under the agent's title, which `writer` gives. */
+function CommentThread({ send, writer }: { send: TraySendRow; writer: string }) {
+  return <SendThreadCard sendId={send.send_id} passages={send.sent_notes} message={sentMessage(send)} writer={writer} reply={send.reply} />;
+}
+
 export interface ActivityListProps {
   entries: ActivityEntry[];
   models: readonly ModelPickerSource[] | undefined;
   onOpenFinding: OpenFinding;
-  /* The open asks' cards, drawn under the newest open ask. */
-  asks?: ReactNode;
   /* Draws the day headings and the launches' chips: the Activity view. */
   full?: boolean;
+  /* The signed-in user's initials, a comment's mark (accountInitials), or
+     empty while the account loads. */
+  userInitials: string;
 }
 
-export function ActivityList({ entries, models, onOpenFinding, asks, full = false }: ActivityListProps) {
+export function ActivityList({ entries, models, onOpenFinding, full = false, userInitials }: ActivityListProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: agentsT } = useTranslation('factoryAgents');
   const now = useNow();
   const locale = i18n.language;
-  const firstAsk = entries.find(entry => entry.type === 'ask');
   const row = (entry: ActivityEntry) => {
     const picks = full && entry.type === 'launch'
-      ? launchPicks(harnessModel(agentsT, entry.agent, models), entry.agent.pick?.effort, entry.agent.harness === 'anton') : null;
+      ? launchPicks(harnessModel(agentsT, entry.launched, models), entry.launched.pick?.effort, entry.launched.harness === 'anton') : null;
+    const thread = full && entry.type === 'comment' && hasThread(entry.send);
+    /* A to-do comment's words, which the view shows under its line, as the to-do's page shows them. */
+    const body = full && entry.type === 'todoComment' ? entry.comment.body : '';
     const text = entryText(t, entry);
-    const time = entryTime(t, entry.at, now, locale);
+    const time = entryTime(t, entry.at, now, locale, full);
     /* The card reads the time on the line, after the words; the view puts
        it at the line's end. */
     const words = full ? text : <>{text} <span className="factory-wi-event__ago">· {time}</span></>;
     return <li key={entry.key} className="factory-wi-event" data-type={entry.type}>
-      <span className="factory-wi-event__icon"><EntryMark type={entry.type} /></span>
+      <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
           onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
       {full && <span className="factory-wi-event__time">{time}</span>}
-      {((entry.type === 'description' && entry.added) || (full && entry === firstAsk && asks)) && <div className="factory-wi-event__more">
+      {((entry.type === 'description' && entry.added) || thread || body)
+        && <div className="factory-wi-event__more">
         {entry.type === 'description' && entry.added && <q className="factory-wi-event__quote">{plainLine(entry.added)}</q>}
-        {full && entry === firstAsk && asks}
+        {thread && entry.type === 'comment' && <CommentThread send={entry.send} writer={agentName(t, entry.agent, null)} />}
+        {body && <p className="factory-wi-event__body">{body}</p>}
       </div>}
     </li>;
   };

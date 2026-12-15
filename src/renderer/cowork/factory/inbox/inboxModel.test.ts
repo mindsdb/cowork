@@ -3,10 +3,11 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import type { RuleItem } from '../asks/types';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
+  agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
@@ -393,11 +394,15 @@ describe('New and reminded entries', () => {
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
         unread_params: { agent: 'build', target: 'npm test', number: null, mood: 'calm' } },
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
         unread_params: { agent: 'build', target: 'npm test' } },
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -497,6 +502,41 @@ describe('the snapshot', () => {
   ])('rejects a partial ask before rendering its card (%j)', fields => {
     const body = { ...fourGroups(), open_asks: [{ ...ask('one'), ...fields }] };
     expect(() => parseInboxSnapshot(body)).toThrow(MalformedBody);
+  });
+
+  describe("a coordinator's change card", () => {
+    const row = {
+      action: 'set_priority', work_item_id: workItemUuid(12), value: 2, reason: 'It blocks the release.', selected: true,
+      title: 'Fix the flaky login test', target_id: null, target_title: null, before: null, outcome: null, refusal: null, undo: false,
+    } as const;
+    const change = (fields: object = {}) => ask('change-1', { kind: 'work_item_change', changes: [row], ...fields });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [change(fields)] }).open_asks[0];
+
+    it('reads each row by its action, and an answered card in recent_change_cards with its Undo rows', () => {
+      const split = { ...row, action: 'split' as const, value: 3 };
+      expect(read({ changes: [row, split] }).changes).toEqual([row, { ...split, before: null }]);
+      const answered = change({ state: 'answered', undo_available: [0],
+        changes: [{ ...row, outcome: 'applied', undo: true, before: 3 }] });
+      const recent = parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [answered] }).recent_change_cards ?? [];
+      expect(recent.map(card => [card.undo_available, card.changes?.[0].before])).toEqual([[[0], 3]]);
+    });
+
+    it('reads a refusal this build does not know as none, so the card words a plain reason', () => {
+      expect(read({ changes: [{ ...row, outcome: 'refused', refusal: 'pr_merged' }] }).changes?.[0].refusal).toBeNull();
+    });
+
+    it.each([
+      { undo_available: [1] }, { changes: [{ ...row, action: 'rename' }] }, { changes: [{ ...row, value: 7 }] },
+      { changes: [{ ...row, action: 'set_kind', value: 'chat' }] }, { changes: [{ ...row, action: 'combine', target_id: null }] },
+      { changes: [{ ...row, outcome: 'done' }] }, { changes: [{ ...row, reason: null }] },
+    ])('rejects a change card out of shape (%j)', fields => {
+      expect(() => read(fields)).toThrow(MalformedBody);
+    });
+
+    it('takes only answered change cards as recent ones', () => {
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [change()] })).toThrow(MalformedBody);
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [ask('q', { state: 'answered' })] })).toThrow(MalformedBody);
+    });
   });
 
   it("reads a page question's page, line and key, and rejects a line or page field out of shape", () => {
@@ -824,19 +864,22 @@ describe("the asks an agent's page shows above its Terminal", () => {
     own('page-question', { kind: 'question', page_id: 'pg_1' }),
     own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
     own('people', { kind: 'reaches_people' }),
+    own('draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR }),
+    own('answered-draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR, state: 'answered', decision: 'deny' }),
     own('other-agent', { session_id: 'b2' }),
+    own('other-agent-draft-pr', { session_id: 'b2', kind: 'reaches_people', draft_pr: DRAFT_PR }),
   ];
 
-  it('puts its terminal prompts first, then its hand-offs and its own questions', () => {
+  it('puts its terminal prompts first, then its hand-offs, its own questions and its open draft PR asks', () => {
     const { prompts, cards } = agentPageAsks(asks, scope);
     expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
-    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr']);
   });
 
   it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
     const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
-    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr']);
   });
 
   it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {
@@ -911,4 +954,29 @@ it.each(['done', 'dropped'] as const)('keeps a %s item and new asks visible thro
   expect(pillRows([ended], 'open')).toEqual([]);
   expect(sideBarGroups([ended]).in_progress).toEqual([]);
   expect(pillRows([ended], state)).toEqual([ended]);
+});
+
+describe('canMoveWorkItem', () => {
+  it.each([
+    ['work_item', 'draft', false, true],
+    ['work_item', 'in_progress', true, true],
+    ['work_item', 'done', false, false],
+    ['work_item', 'dropped', false, false],
+    ['work_item', 'combined', false, false],
+    ['todo', 'draft', true, true],
+    ['todo', 'done', false, false],
+    ['todo', 'dropped', false, false],
+  ] as const)('lets a %s in %s close (%s) and drop (%s)', (item_type, state, done, drop) => {
+    const item = workItem(30, { item_type, state });
+    expect(canMoveWorkItem(item, 'done')).toBe(done);
+    expect(canMoveWorkItem(item, 'drop')).toBe(drop);
+  });
+});
+
+describe('isOpenWorkItem', () => {
+  it('counts a Draft and an item in progress as open, and Remind me later takes just those', () => {
+    const states = ['draft', 'in_progress', 'done', 'dropped', 'combined'] as const;
+    expect(states.map(state => isOpenWorkItem({ state }))).toEqual([true, true, false, false, false]);
+    expect(states.map(state => canRemindWorkItem({ state }))).toEqual([true, true, false, false, false]);
+  });
 });

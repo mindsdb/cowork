@@ -9,15 +9,17 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
-  parseAskPermission, parseAskProposal, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk,
-  type FactoryAskSnapshot, type MemoryChange,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
-  type AgentLatestPage, type AnsweredPick, type FlowAgent, type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+  WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
+  type InboxNewLineCode, type InboxNewLineParams, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
@@ -157,6 +159,8 @@ export interface InboxAgent {
   owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
+  /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
+  codex_telemetry_missing: boolean;
   /* Set when the agent started without Cowork's skills and tools. */
   tools_cause: ToolsCause | null;
   line_code: LineCode | null;
@@ -199,6 +203,8 @@ export interface TodayTotals {
   usd_priced: number;
   unpriced_requests: number;
   working_seconds: number;
+  /* The listed agents whose cost is unavailable, so the total leaves them out. */
+  agents_without_cost: number;
 }
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
@@ -312,15 +318,25 @@ export function agentRuns(agent: InboxAgent): boolean {
    agent that can take another turn. A missing state gives no evidence it is live. */
 export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'failed', 'interrupted', 'done']);
 
+/* Whether Close (done) or Drop may move the item. A work item closes from In
+   progress and drops from Draft or In progress. A to-do runs no agents, so
+   Mark done and Drop both move it from Draft, with no checks. */
 export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
+  if (item.item_type === 'todo') return item.state === 'draft';
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
+}
+
+/* A work item or to-do that is still open: a Draft or in progress, not
+   done, dropped or combined. */
+export function isOpenWorkItem(item: Pick<WorkItem, 'state'>): boolean {
+  return item.state === 'draft' || item.state === 'in_progress';
 }
 
 /* Remind me later takes an open work item or to-do. A done, dropped or
    combined one has nothing to come back to, and the sidecar's snooze route
    refuses it; a reminder it still holds can only be cleared. */
 export function canRemindWorkItem(item: Pick<WorkItem, 'state'>): boolean {
-  return item.state === 'draft' || item.state === 'in_progress';
+  return isOpenWorkItem(item);
 }
 
 export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
@@ -441,6 +457,13 @@ function texts(value: unknown): string[] {
   });
 }
 
+/* A list of strings that a row leaves off when it has none: null when it is
+   missing or null, and MalformedBody when it is there in another shape, as
+   parseDraftPr treats a draft PR. */
+export function optionalTexts(value: unknown): string[] | null {
+  return value === undefined || value === null ? null : texts(value);
+}
+
 function lineArgs(value: unknown): LineArgs {
   const args = value === undefined || value === null ? {} : record(value);
   return {
@@ -506,6 +529,7 @@ function agent(value: unknown): InboxAgent {
     owes_start_line: row.owes_start_line === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
+    codex_telemetry_missing: row.codex_telemetry_missing === true,
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
     line_args: lineArgs(row.line_args),
@@ -535,7 +559,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'summary', 'part'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
@@ -579,6 +603,7 @@ function todayTotals(value: unknown): TodayTotals {
     usd_priced: number(row.usd_priced),
     unpriced_requests: number(row.unpriced_requests),
     working_seconds: number(row.working_seconds),
+    agents_without_cost: number(row.agents_without_cost),
   };
 }
 
@@ -606,6 +631,12 @@ function askQuestion(value: unknown): AskQuestion {
     multi_select: boolean(row.multi_select),
     is_other: boolean(row.is_other),
   };
+}
+
+/* An ask's questions as the snapshot reads them. A list or a question out
+   of shape throws MalformedBody. */
+export function askQuestions(value: unknown): AskQuestion[] {
+  return list(value).map(askQuestion);
 }
 
 /* A rule, profile line or lesson (QuotedRuleItem), which names no repository. */
@@ -636,6 +667,53 @@ function ruleItem(value: unknown): void {
   else quotedRuleItem(rule);
 }
 
+const PRIORITIES: readonly WorkItemPriority[] = [0, 1, 2, 3, 4];
+
+function priority(value: unknown): WorkItemPriority {
+  const level = PRIORITIES.find(candidate => candidate === value);
+  if (level === undefined) throw new MalformedBody();
+  return level;
+}
+
+/* One row of a change card, read as the branch its action names. The
+   answer's fields are missing or null until the card is answered. A refusal
+   this build doesn't know reads as null, so the row still says it couldn't
+   apply. */
+function workItemChange(value: unknown): WorkItemChange {
+  const row = record(value);
+  if (typeof row.reason !== 'string') throw new MalformedBody();
+  const fields = {
+    work_item_id: text(row.work_item_id),
+    reason: row.reason,
+    selected: boolean(row.selected),
+    title: optionalText(row.title),
+    outcome: row.outcome == null ? null : oneOf(WORK_ITEM_CHANGE_OUTCOMES, row.outcome),
+    refusal: known(WORK_ITEM_CHANGE_REFUSALS, optionalText(row.refusal)),
+    undo: row.undo == null ? false : boolean(row.undo),
+  };
+  const none = { target_id: null, target_title: null };
+  switch (oneOf(WORK_ITEM_CHANGE_ACTIONS, row.action)) {
+    case 'set_priority':
+      return { ...fields, ...none, action: 'set_priority', value: priority(row.value), before: row.before == null ? null : priority(row.before) };
+    case 'set_kind':
+      return { ...fields, ...none, action: 'set_kind', value: oneOf(WORK_KINDS, row.value),
+        before: row.before == null ? null : oneOf(WORK_KINDS, row.before) };
+    case 'combine':
+      return { ...fields, action: 'combine', value: null, target_id: text(row.target_id), target_title: optionalText(row.target_title), before: null };
+    case 'split':
+      return { ...fields, ...none, action: 'split', value: count(row.value), before: null };
+  }
+}
+
+/* A change card's rows, and on a recent card the rows whose Undo shows,
+   each an index of one of its rows. */
+function changeCard(row: Record<string, unknown>): Pick<FactoryAsk, 'changes' | 'undo_available'> {
+  const changes = row.changes == null ? [] : list(row.changes).map(workItemChange);
+  const undo = row.undo_available == null ? [] : list(row.undo_available).map(count);
+  if (undo.some(index => index >= changes.length)) throw new MalformedBody();
+  return { changes, undo_available: undo };
+}
+
 function ask(value: unknown): FactoryAsk {
   const row = record(value);
   text(row.ask_id);
@@ -645,7 +723,7 @@ function ask(value: unknown): FactoryAsk {
   texts(row.answerable_in);
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
-  const questions = list(row.questions).map(askQuestion);
+  const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
     for (const item of list(row.rules)) ruleItem(item);
@@ -682,6 +760,8 @@ function ask(value: unknown): FactoryAsk {
      and one a restart withdrew names why. */
   for (const key of ['page_id', 'item_key', 'page_title', 'conversation_id', 'question_id', 'withdrawal_reason']) optionalText(row[key]);
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
+  /* Only a draft PR ask carries `draft_pr`; the sidecar leaves the key off every other ask. */
+  const draftPr = parseDraftPr(row.draft_pr);
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
@@ -689,8 +769,10 @@ function ask(value: unknown): FactoryAsk {
   return {
     ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
+    ...(row.kind === 'work_item_change' && changeCard(row)),
   };
 }
 
@@ -714,6 +796,13 @@ export function parseAnswerHistory(body: unknown): AnswerHistoryPage {
     asks: list(page.asks).map(answeredAsk),
     next_before: page.next_before == null ? null : text(page.next_before),
   };
+}
+
+/* A recent change card: an answered `work_item_change` ask. */
+function changeCardAsk(value: unknown): FactoryAsk {
+  const parsed = ask(value);
+  if (parsed.kind !== 'work_item_change' || parsed.state === 'open') throw new MalformedBody();
+  return parsed;
 }
 
 function answeredAsk(value: unknown): FactoryAsk {
@@ -750,6 +839,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     recent_expired_asks: snapshot.recent_expired_asks === undefined ? [] : list(snapshot.recent_expired_asks).map(ask),
     recent_restarted_asks: snapshot.recent_restarted_asks === undefined ? [] : list(snapshot.recent_restarted_asks).map(ask),
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
+    recent_change_cards: snapshot.recent_change_cards === undefined ? [] : list(snapshot.recent_change_cards).map(changeCardAsk),
     sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
@@ -867,8 +957,8 @@ export interface AgentPageAsks {
   /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
-     the questions on the pages it wrote and, on a Claude Code page, its open
-     `ask_user` questions. */
+     its open draft PR asks, the questions on the pages it wrote and, on a
+     Claude Code page, its open `ask_user` questions. */
   cards: FactoryAsk[];
 }
 
@@ -883,7 +973,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open'))
+    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isDraftPrAsk(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }

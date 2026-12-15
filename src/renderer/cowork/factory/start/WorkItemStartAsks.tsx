@@ -13,6 +13,7 @@ import { usePendingAgent, type StartState } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './ProposalStart';
 import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
+import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
 
 interface WorkItemStartProps extends StartCatalog {
@@ -102,6 +103,13 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   // The snapshot contains open asks only. A saved approval keeps its retry controls after navigation.
   const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held)
     && !cards.some(ask => ask.ask_id === record.ask_id && ask.opened_seq === record.opened_seq));
+  /* While a Draft's "No agent yet." frame stands in a saved Start's place
+     (savedStartFrame.ts), the saved Start draws no row, and the frame's
+     Start opens its Details. */
+  const frame = useSavedStartFrame();
+  const saved = projectId ? missing.map(recovery => <SavedStartRow key={'saved-' + recovery.record.opened_seq} recovery={recovery}
+    projectId={projectId} repositories={repositories} workItemTitle={workItemTitle} answer={answerAndRefresh} outcome={outcome}
+    models={models} modelMeta={modelMeta} onErrorChange={savedErrorChange} frame={frame} />) : [];
   /* The page's rows: a failed read of the saved Start, and a saved Start
      that failed, come first, as errors; a saved Start that waits after
      navigation comes after the asks. */
@@ -110,24 +118,27 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
       kind={t('asks.rows.error')} text={t('startBox.answerFailed')}>
       <Button size="sm" onClick={refresh}>{t('startBox.retry')}</Button>
     </AskRow> }] : []),
-    ...(projectId ? missing.map(recovery => ({ error: savedErrors.has(recovery.record.opened_seq),
-      row: <SavedStartRow key={'saved-' + recovery.record.opened_seq} recovery={recovery} projectId={projectId}
-        repositories={repositories} workItemTitle={workItemTitle} answer={answerAndRefresh} outcome={outcome} models={models} modelMeta={modelMeta}
-        onErrorChange={savedErrorChange} /> })) : []),
+    ...(frame ? [] : saved.map((row, index) => ({ error: savedErrors.has(missing[index].record.opened_seq), row }))),
   ];
-  return <FactoryAskCards layout="rows" asks={cards} revealedAsk={notifiedAsk} onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
-    workItemTitle={() => workItemTitle} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-    onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
-    extraRows={extraRows} />;
+  return <>
+    <FactoryAskCards layout="rows" asks={cards} revealedAsk={notifiedAsk} onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
+      workItemTitle={() => workItemTitle} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+      onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
+      extraRows={extraRows} />
+    {frame && saved}
+  </>;
 }
 
 /* A saved Start whose ask the snapshot no longer holds, as after navigation:
-   its row keeps the Start and its Retry, and Details holds its picks and checks. */
-function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta, onErrorChange }: StartCatalog & {
+   its row keeps the Start and its Retry, and Details holds its picks and
+   checks. In a Draft's frame, it draws no row, the frame opens its Details,
+   and their Start waits while the Inbox's stream is down. */
+function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta, onErrorChange, frame }: StartCatalog & {
   recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[]; workItemTitle?: string;
   answer: AnswerAsk; outcome: (result: LaunchResult) => void;
   /* Whether its Start failed, so the list puts it with the errors. */
   onErrorChange: (openedSeq: number, error: boolean) => void;
+  frame: SavedStartFrame | null;
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -150,19 +161,20 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
     event.preventDefault();
     clickKeptStart(content);
   }
+  useEffect(() => frame?.register(record.ask_id, record.opened_seq, () => setOpen(true)), [frame, record.ask_id, record.opened_seq]);
   return <>
-    <AskRow tone={failed ? 'error' : 'ask'} icon={<AskRowIcon kind="next_agent" tone={failed ? 'error' : 'ask'} />}
+    {!frame && <AskRow tone={failed ? 'error' : 'ask'} icon={<AskRowIcon kind="next_agent" tone={failed ? 'error' : 'ask'} />}
       kind={failed ? t('asks.rows.error') : title} text={failed ? t('startBox.answerFailed') : oneLine(line)} title={failed ? undefined : oneLineText(line)}
       note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)} onKeyDown={rowKey}>
       {failed && <Button size="sm" onClick={() => setOpen(true)}>{t('asks.rows.retry')}</Button>}
       {!off && !failed && <RowStartButton state={state} content={content} />}
-    </AskRow>
+    </AskRow>}
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
         <ProposalStart projectId={projectId}
           proposal={{ ...record.pick, repositories, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
           recovery={recovery} ready onAnswer={answer} onOutcome={outcome} models={models} modelMeta={modelMeta}
-          details={{ showChecks: true, lead: null, onState: setState }} />
+          startOff={frame !== null && !frame.live} details={{ showChecks: true, lead: null, onState: setState }} />
       </article>
     </AskDetails>
   </>;

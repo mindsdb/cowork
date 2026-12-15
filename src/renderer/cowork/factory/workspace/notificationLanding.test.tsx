@@ -8,7 +8,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import type { FactoryAsk } from '../asks/types';
 import { FactoryInboxMain } from '../inbox/FactoryInbox';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { inboxViewFor } from './FactoryViewContent';
@@ -83,8 +83,10 @@ const grant = { type: 'command' as const, command: 'npm test', paths: [], hosts:
 const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
 
 /* Each kind of ask the notifier sends with an agent target: one with a
-   session and a work item, no page, and not a next-agent proposal.
-   reaches_people and work_item_change have no producer yet. */
+   session and a work item, no page, and not a next-agent proposal. The
+   draft PR ask is the reaches_people ask that pr_create_draft opens; a
+   reaches_people ask with no draft PR, and work_item_change, have no
+   producer yet. */
 const KINDS: Record<string, Partial<FactoryAsk>> = {
   'permission': { kind: 'permission', summary: 'Run npm test?', grant },
   'terminal question': { kind: 'question', answerable_in: ['tab'], ...question('Which branch?') },
@@ -94,19 +96,21 @@ const KINDS: Record<string, Partial<FactoryAsk>> = {
   'window plan review': { kind: 'plan_review', answerable_in: ['inbox', 'tab'], summary: 'Review the plan here' },
   'sign-off hand-off': { kind: 'sign_off', summary: 'Check the parser.', handoff },
   'reaches_people': { kind: 'reaches_people', summary: 'Post to the team channel?' },
+  'draft PR': { kind: 'reaches_people', source: 'mcp', draft_pr: DRAFT_PR,
+    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' },
   'work_item_change': { kind: 'work_item_change', summary: 'Split this work item?' },
 };
 
 /* The asks a hosted Claude Code agent's page shows above its Terminal. Its
    own questions and plans, which its hook opens, show there too, whether the
-   Inbox can answer them or not. */
+   Inbox can answer them or not, and so does its draft PR ask. */
 const AGENT_PAGE = new Set(['permission', 'terminal question', 'window question', 'ask_user question', 'terminal plan review',
-  'window plan review', 'sign-off hand-off']);
+  'window plan review', 'sign-off hand-off', 'draft PR']);
 /* A Codex tab agent's page shows the same above its Terminal, except the
    window question and plan review, which only a Claude Code agent's hook
    opens, and its ask_user questions, which only a page that shows the
    Terminal alone lists. */
-const CODEX_TAB_PAGE = new Set(['permission', 'terminal question', 'terminal plan review', 'sign-off hand-off']);
+const CODEX_TAB_PAGE = new Set(['permission', 'terminal question', 'terminal plan review', 'sign-off hand-off', 'draft PR']);
 const opensAgent = (harness: Harness, kind: string) =>
   (harness === 'claude_code' && AGENT_PAGE.has(kind)) || (harness === 'codex_tab' && CODEX_TAB_PAGE.has(kind));
 

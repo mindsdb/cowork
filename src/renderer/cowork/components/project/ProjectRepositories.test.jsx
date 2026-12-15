@@ -242,7 +242,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     let snapshot = { id: project.id, resources: [row], settings_revision: 'old' };
     codingApi.project.mockImplementation(async () => snapshot);
     codingApi.updateProject.mockImplementation(async (_id, body) => {
-      if (body.expected_settings_revision !== snapshot.settings_revision) throw Object.assign(new Error('conflict'), { status: 409 });
+      if (body.expected_settings_revision !== snapshot.settings_revision) throw Object.assign(new Error('conflict'), { status: 409, code: 'settings_changed' });
       return { ...snapshot, resources: body.resources };
     });
     render(<ProjectRepositories project={project} connections={[]} />);
@@ -263,6 +263,38 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(codingApi.updateProject.mock.calls[1][1]).toMatchObject({
       resources: [{ connector_name: 'work', default_branch: 'staging' }], expected_settings_revision: 'new',
     });
+  });
+
+  it("opens Factory's Project settings in place of its own dialog, and reads the project again once they close", async () => {
+    const user = userEvent.setup({ delay: null });
+    stored = [repository('api')];
+    const onOpenProjectSettings = vi.fn();
+    render(<ProjectRepositories project={project} connections={[]} onOpenProjectSettings={onOpenProjectSettings} />);
+    await user.click(await screen.findByRole('button', { name: 'Project settings' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onOpenProjectSettings).toHaveBeenCalledOnce();
+    expect(codingApi.project).toHaveBeenCalledOnce();
+
+    stored = [repository('api'), repository('web')];
+    const [closed] = onOpenProjectSettings.mock.calls[0];
+    act(() => closed());
+    expect(await screen.findByText('web')).toBeVisible();
+    expect(codingApi.project).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a 409 that isn't a stale revision in the server's words", async () => {
+    const user = userEvent.setup({ delay: null });
+    const row = repository('api', { connector_name: 'personal' });
+    codingApi.project.mockImplementation(async () => ({ id: project.id, resources: [row], settings_revision: 'old' }));
+    codingApi.updateProject.mockRejectedValue(Object.assign(new Error('Another project already uses this branch.'), { status: 409 }));
+    render(<ProjectRepositories project={project} connections={[]} />);
+    const dialog = await openDialog(user);
+    await setBranch(user, dialog, 'api', 'staging');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('Another project already uses this branch.');
+    expect(alert).not.toHaveTextContent('Project settings changed');
+    expect(within(dialog).queryByRole('button', { name: 'Refresh' })).toBeNull();
   });
 
   it('waits for the new account before starting a repository draft for a branch change', async () => {

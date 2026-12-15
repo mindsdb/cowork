@@ -74,6 +74,16 @@ export function workItemAgents<Agent extends StepAgent>(item: { readonly session
   ];
 }
 
+/* The newest of `agents` that runs `flowStep`: with the work item's agents
+   in its order (workItemAgents) and its `flow_step`, the work item's current
+   agent, which runs the step now or ran it last. Undefined with no step, or
+   when no agent has run it. agentStep and the work item page's controls
+   both read it here. */
+export function newestAgentOfStep<Agent extends Pick<StepAgent, 'flow_agent'>>(agents: readonly Agent[],
+  flowStep: string | null | undefined): Agent | undefined {
+  return flowStep ? agents.filter(agent => agent.flow_agent === flowStep).at(-1) : undefined;
+}
+
 /* The step `agent` is at on `item`: its part's step, else the work item's
    own step while the agent is the newest one of the work item's current
    flow agent. `agents` is the work item's agents in its order
@@ -84,8 +94,7 @@ export function agentStep(item: StepItem, agents: readonly StepAgent[], agent: S
   const part = item.parts?.find(candidate => candidate.session_id === agent.session_id);
   if (part?.agent_step) return part.agent_step;
   if (!agent.flow_agent || agent.flow_agent !== item.flow_step) return null;
-  const newest = agents.filter(candidate => candidate.flow_agent === agent.flow_agent).at(-1);
-  return newest?.session_id === agent.session_id ? item.agent_step ?? null : null;
+  return newestAgentOfStep(agents, item.flow_step)?.session_id === agent.session_id ? item.agent_step ?? null : null;
 }
 
 /* Whether a Claude Code agent's own plan is a fix plan: Review's, at its Fix
@@ -196,6 +205,8 @@ export const REFUSAL_CODES = [
   'agent_writes_code',
   'no_repository_selected',
   'no_remote_repository',
+  'anton_git_source_unwritable',
+  'anton_port_name_not_supported',
   'work_item_not_found',
   'session_not_found',
   ...HELD_CODES,
@@ -254,6 +265,12 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
+}
+
+/* A port refusal can come from the go's HTTP header or the prepare route's
+   JSON body. Show the configured name only when it is a single identifier. */
+export function refusedPortName(value: unknown): string | null {
+  return typeof value === 'string' && /^\p{L}[\p{L}\p{N}_]{0,127}$/u.test(value) ? value : null;
 }
 
 export function validPorts(value: unknown): value is Record<string, number> {

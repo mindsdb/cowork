@@ -13,5 +13,9 @@
     "retry": "Tentar novamente",
     "adaptNote": "Integrada. Adapte-a para criar sua própria versão com o mesmo nome.",
     "adapt": "Adaptar"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Somente leitura aqui. Sua equipe a edita no repositório {source}.",
+    "teamLoadFailed": "Não foi possível ler {skill} de {source}."
   }
 }

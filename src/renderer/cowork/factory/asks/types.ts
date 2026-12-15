@@ -1,13 +1,15 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, type AnswerRefusal, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
-  type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
+  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type DraftPr,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import type { WorkItem } from '../workItems';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
@@ -28,7 +30,9 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * stays paired with the launch failures desktop main posts), or an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it. The sidecar sends the reason as free text and reopens
- * an ask for other reasons too, which the card doesn't name. */
+ * an ask for other reasons too, which the card doesn't name, Anton's
+ * refusals of an unused go among them (ANTON_REOPEN_REASONS): the card shows
+ * the launch's own refusal for those. */
 export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
@@ -137,6 +141,41 @@ interface MemoryChangeFields {
   changed_at?: string | null;
 }
 
+/** Mirrored as WorkItemChange's `action` in cowork-server's cowork/factory/ask_records.py. */
+export const WORK_ITEM_CHANGE_ACTIONS = ['set_kind', 'set_priority', 'combine', 'split'] as const;
+export type WorkItemChangeAction = typeof WORK_ITEM_CHANGE_ACTIONS[number];
+
+/* The fields every row of a change card carries. The answer fills
+   `outcome`, `refusal` and `undo`; until then they are null, null and false. */
+interface WorkItemChangeFields {
+  work_item_id: string;
+  /** The coordinator's reason, which stays on the record; the card doesn't show it. */
+  reason: string;
+  /** Whether the row starts ticked. */
+  selected: boolean;
+  /** The work item's title as the coordinator named it at the call. */
+  title: string | null;
+  outcome: WorkItemChangeOutcome | null;
+  /** Why a refused row didn't apply; null on any other row, and for a code this build doesn't know. */
+  refusal: WorkItemChangeRefusal | null;
+  /** Whether the apply offers Undo: a priority, and a kind the apply left unfixed. */
+  undo: boolean;
+}
+
+/** One row of the coordinator's change card. Mirrored as WorkItemChange in
+    cowork-server's cowork/factory/ask_records.py. `before` is the field's
+    value before the apply, which Undo sends back; a kind's null is "no
+    kind". Only a combine names a target, and only a priority or a kind row
+    applies today, so only those carry `before`. */
+export type WorkItemChange = WorkItemChangeFields & (
+  | { action: 'set_priority'; value: WorkItemPriority; target_id: null; target_title: null; before: WorkItemPriority | null }
+  | { action: 'set_kind'; value: WorkKind; target_id: null; target_title: null; before: WorkKind | null }
+  | { action: 'combine'; value: null; target_id: string; target_title: string | null; before: null }
+  | { action: 'split'; value: number; target_id: null; target_title: null; before: null }
+);
+
+export type WorkItemPriority = WorkItem['priority'];
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -183,12 +222,19 @@ export interface FactoryAsk {
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
-  launch_failure_reason?: AskReopenReason | null;
+  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
   plan?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];
   memory_change?: MemoryChange | null;
+  /** The coordinator's change card's rows, each with its result once the card is answered. */
+  changes?: WorkItemChange[];
+  /** On a card in the snapshot's `recent_change_cards`: the indexes of the
+      applied rows whose field still holds the applied value, whose Undo shows. */
+  undo_available?: number[];
+  /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
+  draft_pr?: DraftPr | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -326,6 +372,24 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
+/** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
+export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
+
+export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
+  return ask.kind === 'reaches_people' && ask.draft_pr != null;
+}
+
+/** A sidecar answer's draft PR, or null for an ask that carries none. A
+ * draft PR of another shape (readDraftPr) throws MalformedBody, so a
+ * contract drift shows as a load error, never as a card whose Allow once
+ * pushes what it doesn't show. */
+export function parseDraftPr(value: unknown): DraftPr | null {
+  if (value === null || value === undefined) return null;
+  const draft = readDraftPr(value);
+  if (!draft) throw new MalformedBody();
+  return draft;
+}
+
 /** A proposal for Claude Code. */
 export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>;
 
@@ -413,8 +477,8 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
   const claude = proposal.harness === 'claude_code' && proposal.launch_mode !== null;
-  const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
-  if (!claude && !codex) return null;
+  const supported = (isServiceHarness(proposal.harness) || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
+  if (!claude && !supported) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
   if (proposesFirstAgent(proposal.flow_agent, proposal.work_kind)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;
@@ -490,9 +554,16 @@ export function isHookQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
 }
 
+/** An agent's ended card: the hand-off ask the sidecar opens when the work
+ * item's current agent ends without a hand-off, with Rerun (agent_ended in
+ * cowork-server's cowork/factory/handoffs.py). */
+export function isEndedCard(ask: FactoryAsk): boolean {
+  return ask.handoff?.kind === 'ended';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask));
+    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -560,12 +631,42 @@ export interface UntypedNote {
     never goes to the Factory's answer route. */
 export interface MoreTimeRequest { more_time: true }
 
+/** One row of a change card's answer. Mirrored as ChangeChoice in
+    cowork-server's cowork/factory/change_decisions.py. */
+export interface ChangeChoice {
+  index: number;
+  apply: boolean;
+}
+
+/** A change card's answer: every row's index exactly once. Apply selected
+    sends the ticked rows with `apply` true, and Dismiss sends every row with
+    `apply` false. Mirrored as ChangeAnswer in cowork-server's
+    cowork/factory/change_decisions.py. */
+export interface ChangeAnswer {
+  items: ChangeChoice[];
+}
+
+/** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
+ * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
+ * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
+ * refuses send_back and a note on a draft PR ask. */
+export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+  | DraftPrAnswer
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
-  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
+  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
+  | ChangeAnswer;
+
+/** A change card's answer, told from a rule card's by its rows' `apply`. */
+export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {
+  if (!('items' in body)) return false;
+  const items: readonly object[] = body.items;
+  return items.some(item => 'apply' in item);
+}
 
 export type AskAnswer = FactoryAnswerBody | MoreTimeRequest;
 
@@ -579,4 +680,9 @@ export interface FactoryAskSnapshot {
       `closed_at` and `withdrawal_reason` (FactoryState in cowork-server's cowork/factory/schemas.py). */
   recent_restarted_asks?: FactoryAsk[];
   recent_rule_saves?: FactoryAsk[];
+  /** The owner's answered change cards with an applied or refused row: every
+      one answered in the last 24 hours, and every older one with an Undo
+      still available, newest first, at most 20 (FactoryState in
+      cowork-server's cowork/factory/schemas.py). */
+  recent_change_cards?: FactoryAsk[];
 }

@@ -4,7 +4,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
-import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
+import { SIGN_OFF_LINE, type QueuedText, type ReturnedText, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -61,6 +62,10 @@ vi.mock('../../../platform/host', async actual => ({
     },
   },
 }));
+vi.mock('./AntonAgentChat', () => ({
+  AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
+    <div data-testid="anton-chat" data-projected-questions={projectedQuestionIds.join(',')} data-conversation={sessionId} data-ended={ended} data-stopped={stopped}>{name}</div>,
+}));
 vi.mock('./EngineAgentChat', () => ({
   EngineAgentChat: ({ agent, active }: { agent: EngineAgentInfo; active: boolean }) =>
     <div data-testid="chat" data-active={String(active)}>{agent.name ?? agent.sessionId}</div>,
@@ -84,7 +89,7 @@ vi.mock('./HostedAgentComposer', () => ({
     <div data-testid="composer" data-session={sessionId} data-harness={harness} data-agent={agentName} data-live={String(live)}
       data-picks-held={String(picksHeld)} data-row={String(Boolean(row))} data-hosted={String(Boolean(hosted))} />,
 }));
-vi.mock('../factoryRead', () => ({ readFactoryRoute: vi.fn() }));
+vi.mock('../factoryRead', async actual => ({ ...await actual<typeof import('../factoryRead')>(), readFactoryRoute: vi.fn() }));
 import { readFactoryRoute } from '../factoryRead';
 const terminal = vi.hoisted(() => ({ mounts: 0 }));
 vi.mock('./AgentTerminal', async () => {
@@ -98,8 +103,11 @@ vi.mock('./AgentTerminal', async () => {
 });
 
 import type { FactoryAsk } from '../asks/types';
+import { authFetch } from '../../api';
+import { currentLocale } from '../../../lib/i18n';
+import { clockTime } from '../inbox/inboxLabels';
 import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
 import { FactoryAgentTab } from './FactoryAgentTab';
@@ -144,7 +152,21 @@ function deferred<T>() {
 
 const t = (key: string, options?: Record<string, unknown>) => `${key}${options ? JSON.stringify(options) : ''}`;
 
+/* The work item's history, as its events route answers it: none unless a
+   test lists some. Its comments read finds none for good, so it never reads
+   again; every other route answers nothing, as before. */
+let historyEvents: WorkItemEvent[] = [];
+
 beforeEach(() => {
+  historyEvents = [];
+  vi.mocked(authFetch).mockImplementation(async (url: string | URL | Request) => {
+    const path = String(url);
+    if (path.includes('/factory/work-items/') && path.includes('/events?')) {
+      return new Response(JSON.stringify({ items: historyEvents, as_of_seq: historyEvents.length, epoch: 1, more: false }));
+    }
+    if (path.includes('/factory/work-items/') && path.endsWith('/comments')) return new Response('{}', { status: 404 });
+    return undefined as unknown as Response;
+  });
   // End agent's confirm reads its close check through the same route reader.
   vi.mocked(readFactoryRoute).mockImplementation(async (path: string) => (path.endsWith('/close-check')
     ? { kind: 'body', body: {
@@ -203,7 +225,7 @@ describe('the agent lines', () => {
 
 function inboxWith(data: InboxSnapshot | null, failed = false) {
   return {
-    load: { snapshot: data, failed, stale: false, loading: !data && !failed, syncedAt: null, retry: vi.fn() },
+    load: { snapshot: data, failed, stale: false, live: !failed, loading: !data && !failed, syncedAt: null, retry: vi.fn() },
     asks: [], answer: vi.fn(), latest: [],
   };
 }
@@ -551,6 +573,29 @@ describe('an agent in the workspace', () => {
     await waitFor(() => expect(report).toHaveBeenCalledWith('missing', undefined));
   });
 
+  /* Desktop main's registry lists every Claude Code and Codex tab agent
+     whose process runs, and never an Anton agent, which runs in the sidecar. */
+  it.each([['claude_code', true], ['codex_tab', true], ['anton', false]] as const)(
+    'with a %s receipt the registry doesn’t list and no row yet, says it can’t open the agent: %s',
+    async (harness, missing) => {
+      launch.agents.mockResolvedValue([]);
+      const report = vi.fn();
+      const receipt = harness === 'anton'
+        ? { harness, sessionId: AGENT.sessionId, workItemId: item.id, flowAgent: 'build', name: AGENT.name }
+        : { ...AGENT, harness };
+      render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item] }))} onOutcome={report} receipt={receipt} />);
+      if (missing) {
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
+        expect(report).toHaveBeenCalledWith('missing', undefined);
+        expect(screen.queryByRole('tab')).toBeNull();
+      } else {
+        expect(await screen.findByTestId('anton-chat')).toBeVisible();
+        expect(report).toHaveBeenCalledWith('ready', 'Build');
+        expect(report).not.toHaveBeenCalledWith('missing', undefined);
+      }
+    },
+  );
+
   it("shows an engine agent's deleted records in its Chat while the window's snapshot says so", async () => {
     launch.agents.mockResolvedValue([]);
     const deleted = (records_deleted: boolean) => inboxWith(snapshot({ work_items: [item],
@@ -638,7 +683,20 @@ describe('an agent in the workspace', () => {
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+\+?$/, ''))).toEqual(['Chat', 'Messages', 'History']);
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
-    if (harness === 'codex_engine') expect(await screen.findByTestId('chat')).toHaveTextContent(row.name);
+    const chat = await screen.findByTestId(harness === 'codex_engine' ? 'chat' : 'anton-chat');
+    expect(chat).toHaveTextContent(row.name);
+    if (harness === 'anton') expect(chat).toHaveAttribute('data-conversation', row.session_id);
+    /* The harness label has its own class, not the position's. */
+    expect(document.querySelector('.factory-agent-tab__harness')?.textContent ?? null).toBe(harness === 'anton' ? 'Anton' : null);
+    /* An Anton tab says why it has no Terminal, under its title row and above its tabs. */
+    const note = screen.queryByText('Anton runs inside Cowork’s service, so this tab has Chat and Messages, and no Terminal.');
+    if (harness === 'anton') {
+      expect(note).toHaveClass('factory-agent-tab__note');
+      expect(document.querySelector('.factory-agent-tab__header')!.nextElementSibling).toBe(note);
+      expect(note!.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(note).toBeNull();
+    }
   });
 });
 
@@ -652,7 +710,18 @@ describe("an Anton agent's tab", () => {
       { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
   });
 
-  it('shows its own Anton asks in Chat above the build line, and answers them with no Inbox source', async () => {
+  it.each([
+    ['stopped', 'stopped', false], ['stopped', 'failed', false], ['stopped', 'interrupted', false], ['ended', 'done', true],
+  ] as const)('opens %s/%s with the conversation’s correct end state', async (group, state, ended) => {
+    launch.agents.mockResolvedValue([]);
+    const row = { ...agentRow, harness: 'anton' as const, group, state };
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} />);
+    const chat = await screen.findByTestId('anton-chat');
+    expect(chat).toHaveAttribute('data-ended', String(ended));
+    expect(chat).toHaveAttribute('data-stopped', String(group === 'stopped'));
+  });
+
+  it('shows its own Anton asks above its conversation, and answers them with no Inbox source', async () => {
     launch.agents.mockResolvedValue([]);
     const asks = [
       antonQuestion,
@@ -663,8 +732,9 @@ describe("an Anton agent's tab", () => {
     const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks, answer };
     render(<FactoryAgentTab {...props} inbox={inbox} />);
     const heading = screen.getByRole('heading', { name: 'Anton asks: Which database?' });
-    const buildLine = screen.getByText('Chat: not on this build yet');
-    expect(heading.compareDocumentPosition(buildLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chat = screen.getByTestId('anton-chat');
+    expect(chat).toHaveAttribute('data-projected-questions', 'ask:1');
+    expect(heading.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/Other agent/)).toBeNull();
     expect(screen.queryByText(/Not Anton/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
@@ -679,6 +749,7 @@ describe("an Anton agent's tab", () => {
     /* The tab sends no source, so the sidecar's ask.answered says answered_in "tab". */
     view.rerender(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, state: 'answered_in_tab', closed_at: '2026-12-01T10:00:01Z' }])} />);
     expect(screen.queryByRole('button', { name: /· Sent$/ })).toBeNull();
+    expect(screen.getByTestId('anton-chat')).toHaveAttribute('data-projected-questions', '');
     await userEvent.click(screen.getByRole('tab', { name: /^History/ }));
     expect(within(screen.getByRole('region', { name: /^Your answers to / })).getByRole('listitem'))
       .toHaveTextContent('Answered in the agent’s chat');
@@ -1681,9 +1752,9 @@ describe("an agent's History", () => {
     expect(rows[1]).toHaveTextContent('Allowed once');
     expect(rows[2]).toHaveTextContent('Claude · Medium');
     expect(rows[2]).toHaveTextContent('Picks');
-    expect(within(rows[0]).getByRole('button', { name: 'Details' })).toBeVisible();
-    expect(within(rows[1]).queryByRole('button', { name: 'Details' })).toBeNull();
-    expect(within(rows[2]).queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(within(rows[0]).getByRole('button', { name: /^Details / })).toBeVisible();
+    expect(within(rows[1]).queryByRole('button', { name: /^Details / })).toBeNull();
+    expect(within(rows[2]).queryByRole('button', { name: /^Details / })).toBeNull();
   });
 
   it('shows a question answered in your own words as "Your own answer", with no text of it', async () => {
@@ -1704,7 +1775,7 @@ describe("an agent's History", () => {
     const history = await screen.findByRole('region', { name: /^Your answers to / });
     const row = await within(history).findByRole('listitem');
     expect(document.querySelector('.factory-ask--history')).toBeNull();
-    await userEvent.click(within(row).getByRole('button', { name: 'Details' }));
+    await userEvent.click(within(row).getByRole('button', { name: /^Details / }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: 'Sign off' })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Send back' })).toBeNull();
@@ -1720,7 +1791,7 @@ describe("an agent's History", () => {
     serveAnswers({ first: { asks: [answered], next_before: null } });
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [newer] }} receipt={AGENT} section="history" />);
     const row = await within(history()).findByRole('listitem');
-    await userEvent.click(within(row).getByRole('button', { name: 'Details' }));
+    await userEvent.click(within(row).getByRole('button', { name: /^Details / }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Draft one names the audience.');
     expect(dialog).not.toHaveTextContent('Draft two');
@@ -1826,5 +1897,107 @@ describe("an agent's History", () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await within(screen.getByRole('region', { name: /^Your answers to / })).findByRole('listitem')).toHaveTextContent('Allowed once');
+  });
+});
+
+describe("an agent's sign-off on its page", () => {
+  const review: HostedAgentInfo = { ...AGENT, name: 'review-12', flowAgent: 'review' };
+  const atSignOff: InboxWorkItem = { ...item, flow_step: 'review', agent_step: 'sign_off' };
+  const idleReview: InboxAgent = { ...agentRow, name: 'review-12', flow_agent: 'review', state: 'idle', group: 'idle', line_code: 'idle' };
+  const signedAt = minutesAgo(4);
+  const signedLabel = () => 'Signed off ' + clockTime(signedAt, currentLocale());
+
+  /* Review's sign-off ask, answered Sign off at `signedAt`, as the events route gives it. */
+  function signedOff(sessionId = AGENT.sessionId): WorkItemEvent[] {
+    const base = { session_id: sessionId, work_item_id: item.id, harness: 'claude_code', source: 'window' };
+    return [{ ...base, seq: 1, kind: 'ask.opened', at: minutesAgo(9), data: { ask_id: 'so-1', kind: 'sign_off' } },
+      { ...base, seq: 2, kind: 'ask.answered', at: signedAt, data: { ask_id: 'so-1', decision: 'sign_off' } }];
+  }
+
+  function queueWith(outcome: SendTypeOutcome) {
+    const type = vi.fn(async () => outcome);
+    const store = createSendQueueStore({
+      type, act: vi.fn(), snapshot: vi.fn(async () => ({ queues: [], returned: [] })), onChanged: () => () => {},
+    });
+    return { type, store };
+  }
+
+  function renderPage(row: InboxAgent, queue = queueWith({ kind: 'typed', id: 'rec_' + 'd'.repeat(32), agentName: 'review-12', state: 'typed' }),
+    workItem = atSignOff, asks: FactoryAsk[] = []) {
+    launch.agents.mockResolvedValue([review]);
+    const answer = vi.fn();
+    const page = (next: InboxAgent) => <SendQueueStoreProvider value={queue.store}>
+      <FactoryAgentTab {...props} inbox={{ ...inboxWith(snapshot({ work_items: [workItem], sessions: [next] })), asks, answer }} receipt={review}
+        section="terminal" />
+    </SendQueueStoreProvider>;
+    const view = render(page(row));
+    return { ...view, queue, answer, rerender: (next: InboxAgent) => view.rerender(page(next)) };
+  }
+
+  it('offers Continue to an idle Review at its signed-off step, sends the sign-off line once, and goes once Review works', async () => {
+    historyEvents = signedOff();
+    const view = renderPage(idleReview);
+    const card = await screen.findByRole('group', { name: 'Continue Review' });
+    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
+    expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
+    const go = within(card).getByRole('button', { name: 'Continue' });
+    await userEvent.click(go);
+    await userEvent.click(go);
+    expect(view.queue.type).toHaveBeenCalledExactlyOnceWith({ sessionId: AGENT.sessionId, box: 'chat_view', text: SIGN_OFF_LINE });
+    expect(go).toBeDisabled();
+    view.rerender({ ...idleReview, state: 'working', group: 'working' });
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
+  });
+
+  it('says why a refused send typed nothing, and gives the button back', async () => {
+    historyEvents = signedOff();
+    renderPage(idleReview, queueWith({ kind: 'refused', refusal: 'no_agent' }));
+    const go = within(await screen.findByRole('group', { name: 'Continue Review' })).getByRole('button', { name: 'Continue' });
+    await userEvent.click(go);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review isn’t running in a Cowork tab, so Cowork can’t type there.');
+    expect(go).toBeEnabled();
+  });
+
+  it.each([
+    ['working', 'working'],
+    ['needs_you', 'needs_you'],
+    ['stopped', 'stopped'],
+  ] as const)('offers no Continue to a %s agent', async (state, group) => {
+    historyEvents = signedOff();
+    renderPage({ ...idleReview, state, group });
+    expect(await screen.findByText(signedLabel())).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
+  });
+
+  it('offers no Continue to an Anton agent, whose Sign off offers the next agent instead', async () => {
+    historyEvents = signedOff();
+    renderPage({ ...idleReview, harness: 'anton' });
+    expect(await screen.findByText(signedLabel())).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
+  });
+
+  it('shows a sign-off answered elsewhere on mount, at a later step too', async () => {
+    historyEvents = signedOff();
+    renderPage({ ...idleReview, state: 'working', group: 'working' }, undefined, { ...atSignOff, agent_step: 'ask_for_reviews' });
+    const chip = await screen.findByText(signedLabel());
+    expect(chip).toHaveAttribute('data-complete');
+    expect(chip.closest('li')).not.toHaveAttribute('aria-current');
+    expect(screen.getByText('Ask for reviews').closest('li')).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('opens a waiting sign-off from its step, answers nothing, and offers no Continue', async () => {
+    const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, summary: 'Check the fixes.' });
+    historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
+    const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, undefined, atSignOff, [gate]);
+    expect(document.querySelector('.factory-agent-tab__header [role="status"]')).toHaveTextContent('Waiting on you');
+    const step = screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
+    expect(step).toHaveTextContent('Sign-offWaiting on you');
+    await userEvent.click(step);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-factory-ask', 'gate'));
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
+    expect(view.answer).not.toHaveBeenCalled();
+    expect(view.queue.type).not.toHaveBeenCalled();
   });
 });

@@ -260,6 +260,13 @@
  *   (`stash`); Cowork's Enter the pty may not have taken
  *   (`cowork_words`); and in vim mode, or an editor mode the config didn't
  *   say, any key since the last clean point (`vim_keys`).
+ * - Keys from before a launch's start, the writer's own SessionStart at
+ *   `startup` or `resume`, went to Claude Code's startup screens, such as
+ *   its folder trust dialog, which no hook reports, or to the run before it.
+ *   A Down that moved the trust dialog's selection reads as `recalled`, so
+ *   they stand until a send's screen shows the box clear while the writer is
+ *   idle (SendContext.screenIdleClear), as a pause's do, and keys after the
+ *   start read from an empty line.
  * - A confirmed submit is an Enter whose run, the printable text and pastes
  *   typed just before it with Backspace, Ctrl+J and Ctrl+U applied, has the
  *   digest of one of the writer's recent prompts that reached the sidecar no
@@ -730,7 +737,10 @@ type PromptEvent =
   /* The log dropped its oldest events here. */
   | { readonly kind: 'overflow' }
   /* factory-m0 froze the writer here (pause). */
-  | { readonly kind: 'paused' };
+  | { readonly kind: 'paused' }
+  /* The writer's Claude Code started its session here: its own SessionStart
+     hook at a launch (LAUNCH_STARTS). */
+  | { readonly kind: 'started' };
 
 /* A session's prompt log, which outlives the parse state Cowork's Enter
    starts afresh. */
@@ -883,6 +893,10 @@ const PROMPT_LOG_KEEP_CHARS = 786_432;
    after main's, so a second Esc sooner than DOUBLE_ESC_MS reads as a double,
    one up to SINGLE_ESC_MS as either, and a later one as a lone Esc. */
 const DOUBLE_ESC_MS = 400;
+/* The SessionStart sources of a launch: a new session, and a resumed one.
+   Claude Code runs the hook only once its folder trust dialog is answered,
+   and /clear and /compact start no launch. */
+const LAUNCH_STARTS: ReadonlySet<string> = new Set(['startup', 'resume']);
 const SINGLE_ESC_MS = 1_000;
 /* Claude Code 2.1.337 fires Interrupt 37 to 156 ms after the Esc or Ctrl+C
    that stopped the turn, so the key an Interrupt reports came less than this
@@ -1793,7 +1807,7 @@ function submitted(reading: Reading, prompt: RecentPrompt | null): void {
 /* The keys a person pressed, which in vim mode may leave insert mode. */
 function isUserKey(event: PromptEvent): boolean {
   return event.kind !== 'cowork_text' && event.kind !== 'cowork_enter' && event.kind !== 'past_enter'
-    && event.kind !== 'dialog' && event.kind !== 'overflow' && event.kind !== 'paused';
+    && event.kind !== 'dialog' && event.kind !== 'overflow' && event.kind !== 'paused' && event.kind !== 'started';
 }
 
 /* The Enters whose run matches a recent prompt that reached the sidecar no
@@ -2064,6 +2078,7 @@ function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | 
       makeDirty(reading, event.kind);
       return;
     case 'past_enter':
+    case 'started':
       return;
     case 'stash':
       reading.stash = true;
@@ -2085,6 +2100,12 @@ function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | 
   }
 }
 
+/* The index of the log's latest launch start, or 0 when it holds none. */
+function latestStart(events: readonly PromptEvent[]): number {
+  for (let index = events.length - 1; index >= 0; index -= 1) if (events[index].kind === 'started') return index;
+  return 0;
+}
+
 /* What the prompt holds, read from a session's log with a send's context,
    under the rules in this module's header. */
 function readPrompt(events: readonly PromptEvent[], context: PromptContext): PromptInput {
@@ -2098,7 +2119,12 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
      stopping the turn, or one that answered a dialog, was consumed and pairs
      with none. */
   let open: PairableEsc | null = null;
-  for (let index = 0; index < events.length; index += 1) {
+  /* Keys from before the latest launch's start went to Claude Code's
+     startup screens, such as its folder trust dialog, which no hook reports,
+     or to the run before it. The screen shows the box clear while the writer
+     is idle, so none of them is in the prompt. */
+  const from = context.screenIdleClear ? latestStart(events) : 0;
+  for (let index = from; index < events.length; index += 1) {
     const event = events[index];
     /* The screen shows what the pause dropped is gone. */
     if (event.kind === 'paused' && context.screenIdleClear) continue;
@@ -2329,6 +2355,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     const log = hook.event === 'SessionEnd' ? logs.get(sessionId) : logOf(sessionId);
     if (!log) return;
     trackTurn(log.turn, hook);
+    if (hook.event === 'SessionStart' && hook.agentId === null && hook.source !== null && LAUNCH_STARTS.has(hook.source)) {
+      pushEvent(log, { kind: 'started' });
+    }
     if (hook.event === 'Interrupt') claimStopKey(log, hook, at);
     if (opensDialog(hook)) {
       if (hook.event === 'PermissionRequest') warnNearCoworkEnter(sessionId, log, at, hook.toolName);

@@ -17,11 +17,13 @@
     "reopen": "Reopen",
     "undo": "Undo",
     "closed": "Closed: {titles}",
+    "markedDone": "Marked done: {titles}",
     "stopUnavailable": "{name} cannot stop at this stage and will keep running.",
     "dropped": "Dropped: {titles}",
     "retry": "Retry",
     "changed": "The checks changed. Review them again.",
     "failure": "Could not update the work item. Check its current state and try again.",
+    "todoFailure": "Could not update the to-do. Check its current state and try again.",
     "stopFailed": "Could not stop {name}. Open the agent to try again.",
     "closedRunning": "{count, plural, one {Closed, # agent still running} other {Closed, # agents still running}}",
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
@@ -32,7 +34,9 @@
     "stopHelp": "It writes a note on where it is, then stops.",
     "keepHelp": "The work item stays under In progress until the agent ends.",
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
-    "dropHelp": "The work item is dropped. You can undo the drop."
+    "dropHelp": "The work item is dropped. You can undo the drop.",
+    "closeWaits": "Close waits until Cowork reconnects.",
+    "dropWaits": "Drop waits until Cowork reconnects."
   },
   "keys": {
     "title": "Keys",
@@ -78,8 +82,10 @@
   },
   "selection": {
     "cannotClose": "Close is unavailable for {titles}.",
+    "cannotMarkDone": "Mark done is unavailable for {titles}.",
     "cannotDrop": "Drop is unavailable for {titles}.",
     "cannotCloseOrDrop": "Close and Drop are unavailable for {titles}.",
+    "cannotMarkDoneOrDrop": "Mark done and Drop are unavailable for {titles}.",
     "cannotRemind": "Remind me later is unavailable for {titles}.",
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
@@ -90,6 +96,7 @@
     "remind": "Remind me later (Z)",
     "combine": "Combine…",
     "close": "Close (E)",
+    "markDone": "Mark done (E)",
     "drop": "Drop (X)",
     "clear": "Clear the selection",
     "apply": "Apply",
@@ -102,10 +109,6 @@
   },
   "inbox": "Inbox",
   "sidebar": {
-    "agentsOn": "Agents on {title}",
-    "findings": "Findings",
-    "findingsFrom": "Findings from {title}",
-    "showAll": "Show all",
     "openInSplit": "Open in split view"
   },
   "workItems": "Work items",
@@ -147,6 +150,7 @@
     "inProgressFor": "In progress · {time}",
     "todo": "To-do",
     "done": "Done",
+    "markedDone": "Done · marked done",
     "dropped": "Dropped",
     "combined": "Combined"
   },
@@ -168,7 +172,9 @@
     "stale": "Reconnecting… showing the Inbox as last loaded",
     "staleAsOf": "Reconnecting… showing the Inbox as of {time}",
     "listStale": "Reconnecting… showing the list as last loaded. Answers wait until Cowork reconnects.",
-    "listStaleAsOf": "Reconnecting… showing the list as of {time}. Answers wait until Cowork reconnects."
+    "listStaleAsOf": "Reconnecting… showing the list as of {time}. Answers wait until Cowork reconnects.",
+    "pageStale": "Reconnecting… Answers wait until Cowork reconnects.",
+    "pageStaleAsOf": "Reconnecting… as of {time}. Answers wait until Cowork reconnects."
   },
   "envNotice": {
     "title": "Cowork ignored a line in .env",
@@ -292,21 +298,6 @@
     "interrupted": "Interrupted",
     "failed": "Failed",
     "done": "Done"
-  },
-  "sideBarAgentStates": {
-    "starting": "starting",
-    "waiting_on_trust": "waiting on trust",
-    "waiting_on_approval": "waiting on approval",
-    "working": "working",
-    "needs_you": "needs you",
-    "waiting_outside": "waiting outside",
-    "limit_reached": "usage limit",
-    "idle": "idle",
-    "stopping": "stopping",
-    "stopped": "stopped",
-    "interrupted": "interrupted",
-    "failed": "failed",
-    "done": "done"
   },
   "partStates": {
     "proposed": "Proposed",
@@ -441,21 +432,38 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Work item views",
     "overview": "Overview",
-    "panel": "Work item panel",
-    "panelToggle": "Side panel",
-    "today": "today",
+    "rightHalf": "What waits on you, the agents, the findings and the details",
+    "cardsToggle": "Details",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
+    "loadError": "Couldn’t load this work item.",
+    "activityFailed": "Couldn’t load this work item’s activity.",
     "detailsSummary": "ID, sources, repositories, parts",
     "standing": {
       "todo": "To-do"
     },
     "groupDone": "Done",
+    "rowState": {
+      "waiting": "Waiting on you",
+      "working": "Working",
+      "signed_off": "Signed off {time}",
+      "idle": "Idle",
+      "done": "Done",
+      "stopped": "Stopped",
+      "failed": "Failed"
+    },
     "cards": {
       "description": "Description",
+      "findings": "Findings",
       "properties": "Properties",
       "steps": "Steps",
       "cost": "Time and cost"
+    },
+    "findings": {
+      "list": "Findings notes, newest first",
+      "today": "today, {time}",
+      "rowBy": "{title}, a findings note by {agent}, {date}",
+      "row": "{title}, a findings note, {date}"
     },
     "properties": {
       "due": "Due",
@@ -493,6 +501,7 @@
         "asks": "Asks",
         "agents": "Agents",
         "findings": "Findings",
+        "comments": "Comments",
         "description": "Description"
       },
       "today": "Today",
@@ -501,8 +510,16 @@
       "anAgent": "An agent",
       "started": "{agent} started",
       "finished": "{agent} finished",
+      "stopped": "{agent} stopped",
+      "youStopped": "You stopped {agent}",
+      "youStoppedAnAgent": "You stopped an agent",
+      "endedWithoutHandoff": "{agent} ended without a hand-off",
       "wrote": "{agent} wrote {title}",
       "description": "{agent} added a note to the description",
+      "commented": "You commented on {title}",
+      "commentedOnDescription": "You commented on the description",
+      "commentedOnPage": "You commented on a page",
+      "youCommented": "You commented",
       "created": "You created the work item",
       "createdBy": "{agent} created the work item",
       "ask": {
@@ -512,9 +529,85 @@
         "question": "{agent} asks you a question",
         "permission": "{agent} asks for your permission",
         "reachesPeople": "{agent} asks before it reaches people",
+        "draftPr": "{agent} asks to push {head} and open a draft PR on {repo}",
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
+    },
+    "controls": {
+      "notOpen": "This work item isn’t in progress.",
+      "gone": "This work item is gone."
+    },
+    "start": {
+      "label": "Next agent",
+      "lineSignedOffPr": "{agent} opened PR #{number}, and you signed it off. Start {next} when you’re ready.",
+      "lineSignedOff": "{agent} is signed off. Start {next} when you’re ready.",
+      "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
+      "line": "Start {next} when you’re ready.",
+      "lineAgain": "Start {agent} again when you’re ready.",
+      "lineAgainStartWork": "Start again when you’re ready.",
+      "button": "Start {agent}",
+      "failed": "Couldn’t start {agent}.",
+      "notNext": "{agent} isn’t this work item’s next agent.",
+      "redoUnavailable": "{agent} can’t run again: its last session’s records were deleted.",
+      "goPending": "{agent} is already starting.",
+      "running": "{agent} is still running.",
+      "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
+      "draftPrDue": "{agent} is opening its draft PR first.",
+      "refused": "Cowork didn’t start {agent}."
+    },
+    "signOff": {
+      "open": "Open {agent}’s sign-off",
+      "failed": "Couldn’t open {agent}’s sign-off.",
+      "signedOff": "{agent} is already signed off.",
+      "notCurrent": "{agent} isn’t this work item’s current agent.",
+      "noStep": "{agent} has no sign-off step.",
+      "nextStarting": "The agent after {agent} is already starting."
+    },
+    "draft": {
+      "title": "No agent yet.",
+      "description": "Start shows {agent}’s picks first.",
+      "starting": "{agent} is starting.",
+      "none": "Cowork can’t find this work item’s first start.",
+      "failed": "Couldn’t open {agent}’s picks."
+    },
+    "more": {
+      "label": "More for this work item",
+      "tooltip": "More",
+      "combine": "Combine into another work item…"
+    },
+    "account": {
+      "line": "{repo} has no GitHub connection.",
+      "pick": "Pick one in Project settings"
+    }
+  },
+  "todoPage": {
+    "markDone": "Mark done",
+    "markDoneWaits": "Mark done waits until Cowork reconnects.",
+    "meta": "To-do · {project} · added {day}",
+    "startWork": "Start work",
+    "more": "More actions",
+    "note": "Note",
+    "comments": "Comments",
+    "commentsCount": "Comments {count}",
+    "addComment": "Add a comment",
+    "commentFailed": "Couldn’t add the comment. Your text is still here.",
+    "commentsFailed": "Couldn’t load the comments.",
+    "hint": "A to-do runs no agents. Start work opens the Start box with this note filled in, and you pick its kind of work there.",
+    "loadError": "Couldn’t load this to-do.",
+    "missing": "This to-do isn’t in the Inbox.",
+    "stale": "Reconnecting… showing the to-do as last loaded",
+    "staleAsOf": "Reconnecting… as of {time}",
+    "source": {
+      "key": "Captured with C, {day}",
+      "from": "Captured from {source}, {day}",
+      "fromLine": "Captured from {source}, line {line}, {day}",
+      "chat": "Captured from {source}’s chat, {day}",
+      "aPage": "a Library page",
+      "anAgent": "an agent"
     }
   },
   "filters": {
@@ -547,6 +640,69 @@
     "noMatch": "No work items match these filters.",
     "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
   },
+  "calendar": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month"
+  },
+  "changes": {
+    "label": "Changes the coordinator proposes",
+    "appliedLabel": "Changes applied",
+    "heading": "Plan · waits on you",
+    "applied": "Applied, {applied} of {total}",
+    "dismiss": "Dismiss",
+    "apply": "Apply selected",
+    "ended": "The coordinator ended. You can still apply these changes.",
+    "changed": "The coordinator added a change since you looked. Check the list, then apply again.",
+    "skipped": "Skipped",
+    "appliedJustNow": "Applied just now",
+    "appliedAgo": "Applied {time} ago",
+    "undo": "Undo",
+    "undoLabel": "Undo: {change}",
+    "undoFailed": "Couldn’t undo it. Try again.",
+    "undoRefused": "Couldn’t undo it.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Make {title} urgent} high {Make {title} high priority} medium {Make {title} medium priority} low {Make {title} low priority} other {Clear the priority of {title}}}",
+      "set_kind": "Change {title} to {kind}",
+      "combine": "Combine {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {Made {title} urgent} high {Made {title} high priority} medium {Made {title} medium priority} low {Made {title} low priority} other {Cleared the priority of {title}}}",
+      "set_kind": "Changed {title} to {kind}",
+      "combine": "Combined {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Couldn’t make {title} urgent} high {Couldn’t make {title} high priority} medium {Couldn’t make {title} medium priority} low {Couldn’t make {title} low priority} other {Couldn’t clear the priority of {title}}}",
+      "set_kind": "Couldn’t change {title} to {kind}",
+      "combine": "Couldn’t combine {title} into {target}",
+      "split": "{count, plural, one {Couldn’t split {title} into # part} other {Couldn’t split {title} into # parts}}"
+    },
+    "effect": {
+      "top": "It moves to the top of {group}.",
+      "up": "It moves up in {group}.",
+      "down": "It moves down in {group}.",
+      "same": "It keeps its place in {group}.",
+      "set_kind": "Its next agents follow the {kind} flow.",
+      "combine": "Its notes, agents and PRs move over.",
+      "split": "{count, plural, one {Build plans it in up to # part.} other {Build plans it in up to # parts.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combine isn’t available yet.",
+      "split_unavailable": "Split isn’t available yet.",
+      "unknown": "Cowork couldn’t apply this change."
+    },
+    "receiptLabel": "The coordinator’s change",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {The coordinator made this urgent} high {The coordinator made this high priority} medium {The coordinator made this medium priority} low {The coordinator made this low priority} other {The coordinator cleared this item’s priority}}",
+      "set_kind": "The coordinator changed this to {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} {priority, select, urgent {It’s urgent again.} high {It’s high priority again.} medium {It’s medium priority again.} low {It’s low priority again.} other {It has no priority again.}}",
+      "set_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It’s {kind} again.",
+      "no_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It has no kind again."
+    }
+  },
   "newLine": {
     "label": "New",
     "ask": {
@@ -562,7 +718,8 @@
       "next_agent_final": "{agent} is done",
       "next_agent_ended": "{agent} ended without a hand-off",
       "sign_off": "{agent} asks for your sign-off",
-      "reaches_people": "{agent} asks to {target}"
+      "reaches_people": "{agent} asks to {target}",
+      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",

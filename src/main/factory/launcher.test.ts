@@ -52,7 +52,7 @@ import type { SessionSettings } from './session-settings';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import { createTypingTurns } from './tray-send';
-import type { WorktreesResult } from './worktrees';
+import type { PrepareResult, WorktreesResult } from './worktrees';
 import type { SideloadDelivery } from './worktree-sideload';
 import {
   WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeHolder, type WorktreePreview, type WorktreeTarget,
@@ -263,7 +263,7 @@ interface HarnessOptions {
   readonly go?: (sessionId: string) => GoCheckResult;
   readonly preflight?: LaunchPreflight;
   readonly answer?: GoCheckFields;
-  readonly prepared?: WorktreesResult;
+  readonly prepared?: PrepareResult;
   readonly made?: (target: BranchTarget) => BranchCreateAnswer;
   readonly checked?: BranchCheckAnswer;
   readonly keys?: ClaudePermissionKeys;
@@ -1003,17 +1003,27 @@ describe('a launch on a yes', () => {
     await createFactoryLauncher(h.deps).launch('ask_1');
     expect(h.client.goCheck).toHaveBeenCalledWith({
       ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '2.1.335',
-    });
+    }, null);
     expect(h.client.registerTokens).toHaveBeenCalledWith(SESSION, 41, expect.objectContaining({
       hooks: expect.stringMatching(/^[0-9a-f]{64}$/),
     }));
   });
 
+  /* The window names the language it shows; the go check tells the sidecar
+     a supported one, so an Anton agent's first turn answers in it. */
+  it.each([['pt-BR', 'pt-BR'], ['pt-PT', 'pt-BR'], ['tlh', null], [undefined, null]] as const)(
+    "names the window's language %s to the go check as %s", async (uiLocale, sent) => {
+      const h = harness();
+      await createFactoryLauncher(h.deps).launch('ask_1', undefined, uiLocale === undefined ? {} : { uiLocale });
+      expect(h.client.goCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ask_id: 'ask_1' }), sent);
+    },
+  );
+
   it("sends no version when the checks couldn't read one, and launches anyway", async () => {
     const h = harness({ preflight: { ...READY, harnessVersion: null } });
     const result = await createFactoryLauncher(h.deps).launch('ask_1');
     expect(result.ok).toBe(true);
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ harness_version: null }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ harness_version: null }), null);
   });
 
   it('records the tab row with the pid and announces the agent', async () => {
@@ -1149,13 +1159,13 @@ describe('a launch on a yes', () => {
     await createFactoryLauncher(h.deps).launch('ask_1');
     const [, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
     expect(JSON.stringify(contents.settings)).not.toContain('t'.repeat(43));
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }), null);
   });
 
   it("records the user's own exporter when the sidecar has no port for Cowork's block", async () => {
     const h = harness({ overrides: { sidecarPort: () => null } });
     await createFactoryLauncher(h.deps).launch('ask_1');
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }), null);
     const [, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
     expect(JSON.stringify(contents.settings)).not.toContain('t'.repeat(43));
   });
@@ -1174,7 +1184,7 @@ describe('a launch on a yes', () => {
     const shown = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
       const result = await createFactoryLauncher(harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } }).deps).launch('ask_1');
       if (!result.ok) throw new Error('expected a launch');
-      return result.agent.harness === 'codex_engine' ? undefined : result.agent.permissionMode;
+      return result.agent.harness === 'codex_engine' || result.agent.harness === 'anton' ? undefined : result.agent.permissionMode;
     };
 
     it('shows managed first, and never a project auto or bypassPermissions', async () => {
@@ -1525,7 +1535,7 @@ describe('a launch that gets no yes', () => {
     expect(h.client.goCheck).not.toHaveBeenCalled();
     expect(h.hosts).toHaveLength(0);
     expect((await launcher.launch('ask_1', undefined, { acknowledgedWarnings: [warning], expectedOpenedSeq: 19 })).ok).toBe(true);
-    expect(h.client.goCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expected_opened_seq: 19 }));
+    expect(h.client.goCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expected_opened_seq: 19 }), null);
     expect(h.hosts).toHaveLength(1);
   });
 
@@ -1611,7 +1621,7 @@ describe('the work item\u2019s branch before the go check', () => {
      to follow the branch step; the launch after the go still refuses them. */
   const LAUNCHES = { launchable: (agent: FlowAgent): agent is NoCodeFlowAgent => FLOW_AGENTS.includes(agent) };
 
-  it.each(['claude_code', 'codex_engine'] as const)('creates the branch and records the %s click before a successful launch', async harnessName => {
+  it.each(['claude_code', 'codex_engine', 'anton'] as const)('creates the branch and records the %s click before a successful launch', async harnessName => {
     const h = harness({ answer: { flow_agent: 'build' } });
     h.client.engineOpening = vi.fn(async () => ({ flowAgent: 'build', sessionId: null }));
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Use this edit',
@@ -1619,12 +1629,14 @@ describe('the work item\u2019s branch before the go check', () => {
     const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
       expectedOpenedSeq: 7, branch: BUILD, branchApproval: approval,
       ...(harnessName === 'codex_engine' && { engineWorkItemId: BUILD.workItemId }),
+      ...(harnessName === 'anton' && { antonWorkItemId: BUILD.workItemId }),
     });
     expect(result.ok).toBe(true);
     expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(BUILD, 'ask_1', expect.any(Function), approval);
     expect(h.order[0]).toBe('makeBranch');
-    if (harnessName === 'codex_engine') {
-      expect(h.client.engineOpening).toHaveBeenCalledWith(BUILD.workItemId, 'ask_1', 7);
+    if (harnessName !== 'claude_code') {
+      expect(h.client.engineOpening).toHaveBeenCalledWith(BUILD.workItemId, 'ask_1', 7, harnessName);
+      expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ harness: harnessName }), null);
       expect(h.order).toEqual(['makeBranch', 'prepareWorktrees', 'goCheck']);
     } else {
       expect(h.order[1]).toBe('goCheck');
@@ -1632,13 +1644,14 @@ describe('the work item\u2019s branch before the go check', () => {
     }
   });
 
-  it.each(['claude_code', 'codex_engine'] as const)('stops %s before claiming or preparing when the sidecar refuses the branch and click', async harnessName => {
+  it.each(['claude_code', 'codex_engine', 'anton'] as const)('stops %s before claiming or preparing when the sidecar refuses the branch and click', async harnessName => {
     const h = harness({ made: () => ({ ok: false, refusal: { error: 'code_worktree_unavailable' } }) });
     const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Build the parser',
       pick: { harness: harnessName, model: null, effort: null, ultracode: false }, memory_level: null };
     const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
       expectedOpenedSeq: 7, branch: BUILD, branchApproval: approval,
       ...(harnessName === 'codex_engine' && { engineWorkItemId: BUILD.workItemId }),
+      ...(harnessName === 'anton' && { antonWorkItemId: BUILD.workItemId }),
     });
     expect(result).toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } });
     expect(h.deps.branch.create).toHaveBeenCalledExactlyOnceWith(BUILD, 'ask_1', expect.any(Function), approval);
@@ -4374,7 +4387,7 @@ describe('hosted launch reconciliation', () => {
       expect(h.client.goCheck).toHaveBeenCalledTimes(1);
       h.client.goCheck.mockResolvedValueOnce({ ok: false, no: { kind: 'refused', code: 'go_changed' } });
       expect(await launcher.launch('ask_1', undefined, { expectedOpenedSeq: 19 })).toMatchObject({ refusal: { go: 'go_changed' } });
-      expect(h.client.goCheck).toHaveBeenLastCalledWith(expect.objectContaining({ expected_opened_seq: 19 }));
+      expect(h.client.goCheck).toHaveBeenLastCalledWith(expect.objectContaining({ expected_opened_seq: 19 }), null);
       expect(h.hosts).toHaveLength(1);
     } finally {
       vi.useRealTimers();
@@ -4680,7 +4693,7 @@ describe('hosted launch reconciliation', () => {
     expect(h.client.goCheck).toHaveBeenCalledWith({
       ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: READY.harnessVersion,
       shell_effort_override: 'high',
-    });
+    }, null);
     const [start] = h.hosts[0].started;
     expect(start.env.CLAUDE_CODE_EFFORT_LEVEL).toBe('high');
     expect(start.args[start.args.indexOf('--effort') + 1]).toBe(flag);
@@ -4696,7 +4709,7 @@ describe('hosted launch reconciliation', () => {
     expect(result).toMatchObject({ ok: true, agent: { effort: 'high' } });
     expect(h.client.goCheck).toHaveBeenCalledWith({
       ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: READY.harnessVersion,
-    });
+    }, null);
   });
 
   it('refuses incomplete permission inventories before writing credentials or forking', async () => {
@@ -4786,9 +4799,9 @@ describe('Factory engine launch', () => {
     expect(result).toMatchObject({ ok: true, agent: { harness: 'codex_engine', workItemId: '00000012-0000-4000-8000-000000000012' } });
     if (!result.ok) throw new Error('Launch failed');
     const { sessionId } = result.agent;
-    expect(h.client.engineOpening).toHaveBeenCalledWith('00000012-0000-4000-8000-000000000012', 'ask_1', 10);
+    expect(h.client.engineOpening).toHaveBeenCalledWith('00000012-0000-4000-8000-000000000012', 'ask_1', 10, 'codex_engine');
     expect(h.deps.prepareWorktrees).toHaveBeenCalledWith(expect.objectContaining({ workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'start_work', sessionId }));
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ session_id: sessionId, harness: 'codex_engine', expected_opened_seq: 10 }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ session_id: sessionId, harness: 'codex_engine', expected_opened_seq: 10 }), null);
     expect(h.order).toEqual(['prepareWorktrees', 'goCheck']);
     expect(preflight).not.toHaveBeenCalled();
     expect(h.hosts).toHaveLength(0);
@@ -4803,6 +4816,31 @@ describe('Factory engine launch', () => {
     },
   );
 
+  it.each([
+    ['build', 'anton_git_source_unwritable', null, { code: 'go_refused', go: 'anton_git_source_unwritable' }],
+    ['review', 'anton_git_source_unwritable', null, { code: 'go_refused', go: 'anton_git_source_unwritable' }],
+    ['build', 'anton_port_name_not_supported', 'PYTHON_APP_PORT', { code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' }],
+    ['review', 'anton_port_name_not_supported', 'unreadable name', { code: 'go_refused', go: 'anton_port_name_not_supported' }],
+  ] as const)('shows the %s Start refusal for %s from worktree preparation', async (flowAgent, error, git, refusal) => {
+    const h = harness({ prepared: { ok: false, status: 422, error, git, detail: null } });
+    h.client.engineOpening.mockResolvedValue({ flowAgent, sessionId: null });
+    const branch = { workItemId: options.engineWorkItemId, name: 'review/checkout', flowAgent: 'build' as const };
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+      expectedOpenedSeq: 10, antonWorkItemId: options.engineWorkItemId, ...(flowAgent === 'build' && { branch, branchApproval: 'approved' as const }),
+    });
+    expect(result).toEqual({ ok: false, refusal });
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledOnce();
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('reports a worktree failure if a Codex engine preparation returns an Anton refusal', async () => {
+    const h = harness({ prepared: { ok: false, status: 422, error: 'anton_port_name_not_supported', git: 'PYTHON_PORT', detail: null } });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, options)).toEqual({
+      ok: false, refusal: { code: 'launch_failed', reason: 'worktree_failed' },
+    });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
   it('requires a separate Start anyway click to accept a failed setup', async () => {
     const h = harness({ prepared: { ...PREPARED, answer: { ...PREPARED.answer,
       setup: { ok: false, timedOut: false, output: 'dependency unavailable' } } } });
@@ -4810,7 +4848,7 @@ describe('Factory engine launch', () => {
     expect(await launcher.launch('ask_1', undefined, options)).toMatchObject({ refusal: { code: 'setup_failed' } });
     expect(h.client.goCheck).not.toHaveBeenCalled();
     await launcher.launch('ask_1', 'start_anyway', options);
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ allow_failed_setup: true }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ allow_failed_setup: true }), null);
   });
 
   it('reuses the reservation on an unconfirmed retry, including across a desktop restart', async () => {
@@ -4858,6 +4896,168 @@ describe('Factory engine launch', () => {
     expect(h.client.goCheck).toHaveBeenCalledTimes(1);
     expect(h.deps.prepareWorktrees).toHaveBeenCalledTimes(1);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it('fences a timed-out Anton go and follows its saved opening while the first question is pending', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
+    const pending = { flowAgent: 'start_work', sessionId: null } as const;
+    h.client.engineOpening.mockResolvedValueOnce(pending).mockResolvedValueOnce(pending)
+      .mockResolvedValue({ flowAgent: 'start_work', sessionId: SESSION });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+      expectedOpenedSeq: 10, antonWorkItemId: options.engineWorkItemId,
+    });
+    expect(result).toMatchObject({ ok: true, agent: { sessionId: SESSION, harness: 'anton' } });
+    expect(h.client.launchFailed).toHaveBeenCalledWith(expect.any(String), 'go_check_unanswered', 'ask_1', 10);
+    expect(h.client.goCheck).toHaveBeenCalledOnce();
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  const antonOptions = { expectedOpenedSeq: 10, antonWorkItemId: options.engineWorkItemId };
+  const antonPending = { flowAgent: 'review', sessionId: null } as const;
+
+  it("names the window's language to an Anton go check", async () => {
+    const h = harness();
+    h.client.engineOpening.mockResolvedValue(antonPending);
+    await createFactoryLauncher(h.deps).launch('ask_1', undefined, { ...antonOptions, uiLocale: 'ja' });
+    expect(h.client.goCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ harness: 'anton', expected_opened_seq: 10 }), 'ja');
+  });
+
+  it('opens the saved chat when the Anton launch already ended before its timeout fence arrived', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
+    h.client.launchFailed.mockResolvedValue({ ok: false, status: 404 });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValue({ ...antonPending, sessionId: SESSION });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toMatchObject({ ok: true, agent: { sessionId: SESSION, harness: 'anton' } });
+    expect(h.client.goCheck).toHaveBeenCalledOnce();
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reservation and offers Retry when the fence or conclusive opening is unavailable', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
+    const launcher = createFactoryLauncher(h.deps);
+    h.client.launchFailed.mockResolvedValueOnce({ ok: false, status: null }).mockResolvedValue({ ok: true });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(antonPending).mockRejectedValueOnce(new Error('Unreadable launch opening'));
+    for (let i = 0; i < 2; i++) {
+      expect(await launcher.launch('ask_1', undefined, antonOptions)).toMatchObject({ refusal: { code: 'anton_start_unconfirmed' } });
+    }
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it('releases only after the fence and a confirmed missing opening', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValueOnce(null);
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toMatchObject({ refusal: { code: 'go_refused', go: 'anton_start_failed' } });
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
+  });
+
+  it('recovers a committed Anton handoff when its retry sees that worktree preparation has advanced', async () => {
+    const h = harness({ prepared: { ok: false, status: 409, error: 'opening_changed', git: null, detail: null } });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValue({ ...antonPending, sessionId: SESSION });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toMatchObject({ ok: true, agent: { sessionId: SESSION, harness: 'anton' } });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  /* The opening that moved on can't hold a go, and the fence would reopen an
+     ask whose item closed. */
+  it('releases and leaves the ask alone when a changed Anton opening no longer reads approved or used', async () => {
+    const h = harness({ prepared: { ok: false, status: 409, error: 'opening_changed', git: null, detail: null } });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValueOnce(null);
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toEqual({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+    expect(h.client.engineOpening).toHaveBeenCalledTimes(2);
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
+  });
+
+  /* An unreadable read may hide a committed hand-off go that already holds
+     the session, so the start can't read as one that didn't happen. */
+  it('fences a changed Anton opening it can’t read, and keeps the worktree for Retry', async () => {
+    const h = harness({ prepared: { ok: false, status: 409, error: 'opening_changed', git: null, detail: null } });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockRejectedValue(new Error('Unreadable launch opening'));
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toEqual({ ok: false, refusal: { code: 'anton_start_unconfirmed' } });
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'go_check_unanswered', 'ask_1', 10);
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it('fences a changed Anton opening that still reads approved, and follows it', async () => {
+    const h = harness({ prepared: { ok: false, status: 409, error: 'opening_changed', git: null, detail: null } });
+    h.client.engineOpening.mockResolvedValueOnce(antonPending).mockResolvedValueOnce(antonPending)
+      .mockResolvedValue({ ...antonPending, sessionId: SESSION });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toMatchObject({ ok: true, agent: { sessionId: SESSION, harness: 'anton' } });
+    expect(h.client.launchFailed).toHaveBeenCalledWith(expect.any(String), 'go_check_unanswered', 'ask_1', 10);
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: 'anton_too_old', problem: 'too_old', installed: '2.26.11.1', required: '2.26.12.1' },
+    { code: 'anton_too_old', problem: 'not_installed', required: '2.26.12.1' },
+    { code: 'anton_too_old', problem: 'missing_support', installed: '2.26.12.2', required: '2.26.12.1' },
+  ] as const)('shows the $problem Anton refusal from worktree preparation, before setup or the go', async refusal => {
+    const h = harness({ prepared: { ok: false, status: 409, error: 'anton_too_old', refusal } });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions)).toEqual({ ok: false, refusal });
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledOnce();
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+  });
+
+  /* The sidecar refuses an old Anton at prepare only for a prepare that
+     names its opening, and a reader, such as Start work, writes no code. */
+  it.each(['start_work', 'answer', 'pr_review'] as const)('names the opening on an Anton prepare for %s', async flowAgent => {
+    const refusal = { code: 'anton_too_old', problem: 'too_old', installed: '2.26.11.1', required: '2.26.12.1' } as const;
+    const h = harness({ prepared: { ok: false, status: 409, error: 'anton_too_old', refusal } });
+    h.client.engineOpening.mockResolvedValue({ flowAgent, sessionId: null });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions)).toEqual({ ok: false, refusal });
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      flowAgent, opening: { ask_id: 'ask_1', opened_seq: 10, expected_holder_session_id: null },
+    }));
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('shows the go check’s Anton refusal with its problem', async () => {
+    const refusal = { code: 'anton_too_old', problem: 'missing_support', installed: '2.26.12.2', required: '2.26.12.1' } as const;
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'anton_too_old', refusal } }) });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions)).toEqual({ ok: false, refusal });
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
+  });
+
+  it('answers an Anton start the sidecar couldn’t confirm at once, with no recovery reads', async () => {
+    const h = harness({ go: () => ({ ok: false, no: { kind: 'anton_start_unconfirmed' } }) });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions))
+      .toEqual({ ok: false, refusal: { code: 'anton_start_unconfirmed' } });
+    expect(h.client.engineOpening).toHaveBeenCalledOnce();
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it('stops reading a recovered Anton start after 60 seconds and keeps its worktree for Retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness({ go: () => ({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } }) });
+      h.client.engineOpening.mockResolvedValue(antonPending);
+      const launched = createFactoryLauncher(h.deps).launch('ask_1', undefined, antonOptions);
+      let result: unknown;
+      void launched.then((value) => { result = value; });
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(result).toBeUndefined();
+      const reads = h.client.engineOpening.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(result).toEqual({ ok: false, refusal: { code: 'anton_start_unconfirmed' } });
+      expect(reads).toBeGreaterThan(70);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.client.engineOpening.mock.calls.length).toBeLessThanOrEqual(reads + 2);
+      expect(h.client.launchFailed).toHaveBeenCalledOnce();
+      expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never prepares or starts for a stale approval or an unreadable trusted opening', async () => {
@@ -5403,7 +5603,7 @@ describe('a Codex tab', () => {
     expect(preflight).toHaveBeenCalledWith('codex_tab');
     expect(h.client.goCheck).toHaveBeenCalledWith({
       ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '0.174.0', harness: 'codex_tab', trust_step: true,
-    });
+    }, null);
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'writeFolder', 'fork', 'putHostedTab']);
     const [start] = h.hosts[0].started;
     expect(start.cliPath).toBe(CODEX);
@@ -5437,7 +5637,7 @@ describe('a Codex tab', () => {
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(h.client.goCheck).toHaveBeenCalledWith({
       ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '0.174.0', harness: 'codex_tab',
-    });
+    }, null);
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
     expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
@@ -5527,7 +5727,7 @@ describe('a Codex tab', () => {
   it('adds no telemetry for the user’s own exporter and records that choice', async () => {
     const { h, codex, launcher } = codexHarness({ codex: codexDeps({ userExporter: true }) });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }), null);
     expect(h.hosts[0].started[0].args.some((arg) => arg.startsWith('otel.'))).toBe(false);
     expect(codex.installHeadersHelper).not.toHaveBeenCalled();
   });
@@ -5880,7 +6080,7 @@ describe('a Codex tab', () => {
   it('opens the trust step when Codex can’t say whether it trusts Cowork’s hooks', async () => {
     const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'unread' }) });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }), null);
     expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(launcher.agents()[0].hooksNotListed).toBeUndefined();
   });
@@ -5888,7 +6088,7 @@ describe('a Codex tab', () => {
   it('opens the trust step marked not listed when Codex lists none of Cowork’s hooks, as when its hooks are turned off', async () => {
     const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'not_listed' }) });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
-    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }));
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }), null);
     expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
   });

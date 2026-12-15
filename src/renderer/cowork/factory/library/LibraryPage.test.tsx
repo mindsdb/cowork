@@ -341,6 +341,21 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
 
+it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
+  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
+  vi.mocked(authFetch).mockImplementation(async () => json(note));
+  const labels = [{ line: '- Keep the timeout.', label: 'Build, 12 min ago:' }];
+  const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
+  const label = await screen.findByText('Build, 12 min ago:');
+  expect(label.tagName).toBe('STRONG');
+  const item = label.closest('li') as HTMLElement;
+  expect(item).toHaveTextContent('Build, 12 min ago: Keep the timeout.');
+  expect(item.closest('[data-line]')?.getAttribute('data-line')).toBe('3');
+  view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
+  expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
+  expect(screen.getByText('Keep the timeout.')).toBeVisible();
+});
+
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;
@@ -842,7 +857,7 @@ function threadPage() {
     send_id: sendId, page_id: page.page_id, project_id: page.project_id, session_id: 'build-12a', agent_name: 'Build',
     state: 'resolved', reason: null, note_count: 1, created_at: '2026-12-04T22:41:00Z', updated_at: '2026-12-04T22:45:00Z',
     read_at: null, answered_at: '2026-12-04T22:43:00Z', resolved_at: '2026-12-04T22:45:00Z', closed: true,
-    reply: 'The clock resets now.', answered_version: null, notes: [],
+    reply: 'The clock resets now.', answered_version: null, notes: [], work_item_id: null, sent_notes: [], sent_message: null,
     passages: [{ note_id: 'n1', number: 1, resolved_version: 3, line: 1, anchor: {
       page_id: page.page_id, version: 3, block_line: 1, quote: 'reset the clock', end_quote: null, prefix: '', suffix: '' } }],
   };

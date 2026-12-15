@@ -1,5 +1,6 @@
 import type { LibraryFileAction, LibraryFileProblem } from '../../shared/library-attachment';
 import { diagnostic } from '../../shared/diagnostics';
+import { DEFAULT_SERVER_PORT } from '../../shared/server-port';
 // Host platform abstraction for the cowork SPA.
 //
 // The cowork renderer ships in two shells:
@@ -54,7 +55,8 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
-import { factoryLaunchHost } from './factory-launch';
+import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
+import { currentServerLocale } from '../lib/i18n';
 import { factoryTrayHost } from './factory-tray';
 import { factorySendQueueHost } from './factory-send-queue';
 import { factoryChatDraftsHost } from './factory-chat-drafts';
@@ -79,14 +81,11 @@ import {
   type CustomMcpWebAnswer,
 } from '../cowork/lib/customMcpWebConnect';
 
-const ANTON_SERVER_PORT = 26866;
 
 // The release manifest (same URL main's ui-updater defaults to). Hardcoded on
 // purpose: the renderer-side shell check exists precisely for shells too old to
 // tell us the manifest URL over the bridge (ENG-1103).
 const SHELL_MANIFEST_URL = 'https://mindsdb.github.io/antontron-releases/latest.json';
-
-type Bridge = typeof window extends { antontron?: infer T } ? T : never;
 
 const bridge: any =
   typeof window !== 'undefined' ? (window as any).antontron : undefined;
@@ -185,7 +184,7 @@ export function getApiOrigin(): string {
   if (typeof window === 'undefined') return '';
   const protocol = window.location?.protocol;
   if (protocol === 'file:' || protocol === 'app:') {
-    const port = isElectron && typeof bridge.serverPort === 'number' ? bridge.serverPort : ANTON_SERVER_PORT;
+    const port = isElectron && typeof bridge.serverPort === 'number' ? bridge.serverPort : DEFAULT_SERVER_PORT;
     return `http://127.0.0.1:${port}`;
   }
   return window.location.origin;
@@ -215,7 +214,7 @@ export function getCodeControlPlaneOrigin(): string {
         // explain that loopback cannot be reached by another computer.
       }
     }
-    const port = typeof bridge.serverPort === 'number' ? bridge.serverPort : ANTON_SERVER_PORT;
+    const port = typeof bridge.serverPort === 'number' ? bridge.serverPort : DEFAULT_SERVER_PORT;
     return `http://127.0.0.1:${port}`;
   }
   return getApiOrigin();
@@ -272,7 +271,7 @@ export async function serverInfo(): Promise<ServerInfo> {
       restarting: !!info?.restarting,
       stopping: !!info?.stopping,
       port: info?.port ?? null,
-      origin: info?.origin || `http://127.0.0.1:${info?.port ?? ANTON_SERVER_PORT}`,
+      origin: info?.origin || `http://127.0.0.1:${info?.port ?? DEFAULT_SERVER_PORT}`,
     };
   }
   return {
@@ -363,7 +362,7 @@ export interface PendingTab {
 // the address. The address passes the same scheme rule as openExternal. Null
 // when the browser blocks the tab.
 export function openPendingTab(): PendingTab | null {
-  let tab: Window | null = null;
+  let tab: Window | null;
   try { tab = window.open('', '_blank'); } catch { tab = null; }
   if (!tab) return null;
   const opened = tab;
@@ -771,13 +770,13 @@ export async function getVersionInfo(): Promise<VersionInfo> {
 
 // ---- Onboarding -------------------------------------------------------
 //
-// The cowork SPA mounts the same arcade onboarding screens (TermsScreen
-// → SetupScreen → OnboardingScreen) under both shells. Electron handlers live in main and
+// The cowork SPA mounts the same arcade onboarding screens (SetupScreen
+// → OnboardingScreen) under both shells. Electron handlers live in main and
 // touch ~/.anton/.env directly. Web handlers are FastAPI endpoints in
 // `server/routes/settings.py` that mirror the IPC shapes 1:1, so the
 // React pages are shell-agnostic once they go through `host.*`.
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) };
   // Web: attach the Keycloak token as a Bearer header so the ingress auth
   // subrequest validates the caller (mirrors cowork/api.js authFetch). Electron
@@ -856,7 +855,7 @@ export async function restartServer(): Promise<void> {
 }
 
 export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
-export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
+export const factoryLaunch = launchesInLanguage(factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined), currentServerLocale);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
 export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {
@@ -2103,11 +2102,11 @@ async function persistPickedFiles(
     resourceKey: f.resourceKey ?? null,
     projects: projectName ? [projectName] : [],
   }));
-  const merged = await fetchJson(
+  const merged = await fetchJson<{ files?: DrivePickerFile[] } | null>(
     `/api/v1/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}/picked-files`,
     { method: 'PATCH', body: JSON.stringify({ files: body }) },
   );
-  return (merged?.files as DrivePickerFile[]) || files;
+  return merged?.files || files;
 }
 
 // Web equivalent of the Electron flow above. The Picker renders as an in-page
@@ -2177,7 +2176,6 @@ async function pickDriveFilesWeb(
     // A newer pick supersedes one still on screen — same intent the popup
     // flow had, without the window bookkeeping.
     webPickerCancelPrevious?.();
-    let widget: { setVisible(visible: boolean): void } | undefined;
     webPickerCancelPrevious = () => {
       try { widget?.setVisible(false); } catch { /* already disposed */ }
       finish({ ok: false, reason: 'cancelled' });
@@ -2227,7 +2225,9 @@ async function pickDriveFilesWeb(
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setOwnedByMe(false));
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true));
 
-    widget = builder.build();
+    // The closures above read this only from callbacks that fire after this
+    // line, and each wraps the call in a try.
+    const widget = builder.build();
     widget.setVisible(true);
   });
 

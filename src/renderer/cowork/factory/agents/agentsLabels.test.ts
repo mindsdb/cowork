@@ -4,14 +4,13 @@ import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { Translate } from '../inbox/inboxLabels';
 import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState,
-  toolsLine, watchLine, workItemLabel, writtenPage,
+  agentTitle, costAlone, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, rowLabel, rowStateTime,
+  stateLine, stateWord, stepText, toolsLine, watchLine, workItemLabel, writtenPage,
 } from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
 const inbox = sharedTranslator('factoryInbox');
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
-const time = (row: InboxAgent) => timeInState(t, inbox, row, NOW, 'en');
 
 /* An agent at a usage limit since 20 minutes ago, whose last news came then,
    with the reset the sidecar sends in line_args.until. */
@@ -90,10 +89,10 @@ describe('stateLine for an agent whose chat was deleted', () => {
     harness: 'anton', flow_agent: 'answer', group: 'ended', state: 'done', line_code: 'chat_deleted', state_since: minutesAgo(30),
   });
 
-  it('says so in plain ink, and shows only when it ended', () => {
+  it('says so in plain ink, beside how long ago it ended', () => {
     expect(stateLine(t, inbox, deleted, NOW, 'en')).toBe('Its chat was deleted');
     expect(lineTone('chat_deleted')).toBe('plain');
-    expect(time(deleted)).toBe(clock(minutesAgo(30)));
+    expect(rowStateTime(t, inbox, deleted, NOW, 'en')).toMatchObject({ word: 'Ended', time: '30 min' });
   });
 });
 
@@ -122,10 +121,10 @@ describe('stateLine for a Codex tab', () => {
     const keys: Translate = key => key;
     expect(stateLine(keys, inbox, ended, NOW, 'en')).toBe('line.endedByUser');
     expect(stateLine(t, inbox, ended, NOW, 'en')).toBe('Ended');
-    /* An ordinary exit 0 reads Done, which the Ended group and "ended
-       {time}" already say, so its row has no line of its own. */
+    /* An ordinary exit 0 reads Done, which the row's "Ended" and its time
+       already say, so its row has no line of its own. */
     expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW, 'en')).toBeNull();
-    expect(time({ ...ended, line_code: 'done', state_since: minutesAgo(5) })).toBe(`ended ${clock(minutesAgo(5))}`);
+    expect(rowStateTime(t, inbox, { ...ended, line_code: 'done', state_since: minutesAgo(5) }, NOW, 'en')).toMatchObject({ word: 'Ended', time: '5 min' });
   });
 });
 
@@ -256,47 +255,109 @@ describe('stateLine at a usage limit', () => {
   });
 });
 
-describe('timeInState', () => {
-  it('says how long a running, waiting or idle agent has been in its state', () => {
-    expect(time(agent('w1', '00000001-0000-4000-8000-000000000001', { state_since: minutesAgo(31) }))).toBe('running 31 min');
-    expect(time(agent('n1', '00000001-0000-4000-8000-000000000001', { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17) })))
-      .toBe('waiting 17 min');
-    expect(time(agent('i1', '00000001-0000-4000-8000-000000000001', { group: 'idle', state: 'idle', line_code: 'idle', state_since: minutesAgo(180) })))
-      .toBe('idle 3 h');
+describe('stateWord', () => {
+  const ITEM = '00000001-0000-4000-8000-000000000001';
+
+  it('reads each group as one word', () => {
+    expect(stateWord(t, agent('n1', ITEM, { group: 'needs_you', state: 'needs_you' }))).toBe('Waiting on you');
+    expect(stateWord(t, agent('w1', ITEM, { group: 'working', state: 'working' }))).toBe('Working');
+    expect(stateWord(t, agent('i1', ITEM, { group: 'idle', state: 'idle' }))).toBe('Idle');
+    expect(stateWord(t, agent('s1', ITEM, { group: 'stopped', state: 'stopped' }))).toBe('Stopped');
+    expect(stateWord(t, agent('e1', ITEM, { group: 'ended', state: 'done' }))).toBe('Ended');
   });
 
-  it('says "just now" for an agent less than a minute in its state', () => {
-    const starting = agent('w1', '00000001-0000-4000-8000-000000000001', { state: 'starting', line_code: 'starting', state_since: new Date(NOW - 20_000).toISOString() });
-    expect(time(starting)).toBe('just now');
+  it('reads a failed agent as Failed in whichever group the sidecar files it', () => {
+    expect(stateWord(t, agent('f1', ITEM, { group: 'stopped', state: 'failed' }))).toBe('Failed');
+    expect(stateWord(t, agent('f2', ITEM, { group: 'ended', state: 'failed' }))).toBe('Failed');
   });
 
-  it('reads an agent at a usage limit as waiting while its last news is under an hour old', () => {
-    const fresh = { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) };
-    expect(time(atLimit(null, fresh))).toBe('waiting 12 min');
-    expect(time(atLimit(RESET_TONIGHT, fresh))).toBe('waiting 12 min');
+  it('reads an idle agent that waits outside Cowork as Waiting, and a prompt in its terminal as Waiting on you', () => {
+    expect(stateWord(t, agent('o1', ITEM, { group: 'idle', state: 'waiting_outside' }))).toBe('Waiting');
+    expect(stateWord(t, agent('t1', ITEM, { group: 'needs_you', state: 'waiting_on_trust' }))).toBe('Waiting on you');
+  });
+
+  it('reads an agent at a usage limit as Waiting, though the sidecar files it with the working ones', () => {
+    expect(stateWord(t, agent('l1', ITEM, { group: 'working', state: 'limit_reached' }))).toBe('Waiting');
+  });
+
+  it('reads an agent the caller says waits on the user as Waiting on you, whatever else it waits on', () => {
+    expect(stateWord(t, { group: 'needs_you', state: 'waiting_outside' })).toBe('Waiting on you');
+    expect(stateWord(t, { group: 'needs_you', state: 'limit_reached' })).toBe('Waiting on you');
+  });
+});
+
+describe('rowStateTime', () => {
+  const ITEM = '00000001-0000-4000-8000-000000000001';
+  const read = (row: InboxAgent) => rowStateTime(t, inbox, row, NOW, 'en');
+  const day = (at: string) => new Date(at).toLocaleDateString('en', { weekday: 'short' });
+
+  it('says how long the agent has been in its state, with the same meaning on every row', () => {
+    expect(read(agent('w1', ITEM, { state_since: new Date(NOW - 30_000).toISOString() }))).toMatchObject({ word: 'Working', time: 'just now' });
+    expect(read(agent('n1', ITEM, { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(34) })))
+      .toMatchObject({ word: 'Waiting on you', time: '34 min' });
+    expect(read(agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', state_since: minutesAgo(52) })))
+      .toMatchObject({ word: 'Idle', time: '52 min' });
+  });
+
+  it('reads a stopped and an ended row as a duration under a day, like every other row', () => {
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(180) })))
+      .toMatchObject({ word: 'Stopped', time: '3 h' });
+    expect(read(agent('e1', ITEM, { group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(14) })))
+      .toMatchObject({ word: 'Ended', time: '14 min' });
+  });
+
+  it('switches from a duration to the day the state began at 24 hours', () => {
+    const before = minutesAgo(24 * 60 - 1);
+    const at = minutesAgo(24 * 60);
+    const idle = (since: string) => agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', state_since: since });
+    expect(read(idle(before)).time).toBe('23 h');
+    expect(read(idle(at)).time).toBe(day(at));
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(3 * 24 * 60) })))
+      .toMatchObject({ word: 'Stopped', time: day(minutesAgo(3 * 24 * 60)) });
+  });
+
+  it('names the full date and time the state began, for the hover', () => {
+    const since = minutesAgo(34);
+    expect(read(agent('n1', ITEM, { group: 'needs_you', state: 'needs_you', state_since: since })).title)
+      .toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since)));
+  });
+
+  it('reads "records deleted" in the time\'s place once the user deleted the agent\'s records', () => {
+    expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(30), records_deleted: true })))
+      .toMatchObject({ word: 'Stopped', time: 'records deleted' });
   });
 
   it('says when an agent at a usage limit last sent anything once an hour has passed without news', () => {
-    for (const minutes of [61, 60]) {
-      const quiet = { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) };
-      expect(time(atLimit(null, quiet))).toBe(`no news since ${clock(minutesAgo(minutes))}`);
-      expect(time(atLimit(RESET_TONIGHT, quiet))).toBe(`no news since ${clock(minutesAgo(minutes))}`);
+    /* An agent at a limit waits, whichever group the sidecar files it in. */
+    expect(read(atLimit(null, { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) }))).toMatchObject({ word: 'Waiting', time: '12 min' });
+    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toMatchObject({ word: 'Waiting', time: '1 h' });
+    for (const minutes of [60, 61]) {
+      expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) })))
+        .toMatchObject({ word: 'Waiting', time: `no news since ${clock(minutesAgo(minutes))}` });
     }
     /* With no signal yet, its news is its entry into the state. */
-    expect(time(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })))
-      .toBe(`no news since ${clock(minutesAgo(90))}`);
+    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${clock(minutesAgo(90))}`);
+  });
+});
+
+describe('stepText and rowLabel', () => {
+  it("names a step in the Inbox's step words, and a step this build has no words for by its id", () => {
+    expect(stepText(t, { kind: 'step', step: 'fix_plan' })).toBe('Fix plan');
+    expect(stepText(t, { kind: 'step', step: 'code' })).toBe('Code');
+    expect(stepText(t, { kind: 'step', step: 'squash_commits' })).toBe('Squash commits');
   });
 
-  it('shows only when a stopped agent stopped once its own line says how', () => {
-    const stoppedAt = minutesAgo(30);
-    const stopped = (fields: Partial<InboxAgent>) => agent('s1', '00000001-0000-4000-8000-000000000001', { group: 'stopped', state_since: stoppedAt, ...fields });
-    expect(time(stopped({ state: 'interrupted', line_code: 'interrupted' }))).toBe(clock(stoppedAt));
-    expect(time(stopped({ state: 'failed', line_code: 'failed_exit',
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null } }))).toBe(clock(stoppedAt));
-    expect(time(stopped({ state: 'stopped', line_code: 'stopped' }))).toBe(`stopped ${clock(stoppedAt)}`);
-    const monday = minutesAgo(3 * 24 * 60);
-    expect(time(stopped({ state: 'stopped', line_code: 'stopped', state_since: monday })))
-      .toBe(`stopped ${new Date(monday).toLocaleDateString('en', { weekday: 'short' })}`);
+  it('reads Signed off for a step the work item moved past, Sent back for one it went back before, and nothing for an agent with no step', () => {
+    expect(stepText(t, { kind: 'signed_off' })).toBe('Signed off');
+    expect(stepText(t, { kind: 'sent_back' })).toBe('Sent back');
+    expect(stepText(t, null)).toBeNull();
+  });
+
+  it('joins the title, the state and its time, the step and the picks for a screen reader, leaving out what a row lacks', () => {
+    const state = { word: 'Waiting on you', time: '34 min', title: '' };
+    expect(rowLabel({ title: 'Review', state, step: 'Fix plan', picks: 'Claude Code · Opus 5.5' }))
+      .toBe('Review · Waiting on you · 34 min · Fix plan · Claude Code · Opus 5.5');
+    expect(rowLabel({ title: 'Answer', state: { word: 'Working', time: '4 min', title: '' }, step: null, picks: null })).toBe('Answer · Working · 4 min');
   });
 });
 
@@ -305,12 +366,13 @@ describe('costCell', () => {
     session_id: 'n1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
     served_by: [], cost_unavailable: false,
   };
-  const cell = (row: InboxAgent, entry: SessionCost = cost) => costCell(t, inbox, row, entry);
+  const cell = (row: InboxAgent, entry: SessionCost = cost) => costCell(row, entry);
 
-  it('names the cost and the time the agent worked for it, which the row shows beside its time in state', () => {
+  it('names the cost alone, with no time beside it, so the row has one time', () => {
     const waiting = agent('n1', '00000001-0000-4000-8000-000000000001', { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17) });
-    expect(time(waiting)).toBe('waiting 17 min');
-    expect(cell(waiting)).toMatchObject({ kind: 'cost', line: '$3.10 · 42 min' });
+    expect(costAlone(cost)).toBe('$3.10');
+    expect(cell(waiting)).toMatchObject({ kind: 'cost', line: '$3.10' });
+    expect(cell(waiting, { ...cost, usd_priced: 1_330_000, working_seconds: 1080 })).toMatchObject({ kind: 'cost', line: '$1.33' });
   });
 
   it('says a cost Cowork can’t count once: in the watch line when it names it, else on its own line', () => {
@@ -379,17 +441,16 @@ describe("the lines of Stop's wrap-up", () => {
   });
   const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
 
-  it('says when an agent that wrote its note stopped, as a clock time, and shows that time in its time cell', () => {
+  it('says when an agent that wrote its note stopped, as a clock time on its line', () => {
     const wrote = stopped({ line_code: 'stopped_wrote_note' });
     expect(line(wrote)).toBe(`Stopped at ${clock(stoppedAt)} · wrote its note`);
-    expect(time(wrote)).toBe(clock(stoppedAt));
   });
 
-  it('names the clock time of a stop on an earlier day, where the time cell names its day', () => {
+  it('names the clock time of a stop on an earlier day, where the row\'s time names its day', () => {
     const monday = minutesAgo(3 * 24 * 60);
     const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
     expect(line(wrote)).toBe(`Stopped at ${clock(monday)} · wrote its note`);
-    expect(time(wrote)).toBe(new Date(monday).toLocaleDateString('en', { weekday: 'short' }));
+    expect(rowStateTime(t, inbox, wrote, NOW, 'en').time).toBe(new Date(monday).toLocaleDateString('en', { weekday: 'short' }));
   });
 
   it('says an agent stopped without a note', () => {

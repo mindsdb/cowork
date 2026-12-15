@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayAttentionReason, TrayReason, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayRetryNote, TraySendNote, TrayWriterHarness } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -50,6 +50,10 @@ export type ScreenBlocker =
   | 'no_mirror' | 'mirror_dropped' | 'host_gone';
 
 export interface TraySendIpcRequest {
+  readonly harness?: TrayWriterHarness;
+  readonly to?: TrayRecipientKind;
+  readonly intent?: TrayIntent;
+  readonly summary?: string | null;
   readonly pageId: string;
   /* Each note as the reader resolved it on the page's head just before Send. */
   readonly notes: readonly TraySendNote[];
@@ -57,6 +61,7 @@ export interface TraySendIpcRequest {
      desktop main types after the user's draft in the writer's prompt. A
      prompt that isn't clear (`input_not_clear`) still holds the send. */
   readonly sendAnyway: boolean;
+  readonly confirmedSessionId?: string;
 }
 
 /* Why desktop main sent nothing to the sidecar, or got no usable answer. */
@@ -77,7 +82,7 @@ export type TraySendOutcome =
     readonly kind: 'typed';
     readonly sendId: string;
     readonly agentName: string;
-    readonly state: 'typed' | 'next_step';
+    readonly state: 'typed' | 'next_step' | 'read';
   }
   /* The sidecar or desktop main held the send before Cowork typed any of it,
      and desktop main keeps it in the writer's send queue
@@ -101,6 +106,7 @@ export type TraySendOutcome =
     readonly sendId: string | null;
     readonly agentName: string | null;
     readonly reason: TrayReason;
+    readonly draftSessionId?: string;
     readonly staleNoteIds: readonly string[];
     /* `screen` with `input_not_clear` when desktop main's screen check held
        the send: the writer's screen showed no input box it could read, an
@@ -138,6 +144,7 @@ export type TraySendOutcome =
    handles its answer as a new send's: it types the message, queues it, or
    gives the notes back. */
 export interface TrayRetryIpcRequest {
+  readonly harness?: TrayWriterHarness;
   readonly sendId: string;
   /* The send's writer, whose screen desktop main reads for the retry, as a
      queued send's release check reads it. */
@@ -146,16 +153,50 @@ export interface TrayRetryIpcRequest {
   /* The notes the send carries, which the writer's send queue shows when
      the retry waits there. */
   readonly noteCount: number;
+  /* The send's notes the reader found on the version it shows (TrayRetry.notes). */
+  readonly notes: readonly TrayRetryNote[];
 }
 
 /* What a Retry or Ask again came to: a send's outcomes, or `not_retryable`
    when the sidecar refused it for good, since the send left
    TRAY_RETRY_STATES or the sidecar doesn't know it. A later try gets the
    same refusal, so the window offers no Retry for it. */
-export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' };
+export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' }
+  // The sidecar already handled this attempt. Its current receipt is in the Sent list.
+  | { readonly kind: 'already_transferred' } | { readonly kind: 'already_retried' };
+
+export type TrayTransferIpcRequest = Omit<TrayRetryIpcRequest, 'sessionId'>;
+
+/** The sidecar chose this private Factory chat for the window's send. */
+export interface AntonTrayHandoff {
+  readonly kind: 'anton';
+  readonly attemptId: string;
+  readonly sendId: string;
+  readonly agentName: string;
+  readonly conversationId: string;
+  readonly projectId: string;
+  readonly pageId: string;
+  readonly text: string;
+}
+export interface AntonTrayReceipt {
+  readonly attemptId: string;
+  readonly sendId: string;
+  readonly sessionId: string;
+  readonly result: 'written' | 'not_delivered';
+}
+
+/* The renderer consumes the handoff before returning the outcome to the tray. */
+export interface FactoryTrayClient {
+  send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
+  retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome>;
+  transfer(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome>;
+}
 
 /* The preload's `factoryTray` member. */
 export interface FactoryTrayBridge {
-  send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
-  retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome>;
+  send(request: TraySendIpcRequest): Promise<TraySendOutcome | AntonTrayHandoff>;
+  retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  transfer?(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  antonAdmission?: true;
+  antonReceipt?(receipt: AntonTrayReceipt): Promise<void>;
 }

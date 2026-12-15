@@ -1,15 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
+import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries } from './inboxModel';
-import { minutesAgo, snapshot, workItem } from './inboxFixtures';
+import { DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import type { CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -44,10 +47,11 @@ function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
-function host(entries = latest, showPending = false, storeKey = 'account-a') {
+function host(entries = latest, showPending = false, storeKey = 'account-a', live = true) {
   return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
-    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false } }} showPending={showPending} />
+    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live } }}
+      showPending={showPending} />
   </FactoryWorkItemActions></ToastProvider>;
 }
 function mount(entries = latest, showPending = false, storeKey = 'account-a') {
@@ -93,6 +97,39 @@ it("names a Codex tab's Plan mode question as its card does, not by its tool's n
   expect(dialog).not.toHaveTextContent('request_user_input');
 });
 
+/* The check's asks carry no kind, and the sidecar sends a Claude Code agent's
+   own question's texts, since its summary is its tool's name. */
+it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
+  reply({ ...findings, open_asks: [
+    { work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+    { work_item_id: ids[0], ask_id: 'claude-questions', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+  ] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Which checks run?')).toBeVisible();
+  expect(within(dialog).getByText('2 questions')).toBeVisible();
+  expect(dialog).not.toHaveTextContent('AskUserQuestion');
+});
+
+it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12',
+    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  const item = within(dialog).getByText((_, element) => element?.tagName === 'LI'
+    && element.textContent === 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
+  expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  await act(() => changeLocale('de'));
+  try {
+    expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
+    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  } finally {
+    await act(() => changeLocale('en'));
+  }
+});
+
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {
   reply(findings);
   reply({ ...findings, confirmation_token: 'changed-2', uncommitted_files: [], unpushed_branches: [] });
@@ -128,6 +165,64 @@ it('drops a clean group without a dialog, groups its Undo, and reopens a single 
   expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'group-1' });
   expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[0] + '/reopen');
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('starts no Close or Drop until the stream is live, then starts them once it is', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1' });
+  const view = render(host(latest, false, 'account-a', false));
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  await act(async () => {});
+  expect(authFetch).not.toHaveBeenCalled();
+  view.rerender(host(latest, false, 'account-a', true));
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  await screen.findByRole('button', { name: 'Undo' });
+  expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('/api/v1/factory/work-items/bulk');
+});
+
+it("sends no Close from the dialog while the stream is down, says it waits, and sends it once the stream is back", async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  const view = render(host());
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const proceed = await screen.findByRole('button', { name: 'Close anyway' });
+  expect(screen.queryByText('Close waits until Cowork reconnects.')).toBeNull();
+  view.rerender(host(latest, false, 'account-a', false));
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Close waits until Cowork reconnects.');
+  expect(proceed).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  fireEvent.click(proceed);
+  await act(async () => {});
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  view.rerender(host(latest, false, 'account-a', true));
+  expect(screen.queryByText('Close waits until Cowork reconnects.')).toBeNull();
+  fireEvent.click(proceed);
+  /* Each agent that can stop gracefully stops by default. */
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session)).toEqual(['build-12', 'answer-14']);
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toMatchObject({ confirmation_token: 'checked-1' });
+});
+
+it('replays a saved Close only once the stream is live', async () => {
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
+  reply({ running_agents: findings.running_agents });
+  vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
+  const first = mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  await screen.findByText(/Could not stop Build/);
+  first.unmount();
+  reply({ running_agents: findings.running_agents });
+  const second = render(host(latest, false, 'account-a', false));
+  await act(async () => {});
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  /* Build's Stop failed and Answer's took; only Build's waits for the replay. */
+  expect(factoryLaunch.stop).toHaveBeenCalledTimes(2);
+  second.rerender(host(latest, false, 'account-a', true));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(3));
+  expect(factoryLaunch.stop).toHaveBeenLastCalledWith('build-12', 32, ids[0], expect.any(String));
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toMatchObject({ replay_only: true });
 });
 
 it('waits for both restored work items when a grouped Undo overtakes the Drop snapshot', async () => {
@@ -239,6 +334,32 @@ it('reads a close check that offers an agent any Stop but the graceful one as a 
   expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a string', 'Which checks run?'],
+  ['a list that holds a number', ['Which checks run?', 2]],
+])("reads a close check whose question's texts are %s as a failed check", async (_, texts) => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: texts }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+/* The sidecar leaves the key off every other ask; null reads as no texts. */
+it('reads null question texts as none, so the ask keeps its summary', async () => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval', question_texts: null }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
 });
 
 it.each([null, 33])('does not dispatch a Stop to an unverified launch %s', async launch_seq => {
@@ -391,4 +512,75 @@ it('waits for the first window to finish its clean Drop before attempting recove
     if (original) Object.defineProperty(navigator, 'locks', original);
     else Reflect.deleteProperty(navigator, 'locks');
   }
+});
+
+const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
+
+/* The to-do's Mark done, Start work and Drop, as its page and keys run them. */
+function TodoButtons({ id = todo.id }: { id?: string }) {
+  const actions = useWorkItemActions();
+  return <>
+    <button onClick={() => actions.markDone?.(id)}>Mark done</button>
+    <button onClick={() => actions.start?.(id)}>Start work</button>
+    <button onClick={() => actions.drop?.([id])}>Drop to-do</button>
+  </>;
+}
+function todoHost(entries = buildEntries(snapshot({ work_items: [todo, items[0]] })), id = todo.id) {
+  return <ToastProvider><FactoryWorkItemActions>
+    <TodoButtons id={id} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live: true } }} showPending={false} />
+  </FactoryWorkItemActions></ToastProvider>;
+}
+const urls = () => vi.mocked(authFetch).mock.calls.map(([url]) => url);
+/* The Close or Drop dialog, found by its own title: every toast is a dialog too. */
+const lifecycleDialog = () => screen.queryByRole('dialog', { name: /^(Close .+|Drop .+|Discard local changes)\?$/ });
+
+it('marks a Draft to-do done with no dialog, says Marked done, and its Undo returns the to-do to Draft', async () => {
+  reply({ results: [todo], undo_token: 'todo-group' });
+  reply({ results: [{ ...todo, state: 'draft' }] });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Marked done: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(retry).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/done', '/api/v1/factory/work-items/bulk/undo']);
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'todo-group' });
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('drops a Draft to-do with no dialog', async () => {
+  reply({ closed: false, dropped: true, results: [todo], undo_token: 'drop-group' });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Drop to-do' }));
+  expect(await screen.findByText('Dropped: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/drop']);
+});
+
+it("opens the Start box on a Draft to-do's Start work, and leaves Mark done and Start to Draft to-dos", () => {
+  const view = render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(todo);
+  const done = { ...todo, state: 'done' as const, closed_reason: 'done' as const };
+  /* A Draft work item has a Start box of its own, so its Start opens none here. */
+  const draftWorkItem = { ...items[0], state: 'draft' as const, flow_step: 'start_work' as const, agent_step: null };
+  for (const [entries, id] of [[buildEntries(snapshot({ work_items: [items[0]] })), items[0].id],
+    [buildEntries(snapshot({ work_items: [draftWorkItem] })), items[0].id],
+    [buildEntries(snapshot({ work_items: [done] })), todo.id]] as const) {
+    view.rerender(todoHost(entries, id));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  }
+  expect(requestTodoStart).toHaveBeenCalledTimes(1);
+  expect(authFetch).not.toHaveBeenCalled();
+});
+
+it('names a to-do as a to-do when moving it fails', async () => {
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Could not update the to-do. Check its current state and try again.')).toBeVisible();
+  expect(screen.queryByText(/Could not update the work item/)).toBeNull();
 });

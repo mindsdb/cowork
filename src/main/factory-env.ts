@@ -13,9 +13,9 @@
  *   account at sidecar launch. Never forward an inherited value to the server
  *   or an agent.
  * - UV_NO_SYNC keeps `uv run cowork-server` from syncing over an editable
- *   install of a sibling Anton checkout. scripts/factory-dev.sh doesn't set
- *   it; a dev run may set it once it serves such an install. The server's
- *   spawn keeps it, and drop_factory_launch_variables() in cowork-server's
+ *   install of a sibling Anton checkout. scripts/factory-dev.sh sets it, since
+ *   it installs the paired Anton checkout editable. The server's spawn keeps
+ *   it, and drop_factory_launch_variables() in cowork-server's
  *   cowork/factory/environment.py drops it from the server's own environment
  *   at launch. The Claude Code terminal and a task's git calls drop it.
  *

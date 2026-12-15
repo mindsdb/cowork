@@ -140,8 +140,8 @@
     "noKindName": "Kind: Start work picks",
     "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
     "offReasons": {
-      "project": "Pick a project",
-      "text": "Describe the work"
+      "project": "Pick a project to start.",
+      "text": "Describe the work to start."
     },
     "model": "Model",
     "effort": "Effort",
@@ -158,22 +158,8 @@
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
     "start": "Start",
+    "runsOn": "Runs on",
     "retry": "Try again",
-    "flows": {
-      "feature": "Three agents for a feature",
-      "small_fix": "Three agents for a small fix",
-      "debug": "Three agents for debugging",
-      "pr_review": "One agent for a PR review",
-      "pr_fix": "One agent to fix your PR",
-      "refactor": "Three agents for a refactor",
-      "tests": "Three agents for tests",
-      "docs": "Three agents for docs",
-      "dependency_update": "Three agents for a dependency update",
-      "security": "Three agents for security work",
-      "ops": "Three agents for ops work",
-      "architecture": "Three agents for architecture work",
-      "general": "Two agents for a general question"
-    },
     "newDraft": "Start another work item",
     "createFailed": "Couldn’t start this work item. Try again.",
     "answerFailed": "Couldn’t start this agent. Try again.",
@@ -200,7 +186,9 @@
       "invalidInput": "Check the description and the Project’s repository settings, then try again.",
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
-      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again."
+      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again.",
+      "notADraftTodo": "This to-do already started or closed.",
+      "todoGone": "This to-do is gone."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -209,6 +197,19 @@
       "pr_not_open": "This PR is closed. Fix my PR works on an open PR.",
       "pr_head_in_fork": "This PR’s branch is in a fork. Fix my PR pushes only to a branch in {project}’s repository.",
       "pr_not_yours": "This PR is someone else’s: use PR review."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "This to-do’s note can’t be saved: the page’s file is a link.",
+      "page_file_unreadable": "This to-do’s note can’t be saved: Cowork can’t read the page’s file.",
+      "page_file_not_text": "This to-do’s note can’t be saved: the page’s file isn’t valid UTF-8 text.",
+      "page_file_too_large": "This to-do’s note can’t be saved: the page’s file is too large.",
+      "invalid_argument": "This to-do’s note can’t be saved: the Library refused the text."
+    },
+    "todo": {
+      "starts": "Starts to-do: {title}",
+      "drop": "Start without this to-do",
+      "open": "Open it",
+      "noteUnreadable": "Couldn’t read this to-do’s note. Try again."
     },
     "editInSkills": "Edit in Skills",
     "forThisProject": "for this project",
@@ -334,6 +335,11 @@
       "memory_change": "Memory change",
       "session_close": "End agent"
     },
+    "draftPr": {
+      "question": "Push {head} and open a draft PR on {repo} into {base}?",
+      "mergesAfter": "Merges after {prs}",
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
@@ -346,6 +352,7 @@
       "restarted": "Cowork restarted",
       "expired": "Expired",
       "terminal": "Answer in its terminal",
+      "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
       "remembered": "Rule approved by you",
       "timeUp": "Time is up",
@@ -360,6 +367,7 @@
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
+      "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
       "notStarted": "Not started",
@@ -380,6 +388,7 @@
     "stillAsksInTerminal": "Claude Code still asks in its Terminal.",
     "codexOutsideSandbox": "Codex may run it outside its sandbox.",
     "codexTabQuestion": "Codex asks a question in its Terminal",
+    "claudeTabQuestion": "Claude Code asks a question in its Terminal",
     "earlierAskFirst": "Answer {agent}’s earlier ask first.",
     "earlierAskFirstUnknown": "Answer the agent’s earlier ask first.",
     "reconnecting": "Reconnecting to Cowork…",
@@ -595,6 +604,42 @@
         "link": "This folder is now a link. Replace the link with the folder, then look for new files again.",
         "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, then look for new files again."
       }
+    },
+    "teamSources": {
+      "title": "Team sources",
+      "loading": "Loading team sources…",
+      "none": "No team sources yet.",
+      "revision": "Revision {revision}",
+      "unversioned": "Unversioned",
+      "showChanges": "Show changes",
+      "apply": "Apply",
+      "applying": "Applying…",
+      "appliesEverywhere": "Updates every project that uses {source}",
+      "checkFailed": "Couldn’t check for updates: {reason}",
+      "applyFailed": "Couldn’t apply the update: {reason}",
+      "changesLoading": "Loading the changes…",
+      "changesFailed": "Couldn’t load the changes.",
+      "changesIn": "Changes in {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "No files changed between these revisions.",
+      "truncated": "This update is too long to show in full, so the changes stop here.",
+      "refusals": {
+        "skill_source_not_found": "Cowork can’t find this source anymore. Close Project settings and open them again.",
+        "skill_source_unavailable": "This source’s copy on this computer is gone. Reconnect it in Code’s Skills Library.",
+        "team_sources_unreadable": "Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them."
+      },
+      "skillInProject": "{skill} in {project}",
+      "add": "Add a source",
+      "addTitle": "Add a source",
+      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills. Every project can then switch its skills on.",
+      "repository": "Git URL or folder",
+      "chooseFolder": "Choose folder…",
+      "name": "Name",
+      "nameHelp": "Skills from this source show this name in their label. Leave it empty to use the repository’s name.",
+      "branch": "Branch",
+      "addAction": "Add source",
+      "adding": "Adding…",
+      "addFailed": "Couldn’t add the source."
     }
   },
   "health": {
@@ -689,6 +734,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Usage summary",
+      "title": "Export a usage summary",
+      "line": "A .zip of your Factory records for every day so far: time, cost, asks and answers. No transcripts and no code.",
+      "button": "Export…",
+      "exporting": "Exporting…",
+      "waits": "The export waits until Cowork reconnects.",
+      "failed": "Couldn’t export the usage summary. Try again.",
+      "missing": "This Cowork service can’t export a usage summary yet.",
+      "unavailable": "This app can’t save files. Export from Cowork on your computer."
+    },
     "states": {
       "reconnecting": "Reconnecting… as of {time}",
       "stale": "Couldn’t refresh. As of {time}.",
@@ -699,11 +755,25 @@
   },
   "agent": {
     "position": "Agent {position} of {total}",
+    "waitingOnYou": "Waiting on you",
+    "signOffStep": {
+      "name": "Sign-off",
+      "open": "Sign-off, waiting on you. Open the sign-off.",
+      "signedOff": "Signed off {time}"
+    },
+    "continue": {
+      "label": "Continue {agent}",
+      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
+      "button": "Continue",
+      "failed": "Continue didn’t reach {agent}. Try again."
+    },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
     "openFailed": "Couldn’t open this agent.",
     "backgroundOff": "Background sessions are off in Cowork tabs, and /fork starts a subagent.",
     "messagesUnchecked": "Messages from your other agents arrive unchecked here.",
+    "antonNoTerminal": "Anton runs inside Cowork’s service, so this tab has Chat and Messages, and no Terminal.",
     "ownCodex": "{agent}’s own Codex, on your sign-in, running in Cowork. Chat shows the same session in Cowork’s words.",
     "chat": "Chat",
     "terminal": "Terminal",
@@ -877,6 +947,18 @@
       "go_cancelled": "This start was cancelled.",
       "not_main_frame": "Start works only in Cowork's main window.",
       "launch_running": "{agent} is already starting.",
+      "antonTooOld": "Anton {installed} is too old for Factory",
+      "antonUpdate": "Factory needs Anton {required} or newer. Update it in Settings › Backend, then start again.",
+      "antonNotInstalled": "Anton isn’t installed in Cowork’s service",
+      "antonMissingSupport": "Anton {installed} doesn’t have the worktree support Factory needs",
+      "antonInstallSupported": "Install {required} or a later build that has it.",
+      "anton_start_failed": "Anton couldn’t start. Try again.",
+      "anton_git_source_unwritable": "Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.",
+      "anton_port_name_not_supported": "Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.",
+      "anton_too_old": "The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.",
+      "antonPortName": "Anton can’t pass the port {port} to its cells. Rename it in Project settings, then start again.",
+      "anton_start_unconfirmed": "Cowork couldn’t confirm whether Anton started. Retry to check this same start.",
+      "anton_worktree_not_ready": "The agent’s worktree isn’t ready. Try again.",
       "engine_start_failed": "The engine couldn’t start. Try again.",
       "engine_worktree_not_ready": "The agent’s worktree isn’t ready. Try again.",
       "folder_busy": "Another agent is working in this folder. Try again when it finishes.",
@@ -887,7 +969,7 @@
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
       "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
-      "title": "{agent} didn't start",
+      "title": "{agent} didn’t start",
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
@@ -954,8 +1036,7 @@
     "history": "History",
     "whereYouAre": "Where you are",
     "welcome": "Welcome",
-    "welcomeTitle": "Start your first work item",
-    "welcomeLead": "Say what you want done. The factory plans it, runs agents on it, and asks you when it needs a decision."
+    "welcomeTitle": "Start your first work item"
   },
   "parts": {
     "asks": "{count, plural, one {# ask} other {# asks}}",
@@ -1042,6 +1123,8 @@
     "retry": "Retry",
     "reconnecting": "Reconnecting… your notes as of {time}",
     "sendWaits": "Send waits until Cowork reconnects.",
+    "makeTodo": "Make a to-do",
+    "makeTodoLabel": "Make a to-do from note {number}",
     "remove": "Remove",
     "removeLabel": "Remove note {number}",
     "held": {
@@ -1064,6 +1147,10 @@
       "laterHarness": "Tray sends to this harness arrive in a later build"
     },
     "reasons": {
+      "no_coordinator": "No coordinator runs for this Cowork project.",
+      "message_too_long": "The formatted message exceeds the recipient’s limit. Shorten the notes and try again.",
+      "queue_full": "The engine already has 20 queued instructions. Your notes are back in the tray.",
+      "engine_unavailable": "The engine couldn’t take the notes. Try again.",
       "needs_you": "Not sent: {agent} needs you. Answer its ask, then send your notes again.",
       "unsent_text": "{agent} may have your unsent text or an open menu",
       "input_not_clear": "Not sent: in {agent}’s tab, close any menu or dialog, press Ctrl+U at least once and until the input is empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.",
@@ -1129,7 +1216,13 @@
         "answered": "Answered",
         "resolved": "Resolved",
         "queued": "Queued",
-        "queuedWhy": "Queued: {reason}"
+        "queuedWhy": "Queued: {reason}",
+        "queuedReasons": {
+          "needs_you": "waits for your answer in {agent}",
+          "no_input_state": "waits until {agent} can take text",
+          "stopped": "waits until {agent} resumes",
+          "writer_paused": "waits while Factory pauses {agent}"
+        }
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",
@@ -1150,7 +1243,8 @@
     "toolbar": {
       "label": "Selection",
       "highlight": "Highlight",
-      "note": "Note"
+      "note": "Note",
+      "todo": "To-do"
     }
   },
   "sendQueue": {
@@ -1240,6 +1334,7 @@
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
     "noMessages": "No messages yet.",
+    "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
@@ -1431,7 +1526,6 @@
     "intro": "Each kind is a skill. Its row sets Start work’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
-    "addSkill": "+ Add a kind: make its skill in Skills",
     "kind": "Kind",
     "skill": "Skill",
     "startPicks": "Start work’s harness, model and effort",
@@ -1612,6 +1706,76 @@
       "save": "Saved",
       "edit": "Edited and saved",
       "drop": "Dropped"
+    }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Built-in",
+      "managed": "Managed",
+      "yours": "Yours",
+      "yoursReplacesBuiltIn": "Yours · replaces the built-in",
+      "team": "Team · {source}",
+      "teamReplacesBuiltIn": "Team · {source} · replaces the built-in",
+      "unavailable": "{layer, select, managed {Managed · can’t be read} yours {Yours · can’t be read} team {Team · {source} · can’t be read} other {Built-in · can’t be read}}"
+    },
+    "library": {
+      "yoursInProjects": "Yours · {projects}",
+      "replacedByYours": "Replaced by yours",
+      "replacedByManaged": "Replaced by your organization’s",
+      "openYours": "Open yours"
+    },
+    "startLine": "{layer, select, yours {{agent} runs your {skill} (replaces the built-in).} team {{agent} runs the team’s {skill} (replaces the built-in).} other {{agent} runs your organization’s {skill} (replaces the built-in).}}",
+    "readerSource": "{skill} · {label}"
+  },
+  "capture": {
+    "title": "Capture a to-do",
+    "titleField": "To-do title",
+    "placeholder": "What needs doing?",
+    "escHint": "Esc keeps what you typed for next time",
+    "startWork": "Start work",
+    "add": "Add",
+    "priority": "Priority",
+    "due": "Due",
+    "dueOn": "Due {day}",
+    "project": "Project",
+    "projectIs": "Project: {project}",
+    "noProject": "No project",
+    "source": {
+      "chat": "From {agent}’s chat",
+      "pages": {
+        "findings": "From the finding {title}",
+        "plans": "From the plan {title}",
+        "answers": "From the answer {title}",
+        "projectNotes": "From the project note {title}",
+        "sources": "From the source {title}",
+        "other": "From the page {title}"
+      },
+      "onWorkItem": "{source} · on {workItem}"
+    },
+    "errors": {
+      "failed": "Couldn’t add the to-do. Your text is still here, so you can try Add again.",
+      "originPageUnknown": "The page this text came from is gone, so the to-do keeps the text without its link. Add again to save it.",
+      "signIn": "Sign in to Cowork, then add the to-do again.",
+      "reopen": "Reopen Capture in the Cowork window and try again.",
+      "invalid": "Cowork can’t add this to-do as written. Check it, then add it again.",
+      "invalidField": "Cowork can’t add this to-do as written. Check its {field}, then add it again."
+    },
+    "fields": {
+      "title": "title",
+      "project_id": "project",
+      "note": "note",
+      "quote": "quoted text",
+      "origin": "source",
+      "priority": "priority",
+      "due": "due date",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "To-do added: {title}",
+      "open": "Open",
+      "undo": "Undo",
+      "undoRefused": "This to-do changed since you added it, so it stays.",
+      "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
     }
   },
   "sendRecord": {

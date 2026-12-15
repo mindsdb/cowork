@@ -179,6 +179,7 @@
       "ownSharedHint": "{label}。开启或关闭会对所有分享对象生效。"
     },
     "updatedAge": "更新于 {age}",
+    "replacedRowName": "{name}，{line}",
     "sharedBy": "由 {email} 分享",
     "sharedByPrefix": "由 {email} 分享。",
     "upload": {

@@ -95,13 +95,32 @@ describe('every PR installer platform is gated by a label', () => {
 });
 
 it('pairs Factory previews with the Factory sidecar and other previews with the staging PyPI stream', () => {
+  // A PR onto factory-m0, and factory-m0's own PR onto staging, are Factory previews.
   const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
     jobs: { 'build-installers': { with: Record<string, string> } };
   };
   const inputs = workflow.jobs['build-installers'].with;
-  expect(inputs.server_ref).toBe("${{ github.base_ref == 'factory-m0' && 'factory-m0' || 'staging' }}");
-  expect(inputs.server_channel).toBe("${{ github.base_ref == 'factory-m0' && 'git' || 'pypi' }}");
+  const factory = "(github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0')";
+  expect(inputs.server_ref).toBe(`\${{ ${factory} && 'factory-m0' || 'staging' }}`);
+  expect(inputs.server_channel).toBe(`\${{ ${factory} && 'git' || 'pypi' }}`);
   expect(inputs.anton_ref).toBe('staging');
+});
+
+
+// The release role's trust admits staging and main only, and the preview
+// role's policy holds previews/ only, so each build kind has to name its own.
+describe('installer upload role', () => {
+  it('assumes the preview role for a preview and the release role otherwise', () => {
+    const upload = yaml.load(
+      readFileSync(path.join(REPO, '.github/workflows/upload-installer-to-s3.yml'), 'utf8'),
+    ) as { jobs: { upload: { steps: { uses?: string; with?: Record<string, string> }[] } } };
+    const roles = upload.jobs.upload.steps
+      .filter((step) => step.uses?.startsWith('aws-actions/configure-aws-credentials@'))
+      .map((step) => step.with?.['role-to-assume']);
+    expect(roles).toEqual([
+      "${{ inputs.build_kind == 'preview' && 'arn:aws:iam::065786718370:role/github-cowork-installer-preview' || 'arn:aws:iam::065786718370:role/github-cowork-installer' }}",
+    ]);
+  });
 });
 
 describe('Windows preview signing approval', () => {

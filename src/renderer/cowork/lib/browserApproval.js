@@ -25,7 +25,6 @@ const APPROVAL_PREFIX = 'browser:approve:';
 const APPROVAL_QUESTION = new RegExp(`^${APPROVAL_PREFIX}([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64})$`);
 
 /** What the card says on Approve when its ids can't be read. */
-export const UNREADABLE_APPROVAL = "This approval request can't be checked, so nothing ran.";
 export const unreadableApproval = () => tr('unreadable');
 
 /**

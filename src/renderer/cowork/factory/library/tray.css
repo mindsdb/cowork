@@ -61,7 +61,7 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 9px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -221,3 +221,27 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.library-tray-options {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.library-tray-options p, .library-tray-options fieldset { margin: 0; }
+.library-tray-options details, .library-tray-options textarea {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.library-tray-options summary, .library-tray-options textarea { padding: 6px 8px; }
+.library-tray-options summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.library-tray-options summary svg { flex-shrink: 0; margin-left: auto; }
+.library-tray-options fieldset { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 0; }
+.library-tray-options label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.library-tray-options label:has(:disabled) { color: var(--ink-3); cursor: default; }
+.library-tray-options label small { display: block; font-size: 12px; }
+.library-tray-options .library-tray-intents { display: flex; flex-wrap: wrap; padding: 0; }
+.library-tray-options textarea { resize: vertical; color: inherit; font: inherit; }

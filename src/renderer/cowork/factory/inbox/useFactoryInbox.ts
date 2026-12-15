@@ -12,6 +12,8 @@ import {
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import type { WorkItemFrameCounter } from '../asks/workItemChanges';
+import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
@@ -28,6 +30,10 @@ export interface InboxLoad {
   failed: boolean;
   /* The stream is down and the lists show what they last loaded. */
   stale: boolean;
+  /* The stream is open and the window has read the store since it opened:
+     what an answer, and any other write that opens or closes asks, waits
+     on. It is false before the first open too, while `stale` is not. */
+  live: boolean;
   /* When the lists last matched the store, in ms since the epoch. */
   syncedAt: number | null;
   /* Last read that may have changed a Library note without a new event. */
@@ -37,6 +43,9 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* How many frames named each work item, for a work item's page
+     (useWorkItemFrameCounts). Absent on a fixture load. */
+  workItemChanges?: WorkItemFrameCounter;
   /* How many times the event stream opened, each perhaps to a sidecar that
      restarted and forgot what the window told it (useFactoryAsks). Absent on
      a fixture load. */
@@ -45,7 +54,12 @@ export interface InboxLoad {
 
 export type InboxView =
   | { kind: 'list'; tab: WorkItemsTab; notification?: Extract<FactoryNotificationTarget, { kind: 'inbox' }> }
-  | { kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }> };
+  | {
+    kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
+    /* The item's type, when the opener knows it: Capture's Open names a
+       to-do the snapshot may not list yet, so its page opens as a to-do's. */
+    itemType?: WorkItem['item_type'];
+  };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
@@ -131,7 +145,7 @@ export interface FactoryInbox {
   view: InboxView;
   showTab: (tab: WorkItemsTab) => void;
   showList: () => void;
-  showItem: (id: string) => void;
+  showItem: (id: string, itemType?: WorkItem['item_type']) => void;
   /* Clears the work item's New mark when it has one: the entry stops showing
      New at once, and the next snapshot confirms it. The workspace calls it on
      every open of the work item's page (useFactoryWindow). */
@@ -162,10 +176,12 @@ function keyboardFocus(target: EventTarget): boolean {
 
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
-  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage } =
-    useFactoryAsks(storeKey, { enabled, followInbox: true });
+  const {
+    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, epoch,
+    workItemChanges,
+  } = useFactoryAsks(storeKey, { enabled, followInbox: true });
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
   };
   const latestRef = useRef(latestSnapshot);
@@ -174,7 +190,6 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   useLayoutEffect(() => { asksRef.current = asks; }, [asks]);
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
-  const epoch = latestSnapshot?.epoch;
   const [chipsFor, setChipsFor] = useState<{ store: typeof store; chips: FilterChip[] } | null>(null);
   const chips = useMemo(() => (chipsFor?.store === store ? chipsFor.chips : []), [chipsFor, store]);
   const setChips = (next: FilterChip[]) => setChipsFor({ store, chips: next });
@@ -309,7 +324,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
-  const showItem = useCallback((id: string) => show({ kind: 'item', id }), [show]);
+  const showItem = useCallback((id: string, itemType?: WorkItem['item_type']) =>
+    show({ kind: 'item', id, ...(itemType && { itemType }) }), [show]);
 
   const showNotification = useCallback((target: FactoryNotificationTarget) => {
     const known = latestRef.current;

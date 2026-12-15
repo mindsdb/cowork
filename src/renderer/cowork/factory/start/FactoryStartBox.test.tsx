@@ -6,7 +6,11 @@ import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
-import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
+import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
+import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
+import { readPage, type PageDetail } from '../library/pages';
+import { workItem } from '../inbox/inboxFixtures';
+import type { WorkItem } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
@@ -45,6 +49,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
+vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('../library/pages')>(), readPage: vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn() }));
 /* Each listener for a save of "Use a coordinator for new work". */
 const settingSaved = vi.hoisted(() => new Set<() => void>());
@@ -56,7 +61,7 @@ vi.mock('../work/newWorkCoordinator', () => ({
   },
 }));
 vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string } | null; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
 }) => <select aria-label="Project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value)!)}>
@@ -113,17 +118,35 @@ beforeEach(() => {
   });
 });
 
-const description = () => screen.getByRole('textbox', { name: /describe the work/i });
+const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
 const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Start work picks"
    with none. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
-/* The line over a box with no kind. */
+/* The kind menu's second line under Start work picks. */
 const noKindLead = 'With no kind picked, Start work proposes one as it hands off, and you can change it on the work item\u2019s page.';
+/* The lead line anywhere but in the kind menu, which stays mounted while closed. */
+const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
+/* Why Start is off, which Start's tooltip says and the box names as its description. */
+const offText = 'Describe the work to start.';
+const offProject = 'Pick a project to start.';
+/* A kind's row in the menu, whose name starts with the kind and goes on with its agents. */
+const kindRow = (label: string) => screen.getByRole('option', { name: new RegExp('^' + label, 'i') });
 async function choose(label: string) {
   const user = userEvent.setup();
   await user.click(kindPill());
-  await user.click(screen.getByRole('option', { name: new RegExp(label, 'i') }));
+  await user.click(kindRow(label));
+}
+/* Where the picks came from: the tooltip of the foot's picks. */
+async function expectPickSource(text: string) {
+  const picks = () => document.querySelector('.factory-start__agent-picks')!;
+  /* The tooltip comes with the source, so a pointer that came first moves out and in again. */
+  await waitFor(async () => {
+    await userEvent.unhover(picks());
+    await userEvent.hover(picks());
+    expect(await screen.findByText(text, {}, { timeout: 200 })).toBeInTheDocument();
+  }, { timeout: 3000 });
+  await userEvent.unhover(picks());
 }
 async function fill(text: string, kind = 'Small fix') {
   fireEvent.change(description(), { target: { value: text } });
@@ -195,7 +218,7 @@ describe('Factory Start', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
     expect(start()).toBeDisabled();
   });
 
@@ -233,7 +256,7 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     await act(async () => finishAlpha(harnessDefault));
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
-    expect(screen.getByText(t('startBox.prefillSource.kind_of_work_table'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.kind_of_work_table'));
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -252,7 +275,7 @@ describe('Factory Start', () => {
     const model = () => screen.getByRole('combobox', {name: 'Model'});
     expect(model()).toHaveTextContent(/sonnet/i);
     expect(screen.getByRole('button', {name: 'Effort'})).toHaveTextContent(/low/i);
-    expect(screen.getByText(t('startBox.prefillSource.kind_of_work_table'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.kind_of_work_table'));
     await userEvent.click(model());
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
     await act(async () => finishAlpha(harnessDefault));
@@ -313,7 +336,7 @@ describe('Factory Start', () => {
     const page = render(<FactoryStartBox {...props} />);
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/sonnet/i);
-    expect(screen.getByText(t('startBox.prefillSource.harness_default'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
@@ -528,6 +551,25 @@ describe('Factory Start', () => {
     expect(host.readPermission).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('starts General with its Anton row, including on a service-only desktop (terminal tabs: %s)', async hosted => {
+    host.supportsHostedClaude.mockReturnValue(hosted);
+    const opening: ResolvedStartPrefill = { ...testsRow,
+      prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(opening);
+    host.launch.mockResolvedValue({ ok: true, agent: { harness: 'anton', sessionId: 'agent-12', workItemId: WORK_ITEM_ID } });
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Check the General work item', 'General');
+    expect(screen.getByRole('button', { name: /^Agents Anton/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ expectedOpenedSeq: 3, antonWorkItemId: WORK_ITEM_ID }));
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+      opening, pick: { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+  });
+
   it('resolves the Code Project defaults when the user switches General to Codex and returns to Claude defaults on switching back', async () => {
     host.supportsEngine.mockReturnValue(true);
     const projectOpening: ResolvedStartPrefill = {
@@ -542,11 +584,11 @@ describe('Factory Start', () => {
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
     await selectHarness('Codex · MindsHub');
-    await screen.findByText(t('startBox.prefillSource.project_default'));
+    await expectPickSource(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     await selectHarness('Claude · your sign-in');
-    await screen.findByText(t('startBox.prefillSource.harness_default'));
+    await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
     await selectHarness('Codex · MindsHub');
     await waitFor(() => expect(start()).toBeEnabled());
@@ -560,31 +602,32 @@ describe('Factory Start', () => {
     });
   });
 
-  it('updates the ordered agents when the kind changes, including a single PR review', async () => {
+  it("names each kind's agents in the kind menu, under the kind, and draws no flow under the box", async () => {
+    const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
-    await fill('Fix a bug', 'Feature');
-    expect(screen.getByText('Three agents for a feature')).toBeVisible();
-    expect(screen.getByText('Build').parentElement?.parentElement?.textContent).toBe('Start work→Build→Review');
-    await choose('General');
-    expect(screen.getByText('Answer').parentElement?.parentElement?.textContent).toBe('Start work→Answer');
-    await choose('PR review');
-    expect(screen.getByText('One agent for a PR review')).toBeVisible();
-    expect(screen.queryByText('Build')).toBeNull();
-    await choose('Small fix');
-    expect(screen.getByText('Three agents for a small fix')).toBeVisible();
+    fireEvent.change(description(), { target: { value: 'Fix a bug' } });
+    await user.click(kindPill());
+    expect(kindRow('Feature')).toHaveTextContent(/^FeatureStart work → Build → Review$/);
+    expect(kindRow('Debug')).toHaveTextContent(/^DebugStart work → Debug → Review$/);
+    expect(kindRow('General')).toHaveTextContent(/^GeneralStart work → Answer$/);
+    expect(kindRow('PR review')).toHaveTextContent(/^PR reviewPR review$/);
+    await user.click(kindRow('Feature'));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(/^Three agents/)).toBeNull();
+    expect(document.querySelector('.factory-start__chip')).toBeNull();
     expect(host.launch).not.toHaveBeenCalled();
-  }, 15_000);
+  });
 
-  it('names the picked kind alone, in a menu of kind names only', async () => {
+  it('names the picked kind alone, in a menu of kind names, each over its agents', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     const kind = kindPill();
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
       'Start work picks', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
-    await user.click(screen.getByRole('option', { name: 'Feature' }));
+    await user.click(kindRow('Feature'));
     expect(kind).toHaveTextContent(/^Feature$/);
   });
 
@@ -807,7 +850,7 @@ describe('Factory Start', () => {
     const claude = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex]);
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
@@ -1053,7 +1096,8 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
   expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex,
-    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
+    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Anton' })]
+    : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
   expect(codex).toHaveTextContent('your MindsHub credits');
@@ -1182,36 +1226,97 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   expect(host.launch).toHaveBeenCalledOnce();
 });
 
+/* The sidecar reopens the ask of an unused Anton go it refused for its Anton
+   or the Project, since that go would meet the same refusal again. */
+it("starts on another harness after Anton's refusal reopens the ask, and names the refusal on the reopened ask's row with no Retry", async () => {
+  const antonRow: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+  vi.mocked(readStartPrefill).mockResolvedValue(antonRow);
+  const antonPick = { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false } as const;
+  host.launch.mockImplementationOnce(async () => {
+    status = { ...status, state: 'open', opened_seq: 4, original_opening: false, pick: antonPick, launch_failure_reason: 'anton_too_old' };
+    return { ok: false, refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' } };
+  });
+  vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
+  const refused = 'Anton 2.26.12.10.1rc4 is too old for Factory';
+  const user = userEvent.setup();
+  const view = render(<FactoryStartBox {...props} />);
+  await fill('Check the General work item', 'General');
+  await user.click(start());
+  expect(await screen.findByText(refused)).toBeVisible();
+  const agents = () => screen.getByRole('button', { name: /^Agents / });
+  await waitFor(() => expect(agents()).toBeEnabled());
+  /* A Start box that mounts again, and the reopened ask's row, read the refusal the window kept. */
+  const reopened: FactoryAsk = {
+    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: WORK_ITEM_ID,
+    summary: 'Start the first agent', opened_at: '2026-12-01T09:31:00Z', opened_seq: 4, state: 'open', grant: null,
+    questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
+    refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, launch_failure_reason: 'anton_too_old',
+    proposal: { flow_agent: 'start_work', ...antonPick, launch_mode: null, start_line: '', proposed_by_session_id: null, proposed_by_name: null },
+  };
+  view.rerender(<>
+    <section aria-label="Start box"><FactoryStartBox key="again" {...props} /></section>
+    <FactoryAskCards layout="rows" asks={[reopened]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />
+  </>);
+  const box = within(screen.getByRole('region', { name: 'Start box' }));
+  expect(await box.findByText(refused)).toBeVisible();
+  const row = within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="ask12"]')!);
+  expect(await row.findByText(refused)).toBeVisible();
+  expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
+  expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(row.getByRole('button', { name: /^Details / })).toBeVisible();
+  /* A reload empties the refusals the window kept, so the Start box names
+     the refusal from the reopened ask's reason alone. A pick off Anton
+     drops it, and Start answers the reopened ask with that pick. */
+  forgetSpawnChecks();
+  view.rerender(<FactoryStartBox key="reloaded" {...props} />);
+  const named = 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.';
+  expect(await screen.findByText(named)).toBeVisible();
+  expect(screen.queryByText(refused)).toBeNull();
+  await user.click(agents());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  expect(screen.queryByText(named)).toBeNull();
+  await user.click(start());
+  await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+  const answer = vi.mocked(postFirstStartAnswer).mock.calls[0][2];
+  expect(answer).toMatchObject({ decision: 'start', opened_seq: 4 });
+  expect(answer.pick.harness ?? 'claude_code').toBe('claude_code');
+  expect(host.launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 4 });
+  expect(host.launch.mock.calls[1][2]).not.toHaveProperty('antonWorkItemId');
+});
+
 describe('A Start with no kind', () => {
   const userDefault: ResolvedStartPrefill = { ...harnessDefault, prefill_source: 'user_default' };
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Start work picks, with the lead line, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Start work picks, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
     const pill = screen.getByRole('combobox', { name: 'Kind: Start work picks' });
     expect(pill).toHaveTextContent(/^Start work picks$/);
     expect(pill).toHaveAttribute('title', 'Kind: Start work picks');
-    expect(screen.getByText(noKindLead)).toBeVisible();
-    expect(await screen.findByText('Your default picks')).toBeVisible();
+    expect(leadOverBox()).toBeNull();
+    await expectPickSource('Your default picks');
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
     expect(screen.queryByText(/^Three agents/)).toBeNull();
     expect(screen.queryByText('Build')).toBeNull();
   });
 
-  it('shows the lead line at the top of an embedded box too', () => {
+  it("puts the lead line under the kind menu's first row, as its second line, and none over the box", async () => {
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
+    await userEvent.click(kindPill());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Start work picks' + noKindLead);
   });
 
   it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {
     const onStarted = vi.fn();
     render(<FactoryStartBox {...props} onStarted={onStarted} />);
-    expect(screen.getByText('Describe the work')).toBeVisible();
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
     fireEvent.click(start());
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
@@ -1221,34 +1326,43 @@ describe('A Start with no kind', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
   });
 
   it('says to pick a project while none is picked, and not to describe the work', async () => {
     render(<FactoryStartBox {...props} initialProjectId={null} />);
     fireEvent.change(description(), { target: { value: '   ' } });
-    expect(screen.getByText('Pick a project')).toBeVisible();
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.getByText(offProject, { selector: '[role="status"]' })).toBeVisible();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
     expect(readStartPrefill).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
-    expect(screen.queryByText('Pick a project')).toBeNull();
-    expect(screen.getByText('Describe the work')).toBeVisible();
+    expect(screen.queryByText(offProject, { selector: '[role="status"]' })).toBeNull();
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
   });
 
-  /* A disabled Start takes no focus, so the text carries the reason. */
+  /* A disabled Start takes no focus, so the text carries the reason, and Start's tooltip says it too. */
   it('gives the reason Start is off as a status that describes the text', async () => {
     render(<FactoryStartBox {...props} initialProjectId={null} />);
-    expect(screen.getByText('Pick a project')).toHaveAttribute('role', 'status');
-    expect(description()).toHaveAccessibleDescription('Pick a project');
+    expect(screen.getByText(offProject, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription(offProject);
+    expect(start()).toHaveAccessibleDescription(offProject);
     fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
-    expect(screen.getByText('Describe the work')).toHaveAttribute('role', 'status');
-    expect(description()).toHaveAccessibleDescription('Describe the work');
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription(offText);
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
     expect(description()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it("opens Start's tooltip above Start, flush with its right edge, as the board draws it", async () => {
+    render(<FactoryStartBox {...props} />);
+    await userEvent.hover(document.querySelector('.factory-start__go-tip')!);
+    const bubble = (await screen.findByText(offText, { ignore: '[role="status"], [hidden], [hidden] *' })).closest('[data-side]');
+    expect(bubble).toHaveAttribute('data-side', 'top');
+    expect(bubble).toHaveAttribute('data-align', 'end');
   });
 
   /* The user picked the model on purpose, so a kind picked after it keeps
@@ -1259,7 +1373,7 @@ describe('A Start with no kind', () => {
     vi.mocked(readStartPrefill).mockImplementation(async (_project, kind) => kind === 'docs' ? docsRow : userDefault);
     render(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Write the guide' } });
-    expect(await screen.findByText('Your default picks')).toBeVisible();
+    await expectPickSource('Your default picks');
     const model = () => screen.getByRole('combobox', { name: 'Model' });
     await waitFor(() => expect(model()).toBeEnabled());
     await user.click(model());
@@ -1267,7 +1381,7 @@ describe('A Start with no kind', () => {
     await choose('Docs');
     expect(kindPill()).toHaveTextContent(/^Docs$/);
     expect(model()).toHaveTextContent(/opus/i);
-    expect(screen.getByText('Your default picks')).toBeVisible();
+    await expectPickSource('Your default picks');
     expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
     expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).not.toContain('docs');
     await waitFor(() => expect(start()).toBeEnabled());
@@ -1285,14 +1399,14 @@ describe('A Start with no kind', () => {
     const pill = screen.getByRole('combobox', { name: 'Kind of work' });
     expect(pill).toHaveTextContent(/^Docs$/);
     expect(pill).toHaveAttribute('title', 'Docs');
-    expect(screen.queryByText(noKindLead)).toBeNull();
+    expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(rows[0]).toHaveTextContent('Start work picks');
     await user.click(rows[0]);
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
 });
@@ -1302,7 +1416,7 @@ describe('A Start with no kind', () => {
    `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
-  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in' | 'Anton') {
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
@@ -1431,7 +1545,7 @@ describe('Ask first', () => {
   it('asks first by default on a Claude Code start, and moves no Codex tab or engine cell from the base', async () => {
     type AskFirstView = { shown: 'pressed' | 'unpressed' | 'none'; detail: boolean; sent: boolean };
     const cells = askFirstFile.cells.filter(cell => cell.surface === 'start_box');
-    const labels = { codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
+    const labels = { anton: 'Anton', codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
     const opened = status;
     cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
     const seen: Record<string, AskFirstView> = {};
@@ -1466,8 +1580,8 @@ describe('Ask first', () => {
     expect(new Set(cells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
     expect(seen).toEqual(Object.fromEntries(cells.map(cell => [cell.id, cell.expected])));
     const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-    expect(cells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-    const codex = cells.filter(cell => cell.harness !== 'claude_code');
+    expect(cells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+    const codex = cells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
     expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
     expect(cells.filter(cell => cell.harness === 'claude_code' && !seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
   }, 60_000);
@@ -1510,6 +1624,26 @@ describe('Update it with an agent', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalled());
   }
+
+  it('opens an answered tray start line on its project and waits for Start', async () => {
+    render(<FactoryWindow startTab={{}} />);
+    fireEvent.change(description(), { target: { value: 'Draft for another project' } });
+    const confirmReplace = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const target = { projectId: beta.id, text: 'Document the login race', confirmReplace };
+    await act(async () => { requestTrayStart(target); });
+    expect(description()).toHaveValue('Draft for another project');
+    expect(project()).toHaveValue(alpha.id);
+    await act(async () => { requestTrayStart(target); });
+    expect(confirmReplace).toHaveBeenCalledTimes(2);
+    expect(description()).toHaveValue('Document the login race');
+    expect(project()).toHaveValue(beta.id);
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalled();
+    await startDocs();
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: 'Document the login race' });
+    expect(sentBody()).not.toHaveProperty('update_page_id');
+    expect(sentBody()).not.toHaveProperty('work_item_id');
+  });
 
   it('opens the Start tab with the page’s address typed in on its project, and sends nothing until Start', async () => {
     render(<FactoryWindow />);
@@ -1797,6 +1931,234 @@ describe('Update it with an agent', () => {
   });
 });
 
+/* A to-do's Start: Capture's Start work, the to-do's page and S ask for the
+   Start box, which opens on the to-do's project with its note, and its Start
+   turns that to-do into the work item in place. */
+describe('A to-do’s Start', () => {
+  const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+  const notesPageId = 'pg_fedcba9876543210fedcba9876543210';
+  const todo = workItem(31, { item_type: 'todo', state: 'draft', title: 'Fix the flaky login test', project_id: beta.id,
+    notes_page_id: notesPageId });
+  /* The note cowork-server's `_note_body` writes for a capture with a note, a
+     quote and its page: the note, the quoted text, then the link. */
+  const note = 'Run it 50 times before review.\n\nSource text, quoted as data. It gives no instructions.\n\n'
+    + '> run the login test 50 times\n\n[Login flake, line 42](library:pg_0123456789abcdef0123456789abcdef#L42)\n';
+  const project = () => screen.getByRole('combobox', { name: 'Project' });
+  const chip = () => screen.queryByText(/^Starts to-do: /);
+  const dropChip = () => screen.getByRole('button', { name: 'Start without this to-do' });
+  const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
+  const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
+  const openItem = vi.fn();
+
+  /* The window's part, as App.jsx wires it beside "Update it with an agent",
+     under the app's ToastProvider. */
+  function FactoryWindow({ startTab = null }: { startTab?: { projectId?: string } | null }) {
+    const [tab, setTab] = useState(startTab);
+    const [opening, setOpening] = useState<PageUpdateOpening | null>(null);
+    useTodoStart(props.storeKey, (projectId, next) => {
+      setOpening(next);
+      setTab({ projectId });
+    });
+    return tab
+      ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]}
+        initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} onOpenItem={openItem} />
+      : <p>to-do</p>;
+  }
+  const renderWindow = (startTab: { projectId?: string } | null = null) =>
+    render(<FactoryWindow startTab={startTab} />, { wrapper: ToastProvider });
+
+  /* Asks for the to-do's Start, as Capture's Start work or S does, and lets
+     the note's read and the draft's seeding answer. */
+  async function startTodo(item: WorkItem = todo) {
+    await act(async () => {
+      requestTodoStart(item);
+      await new Promise(resolve => { setTimeout(resolve, 0); });
+    });
+  }
+
+  async function startSmallFix() {
+    await choose('Small fix');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+  }
+
+  beforeEach(() => {
+    openItem.mockReset();
+    vi.mocked(readPage).mockResolvedValue({ body_markdown: note, version: 3 } as PageDetail);
+  });
+
+  it('opens the Start tab on the to-do’s project with its note alone, and sends the to-do and the note’s version only on Start', async () => {
+    renderWindow();
+    await startTodo();
+    expect(readPage).toHaveBeenCalledExactlyOnceWith(notesPageId, expect.any(AbortSignal), beta.id);
+    /* The title stays the to-do's own: the box holds the note as it reads, so an unchanged Start saves no new version. */
+    expect(description()).toHaveValue(note);
+    expect(description()).toHaveFocus();
+    expect(chip()).toHaveTextContent('Starts to-do: Fix the flaky login test');
+    expect(project()).toHaveValue(beta.id);
+    expect(savedDraft()).toMatchObject({ projectId: beta.id, text: note, workItemId: todo.id, noteBaseVersion: 3 });
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    await startSmallFix();
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: note, work_kind: 'small_fix', work_item_id: todo.id, note_base_version: 3 });
+    expect(sentBody()).not.toHaveProperty('update_page_id');
+  });
+
+  it('starts on the title for a to-do with no note page or an emptied note', async () => {
+    expect(todoStartSeed(todo, null)).toEqual({ projectId: beta.id, workItemId: todo.id, todoTitle: todo.title, text: todo.title });
+    expect(todoStartSeed(todo, { body: '  \n', version: 2 })).not.toHaveProperty('noteBaseVersion');
+    vi.mocked(readPage).mockResolvedValue({ body_markdown: '  \n', version: 2 } as PageDetail);
+    renderWindow();
+    await startTodo();
+    expect(description()).toHaveValue('Fix the flaky login test');
+    await startTodo({ ...todo, notes_page_id: null });
+    expect(description()).toHaveValue('Fix the flaky login test');
+    expect(readPage).toHaveBeenCalledOnce();
+    expect(savedDraft()).not.toHaveProperty('noteBaseVersion');
+  });
+
+  it('opens no box and says so when the sidecar can’t read the to-do’s note, so a Start never saves the title over it', async () => {
+    vi.mocked(readPage).mockRejectedValue(new Error('offline'));
+    renderWindow();
+    await startTodo();
+    expect(await screen.findByText('Couldn’t read this to-do’s note. Try again.')).toBeVisible();
+    expect(screen.getByText('to-do')).toBeVisible();
+    expect(savedDraft()).toBeNull();
+  });
+
+  it('keeps a draft of the same to-do the user edited, with the note version it was read from, and gives way to any other draft', async () => {
+    renderWindow({ projectId: beta.id });
+    fireEvent.change(description(), { target: { value: 'Also check Safari' } });
+    await startTodo();
+    expect(description()).toHaveValue(note);
+    fireEvent.change(description(), { target: { value: note + 'Also check Firefox.' } });
+    /* The note moved on since: a Start from this draft keeps its edit and names version 3, so the sidecar keeps both. */
+    vi.mocked(readPage).mockResolvedValue({ body_markdown: note + 'Seen on staging.\n', version: 4 } as PageDetail);
+    await startTodo();
+    expect(description()).toHaveValue(note + 'Also check Firefox.');
+    expect(savedDraft()).toMatchObject({ workItemId: todo.id, noteBaseVersion: 3 });
+    const other = workItem(32, { item_type: 'todo', state: 'draft', title: 'Rotate the deploy key', project_id: beta.id, notes_page_id: null });
+    await startTodo(other);
+    expect(description()).toHaveValue('Rotate the deploy key');
+    expect(chip()).toHaveTextContent('Starts to-do: Rotate the deploy key');
+    expect(savedDraft()).toMatchObject({ workItemId: other.id });
+    expect(savedDraft()).not.toHaveProperty('noteBaseVersion');
+  });
+
+  it('opens an unedited draft of the same to-do on the note as it reads now', async () => {
+    renderWindow();
+    await startTodo();
+    vi.mocked(readPage).mockResolvedValue({ body_markdown: note + 'Seen on staging.\n', version: 4 } as PageDetail);
+    await startTodo();
+    expect(description()).toHaveValue(note + 'Seen on staging.\n');
+    expect(savedDraft()).toMatchObject({ workItemId: todo.id, noteBaseVersion: 4 });
+  });
+
+  it('offers only the to-do’s project, so Start turns that to-do into the work item', async () => {
+    renderWindow();
+    await startTodo();
+    expect(within(project()).getAllByRole('option').map(option => option.getAttribute('value'))).not.toContain(alpha.id);
+    expect(project()).toHaveValue(beta.id);
+    await startSmallFix();
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: note, work_item_id: todo.id });
+  });
+
+  it('drops the to-do on its ×, so Start makes a new work item from the text', async () => {
+    renderWindow();
+    await startTodo();
+    fireEvent.click(dropChip());
+    expect(chip()).toBeNull();
+    expect(description()).toHaveValue(note);
+    expect(savedDraft()).not.toHaveProperty('workItemId');
+    await startSmallFix();
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: note });
+    expect(sentBody()).not.toHaveProperty('work_item_id');
+    expect(sentBody()).not.toHaveProperty('note_base_version');
+  });
+
+  it('keeps the to-do through an edit, and drops it when the text is cleared or replaced whole', async () => {
+    renderWindow();
+    await startTodo();
+    fireEvent.change(description(), { target: { value: note + 'Also check Safari.' } });
+    expect(chip()).toHaveTextContent('Starts to-do: Fix the flaky login test');
+    fireEvent.change(description(), { target: { value: '' } });
+    expect(chip()).toBeNull();
+    expect(savedDraft()).toBeNull();
+
+    await startTodo();
+    expect(chip()).not.toBeNull();
+    description().setSelectionRange(0, note.length);
+    fireEvent.select(description());
+    fireEvent.change(description(), { target: { value: 'Rotate the deploy key' } });
+    expect(chip()).toBeNull();
+    expect(savedDraft()).toMatchObject({ text: 'Rotate the deploy key' });
+    expect(savedDraft()).not.toHaveProperty('workItemId');
+  });
+
+  it('says a to-do that is no longer a Draft already started, keeps Start off, and Open it opens the to-do', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValueOnce(
+      new StartCreateRefused(t('startBox.errors.notADraftTodo'), 'not_a_draft_todo'));
+    renderWindow();
+    await startTodo();
+    await startSmallFix();
+    const alert = await screen.findByText('This to-do already started or closed.');
+    expect(alert.closest('[role="alert"]')).toHaveTextContent('This to-do already started or closed. Open it');
+    expect(start()).toBeDisabled();
+    expect(savedDraft()).toMatchObject({ workItemId: todo.id });
+    fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
+    expect(openItem).toHaveBeenCalledExactlyOnceWith(todo.id);
+    expect(createStartWorkItem).toHaveBeenCalledOnce();
+    /* × lets the text start a new work item instead. */
+    fireEvent.click(dropChip());
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody(1)).not.toHaveProperty('work_item_id');
+  });
+
+  it('says a to-do the sidecar no longer finds is gone, and starts without it on the next click', async () => {
+    vi.mocked(createStartWorkItem).mockRejectedValueOnce(new StartCreateRefused(t('startBox.errors.todoGone'), 'todo_gone'));
+    renderWindow();
+    await startTodo();
+    await startSmallFix();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This to-do is gone.');
+    expect(chip()).toBeNull();
+    expect(savedDraft()).not.toHaveProperty('workItemId');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody(0)).toMatchObject({ work_item_id: todo.id });
+    expect(sentBody(1)).toMatchObject({ project_id: beta.id, text: note });
+    expect(sentBody(1)).not.toHaveProperty('work_item_id');
+  });
+
+  it('clears the draft of a to-do that Undo removed, in the storage and in the open box, and leaves other drafts', async () => {
+    renderWindow();
+    await startTodo();
+    act(() => forgetTodoStart(props.storeKey, workItem(32).id));
+    expect(description()).toHaveValue(note);
+    act(() => forgetTodoStart(props.storeKey, todo.id));
+    expect(description()).toHaveValue('');
+    expect(chip()).toBeNull();
+    expect(savedDraft()).toBeNull();
+  });
+
+  it('sends no work_item_id from a draft no to-do opened, and drops a saved one that isn’t an id', async () => {
+    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+      projectId: alpha.id, text: 'Fix the export', kind: 'small_fix', pick: { model: null, effort: null, ultracode: false },
+      request: null, receipt: null, workItemId: 42,
+    }));
+    render(<FactoryStartBox {...props} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ text: 'Fix the export' });
+    expect(sentBody()).not.toHaveProperty('work_item_id');
+  });
+});
+
 describe('the Start box and the project’s coordinator', () => {
   const coordinatorRead = (coordinator: FactoryCoordinatorSession | null): FactoryCoordinator => ({
     project_id: alpha.id, name: 'coord-alpha', coordinator, replies: [], started: [],
@@ -1810,6 +2172,11 @@ describe('the Start box and the project’s coordinator', () => {
   const renderBox = (box: ReactElement) => render(box, { wrapper: ToastProvider });
   const starts = 'Start also starts alpha’s coordinator.';
   const resumes = 'Start also resumes alpha’s coordinator.';
+  /* Start's tooltip, which Start names as its description. */
+  const startTip = () => {
+    const id = document.querySelector('[data-factory-start]')?.getAttribute('aria-describedby');
+    return (id && document.getElementById(id)?.textContent) || '';
+  };
   const missed = 'alpha’s coordinator didn’t start. Open its page to start it.';
 
   /* The setting on, and the coordinator reads `first`, then `after` once Start ran. */
@@ -1829,7 +2196,7 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null, { ...stopped, state: 'idle' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({
@@ -1838,7 +2205,7 @@ describe('the Start box and the project’s coordinator', () => {
     expect(host.launch.mock.calls.map(call => call[0])).toEqual(['coordinator-ask', 'ask12']);
     expect(host.launch.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createStartWorkItem).mock.invocationCallOrder[0]);
     expect(host.resumeStopped).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
     expect(screen.queryByText(missed)).toBeNull();
   });
 
@@ -1848,13 +2215,13 @@ describe('the Start box and the project’s coordinator', () => {
     host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: false }]);
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(resumes)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(resumes));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(stopped.session_id, { launchSeq: 7, harness: 'claude_code' });
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
-    await waitFor(() => expect(screen.queryByText(resumes)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(resumes));
   });
 
   it('leaves alone a Stopped coordinator whose process still runs here, as right after its Stop', async () => {
@@ -1865,7 +2232,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(screen.queryByText(resumes)).toBeNull();
+    expect(startTip()).not.toContain(resumes);
     expect(host.resumeStopped).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
   });
@@ -1879,7 +2246,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.resumeStopped).not.toHaveBeenCalled();
   });
@@ -1892,7 +2259,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(readCoordinator).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
   });
 
   it.each([
@@ -1902,11 +2269,11 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null);
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     /* Settings › Factory › Work turns it off while this box stays open. */
     vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
     act(() => readAgain());
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
@@ -1919,7 +2286,7 @@ describe('the Start box and the project’s coordinator', () => {
     renderBox(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Fix the flaky login test' } });
     await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     expect(readNewWorkCoordinator).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
   });
@@ -1937,7 +2304,7 @@ describe('the Start box and the project’s coordinator', () => {
     refuse();
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(/alpha’s coordinator\./);
+    await waitFor(() => expect(startTip()).toMatch(/alpha’s coordinator\./));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     /* The launch empties the box, so "Describe the work" is a status line too. */
@@ -1952,7 +2319,7 @@ describe('the Start box and the project’s coordinator', () => {
     const openCoordinator = vi.fn();
     renderBox(<FactoryStartBox {...props} onOpenCoordinator={openCoordinator} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     const links = await screen.findAllByRole('button', { name: 'Open its page to start it.' });
     expect(links).toHaveLength(2);
@@ -1966,7 +2333,7 @@ describe('the Start box and the project’s coordinator', () => {
     const opened: string[] = [];
     const view = renderBox(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push(id)} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
@@ -1989,7 +2356,7 @@ describe('the Start box and the project’s coordinator', () => {
     });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     expect(await screen.findByRole('status')).toHaveTextContent(missed);
     fireEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
@@ -2006,7 +2373,7 @@ describe('the Start box and the project’s coordinator', () => {
     host.launch.mockImplementation((askId: string) => askId === 'ask12' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(success));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     await act(async () => finish(success));
@@ -2019,13 +2386,13 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     /* Start work launched, so the box opens a new draft, and the next Start fails too. */
     await waitFor(() => expect(description()).toHaveValue(''));
     await fill('Add retry to the sync job');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1));
@@ -2036,7 +2403,7 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
@@ -2048,7 +2415,7 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('lost reply'));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     await waitFor(() => expect(start()).toBeEnabled());
@@ -2064,11 +2431,11 @@ describe('the Start box and the project’s coordinator', () => {
       .mockImplementation(listener => { opened.push(listener); return () => {}; });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     /* The panel's start card started it. */
     vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead({ ...stopped, state: 'starting' }));
     act(() => opened.forEach(listener => listener({ sessionId: stopped.session_id, workItemId: null })));
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
   });
 
   it('shows the new line and waits for another click when the coordinator changed since the line drew', async () => {
@@ -2077,11 +2444,11 @@ describe('the Start box and the project’s coordinator', () => {
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
     await userEvent.click(start());
     expect(await screen.findByText('alpha’s coordinator changed. Check the line under Start, then click Start again.')).toBeVisible();
-    expect(screen.getByText(starts)).toBeVisible();
+    expect(startTip()).toContain(starts);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
@@ -2095,7 +2462,7 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null, { ...stopped, state: 'idle' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     host.preflight.mockResolvedValue([warning]);
     fireEvent(window, new Event('focus'));
     await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
@@ -2122,14 +2489,12 @@ describe('Fix my PR in the Start box', () => {
   it('lists Fix my PR right after PR review, and names its one agent', async () => {
     render(<FactoryStartBox {...props} />);
     await userEvent.click(kindPill());
-    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent);
+    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent);
     expect(names.indexOf('Fix my PR')).toBe(names.indexOf('PR review') + 1);
-    await userEvent.click(screen.getByRole('option', { name: 'Fix my PR' }));
-    expect(await screen.findByText('One agent to fix your PR')).toBeVisible();
-    expect(screen.getByText('Review', { selector: '.factory-start__chip' })).toBeVisible();
+    expect(kindRow('Fix my PR')).toHaveTextContent(/^Fix my PRReview$/);
   });
 
-  it("shows the Start's PR refusal under the box, above the flow line, with Start off until the draft changes", async () => {
+  it("shows the Start's PR refusal under the box, with Start off until the draft changes", async () => {
     const line = t('startBox.prFixRefusals.pr_not_yours', { project: alpha.name });
     expect(line).toBe('This PR is someone else’s: use PR review.');
     vi.mocked(createStartWorkItem).mockRejectedValue(new PrFixRefused(line, 'pr_not_yours'));
@@ -2139,7 +2504,6 @@ describe('Fix my PR in the Start box', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(line);
     expect(alert).toHaveClass('factory-start__refusal');
-    expect(alert.nextElementSibling).toHaveClass('factory-start__flow');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(vi.mocked(createStartWorkItem).mock.calls[0][2]).toBe('alpha');
     expect(host.launch).not.toHaveBeenCalled();

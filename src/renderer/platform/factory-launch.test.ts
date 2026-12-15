@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FactoryLaunchBridge } from '../../shared/factory-launch';
-import { factoryLaunchHost } from './factory-launch';
+import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
 
 describe('factoryLaunchHost', () => {
   it('uses the preload bridge when the shell has one', () => {
@@ -132,5 +132,24 @@ describe('factoryLaunchHost', () => {
     expect(host.onQuitAskClosed).toBeUndefined();
     expect(host.quitAskShown).toBeUndefined();
     expect(host.onRelaunched).toBeUndefined();
+  });
+});
+
+describe('launchesInLanguage', () => {
+  it("names the app's language at each launch's click, and keeps the rest of the launcher", async () => {
+    const launch = vi.fn(async () => ({ ok: true }));
+    const stop = vi.fn();
+    let language: string | null = 'pt-BR';
+    const host = launchesInLanguage({ launch, stop } as unknown as FactoryLaunchBridge, () => language);
+    expect(host.stop).toBe(stop);
+    await host.launch('ask_1', undefined, { expectedOpenedSeq: 3 });
+    await host.launch('ask_2', 'retry');
+    language = null;
+    await host.launch('ask_3', undefined, { expectedOpenedSeq: 4 });
+    expect(launch.mock.calls).toEqual([
+      ['ask_1', undefined, { expectedOpenedSeq: 3, uiLocale: 'pt-BR' }],
+      ['ask_2', 'retry', { uiLocale: 'pt-BR' }],
+      ['ask_3', undefined, { expectedOpenedSeq: 4 }],
+    ]);
   });
 });
