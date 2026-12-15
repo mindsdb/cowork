@@ -34,9 +34,9 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { changeLocale, useTranslation, type AppLocale } from '../lib/i18n';
 import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, CODEX_ASK_CASES, codexAsk, codexSample,
-  type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions,
-  navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
+import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, changedSample, CODEX_ASK_CASES, codexAsk,
+  codexSample, type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody,
+  linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
@@ -50,7 +50,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?board=WI-Linear-a-Activity the same page on its Activity view,
    ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
    Build's page on its History tab. Add ?picked to a Linear board to show
-   the sync job's kind as Start work's pick.
+   the sync job's kind as Start work's pick, and ?change to show the
+   coordinator's change that made it high priority, with its Undo.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -140,9 +141,10 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
 const codexOpenedAt = Date.now() - 2_000;
 // The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
 if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
-  : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
+  : linear ? (params.has('change') ? changedSample(linearPicked) : linearPicked)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {

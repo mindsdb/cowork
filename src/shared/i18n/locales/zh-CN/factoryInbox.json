@@ -579,6 +579,65 @@
     "noMatch": "没有符合这些筛选条件的工作项。",
     "hidden": "{count, plural, other {# 个工作项被筛选隐藏}}"
   },
+  "changes": {
+    "label": "协调员提议的更改",
+    "appliedLabel": "已应用的更改",
+    "heading": "计划 · 等你处理",
+    "applied": "已应用 {total} 项中的 {applied} 项",
+    "dismiss": "忽略",
+    "apply": "应用所选项",
+    "ended": "协调员已结束。你仍可应用这些更改。",
+    "changed": "在你查看之后，协调员又添加了一项更改。请检查列表，然后重新应用。",
+    "skipped": "已跳过",
+    "appliedJustNow": "刚刚应用",
+    "appliedAgo": "{time}前应用",
+    "undo": "撤销",
+    "undoLabel": "撤销：{change}",
+    "undoFailed": "无法撤销。请重试。",
+    "undoRefused": "无法撤销。",
+    "propose": {
+      "set_priority": "{priority, select, urgent {将 {title} 设为紧急} high {将 {title} 设为高优先级} medium {将 {title} 设为中优先级} low {将 {title} 设为低优先级} other {清除 {title} 的优先级}}",
+      "set_kind": "将 {title} 改为 {kind}",
+      "combine": "将 {title} 合并到 {target}",
+      "split": "{count, plural, other {将 {title} 拆分为 # 个部分}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {已将 {title} 设为紧急} high {已将 {title} 设为高优先级} medium {已将 {title} 设为中优先级} low {已将 {title} 设为低优先级} other {已清除 {title} 的优先级}}",
+      "set_kind": "已将 {title} 改为 {kind}",
+      "combine": "已将 {title} 合并到 {target}",
+      "split": "{count, plural, other {已将 {title} 拆分为 # 个部分}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {无法将 {title} 设为紧急} high {无法将 {title} 设为高优先级} medium {无法将 {title} 设为中优先级} low {无法将 {title} 设为低优先级} other {无法清除 {title} 的优先级}}",
+      "set_kind": "无法将 {title} 改为 {kind}",
+      "combine": "无法将 {title} 合并到 {target}",
+      "split": "{count, plural, other {无法将 {title} 拆分为 # 个部分}}"
+    },
+    "effect": {
+      "top": "它会移到{group}的顶部。",
+      "up": "它会在{group}中上移。",
+      "down": "它会在{group}中下移。",
+      "same": "它在{group}中的位置不变。",
+      "set_kind": "它之后的智能体将遵循 {kind} 流程。",
+      "combine": "它的笔记、智能体和 PR 会一并移过去。",
+      "split": "{count, plural, other {构建会将它规划为最多 # 个部分。}}"
+    },
+    "refusals": {
+      "combine_unavailable": "合并功能暂不可用。",
+      "split_unavailable": "拆分功能暂不可用。",
+      "unknown": "Cowork 无法应用此更改。"
+    },
+    "receiptLabel": "协调员的更改",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {协调员已将此项设为紧急} high {协调员已将此项设为高优先级} medium {协调员已将此项设为中优先级} low {协调员已将此项设为低优先级} other {协调员已清除此项的优先级}}",
+      "set_kind": "协调员已将此项改为 {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}{priority, select, urgent {它又是紧急了。} high {它又是高优先级了。} medium {它又是中优先级了。} low {它又是低优先级了。} other {它又没有优先级了。}}",
+      "set_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又是 {kind} 了。",
+      "no_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又没有类型了。"
+    }
+  },
   "newLine": {
     "label": "新",
     "ask": {

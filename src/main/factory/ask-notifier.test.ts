@@ -112,7 +112,9 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners).toHaveLength(1);
     expect(d.banners[0].title).toBe('Coordinator · Team Docs');
     d.banners[0].click();
-    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id, sessionId: 'coord' });
+    /* The change card shows in the coordinator's Chat, so its click opens there. */
+    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id,
+      sessionId: 'coord', section: 'chat' });
     expect(d.setBadge).toHaveBeenLastCalledWith(1);
     d.notifier.onEvent(event(10, 'ask.withdrawn', { ask_id: '[redacted]', opened_seq: 8 }));
     expect(d.setBadge).toHaveBeenLastCalledWith(0);

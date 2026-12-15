@@ -25,7 +25,7 @@ import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isHookPlan, isPageQuestion,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
   type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
   type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
@@ -102,7 +102,9 @@ export class AskAnswerRefused extends Error {
 }
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
-    throws an Error whose message is the body's reason or detail. A Start that
+    throws an Error whose message is the body's reason or detail. A refused
+    change card answer throws AskAnswerRefused, whose `bodyReason` is
+    CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
@@ -122,7 +124,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        go no longer holds, such as an engine pick whose Code Project's mode
        changed since the card showed it; any other answer's detail names a
        refusal the card acts on, such as `unsupported_start_proposal`. */
-    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
     if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
@@ -708,6 +710,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
               recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
             }
           }
+          /* An answered change card shows its rows' results, and its Undo
+             while the field holds the applied value, in a window opened
+             after the answer too. */
+          for (const card of snapshot.recent_change_cards ?? []) recentHistory.set(askProjectionKey(card), card);
           const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
           for (const [rowKey, row] of seen) {
             if (!openKeys.has(rowKey)) {

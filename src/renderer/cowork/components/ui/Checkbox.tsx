@@ -43,6 +43,8 @@ export interface CheckboxProps extends VariantProps<typeof boxVariants> {
   name?: string;
   className?: string;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
 }
 
 export function Checkbox({

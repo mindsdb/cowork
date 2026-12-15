@@ -1,7 +1,7 @@
 import { CLAUDE_QUESTION_TOOL, FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent, readDraftPr } from '../../shared/factory-contract';
 import {
-  claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isActionableCoordinatorAsk, isCodexTabQuestion,
-  isNotificationRecord, isRemindedLater, remindedWorkItemIds,
+  claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
+  lightsCoordinator, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
@@ -226,7 +226,7 @@ export class FactoryAskNotifier {
     let target: FactoryNotificationTarget;
     if (!itemId) {
       target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
-        ...(isActionableCoordinatorAsk(ask) && { section: 'chat' as const }), ...anton };
+        ...(lightsCoordinator(ask) && { section: 'chat' as const }), ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {

@@ -16,6 +16,7 @@ import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { askAgentRow } from '../asks/askHeading';
+import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -144,13 +145,17 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={storeKey !== undefined
-        ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
-            answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-            models={models} modelMeta={modelMeta} onStarted={onStarted} />
-        : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
-            agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-            onOpenPage={onOpenPage} />}
+      asks={<>
+        {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
+        <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
+        {storeKey !== undefined
+          ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+              answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
+              models={models} modelMeta={modelMeta} onStarted={onStarted} />
+          : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
+              agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+              onOpenPage={onOpenPage} />}
+      </>}
       notice={load.stale && <InboxLoadLine load={load} hasEntries />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

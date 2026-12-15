@@ -520,6 +520,14 @@ it("reads a refused rule answer's reason, not a proposal's detail", async () => 
   }
 });
 
+it("reads a refused change card answer's reason, so the card can draw itself again", async () => {
+  const body = { items: [{ index: 0, apply: true }] };
+  vi.mocked(authFetch).mockResolvedValueOnce(json({ reason: 'card_changed' }, 409));
+  const refused = postFactoryAnswer('change-1', body, new AbortController().signal);
+  await expect(refused).rejects.toBeInstanceOf(AskAnswerRefused);
+  await expect(refused).rejects.toMatchObject({ status: 409, bodyReason: 'card_changed' });
+});
+
 it('accepts refreshed ask data when unrelated stream traffic passes the snapshot cursor', async () => {
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const view = renderHook(() => useFactoryAsks('one'));

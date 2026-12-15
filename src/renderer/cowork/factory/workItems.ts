@@ -88,7 +88,9 @@ export interface WorkItemPatch {
   title?: string;
   priority?: WorkItem['priority'];
   due?: string | null;
-  work_kind?: WorkKind;
+  /* null clears an unfixed kind on a work item no agent has started, as a
+     change card's Undo does to restore "no kind". */
+  work_kind?: WorkKind | null;
   repositories?: { resource_id: string; base_branch?: string | null }[];
 }
 
