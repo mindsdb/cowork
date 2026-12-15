@@ -1234,6 +1234,7 @@
       "minutesAgo": "{count}분 전",
       "hoursAgo": "{count}시간 전",
       "states": {
+        "proposed": "제안됨: {agent}이(가) 종료되어 메모가 다시 열기 확인을 기다립니다",
         "sending": "보내는 중…",
         "typed": "{agent}에 입력함",
         "next_step": "{agent}이(가) 다음 단계에서 읽습니다",

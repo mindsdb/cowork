@@ -345,9 +345,18 @@
     },
     "retry": "重试",
     "askAgain": "再问一次",
+    "reopen": "重新打开 {agent}",
+    "reopening": "正在重新打开 {agent}…",
+    "reopenOff": {
+      "transcript_missing": "{agent} 的会话记录已丢失，无法重新打开。请把笔记发送给协调员。",
+      "harness_missing": "这台笔记本上没有 {agent} 的运行框架，无法重新打开。请把笔记发送给协调员。"
+    },
     "resolvedCount": "已解决（{count}）",
     "retryFailed": "无法再次发送。请稍后重试。",
-    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。"
+    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。",
+    "reopenFailed": "无法重新打开 {agent}。请稍后重试。",
+    "reopenRefused": "此发送无法重新打开 {agent}。请发送给协调员、标为已解决，或把笔记放回托盘。",
+    "reopenReturned": "{agent} 没有收到你的笔记。笔记已回到其页面的托盘中。"
   },
   "trayDelivery": {
     "recipient": "接收方",
@@ -367,7 +376,8 @@
     "needs_you": "正在等你回应。你回复前，笔记将留在发送队列中。",
     "resume": "已停止。发送时将携带笔记恢复运行。",
     "resumeWithCoordinator": "已停止。发送时将先恢复协调员，再恢复作者。",
-    "endedRecipient": "已结束。重新打开需要你确认。",
+    "endedRecipient": "已结束。你的笔记正等待你确认后重新打开它。",
+    "harnessMissing": "这台笔记本上没有它的运行框架。",
     "held": "笔记将等待，直到可以接收输入。",
     "oversize": "消息共 {length} 个字符，上限为 {limit} 个。",
     "previewFailed": "无法检查消息长度。",
@@ -382,6 +392,7 @@
     "waitingAnswer": "正在等待你在 {agent} 中回答。",
     "unavailable": "此作者不可用。",
     "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
+    "replaceReopenDraft": "要用这些笔记替换你尚未发送给 {agent} 的消息吗？",
     "transfer": "发送给协调员"
   }
 }

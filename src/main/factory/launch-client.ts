@@ -15,6 +15,7 @@ import {
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
+  HOSTED_TAB_REOPEN_PATH,
   HOSTED_TAB_VISIBILITY_PATH,
   HOSTED_TABS_RESTORABLE_PATH,
   REPAIR_MCP_SHIM_PATH,
@@ -49,6 +50,7 @@ import {
   type SideloadAnswer,
   type RelaunchRefusal,
   type RelaunchRequest,
+  type TrayReopenRequest,
   type RestorableTab,
   type SessionEndRequest,
 } from '../../shared/factory-contract';
@@ -146,6 +148,13 @@ export type RelaunchResult =
   | { readonly ok: true; readonly answer: RelaunchAnswer }
   | { readonly ok: false; readonly no: RelaunchNo };
 
+/* A hosted reopen's answer (TrayReopenAnswer): the relaunch's, and its send
+   as the sidecar sent it, which the tray's parser reads
+   (tray-send.ts's parseTraySendAnswer). */
+export type ReopenResult =
+  | { readonly ok: true; readonly answer: RelaunchAnswer; readonly send: unknown }
+  | { readonly ok: false; readonly no: RelaunchNo };
+
 /* A short reason for a relaunch's no, for a log line or a Resume's failure. */
 export function relaunchNoReason(no: RelaunchNo): RelaunchNoReason {
   if (no.kind === 'refused') return no.code;
@@ -207,6 +216,9 @@ export interface LaunchClient {
   /* Appends a new launch of the session. `launchSeq` names its newest
      launch, which the sidecar requires. */
   relaunch(sessionId: string, body: RelaunchRequest, launchSeq: number): Promise<RelaunchResult>;
+  /* Reopens an ended hosted writer with a Proposed tray send's notes, on the
+     user's recorded go (HOSTED_TAB_REOPEN_PATH). It reads as the relaunch. */
+  reopen(sessionId: string, body: TrayReopenRequest, launchSeq: number): Promise<ReopenResult>;
 }
 
 const GO_CHECK_TIMEOUT_MS = GO_CHECK_TIMEOUT_SECONDS * 1000;
@@ -668,10 +680,11 @@ export async function callSidecar(
   }
 }
 
-/* The restore pass confirmed the recorded, nonempty conversation has no file.
-   The proof names its exact launch so a concurrent relaunch remains untouched. */
+/* The restore pass, or a tray reopen, confirmed the recorded, nonempty
+   conversation has no file. The proof names its exact launch so a
+   concurrent relaunch remains untouched. */
 export async function reportMissingTranscript(
-  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>, row: RestorableTab,
+  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>, row: Pick<RestorableTab, 'session_id' | 'launch_seq' | 'harness_session_id'>,
 ): Promise<boolean> {
   const result = await callSidecar(deps, {
     method: 'POST', path: sessionPath(SESSION_RESUME_MISSING_TRANSCRIPT_PATH, row.session_id),
@@ -885,59 +898,73 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return tabs ? { ok: true, tabs } : { ok: false, status: response.status };
     },
     async relaunch(sessionId, body, seq) {
-      const target = deps.sidecar();
-      if (!target) return { ok: false, no: { kind: 'sidecar_untrusted' } };
-      let response: Response;
-      try {
-        response = await deps.fetch(`${target.origin}${sessionPath(HOSTED_TAB_RELAUNCH_PATH, sessionId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq) },
-          body: JSON.stringify(body),
-          redirect: 'error',
-          signal: AbortSignal.timeout(goCheckTimeoutMs),
-        });
-      } catch (error) {
-        return { ok: false, no: writeNotAnswered(error) };
+      const result = await postRelaunch(HOSTED_TAB_RELAUNCH_PATH, sessionId, body, seq, json => json);
+      if (!result.ok) return result;
+      if (body.launch_mode && (result.answer.harness !== 'claude_code' || result.answer.launch_mode !== body.launch_mode)) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: result.status } };
       }
-      const json = await readJson(response);
-      if (!response.ok) {
-        const { status } = response;
-        const detail = isRecord(json) ? json.detail : undefined;
-        if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
-        if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
-          if (detail === 'skill_missing' || detail === 'skill_cycle') {
-            const no = refusedSkillDependency(detail, response.headers);
-            return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
-          }
-          if (detail === 'extra_folder_unavailable') {
-            return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
-          }
-          if (detail === 'skill_unavailable') {
-            return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
-          }
-          return { ok: false, no: { kind: 'refused', code: detail, status } };
-        }
-        if (status === 412 || status === 428) {
-          return { ok: false, no: { kind: 'stale_launch', status, newestSeq: launchSeqHeader(response.headers.get(NEWEST_LAUNCH_SEQ_HEADER)) } };
-        }
-        /* A shim the sidecar couldn't repair is refused before the write,
-           with a 503, so nothing was written. */
-        if (status === 503 && detail === 'mcp_shim_unavailable') return { ok: false, no: { kind: 'refused', code: detail, status } };
-        /* Any other 5xx can follow a committed relaunch. */
-        if (status >= 500) return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status } };
-        return { ok: false, no: { kind: 'unavailable', reason: 'status', status } };
-      }
-      if (deps.sidecar()?.generation !== target.generation) {
-        return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
-      }
-      const answer = parseRelaunchAnswer(json, sessionId);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
-      if (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode)) {
-        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
-      }
-      const complete = await completeBundle(answer, target);
-      return complete ? { ok: true, answer: complete }
-        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      return { ok: true, answer: result.answer };
+    },
+    async reopen(sessionId, body, seq) {
+      const result = await postRelaunch(HOSTED_TAB_REOPEN_PATH, sessionId, body, seq, json => (isRecord(json) ? json.launch : undefined));
+      return result.ok ? { ok: true, answer: result.answer, send: isRecord(result.json) ? result.json.send : undefined } : result;
     },
   };
+
+  /* The relaunch's post and its refusals, shared by the hosted reopen, whose
+     answer holds the relaunch's under `launch` (`launchOf`). */
+  async function postRelaunch(
+    path: string, sessionId: string, body: RelaunchRequest | TrayReopenRequest, seq: number, launchOf: (json: unknown) => unknown,
+  ): Promise<{ readonly ok: true; readonly answer: RelaunchAnswer; readonly json: unknown; readonly status: number } | { readonly ok: false; readonly no: RelaunchNo }> {
+    const target = deps.sidecar();
+    if (!target) return { ok: false, no: { kind: 'sidecar_untrusted' } };
+    let response: Response;
+    try {
+      response = await deps.fetch(`${target.origin}${sessionPath(path, sessionId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq) },
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(goCheckTimeoutMs),
+      });
+    } catch (error) {
+      return { ok: false, no: writeNotAnswered(error) };
+    }
+    const json = await readJson(response);
+    if (!response.ok) {
+      const { status } = response;
+      const detail = isRecord(json) ? json.detail : undefined;
+      if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
+      if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+        if (detail === 'skill_missing' || detail === 'skill_cycle') {
+          const no = refusedSkillDependency(detail, response.headers);
+          return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
+        }
+        if (detail === 'extra_folder_unavailable') {
+          return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
+        }
+        if (detail === 'skill_unavailable') {
+          return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
+        }
+        return { ok: false, no: { kind: 'refused', code: detail, status } };
+      }
+      if (status === 412 || status === 428) {
+        return { ok: false, no: { kind: 'stale_launch', status, newestSeq: launchSeqHeader(response.headers.get(NEWEST_LAUNCH_SEQ_HEADER)) } };
+      }
+      /* A shim the sidecar couldn't repair is refused before the write,
+         with a 503, so nothing was written. */
+      if (status === 503 && detail === 'mcp_shim_unavailable') return { ok: false, no: { kind: 'refused', code: detail, status } };
+      /* Any other 5xx can follow a committed relaunch. */
+      if (status >= 500) return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status } };
+      return { ok: false, no: { kind: 'unavailable', reason: 'status', status } };
+    }
+    if (deps.sidecar()?.generation !== target.generation) {
+      return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
+    }
+    const answer = parseRelaunchAnswer(launchOf(json), sessionId);
+    if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(launchOf(json)), status: response.status } };
+    const complete = await completeBundle(answer, target);
+    return complete ? { ok: true, answer: complete, json, status: response.status }
+      : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+  }
 }

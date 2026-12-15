@@ -8,6 +8,7 @@ import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../.
 import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
+import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { shortcut } from '../../lib/shortcutLabel';
@@ -29,6 +30,8 @@ import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { stalledLine } from './sendStateWords';
 import { TraySendOptions } from './TraySendOptions';
+import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
+import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { ThreadReply, TrayStartAction } from './SendThreads';
 
 export { stalledLine };
@@ -462,6 +465,8 @@ function sentShown(tray: LibraryTray): boolean {
 function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' | 'onOpenThread'> & { focus: TrayFocus }) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
+  const [confirm, confirmation] = useConfirm();
+  const cli = useCliVersions();
   const { rows, loadedAt, failed, reload } = tray.sends;
   if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
   if (!rows) return <Placeholder label={t('tray.sent.loading')} />;
@@ -518,9 +523,14 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
           <ReturnedRow returned={returned} words={returnedWords} writer={tray.recipient} />
         </ul>}
         {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
-          {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} onOpenThread={onOpenThread}
+          {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} cli={cli} onOpenThread={onOpenThread}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
-            onTakeBack={() => takeBack(send.send_id)} onRetry={() => retry(send.send_id)} onTransfer={() => retry(send.send_id, true)} onQueueAct={queueAct} />)}
+            onTakeBack={() => takeBack(send.send_id)} onRetry={() => retry(send.send_id)} onTransfer={() => retry(send.send_id, true)}
+            onReopen={agent => {
+              void tray.reopen(send.send_id, () => confirm({
+                title: library('trayDelivery.replaceReopenDraft', { agent }), destructive: true,
+              }));
+            }} onQueueAct={queueAct} />)}
         </ul>}
         {resolved.length > 0 && <Collapsible variant="compact" title={library('traySent.resolvedCount', { count: resolved.length })}>
           <ul className="m-0 grid list-none gap-2 p-0">
@@ -528,6 +538,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
           </ul>
         </Collapsible>}
       </div>}
+    {confirmation}
   </>;
 }
 
@@ -550,7 +561,7 @@ export const STATE_LINE = 'm-0 flex items-center gap-1.5 font-body text-[12.5px]
 const CYAN = 'text-accent-2 dark:text-cyan-300';
 export const STATE_TONE: Partial<Record<TraySendRow['state'], string>> = {
   typed: CYAN, next_step: CYAN, read: CYAN, answered: 'text-[color:var(--success)]', resolved: 'text-ink-3',
-  needs_attention: 'text-warning-text',
+  needs_attention: 'text-warning-text', proposed: 'text-warning-text',
 };
 
 interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
@@ -562,6 +573,12 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
   /* Retry on a `needs_attention` send, Ask again on a `finished_unanswered` one. */
   onRetry?: () => void;
   onTransfer?: () => void;
+  /* Reopen on a `proposed` send, whose writer ended. */
+  /* Takes the agent's name as the row shows it. */
+  onReopen?: (agent: string) => void;
+  /* Desktop main's CLI versions, which turn a hosted writer's Reopen off
+     while its harness isn't on this laptop. */
+  cli?: FactoryCliVersions | null;
   /* The actions on a queued send, which only an open row takes. */
   onQueueAct?: QueueAct;
 }
@@ -580,8 +597,13 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    with "Needs attention: …" and its reason's words. One whose reading turn
    ended unanswered reads "… finished without answering" in the plain state
    line's tone. Both offer Retry or Ask again before Resolve and Back to
-   tray (stalledLine). */
-function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onTransfer, onQueueAct, onOpenThread }: SentRowProps) {
+   tray (stalledLine). A send to an ended writer reads "Proposed: …" with
+   the attention border, as board E-Sends draws it, and offers "Reopen
+   <agent>" and Send to the coordinator before Resolve and Back to tray.
+   Reopen is off, with its reason under the state line, while the writer's
+   transcript is gone, and gone once a reopen used the go: the row then
+   reads "Reopening <agent>…" until the writer reads the notes. */
+function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
@@ -603,9 +625,12 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onTransfer, onQue
   const why = reason && isPlainReason(reason) && reasonLine(reason, watchCause, item?.screen ?? null) === REASON_LINES[reason]
     ? t('tray.sent.states.queuedReasons.' + reason, { agent }) : sentence;
   const stalled = !returned && retryable(send);
+  const proposed = !returned && send.state === 'proposed' ? send.reopen ?? null : null;
+  const off = proposed?.off ?? (proposed && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : null);
   const retryError = tray.retryError(send.send_id);
   const state = returned ? t(returned, { agent })
     : stalled ? stalledLine(library, send, agent)
+    : proposed?.go === 'used' ? library('traySent.reopening', { agent })
     : send.state === 'next_step' && send.reason === 'needs_you' ? library('trayDelivery.waitingAnswer', { agent })
     : send.state === 'typed' && send.harness === 'anton' ? library('trayDelivery.typedChat')
     : why ? t('tray.sent.states.queuedWhy', { reason: why })
@@ -615,13 +640,17 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onTransfer, onQue
   const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
-    data-returned={returned ? tray.returnOf(send) ?? undefined : undefined} data-attention={returned || (stalled && send.state === 'needs_attention') ? '' : undefined}>
+    data-returned={returned ? tray.returnOf(send) ?? undefined : undefined}
+    data-attention={returned || (stalled && send.state === 'needs_attention') || send.state === 'proposed' ? '' : undefined}>
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
       <time dateTime={send.created_at} title={dateTitle(send.created_at, currentLocale())} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
+    {off && proposed?.go !== 'used' && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
+      {library('traySent.reopenOff.' + off, { agent })}
+    </p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
     {!returned && send.state === 'answered' && Boolean(send.passages?.length) && <>
@@ -639,9 +668,17 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onTransfer, onQue
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
     </p>}
+    {proposed && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
+      {retryError === 'anton_too_old' ? t('launch.refusals.anton_too_old')
+        : library(retryError === 'refused' ? 'traySent.reopenRefused' : 'traySent.reopenFailed', { agent })}
+    </p>}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {stalled && onRetry && retryError !== 'refused' && <Button size="sm" data-retry="" disabled={busy} onClick={onRetry}>
         {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
+      </Button>}
+      {proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && <Button size="sm" data-reopen=""
+        disabled={busy || Boolean(off)} onClick={() => onReopen(agent)}>
+        {library('traySent.reopen', { agent })}
       </Button>}
       {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>{library('trayDelivery.transfer')}</Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}

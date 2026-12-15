@@ -396,6 +396,16 @@ describe('a Codex resume', () => {
     expect(overrides(result.args).filter((arg) => /^model(_provider)?=/.test(arg))).toEqual([]);
   });
 
+  it("passes a tray reopen's working folder with -C just before the id, and throws on one that is not absolute", () => {
+    const plain = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null });
+    const reopened = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one' });
+    if (!plain.ok || !reopened.ok) throw new Error('refused');
+    expect(reopened.args).toEqual([...plain.args.slice(0, -1), '-C', '/Users/me/wt/one', ID]);
+    for (const cwd of ['wt/one', '/Users/me/\0wt']) {
+      expect(() => buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd })).toThrow();
+    }
+  });
+
   it.each(['--last', '-c', 'gpt 6', ''])('refuses the model %j on a resume that would pass it, which could read as a flag or split', (model) => {
     expect(buildCodexResumeArgs({ ...session, harnessSessionId: null, resumeEffort: 'medium', model })).toEqual({ ok: false, refused: 'model' });
   });

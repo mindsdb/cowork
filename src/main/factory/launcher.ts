@@ -10,6 +10,7 @@ import {
   type HostedHarness,
   type HostedTabSpawned,
   type HostedTabExit,
+  type HostedTraySendAnswer,
   type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
@@ -38,7 +39,8 @@ import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
 import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
+import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type ReopenResult, type TokenHashes } from './launch-client';
+import { parseTraySendAnswer } from './tray-send';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
   buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
@@ -521,6 +523,9 @@ export interface FactoryLauncher {
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
   relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
+  /* The conversation of the current scope's Claude Code tab of the session
+     that exited, or null when this run holds none, as after a restart. */
+  heldConversation(sessionId: string): HeldConversation | null;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process, keeping its worktrees, and starts the
      agent with its start line, or resumes it (HostedTab.afterTrust). When
@@ -574,6 +579,36 @@ export interface RelaunchOptions {
   readonly announce: boolean;
   /* The session's newest launch, which the sidecar requires. */
   readonly seq: number;
+  /* The user's Reopen of an ended writer with a Proposed tray send's notes
+     (intent `reopen`): the relaunch posts HOSTED_TAB_REOPEN_PATH with the
+     send's id in place of the relaunch route. A Claude Code writer starts
+     with the send's message as its prompt after `--`; a Codex tab's answered
+     send goes to `queue` once its process started. */
+  readonly reopen?: ReopenWith;
+}
+
+export interface ReopenWith {
+  readonly sendId: string;
+  /* Keeps a Codex tab's `queued` send in its writer's queue; false when it
+     didn't. */
+  readonly queue: (send: HostedTraySendAnswer) => Promise<boolean>;
+}
+
+/* The conversation this run's tab of a Claude Code session last ran, for the
+   transcript check before a reopen: the launch, the conversation id the tab
+   started with, and the Claude profile the sidecar recorded for it. */
+export interface HeldConversation {
+  readonly launchSeq: number;
+  readonly harnessSessionId: string;
+  readonly claudeConfigDir: string | null;
+}
+
+/* The prompt a reopened Claude Code writer starts with: the message of the
+   send it reopens for, still `proposed`, or null when the answer names
+   another send or carries no message. */
+function reopenPrompt(send: HostedTraySendAnswer | null, sendId: string): string | null {
+  if (!send || send.send_id !== sendId || send.harness !== 'claude_code' || send.delivered !== 'proposed' || !send.parts.length) return null;
+  return send.parts.map((part) => part.text).join('');
 }
 
 const LOGGER = 'main.factory.launch';
@@ -2688,11 +2723,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const hostedProjectId = options.launchMode === 'own_login' ? undefined : options.hostedProjectId ?? currentTab(sessionId)?.hostedProjectId;
     const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env, hostedProjectId);
     if (!active()) return refused('unavailable');
-    const ask = (seq: number) => deps.client.relaunch(sessionId, {
-      intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
-      ...(options.launchMode && { launch_mode: options.launchMode }),
-      ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
-    }, seq);
+    const { reopen } = options;
+    const ask = async (seq: number): Promise<ReopenResult> => (reopen
+      ? deps.client.reopen(sessionId, {
+        send_id: reopen.sendId, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+      }, seq)
+      : deps.client.relaunch(sessionId, {
+        intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(options.launchMode && { launch_mode: options.launchMode }),
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+      }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
     let seq = options.seq;
     let relaunched = await ask(seq);
     /* A relaunch whose answer was lost may have written a newer launch,
@@ -2731,6 +2772,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return refused(relaunchNoReason(relaunched.no));
     }
     const { answer } = relaunched;
+    /* A reopen's send: a Claude Code writer's stays `proposed` with the
+       message its prompt carries, and a Codex tab's is `queued`. */
+    const reopenSend = reopen ? parseTraySendAnswer(relaunched.send) : null;
     closedRelaunchSeqs.delete(sessionId);
     /* A relaunch with no tab in this run, as a restore after Cowork
        restarted, learns the agent's folder from the answer alone. A folder
@@ -2815,6 +2859,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
             : (session) => buildCodexResumeArgs({
               ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
+              ...(reopen && { cwd: answer.cwd }),
             }),
           extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
@@ -2833,6 +2878,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.rowState === 'superseded') return no('superseded');
         if (endedSessions.has(sessionId)) return no('ended');
         if (spawned.tab.exit) return no('exited');
+        /* The reopened writer types its send once it is idle. */
+        if (reopen && !(reopenSend && reopenSend.send_id === reopen.sendId && await reopen.queue(reopenSend))) {
+          diagnostic(LOGGER, 'WARNING', 'factory_reopen_send_not_queued', { session_id: sessionId });
+        }
         return { ok: true };
       }
       /* An own-login resume runs in the Claude profile its launch recorded,
@@ -2867,8 +2916,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
         answer.worktree === null ? null : answer.cwd, pluginSkills, launch.cliPath, profileEnv);
       assertActive();
+      /* A reopen's prompt is the send's message, which the sidecar answered
+         with its stored parts. */
+      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId) : undefined;
+      if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
+        ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const files = sessionFiles({
@@ -3313,6 +3367,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     holdsSession: holds,
     relaunch,
+    heldConversation(sessionId) {
+      const tab = tabs.get(sessionId);
+      if (!tab || tab.scope !== deps.currentScope() || tab.info.harness === 'codex_tab' || tab.exit === null
+        || !tab.row.harness_session_id) return null;
+      return { launchSeq: tab.launchSeq, harnessSessionId: tab.row.harness_session_id, claudeConfigDir: tab.row.claude_config_dir ?? null };
+    },
     async startAgain(sessionId, row) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };

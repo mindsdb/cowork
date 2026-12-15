@@ -1170,6 +1170,7 @@
       "minutesAgo": "{count} min fa",
       "hoursAgo": "{count} h fa",
       "states": {
+        "proposed": "Proposto: {agent} è terminato, quindi le tue note aspettano il tuo consenso per riaprirlo",
         "sending": "Invio in corso…",
         "typed": "Digitato in {agent}",
         "next_step": "{agent} lo legge al prossimo passo",

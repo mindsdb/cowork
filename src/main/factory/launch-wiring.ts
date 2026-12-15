@@ -98,7 +98,11 @@ import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADA
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, isRecord, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
+import {
+  createTrayTyping, createTypingTurns, isRecord, readTrayReopenSendRequest, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest,
+  type TrayRetrier, type TraySender, type TrayTyping,
+} from './tray-send';
+import { createTrayReopen, readTrayReopenRequest, type TrayReopener } from './tray-reopen';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -1261,6 +1265,32 @@ export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: 
   });
 }
 
+/* A Proposed send's Reopen of a Claude Code or Codex tab writer, and the
+   send of its notes from a Codex · MindsHub or Anton writer's Chat
+   composer, under the tray send's rules: only the main window's top frame,
+   on a document that still matches the running store, may ask, and a
+   document that changed while either ran gets no outcome. */
+export function registerFactoryTrayReopenHandlers(
+  reopen: TrayReopener, reopenSend: TrayTyping['reopenSend'], mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
+  const unavailable: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
+  function handle<Request, Outcome>(channel: string, read: (request: unknown) => Request | null, run: (request: Request) => Promise<Outcome>) {
+    ipcMain.handle(channel, async (event, request: unknown): Promise<Outcome | TraySendOutcome> => {
+      if (!trusted(event)) return notMainFrame;
+      const readRequest = read(request);
+      if (!readRequest) return unavailable;
+      const window = mainWindow()!;
+      const origin = documents.get(window);
+      const outcome = await run(readRequest);
+      return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+    });
+  }
+  handle(IPC.FACTORY_TRAY_REOPEN, readTrayReopenRequest, reopen);
+  handle(IPC.FACTORY_TRAY_REOPEN_SEND, readTrayReopenSendRequest, reopenSend);
+}
+
 /* The window's send queue calls (send-queue.ts): its text send, its
    action on a queued item and its snapshot read. Only the main window's top
    frame, on a document that still matches the running store, may ask: any
@@ -1469,6 +1499,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
+  registerFactoryTrayReopenHandlers(createTrayReopen({
+    launcher: currentLauncher, tray: typing, fence: () => queue.fence(),
+    missingTranscript: missingClaudeTranscript,
+    reportMissingTranscript: evidence => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, evidence),
+    readReopenTarget: sessionId => resume.reopenTarget(sessionId),
+  }), typing.reopenSend, mainWindow);
   const trayCaller = trustedCaller(mainWindow, documentCanAccess);
   ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
     if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };

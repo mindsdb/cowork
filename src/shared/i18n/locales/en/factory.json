@@ -1170,6 +1170,7 @@
       "minutesAgo": "{count} min ago",
       "hoursAgo": "{count} h ago",
       "states": {
+        "proposed": "Proposed: {agent} ended, so your notes wait for your go to reopen it",
         "sending": "Sending…",
         "typed": "Typed into {agent}",
         "next_step": "{agent} reads it at its next step",

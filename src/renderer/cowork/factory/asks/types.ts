@@ -3,7 +3,7 @@ import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
   isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
-  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -661,7 +661,9 @@ export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
-  | ChangeAnswer;
+  | ChangeAnswer
+  /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
+  | TrayReopenGoAnswer;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

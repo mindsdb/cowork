@@ -1234,6 +1234,7 @@
       "minutesAgo": "{count}分前",
       "hoursAgo": "{count}時間前",
       "states": {
+        "proposed": "提案中：{agent} が終了したため、メモは再開の確認を待っています",
         "sending": "送信中…",
         "typed": "{agent} に入力しました",
         "next_step": "{agent} が次のステップで読みます",

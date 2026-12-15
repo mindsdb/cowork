@@ -345,9 +345,18 @@
     },
     "retry": "Retry",
     "askAgain": "Ask again",
+    "reopen": "Reopen {agent}",
+    "reopening": "Reopening {agent}…",
+    "reopenOff": {
+      "transcript_missing": "{agent}’s transcript is gone, so it can’t reopen. Send your notes to the coordinator.",
+      "harness_missing": "{agent}’s harness isn’t on this laptop, so it can’t reopen. Send your notes to the coordinator."
+    },
     "resolvedCount": "Resolved ({count})",
     "retryFailed": "Couldn’t send it again. Try again in a moment.",
-    "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray."
+    "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray.",
+    "reopenFailed": "Couldn’t reopen {agent}. Try again in a moment.",
+    "reopenRefused": "This send can’t reopen {agent}. Send it to the coordinator, resolve it, or bring its notes back to the tray.",
+    "reopenReturned": "{agent} didn’t get your notes. They’re back in the tray on their page."
   },
   "trayDelivery": {
     "recipient": "Recipient",
@@ -367,7 +376,8 @@
     "needs_you": "Needs you. Your notes wait in its send queue until you answer.",
     "resume": "Stopped. Send resumes it with your notes.",
     "resumeWithCoordinator": "Stopped. Send resumes the coordinator first, then the writer.",
-    "endedRecipient": "Ended. Reopening needs your go.",
+    "endedRecipient": "Ended. Your notes wait for your go to reopen it.",
+    "harnessMissing": "Its harness isn’t on this laptop.",
     "held": "Your notes wait until it can take input.",
     "oversize": "The message is {length} characters. The limit is {limit}.",
     "previewFailed": "Couldn’t check the message length.",
@@ -382,6 +392,7 @@
     "waitingAnswer": "Waiting for your answer in {agent}.",
     "unavailable": "This writer is unavailable.",
     "replaceDraft": "Replace your unsent Start draft with this reply?",
+    "replaceReopenDraft": "Replace your unsent message to {agent} with these notes?",
     "transfer": "Send to the coordinator"
   }
 }

@@ -1170,6 +1170,7 @@
       "minutesAgo": "il y a {count} min",
       "hoursAgo": "il y a {count} h",
       "states": {
+        "proposed": "Proposé : {agent} a terminé, vos notes attendent donc votre accord pour le rouvrir",
         "sending": "Envoi…",
         "typed": "Saisi dans {agent}",
         "next_step": "{agent} le lit à sa prochaine étape",

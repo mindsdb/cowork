@@ -13,6 +13,8 @@ import {
   TRAY_REASONS,
   TRAY_RECENT_PROMPTS,
   TRAY_REFUSALS,
+  TRAY_REOPEN_GOS,
+  TRAY_REOPEN_OFFS,
   TRAY_REOPENABLE_KEPT,
   TRAY_SEND_MAX_NOTES,
   TRAY_SEND_STATES,
@@ -21,6 +23,7 @@ import {
   isOneOf,
   trayCoordinatorPath,
   trayDeliveryPath,
+  trayReopenPath,
   trayRetryPath,
   type TrayDelivery,
   type TrayHoldReason,
@@ -30,6 +33,7 @@ import {
   type TrayReason,
   type TrayRecipientKind,
   type TrayRefusal,
+  type TrayReopen,
   type TrayRetry,
   type TrayRetryNote,
   type TrayScreenRead,
@@ -41,7 +45,10 @@ import {
   type TrayTakeBackEvidence,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import type { AntonTrayHandoff, AntonTrayReceipt, TrayTransferIpcRequest, ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
+import type {
+  AntonTrayHandoff, AntonTrayReceipt, TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayTransferIpcRequest, ScreenBlocker,
+  TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
+} from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
@@ -512,6 +519,14 @@ export interface TrayTyping {
   /* A Sent row's Retry or Ask again (retry). */
   readonly retry: TrayRetrier;
   transfer(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  /* The send of a Proposed send's notes on its recorded go
+     (FACTORY_TRAY_REOPEN_PATH): a Codex · MindsHub or Anton writer's Chat
+     composer Send, and a hosted reopen whose writer's tab is live again. */
+  reopenSend(request: TrayReopenSendIpcRequest): Promise<TrayReopenSendOutcome | AntonTrayHandoff>;
+  /* Keeps a Codex tab reopen's answered send, `queued` for the reopened
+     writer's idle input, in that writer's queue, unless the store moved or
+     the writer ended since `fence`. False for a send that isn't such. */
+  joinReopened(send: TraySendAnswer, request: { readonly pageId: string; readonly noteCount: number }, fence: JoinFence): Promise<boolean>;
   antonReceipt(receipt: AntonTrayReceipt): Promise<void>;
   /* What the session's tab shows for a release check. */
   screen(sessionId: string): Promise<TabScreen>;
@@ -655,6 +670,14 @@ export function readTrayRetryRequest(value: unknown): TrayRetryIpcRequest | null
     ? { ...request, sessionId: value.sessionId } : null;
 }
 
+/* The window's send of a Proposed send's notes, read as a Retry's request
+   with no notes: desktop main sends the reopen route an empty list. */
+export function readTrayReopenSendRequest(value: unknown): TrayReopenSendIpcRequest | null {
+  if (!isRecord(value) || !(value.harness === undefined || isOneOf(TRAY_WRITER_HARNESSES, value.harness))) return null;
+  const request = readTrayRetryRequest({ ...value, notes: [] });
+  return request && { harness: value.harness, sendId: request.sendId, sessionId: request.sessionId, pageId: request.pageId, noteCount: request.noteCount };
+}
+
 /* A new release attempt id (TRAY_RELEASE_ATTEMPT_ID_PATTERN), for a queued
    send's release check and for a Retry or Ask again. */
 export function newReleaseAttemptId(): string {
@@ -700,9 +723,27 @@ export function recentPromptsOf(prompts: readonly TrayPrompt[]): RecentPrompt[] 
   }));
 }
 
+/* A Proposed send's reopen (TrayReopen), only when every field has the
+   contract's type. */
+export function readTrayReopen(value: unknown): TrayReopen | null {
+  if (!isRecord(value) || !nonEmptyString(value.ask_id) || !positiveInteger(value.opened_seq)
+    || !isOneOf(TRAY_REOPEN_GOS, value.go) || !(value.off == null || isOneOf(TRAY_REOPEN_OFFS, value.off))) return null;
+  return { ask_id: value.ask_id, opened_seq: value.opened_seq, go: value.go, ...(value.off != null && { off: value.off }) };
+}
+
+/* A `proposed` answer as the window's outcome, or null when it isn't one or
+   names no reopen. Nothing typed, and the answer names no reason. */
+function proposedOf(answer: Pick<TraySendAnswer, 'send_id' | 'agent_name' | 'delivered' | 'reason' | 'reopen'> & {
+  readonly harness: TrayWriterHarness;
+}): Extract<TraySendOutcome, { kind: 'proposed' }> | null {
+  if (answer.delivered !== 'proposed' || answer.reason !== null || !answer.reopen) return null;
+  return { kind: 'proposed', sendId: answer.send_id, agentName: answer.agent_name, harness: answer.harness, reopen: answer.reopen };
+}
+
 /* The send's answer, only when every field has the contract's type; a held
    answer carries its reason, and a queued one a reason in
-   TRAY_HOLD_REASONS. */
+   TRAY_HOLD_REASONS. A `proposed` one names no reason; the send route's
+   carries its reopen, and the hosted reopen's its parts. */
 export function parseTraySendAnswer(body: unknown): TraySendAnswer | null {
   if (!isRecord(body)) return null;
   const parts = readParts(body.parts);
@@ -716,10 +757,13 @@ export function parseTraySendAnswer(body: unknown): TraySendAnswer | null {
   if (body.delivered === 'started' || body.delivered === 'already_dispatched') return null;
   if (body.delivered === 'held' && body.reason === null) return null;
   if (body.delivered === 'queued' && !isOneOf(TRAY_HOLD_REASONS, body.reason)) return null;
+  const reopen = body.reopen == null ? null : readTrayReopen(body.reopen);
+  if ((body.reopen != null && !reopen) || (reopen && body.delivered !== 'proposed')) return null;
+  if (body.delivered === 'proposed' && (body.reason !== null || body.writer_state !== null)) return null;
   return {
     send_id: body.send_id, session_id: body.session_id, agent_name: body.agent_name, harness: body.harness,
     delivered: body.delivered, reason: body.reason, writer_state: body.writer_state, parts, inline: body.inline,
-    asked_since_prompt: body.asked_since_prompt, recent_prompts: recentPrompts,
+    asked_since_prompt: body.asked_since_prompt, recent_prompts: recentPrompts, ...(reopen && { reopen }),
   };
 }
 
@@ -732,6 +776,13 @@ function nativeHandoff(body: Record<string, unknown>, pageId: string): TraySendO
   const named = { sendId: body.send_id, agentName: body.agent_name };
   if (body.delivered === 'held' && body.reason === 'tab_gone' && Array.isArray(body.parts) && !body.parts.length) {
     return { kind: 'returned', ...named, reason: 'tab_gone', staleNoteIds: [] };
+  }
+  /* A send to an ended writer waits, Proposed, on the user's go. */
+  if (body.delivered === 'proposed') {
+    const reopen = readTrayReopen(body.reopen);
+    if ((body.harness !== 'codex_engine' && body.harness !== 'anton') || body.reason !== null || !reopen
+      || !Array.isArray(body.parts) || body.parts.length > 0 || body.anton_attempt_id != null) return UNAVAILABLE;
+    return { kind: 'proposed', ...named, harness: body.harness, reopen };
   }
   if (body.inline !== true || !(body.reason === null || (body.delivered === 'queued' && body.reason === 'needs_you'))) return UNAVAILABLE;
   if (body.harness === 'codex_engine' && (body.delivered === 'queued' || body.delivered === 'started')
@@ -1883,6 +1934,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       return outcome;
     }
     const answer = response.status === 200 ? parseTraySendAnswer(json) : null;
+    /* A send to an ended writer typed nothing and waits on the user's go. */
+    if (answer?.delivered === 'proposed') return proposedOf(answer) ?? UNAVAILABLE;
     /* The sidecar made a send to type, so a delivery accounts for it, even
        to a sidecar that restarted since. */
     if (answer?.delivered === 'to_type') return sendToType(answer, target, request, postedAt, fence);
@@ -1931,9 +1984,16 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      which its next Retry names again (module header). */
   const retryAttempts = new Map<string, string>();
 
-  async function retryOrTransfer(request: TrayTransferIpcRequest, retrySession: string | null): Promise<TrayRetryOutcome | AntonTrayHandoff> {
+  /* Retry and Ask again type the send again to its writer, Send to the
+     coordinator moves it to the coordinator, and a reopen sends a Proposed
+     send's notes to its writer on the recorded go. */
+  type SendAgainRoute = { readonly kind: 'retry' | 'reopen'; readonly sessionId: string } | { readonly kind: 'transfer' };
+
+  async function retryOrTransfer(request: TrayTransferIpcRequest, route: SendAgainRoute): Promise<TrayReopenSendOutcome | AntonTrayHandoff> {
     const fence = deps.queue.fence();
-    const path = retrySession ? trayRetryPath(request.sendId) : trayCoordinatorPath(request.sendId);
+    const retrySession = route.kind === 'transfer' ? null : route.sessionId;
+    const path = route.kind === 'retry' ? trayRetryPath(request.sendId)
+      : route.kind === 'reopen' ? trayReopenPath(request.sendId) : trayCoordinatorPath(request.sendId);
     const attemptId = retryAttempts.get(path) ?? (deps.newAttemptId ?? newReleaseAttemptId)();
     retryAttempts.set(path, attemptId);
     const screen = retrySession ? (await tabScreen(retrySession, true)).turn : await screenTurnOf(request.pageId, 'coordinator');
@@ -1971,23 +2031,42 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if ((sent.response.status === 409 && refusal === 'send_not_retryable') || (sent.response.status === 404 && refusal === 'not_found')) {
       return { kind: 'not_retryable' };
     }
+    if (route.kind === 'reopen' && sent.response.status === 409
+      && (refusal === 'reopen_unavailable' || refusal === 'go_used' || refusal === 'branch_not_held')) {
+      return { kind: 'reopen_refused', reason: refusal };
+    }
     const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };
     return onAnswer(sent, json, forRetry, request.sendId, postedAt, fence);
+  }
+
+  /* Only the reopen route refuses a go, so Retry and Send to the
+     coordinator never get one. */
+  async function notReopen(outcome: Promise<TrayReopenSendOutcome | AntonTrayHandoff>): Promise<TrayRetryOutcome | AntonTrayHandoff> {
+    const settled = await outcome;
+    return settled.kind === 'reopen_refused' ? UNAVAILABLE : settled;
   }
 
   const transfers = new Map<string, Promise<TrayRetryOutcome | AntonTrayHandoff>>();
   function transfer(request: TrayTransferIpcRequest) {
     const pending = transfers.get(request.sendId);
     if (pending) return pending;
-    const operation = retryOrTransfer(request, null).finally(() => transfers.delete(request.sendId));
+    const operation = notReopen(retryOrTransfer(request, { kind: 'transfer' })).finally(() => transfers.delete(request.sendId));
     transfers.set(request.sendId, operation);
     return operation;
   }
 
   return {
     send,
-    retry: request => retryOrTransfer(request, request.sessionId),
+    retry: request => notReopen(retryOrTransfer(request, { kind: 'retry', sessionId: request.sessionId })),
     transfer,
+    reopenSend: request => retryOrTransfer({ ...request, notes: [] }, { kind: 'reopen', sessionId: request.sessionId }),
+    async joinReopened(answer, request, fence) {
+      const reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) : null;
+      if (answer.harness !== 'codex_tab' || !reason) return false;
+      const outcome: Extract<TraySendOutcome, { kind: 'queued' }> = { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason };
+      await joinInTurn(joinOf(answer, { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false }, outcome), fence);
+      return true;
+    },
     async antonReceipt(receipt) {
       const grant = antonReceipts.get(receipt.sendId);
       if (!grant || grant.reporting || grant.sessionId !== receipt.sessionId || grant.attemptId !== receipt.attemptId

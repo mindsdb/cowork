@@ -109,6 +109,8 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_TERMINAL_RESIZE": "factory:terminal-resize",
   "FACTORY_TERMINAL_VISIBILITY": "factory:terminal-visibility",
   "FACTORY_TRAY_ANTON_RECEIPT": "factory:tray-anton-receipt",
+  "FACTORY_TRAY_REOPEN": "factory:tray-reopen",
+  "FACTORY_TRAY_REOPEN_SEND": "factory:tray-reopen-send",
   "FACTORY_TRAY_RETRY": "factory:tray-retry",
   "FACTORY_TRAY_SEND": "factory:tray-send",
   "FACTORY_TRAY_TRANSFER": "factory:tray-transfer",

@@ -64,7 +64,9 @@
  * model_reasoning_effort. Any one of them makes Codex take the rest from the
  * user's config, so a resume by id passes none of them. A resume through the
  * picker passes the row's resume_effort while it is set, with the agent's
- * current model as -m beside it.
+ * current model as -m beside it. The tray's reopen of an ended writer adds
+ * `-C <the tab's folder>` before the id, and its send waits in the writer's
+ * send queue rather than riding the command line.
  *
  * Codex's `--` ends its options, so a start line after it is never an
  * option. A start line is refused when Codex couldn't receive it as written,
@@ -196,6 +198,8 @@ export interface CodexResumeInput extends CodexSessionInput {
      the picker's effort, since Codex takes the model from the user's config
      when a resume passes an effort alone. */
   readonly model: string | null;
+  /* The working folder a reopen passes with -C, the hosted tab's own. */
+  readonly cwd?: string;
 }
 
 /* A TOML basic string: quote, backslash and every control character but tab
@@ -545,7 +549,9 @@ export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
   const effort = effortArgs(effortLevel);
   if (!effort.ok) return effort;
   const model = modelName === null ? [] : ['-m', modelName];
-  return { ok: true, args: checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
+  if (input.cwd !== undefined && (!isAbsolute(input.cwd) || input.cwd.includes('\0'))) throw new Error('A reopen\'s -C must be an absolute path');
+  const folder = input.cwd === undefined ? [] : ['-C', input.cwd];
+  return { ok: true, args: checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...folder, ...(id === null ? [] : [id])]) };
 }
 
 /* What the trust step passes past Cowork's hook definitions. */

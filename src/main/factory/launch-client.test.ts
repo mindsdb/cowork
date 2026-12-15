@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -861,6 +861,33 @@ describe('the restorable list', () => {
   });
 });
 
+describe("a tray send's hosted reopen", () => {
+  const reopenBody: TrayReopenRequest = { send_id: 'ts_1', harness_version: '2.1.336', telemetry: 'cowork' };
+  const send = { send_id: 'ts_1', delivered: 'proposed' };
+
+  it("posts the reopen route with the newest launch's seq, and reads the launch and the send it answers", async () => {
+    const fetch = vi.fn(async () => json(200, { launch: relaunched(), send }));
+    expect(await client(fetch).reopen(SESSION, reopenBody, 41)).toEqual({ ok: true, answer: relaunched(), send });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${TARGET.origin}/api/v1/factory/hosted-tabs/${SESSION}/reopen`);
+    expect(init).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Launch-Seq': '41' });
+    expect(JSON.parse(String(init.body))).toEqual(reopenBody);
+  });
+
+  it.each(['not_reopenable', 'reopen_unavailable', 'go_used', 'branch_not_held'] as const)('reads a 409 %s as that refusal', async (code) => {
+    expect(await client(vi.fn(async () => json(409, { detail: code }))).reopen(SESSION, reopenBody, 41))
+      .toEqual({ ok: false, no: { kind: 'refused', code, status: 409 } });
+  });
+
+  it('reads an answer with no launch, or a launch for another session, as unanswered', async () => {
+    const unreadable = { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } };
+    expect(await client(vi.fn(async () => json(200, relaunched()))).reopen(SESSION, reopenBody, 41)).toEqual(unreadable);
+    expect(await client(vi.fn(async () => json(200, { launch: relaunched({ session_id: '00000000-0000-4000-8000-000000000000' }), send })))
+      .reopen(SESSION, reopenBody, 41)).toEqual(unreadable);
+  });
+});
+
 describe('the relaunch', () => {
   it('finishes a managed sideload bundle with bare references, before returning its rewritten files', async () => {
     const first = relaunched({ plugin_skills_next: 1, sideload_locked: true });
@@ -944,7 +971,7 @@ describe('the relaunch', () => {
   });
 
   it.each([
-    [409, { detail: 'go_used' }],
+    [409, { detail: 'not_a_refusal' }],
     [404, { detail: 'Not Found' }],
     [403, { detail: 'app_secret_required' }],
     [422, { detail: [{ loc: ['body', 'intent'] }] }],
