@@ -74,6 +74,23 @@ it('uses complete Spanish sentences when the recipient is the user', async () =>
   }
 });
 
+it('dates a to-do and a message as every Factory date reads, with the full date and time for the row\'s hover', () => {
+  /* A Friday evening, three days after both were made. */
+  const now = Date.parse('2026-12-04T22:41:00Z');
+  const todo: FactoryWorkItemHit = { ...item, item_type: 'todo', state: 'draft' };
+  const reminded: FactoryWorkItemHit = { ...todo, id: 'reminded', title: 'Later', snoozed_until: '2026-12-10T00:00:00Z' };
+  const [todoRow, remindedRow, messageRow] = searchGroups([todo, reminded, message], i18n.getFixedT('en', 'factory'), 'en', undefined, now)
+    .flatMap(group => group.items);
+  const full = /^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/;
+  expect(todoRow.subtitle).toBe('To-do · added Tue, Dec 1');
+  expect(todoRow.dateHover).toMatch(full);
+  expect(messageRow.subtitle).toBe('Message · Tue, Dec 1');
+  expect(messageRow.dateHover).toMatch(full);
+  /* A reminded to-do's subtitle names no day, so its row has no hover. */
+  expect(remindedRow.subtitle).toBe('To-do · Reminded later');
+  expect(remindedRow.dateHover).toBeUndefined();
+});
+
 it('reads a work item hit, which carries no number, and drops the number an older sidecar sends', () => {
   const read = [{ ...item, project_id: null, project_name: null }];
   expect(parseFactorySearchResponse({ results: [item] }).results).toEqual(read);

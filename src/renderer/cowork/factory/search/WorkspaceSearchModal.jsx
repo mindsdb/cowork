@@ -53,7 +53,7 @@ function FactorySearchModal({ open, onClose, openView, models, searchStore }) {
           </>} />
         <CommandList>{group => (
           <CommandGroup key={group.key} items={group.items} label={group.label}>{hit => (
-            <CommandItem key={hit.type + '-' + hit.id} value={hit} onClick={() => choose(hit)}>
+            <CommandItem key={hit.type + '-' + hit.id} value={hit} title={hit.dateHover} onClick={() => choose(hit)}>
               <span className="inline-flex shrink-0 text-ink-3"><Icon of={hit.item_type === 'todo' ? Circle : glyphs[hit.type]} size={16} /></span>
               <span className="flex flex-col min-w-0 flex-1">
                 <span className="truncate text-[13.5px] font-medium text-ink">{highlightTitle(hit.title, query)}</span>

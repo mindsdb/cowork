@@ -59,6 +59,10 @@ const WRITERS: WriterCase[] = [
     writer: 'another save of yours', actor: { kind: 'user', id: 'owner' },
     line: 'Merge stopped: you and another save of yours changed the same lines. Each clash is marked.',
   },
+  {
+    writer: 'Auto', actor: { kind: 'auto', id: null },
+    line: 'Merge stopped: you and Auto changed the same lines. Each clash is marked.',
+  },
 ];
 
 it.each(WRITERS)('says Merge stopped on a clash with $writer', ({ actor, line }) => {

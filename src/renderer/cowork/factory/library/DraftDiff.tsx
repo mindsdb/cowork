@@ -38,7 +38,8 @@ export function DraftDiff({ draft, theirs, agent, writerSessionId, clashes, onCl
   }), [clashes]);
   function stoppedLine(): string {
     switch (theirs.actor.kind) {
-      case 'session': return t('edit.clash.session', { writer: labels.who(theirs) });
+      case 'session':
+      case 'auto': return t('edit.clash.session', { writer: labels.who(theirs) });
       case 'external': return t('edit.clash.external');
       case 'user': return t('edit.clash.user');
     }

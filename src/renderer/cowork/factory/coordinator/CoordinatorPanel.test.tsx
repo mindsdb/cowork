@@ -58,6 +58,8 @@ const running: FactoryCoordinator = {
   ...none, coordinator: { session_id: 'coord-1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-04T11:00:00Z', launch_seq: 2, harness: 'claude_code' },
 };
 const reply = { id: 'm1', sender: 'alpha coordinator', subject: 'Review queue', body: 'Two items wait on review.', sent_at: '2026-12-04T11:05:00Z' };
+/* The clock time on the test runner's clock, since its time zone varies: "6:05 AM". */
+const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 const started: FactoryCoordinatorStart = {
   ask_id: 'a1', flow_agent: 'review', work_item_id: '00000012-0000-4000-8000-000000000012', work_item_title: 'Add retry to the sync job', started_at: '2026-12-04T11:04:00Z',
 };
@@ -702,10 +704,10 @@ describe('with a running coordinator', () => {
     expect(within(second).getByText('Review queue')).toBeVisible();
     expect(within(second).getByText('Two items wait on review.')).toBeVisible();
     expect(within(second).getByText('Coordinator')).toBeVisible();
-    /* The time element holds the time alone, after the sender's name. */
+    /* The time element holds the time alone, after the sender's name, as the full date and time every Factory hover shows. */
     const time = second.querySelector('time')!;
     expect(time).toHaveAttribute('dateTime', reply.sent_at);
-    expect(time.textContent).not.toContain('alpha coordinator');
+    expect(time.textContent).toMatch(new RegExp(`^Friday, December 4, 2026(?:,| at) ${clock(reply.sent_at)}$`));
     expect(within(second).getByTitle('alpha coordinator · ' + time.textContent)).toBeVisible();
     expect(second.querySelector('.sr-only')?.textContent?.trim()).toBe('alpha coordinator ' + time.textContent);
     expect(screen.queryByText('No messages yet.')).toBeNull();

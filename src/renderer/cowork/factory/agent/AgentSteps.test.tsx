@@ -1,14 +1,21 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentLocale } from '../../../lib/i18n';
-import { ask, minutesAgo, workItemUuid } from '../inbox/inboxFixtures';
+import { ask, minutesAgo, NOW, workItemUuid } from '../inbox/inboxFixtures';
 import { clockTime } from '../inbox/inboxLabels';
 import { AgentSteps } from './AgentSteps';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const NONE = { waitingAsk: undefined, signedOffAt: null };
 const steps = () => screen.getAllByRole('listitem');
+
+/* The clock reads the fixtures' NOW, so a sign-off minutesAgo(4) was today. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
 
 describe("the agent page's steps", () => {
   it('shows the steps it is given, in their order, with a check on each done step and the mark on the current one', () => {
@@ -22,9 +29,9 @@ describe("the agent page's steps", () => {
     const at = minutesAgo(4);
     render(<AgentSteps steps={['plan', 'code', 'sign_off']} current="sign_off" signOff={{ waitingAsk: undefined, signedOffAt: at }}
       onOpenAsk={vi.fn()} />);
-    const chip = screen.getByText('Signed off ' + clockTime(at, currentLocale()));
+    const chip = screen.getByText('Signed off today, ' + clockTime(at, currentLocale()));
     expect(chip).toHaveAttribute('data-complete');
-    expect(chip).toHaveAttribute('title', new Date(at).toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }));
+    expect(chip).toHaveAttribute('title', new Date(at).toLocaleString(currentLocale(), { dateStyle: 'full', timeStyle: 'short' }));
     expect(chip.closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -33,7 +40,7 @@ describe("the agent page's steps", () => {
     const at = minutesAgo(4);
     render(<AgentSteps steps={['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']} current="ask_for_reviews"
       signOff={{ waitingAsk: undefined, signedOffAt: at }} onOpenAsk={vi.fn()} />);
-    expect(screen.getByText('Signed off ' + clockTime(at, currentLocale()))).toHaveAttribute('data-complete');
+    expect(screen.getByText('Signed off today, ' + clockTime(at, currentLocale()))).toHaveAttribute('data-complete');
     expect(steps()[3]).toHaveAttribute('aria-current', 'step');
   });
 

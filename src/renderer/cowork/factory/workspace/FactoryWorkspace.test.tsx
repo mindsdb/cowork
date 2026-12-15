@@ -99,7 +99,9 @@ describe('FactoryWorkspace', () => {
     expect(within(panel).queryByText('Mode switch')).toBeNull();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', { name: 'Split to the right' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Split view' })).toBeEnabled();
+    /* Two columns, where the Details toggle draws an info icon. */
+    expect(screen.getByRole('button', { name: 'Split view' }).querySelector('svg.lucide-columns-2')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /Start work/ })).toBeNull();
   });
 
@@ -220,7 +222,7 @@ describe('FactoryWorkspace', () => {
     press(document.body, '\\');
     expect(breadcrumbs()).toHaveLength(2);
     expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
-    expect(screen.queryByRole('button', { name: 'Split to the right' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
     press(screen.getByRole('textbox', { name: 'inbox' }), '2');
     expect(breadcrumbs()[1]).toHaveTextContent('Agents');
     expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
@@ -511,7 +513,7 @@ describe('FactoryWorkspace', () => {
     }
   });
 
-  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work and Split to the right', async () => {
+  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work and Split view', async () => {
     vi.useFakeTimers();
     try {
       render(<Workspace />);
@@ -526,19 +528,19 @@ describe('FactoryWorkspace', () => {
       const menu = screen.getByRole('menu', { name: 'Inbox options' });
       expect(more).toHaveAttribute('aria-expanded', 'true');
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, '')))
-        .toEqual(['Start work', 'Split to the right']);
+        .toEqual(['Start work', 'Split view']);
       /* Escape closes the menu and leaves the Inbox in view. */
       fireEvent.keyDown(menu, { key: 'Escape' });
       act(() => { vi.runOnlyPendingTimers(); });
       expect(screen.queryByRole('menu')).toBeNull();
       expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
-      /* Split to the right opens the second pane; with it open, the item is off. */
+      /* Split view opens the second pane; with it open, the item is off. */
       fireEvent.click(more);
-      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split to the right/ }));
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split view/ }));
       act(() => { vi.runOnlyPendingTimers(); });
       expect(breadcrumbs()).toHaveLength(2);
       fireEvent.click(within(breadcrumbs()[0]).getByRole('button', { name: 'Inbox options' }));
-      expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split to the right/ })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split view/ })).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Start work/ }));
       act(() => { vi.runOnlyPendingTimers(); });
       expect(breadcrumbs().some(crumb => /Start work/.test(crumb.textContent ?? ''))).toBe(true);
@@ -552,7 +554,7 @@ describe('FactoryWorkspace', () => {
     fireEvent.click(screen.getByText('Open inbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Inbox options' }));
     expect(within(screen.getByRole('menu', { name: 'Inbox options' })).getAllByRole('menuitem')
-      .map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, ''))).toEqual(['Split to the right']);
+      .map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, ''))).toEqual(['Split view']);
   });
 
   it('draws no Inbox glyph or "Inbox options" on Welcome, a work item\'s page or the Agents list', () => {

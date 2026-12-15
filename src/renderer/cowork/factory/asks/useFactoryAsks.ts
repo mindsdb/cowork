@@ -102,16 +102,42 @@ export class AskAnswerRefused extends Error {
   }
 }
 
+/* The answer path sent nothing: the window's view of the store is changing,
+   or a Start of the ask already runs. Nothing reached the sidecar, so the
+   same answer may go again later. */
+export class AnswerNotSent extends Error {}
+
+/* The sidecar refused a Start's answer with a 409, so it recorded no go for
+   this answer. `bodyReason` is the body's reason as sent, such as
+   `ask_closed`, or Auto's `auto_declined` (AUTO_DECLINED), or null when the
+   body names none. The message is the status, and a card shows its own
+   failure for it. */
+export class StartAnswerRefused extends Error {
+  constructor(readonly status: number, readonly bodyReason: string | null) {
+    super(String(status));
+  }
+}
+
+/* The sidecar refused a Start's answer with 409 `go_changed`, so it recorded
+   no go for it: its go no longer holds, such as an engine pick whose Code
+   Project's mode changed since the card showed it. The card says so in its
+   words. */
+export class StartGoChanged extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('startBox.proposalChanged'));
+  }
+}
+
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
     throws an Error whose message is the body's reason or detail. A refused
     change card answer throws AskAnswerRefused, whose `bodyReason` is
     CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
-    worktree, or because its go no longer holds, throws a StartRequestError in
-    the card's words. Any other 409 to a Start throws an Error whose message is
-    the status. A Codex tab's Start whose start line Codex would run as a
-    shell command throws a StartRequestError asking for an edit. Every other
-    refusal throws AskAnswerRefused. */
+    worktree throws a StartRequestError in the card's words, and one whose go
+    no longer holds throws StartGoChanged. Any other 409 to a Start throws
+    StartAnswerRefused with the body's reason. A Codex tab's Start whose start
+    line Codex would run as a shell command throws a StartRequestError asking
+    for an edit. Every other refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
@@ -133,8 +159,9 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
       if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
       if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
-      if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
-      throw new Error(String(response.status));
+      if (reason === 'go_changed') throw new StartGoChanged();
+      const bodyReason = body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null;
+      throw new StartAnswerRefused(response.status, bodyReason);
     }
     const body: Record<string, unknown> | null = readRefusalObject(text);
     /* The card refuses such a line first (isRefusedCodexStartLine), so this
@@ -196,9 +223,14 @@ export async function postFirstStartAnswer(
     signal.throwIfAborted();
     if (error instanceof StartRequestError) throw error;
     // A lost response can follow a committed answer. Recover only the exact
-    // opening and model controls this click submitted.
+    // opening and model controls this click submitted. Auto's Start sends no
+    // start line, so the sidecar records the proposal's own for it, and only
+    // a line the body carries is compared.
+    // A refusal rethrown below (StartAnswerRefused) means the sidecar holds
+    // no go of this Start: the opening still waits, or another Start answered
+    // it first, as the user's own click while Auto's Start was on its way.
     const actual = later ? await readLaunchOpening(workItemId, signal, askId) : await readFirstStart(workItemId, signal);
-    if (later && (!actual || !('start_line' in actual) || actual.start_line !== body.start_line)) throw error;
+    if (later && (!actual || !('start_line' in actual) || (body.start_line !== undefined && actual.start_line !== body.start_line))) throw error;
     if (actual?.ask_id === askId && actual.opened_seq === body.opened_seq && actual.state !== 'open' && samePick(actual.pick, body.pick)) {
       if (actual.state === 'approved' && actual.session_id) throw new StartRequestError(sharedTranslator('factory')('startBox.preparing'));
       return { ask_id: askId, state: 'answered' };
@@ -252,6 +284,8 @@ interface AskClose {
   opened_seq: number | null;
   state: AskState;
   decision: string | null;
+  /** Who answered an answered ask: the user, or Auto. */
+  answered_in: FactoryAsk['answered_in'];
   reason: string | undefined;
   /** The label a notification gained while this window was offline. */
   display: { kind: AskKind; summary: string } | null;
@@ -269,6 +303,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
     state: kind === 'ask.withdrawn' ? 'withdrawn' : kind === 'ask.expired' ? 'expired'
       : data.answered_in === 'tab' ? 'answered_in_tab' : 'answered',
     decision: typeof data.decision === 'string' ? data.decision : null,
+    answered_in: kind !== 'ask.answered' ? null : data.answered_in === 'tab' ? 'tab' : data.answered_in === 'auto' ? 'auto' : 'inbox',
     reason: typeof data.reason === 'string' ? data.reason : undefined,
     display: isAskKind(data.display_kind) && typeof data.display_summary === 'string'
       ? { kind: data.display_kind, summary: data.display_summary } : null,
@@ -516,7 +551,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
           ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
       }).concat(Array.from(terminal.values(), ask => {
-        const untypedNote = readUntypedNote(store.key, epoch, askProjectionKey(ask));
+        const kept = readUntypedNote(store.key, epoch, askProjectionKey(ask));
+        /* A closed plan shows no input of a failed approval that would
+           restart its agent: where the sidecar took the approval, the
+           restart types the input after the go's line. */
+        const untypedNote = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart ? undefined : kept;
         return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
       })));
     }
@@ -649,7 +688,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             announcements.delete(rowKey);
             /* A notification can gain its definitive label while this window is offline. */
             const display = close.display && { ...close.display, grant: previous.kind === close.display.kind ? previous.grant : null };
-            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision,
+            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision, answered_in: close.answered_in,
               withdrawal_reason: close.reason, closed_at: close.closed_at });
             show();
           }
@@ -873,10 +912,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     const epoch = answerEpoch.current;
-    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new Error('Factory store changed');
-    if (!synchronized.current) throw new Error('Factory is reconnecting');
+    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new AnswerNotSent('Factory store changed');
+    if (!synchronized.current) throw new AnswerNotSent('Factory is reconnecting');
     if (sending.current.has(askId)) {
-      if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
+      if ('decision' in body && body.decision === 'start') throw new AnswerNotSent('Launch already in progress');
       return;
     }
     sending.current.add(askId);
@@ -927,11 +966,18 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         /* The sidecar took this answer, so a note that an earlier refused or
            failed Approve plan kept no longer holds. */
         dropUntypedNote(plan);
+        if (!opening?.session_id) return;
+        /* An approval that saved new picks held the agent in plan mode, and
+           its process ends for a start again on them. The sidecar keeps the
+           input and hands it to that start, which types it after the go's
+           line (HeldPlanGo.note), so nothing types into the process that
+           ends. The agent's row starts the restart (usePlanRestarts). */
+        if (result.restart) return;
         /* The hook's allow that ends a Claude Code agent's plan mode carries
            no words, so the input added to Approve plan types into the
            agent's Terminal after the receipt, as the user's own words. A
            queued send types once the agent can take it. */
-        if (opening?.session_id && planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
+        if (planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
       };
       if (activeAnswerSignal.current !== signal) {
         if (result.ask_id === askId) await typePlan();
@@ -969,10 +1015,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          typed none of its input: the plan's note keeps the words, also after
          this view unmounted and aborted the POST. An abort for a restore
          comes after resetUntypedNotes started the store's notes over, so
-         keepUntypedNote refuses that note. */
+         keepUntypedNote refuses that note. A failed approval that would
+         restart the agent keeps them only for the plan's field (`restart`):
+         where the sidecar took it, the restart types them after the go's
+         line (HeldPlanGo.note), so nothing asks the user to type them. */
       if (plan && planNote) {
+        const restart = 'restart' in body && body.restart !== undefined;
         keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
-          ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed' } });
+          ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed', ...(restart && { restart: true as const }) } });
       }
       throw error;
     } finally {

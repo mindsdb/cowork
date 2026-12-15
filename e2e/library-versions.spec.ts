@@ -35,6 +35,17 @@ async function tintedRuns(rows: Locator): Promise<number> {
   return tinted.filter((on, index) => on && !tinted[index - 1]).length;
 }
 
+/* The text column takes a wide pane, and the Activity list keeps its 640 px
+   maximum beside it. */
+test('keeps the Activity list at 640 px at most in a wide pane', async ({ page }) => {
+  await page.setViewportSize({ width: 3493, height: 900 });
+  await page.goto('/?versions=1');
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const list = page.getByRole('tabpanel', { name: 'Activity' }).locator('ol').first();
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  expect((await list.boundingBox())!.width).toBe(640);
+});
+
 test('compares an older version with the head as one change per edited paragraph, in the reader’s place under Activity', async ({ page }) => {
   await page.goto('/?versions=1');
   const reader = page.locator('.library-reader');

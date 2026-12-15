@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import { SIGN_OFF_LINE, type QueuedText, type ReturnedText, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
@@ -108,7 +108,7 @@ vi.mock('./AgentTerminal', async () => {
 import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
-import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -478,6 +478,15 @@ describe('an agent in the workspace', () => {
     const both = inboxWith(snapshot({ work_items: [{ ...item, session_ids: [AGENT.sessionId, 'newer-build'] }], sessions: [agentRow, newer] }));
     render(<FactoryAgentTab {...props} inbox={both} receipt={AGENT} />);
     expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
+  it("lists no Picks step, and shows a stored picks step as the agent's first step", async () => {
+    launch.agents.mockResolvedValue([AGENT]);
+    const stored = inboxWith(snapshot({ work_items: [{ ...item, agent_step: 'picks' }], sessions: [agentRow] }));
+    render(<FactoryAgentTab {...props} inbox={stored} receipt={AGENT} />);
+    const row = screen.getByText('Plan').closest('ol') as HTMLElement;
+    expect(within(row).getAllByRole('listitem').map(step => step.textContent)).toEqual(['Plan', 'Code', 'Your sign-off']);
+    expect(screen.getByText('Plan').closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
   it('opens on Terminal when sent there, shows its work-item position and steps, and replays its terminal', async () => {
@@ -1076,7 +1085,9 @@ describe('a restored agent tab', () => {
     expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
     expect(screen.queryByText('This agent’s Terminal is unavailable.')).toBeNull();
     expect(launch.agents).toHaveBeenCalledTimes(2);
-    expect(launch.relaunched.size).toBe(0);
+    /* The restore's listeners left. The one that stays is the running tab's,
+       for a change to what its page shows. */
+    expect(launch.relaunched.size).toBe(1);
     expect(launch.data.size).toBe(0);
   });
 
@@ -1608,6 +1619,44 @@ describe("the Terminal's lines", () => {
     expect(hint()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
   });
+
+  const GO = 'Your plan has the go. Go on to Code.\n\nKeep the old flag.';
+  const untypedGo = () => screen.queryByText('Cowork started Build again with the go on its plan, but didn’t type the go into its Terminal. '
+    + 'If Build still waits at its prompt, paste this line there.');
+  const relaunched = (sessionId: string) => act(async () => {
+    for (const listener of [...launch.relaunched]) listener(sessionId);
+  });
+
+  it("show a plan's go that Cowork didn't type into the running launch, with Copy, once main says so, until the next launch", async () => {
+    await shown({ ...AGENT, launchSeq: 2, untypedPlanGo: null });
+    expect(untypedGo()).toBeNull();
+    const reads = launch.agents.mock.calls.length;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2, untypedPlanGo: GO }]);
+    /* Another agent's change reads nothing. */
+    await relaunched(OTHER.sessionId);
+    expect(launch.agents).toHaveBeenCalledTimes(reads);
+    await relaunched(AGENT.sessionId);
+    const note = await waitFor(() => untypedGo()!);
+    expect(note).toHaveClass('factory-agent__note');
+    const block = note.parentElement!;
+    expect(within(block).getByText((_, node) => node?.tagName === 'PRE' && node.textContent === GO)).toBeVisible();
+    expect(within(block).getByRole('button', { name: 'Copy' })).toBeVisible();
+    expect(block.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The agent's next launch carries no untyped go. */
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, untypedPlanGo: null }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(untypedGo()).toBeNull());
+  });
+
+  it.each([
+    ['an agent whose go typed', { ...AGENT, untypedPlanGo: null }],
+    ['an agent whose process exited', { ...AGENT, untypedPlanGo: GO, running: false, exitCode: 1 }],
+    ['an agent started by a go', AGENT],
+  ])("show no untyped plan's go for %s", async (_, next) => {
+    await shown(next);
+    expect(untypedGo()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+  });
 });
 
 describe("a Codex tab's trust step that stopped before Cowork restarted", () => {
@@ -1901,7 +1950,13 @@ describe("an agent's sign-off on its page", () => {
   const atSignOff: InboxWorkItem = { ...item, flow_step: 'review', agent_step: 'sign_off' };
   const idleReview: InboxAgent = { ...agentRow, name: 'review-12', flow_agent: 'review', state: 'idle', group: 'idle', line_code: 'idle' };
   const signedAt = minutesAgo(4);
-  const signedLabel = () => 'Signed off ' + clockTime(signedAt, currentLocale());
+  const signedLabel = () => 'Signed off today, ' + clockTime(signedAt, currentLocale());
+  /* The clock reads the fixtures' NOW, so the sign-off at `signedAt` was today. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
 
   /* Review's sign-off ask, answered Sign off at `signedAt`, as the events route gives it. */
   function signedOff(sessionId = AGENT.sessionId): WorkItemEvent[] {
@@ -1934,7 +1989,7 @@ describe("an agent's sign-off on its page", () => {
     historyEvents = signedOff();
     const view = renderPage(idleReview);
     const card = await screen.findByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off today, ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
     expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
     expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
     const go = within(card).getByRole('button', { name: 'Continue' });

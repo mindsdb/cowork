@@ -21,8 +21,9 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { codingApi, codingErrorCode } from '../../code/api';
-import { clockTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
+import { useNow } from '../inbox/useNow';
 import { continueDue } from '../inbox/workItemControlView';
 import { sendFootText } from '../queue/queueModel';
 import { useSendQueueStore } from '../queue/sendQueueStore';
@@ -46,6 +47,7 @@ export function ContinueCard({ agent, name, step, signOff, running }: {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const queue = useSendQueueStore();
+  const now = useNow();
   const due = running && continueDue(signOff.events, agent, step, signOff.openAsks);
   const engine = agent.harness === 'codex_engine';
   /* An engine writer's turn uses its branch's folder, so Continue waits
@@ -95,14 +97,16 @@ export function ContinueCard({ agent, name, step, signOff, running }: {
     }
   }
 
-  const time = clockTime(signOff.signedOffAt, currentLocale());
-  const head = t('agent.continue.head', { time, agent: name });
+  const locale = currentLocale();
+  const head = t('agent.continue.head', { time: dayLabel(signOff.signedOffAt, now, locale), agent: name });
+  /* The head's hover holds the whole line, which can end in an ellipsis, and the sign-off's full date and time. */
+  const headTitle = `${head}\n${dateTitle(signOff.signedOffAt, locale)}`;
   const line = t('agent.continue.line', { agent: name });
   return <div className="factory-agent-continue">
     <div role="group" aria-label={t('agent.continue.label', { agent: name })} className="factory-ask-rows__list factory-wi-start">
       <div className="factory-ask-row">
         <p className="factory-wi-start__text">
-          <span className="factory-wi-start__head" title={head}>{head}</span>
+          <span className="factory-wi-start__head" title={headTitle}>{head}</span>
           <span className="factory-wi-start__line" title={line}>{line}</span>
         </p>
         <Button size="sm" variant="primary" disabled={sending || sentIn === agent.state_since || !mayWrite}
