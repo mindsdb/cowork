@@ -394,12 +394,18 @@ function Description({
     const buttonClass = 'rounded-sm border-0 bg-transparent p-0 text-inherit underline-offset-2 enabled:cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
     const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
     /* A filled editor needs every box from here to it to be a flex column
-       that takes the height left, as the Library page's own editor does. */
+       that takes the height left, as the Library page's own editor does. Its
+       box keeps 8rem, so a short Description's editor in a page that is one
+       column, where the card is as tall as its contents, is still a box to
+       write in. */
     const fills = fill && edit !== null;
+    /* In a host's card the caption sits 10px under the text and under the
+       editor alike, as the Edit board draws it. */
+    const captionGap = frame ? 'gap-2.5' : 'gap-1.5';
     return <div role="presentation" className={fills ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-3' : 'flex min-w-0 flex-col gap-3'}
       onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})}>
-      <div className={fills ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-1.5' : 'grid min-w-0 flex-1 content-start gap-1.5'}>
+      <div className={(fills ? 'flex min-h-0 min-w-0 flex-1 flex-col ' : 'grid min-w-0 flex-1 content-start ') + captionGap}>
         <div role="presentation" className={fills ? 'flex min-h-0 flex-1 flex-col' : undefined} onClick={edit ? undefined : clickBox}>
           <section ref={box} tabIndex={-1} aria-labelledby={headingId}
             className={(fills ? 'flex min-h-0 flex-1 flex-col ' : 'grid ')
@@ -412,7 +418,7 @@ function Description({
             {edit ? <>
               {edit.statusText}
               <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
-              <div className={diff ? 'hidden' : fills ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
               ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />

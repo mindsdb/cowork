@@ -73,6 +73,13 @@ export function dayTitle(at: string, locale: string): string {
   return new Date(at).toLocaleDateString(locale, { dateStyle: 'full' });
 }
 
+/* Whether an agent waits on something other than the user: an idle one that
+   waits outside Cowork, as for CI, or one at a usage limit, which does
+   nothing until the limit resets. Both read "Waiting". */
+export function waitsElsewhere(agent: Pick<InboxAgent, 'state' | 'group'>): boolean {
+  return agent.group !== 'needs_you' && (agent.state === 'waiting_outside' || agent.state === 'limit_reached');
+}
+
 /* The local calendar date of `now`, as a due date is written: "2026-12-04". */
 export function calendarDate(now: number): string {
   const day = new Date(now);

@@ -11,18 +11,20 @@
 import {
   LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
-import { agentStep } from '../../../../shared/factory-worktree';
-import { shownStep } from '../agentSteps';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
 import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
+import { writerOpenAsk } from '../library/trayModel';
 import type { WorkItem } from '../workItems';
 import { dotState, type DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
-  AGENT_GROUPS, BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry, type SessionCost,
+  AGENT_GROUPS, BLOCKING_ASK_KINDS, INACTIVE_SESSION_STATES, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
+  type InboxSnapshot, type SessionCost,
 } from './inboxModel';
+import { waitsElsewhere } from './inboxLabels';
 import type { SegmentState } from './progress';
+import { openedHandoff } from './handoffEvents';
 import { signedOffAt } from './workItemControlView';
 
 /* The dot each group's bar shows. The sidecar files only `done` under
@@ -39,19 +41,21 @@ const GROUP_TIMES: Readonly<Record<AgentGroup, PartTimeKind>> = {
   needs_you: 'waiting', working: 'running', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
-/* The words an agent's row reads in its state column (WI-Linear-a6):
-   "Waiting on you" while it waits on the user, "Working" while a turn runs,
-   "Signed off 2:16 PM" once the user signed it off, and otherwise Idle,
-   Stopped, Failed or Done. */
+/* What an agent's row reads in its state column (WI-Linear-a6), first match
+   first: `waiting` ("Waiting on you") while the agent waits on the user,
+   `waiting_elsewhere` ("Waiting") while it waits outside Cowork or at a
+   usage limit, `working` while a turn runs, then `failed` and `stopped`,
+   then `signed_off` ("Signed off 2:16 PM") once the user signed it off, and
+   otherwise `done` or `idle`. Before the work item's history has loaded,
+   whether the user signed the agent off is not known, so a row that would
+   read Done, Idle or Signed off reads `unknown`, with no words. */
 export type AgentRowState =
-  | { kind: 'waiting' | 'working' | 'idle' | 'stopped' | 'failed' | 'done' }
+  | { kind: 'waiting' | 'waiting_elsewhere' | 'working' | 'failed' | 'stopped' | 'done' | 'idle' | 'unknown' }
   | { kind: 'signed_off'; at: string };
 
 export interface AgentRowView {
   agent: InboxAgent;
   dot: DotState;
-  /* The agent's current step, such as `plan`, or null. */
-  step: string | null;
   state: AgentRowState;
   /* Its open asks that wait on the user. */
   asks: number;
@@ -88,39 +92,50 @@ export function creatorAgent(item: Pick<WorkItem, 'origin'>, sessions: readonly 
 }
 
 /* The open asks of `agent` that wait on the user, from every open ask the
-   snapshot holds. */
+   snapshot holds: the count its chip shows. */
 export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): number {
   return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
 }
 
-/* A row's state words: waiting while the agent has an open ask or sits in
-   Needs you, working while a turn runs, then the user's sign-off with its
-   time (signedOffAt), then the agent's group. */
-export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | 'group'>, asks: number,
-  events: readonly WorkItemEvent[]): AgentRowState {
-  if (asks > 0 || agent.group === 'needs_you') return { kind: 'waiting' };
+/* A row's state (AgentRowState). `holds`: an open ask holds the agent on
+   the user, by the sidecar's own rule (writerOpenAsk), which leaves out a
+   hand-off's next-agent card, an ended card, a request to end and a Library
+   page's question. As in the sidecar, an open ask holds no agent in an
+   inactive state (INACTIVE_SESSION_STATES), such as a Start work that ended
+   with its draft's sign-off still open. `events`: the work item's history,
+   or null before it has loaded. */
+export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | 'group'>, holds: boolean,
+  events: readonly WorkItemEvent[] | null): AgentRowState {
+  const held = holds && !(agent.state !== null && INACTIVE_SESSION_STATES.has(agent.state));
+  if (held || agent.group === 'needs_you') return { kind: 'waiting' };
+  if (waitsElsewhere(agent)) return { kind: 'waiting_elsewhere' };
   if (agent.group === 'working') return { kind: 'working' };
+  if (agent.state === 'failed') return { kind: 'failed' };
+  if (agent.group === 'stopped') return { kind: 'stopped' };
+  if (events === null) return { kind: 'unknown' };
   const at = signedOffAt(events, agent.session_id);
   if (at) return { kind: 'signed_off', at };
-  if (agent.state === 'failed') return { kind: 'failed' };
-  return { kind: agent.group === 'ended' ? 'done' : agent.group };
+  return { kind: agent.group === 'ended' ? 'done' : 'idle' };
 }
 
 /* One group per state that has agents, each sorted as the Agents list sorts
    it (GROUP_ORDER), so Done lists the latest end first. The agents' pages
-   show once, in the Findings card (workItemFindings), never under an agent. */
-export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: readonly FactoryAsk[],
-  events: readonly WorkItemEvent[]): AgentGroupView[] {
+   show once, in the Findings card (workItemFindings), never under an agent.
+   `events` is the work item's history, or null before it has loaded. */
+export function agentGroups(entry: Pick<InboxEntry, 'agents'>, snapshot: InboxSnapshot | null,
+  events: readonly WorkItemEvent[] | null): AgentGroupView[] {
+  const asks = snapshot?.open_asks ?? [];
   return AGENT_GROUPS.flatMap(group => {
     const rows = entry.agents.filter(agent => agent.group === group).sort(GROUP_ORDER[group]).map((agent): AgentRowView => {
-      const count = agentAskCount(asks, agent);
+      const state = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
       return {
         agent,
         dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
-        step: shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent)),
-        state: agentRowState(agent, count, events),
-        asks: count,
-        time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],
+        state,
+        asks: agentAskCount(asks, agent),
+        /* A row that waits elsewhere says how long it has waited, as its
+           state word does, whichever group the sidecar files it in. */
+        time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' ? 'waiting' : GROUP_TIMES[group],
       };
     });
     return rows.length ? [{ group, dot: GROUP_DOTS[group], rows }] : [];
@@ -247,7 +262,7 @@ export type ActivityEntry =
   /* A comment the user wrote on the work item while it was a to-do, which
      names no page and no writer (workItemComments). */
   | { type: 'todoComment'; key: string; at: string; comment: WorkItemComment }
-  | { type: 'finding'; key: string; at: string; page: PageSummary; agent: InboxAgent | undefined }
+  | { type: 'finding'; key: string; at: string; page: PageSummary; agent: EntryAgent | undefined }
   | { type: 'description'; key: string; at: string; version: PageVersion; agent: EntryAgent | undefined; added: string | null }
   | { type: 'created'; key: string; at: string; agent: InboxAgent | undefined };
 
@@ -295,30 +310,6 @@ function endedSession(event: WorkItemEvent): string | null {
   const reason = stringField(event.data, 'reason') ?? '';
   if (NOT_AN_END.has(reason) || (event.source === 'launcher' && isOneOf(LAUNCH_FAILED_REASONS, reason))) return null;
   return event.session_id;
-}
-
-/* The hand-off an `ask.opened` event's ask carries (Handoff in cowork-server's
-   cowork/factory/ask_records.py). */
-export interface OpenedHandoff {
-  /* The agent whose hand-off it is: the ask's session. */
-  session: string | null;
-  /* `next`, `sign_off`, `plan`, `final`, or `ended` for the card of an
-     agent that ended without a hand-off. */
-  kind: string;
-  /* On a run again's next-agent ask, the session it runs again. */
-  redoOf: string | null;
-}
-
-/** The hand-off an event opens, or null for an event that opens no hand-off ask. */
-export function openedHandoff(event: WorkItemEvent): OpenedHandoff | null {
-  if (event.kind !== 'ask.opened') return null;
-  const handoff = event.data.handoff;
-  if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) return null;
-  const fields = handoff as Readonly<Record<string, unknown>>;
-  return {
-    session: event.session_id ?? stringField(event.data, 'session_id'), kind: stringField(fields, 'kind') ?? '',
-    redoOf: stringField(fields, 'redo_of'),
-  };
 }
 
 /* The session an ended hand-off ask names: the agent that ended without one. */
@@ -422,6 +413,23 @@ export function versionAgent(version: PageVersion, agents: ReadonlyMap<string, I
   return name && version.actor_flow_agent ? { name, flow_agent: version.actor_flow_agent } : undefined;
 }
 
+/* The agent that wrote a page: its row when the snapshot lists the session,
+   else the name and flow agent the page recorded. Undefined when the page
+   names no flow agent. The Findings card and the Activity line name the
+   writer by it, so both name it alike. */
+export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_name' | 'writer_flow_agent'>,
+  agents: ReadonlyMap<string, InboxAgent>): EntryAgent | undefined {
+  const row = page.writer_session_id ? agents.get(page.writer_session_id) : undefined;
+  if (row) return row;
+  const flowAgent = page.writer_flow_agent;
+  return flowAgent ? { name: page.writer_name || flowAgent, flow_agent: flowAgent } : undefined;
+}
+
+/* Whether a click or a key opens its page in the other pane: with ⌘ or Ctrl. */
+export function otherPane(event: { metaKey: boolean; ctrlKey: boolean }): boolean {
+  return event.metaKey || event.ctrlKey;
+}
+
 /* The Activity timeline, newest first: the open asks, the agents' launches,
    Stops and ends, the comments, a to-do's included, each finding, each description version an
    agent saved, and the work item's creation, by `creator` when an agent
@@ -457,7 +465,7 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
     }),
     ...past,
     ...findings.map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
-      page, agent: page.writer_session_id ? agents.get(page.writer_session_id) : undefined })),
+      page, agent: pageAgent(page, agents) })),
     ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
       at: version.created_at, version, added: blocks[0] ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },
