@@ -1,15 +1,7 @@
 {
-  "src/main/server-os.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/main/server-process.real-listeners.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/renderer/MobileShellRoot.test.tsx": {
@@ -1017,11 +1009,6 @@
       "count": 1
     }
   },
-  "src/renderer/lib/viewSession.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/renderer/pages/arcade/OnboardingScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -1038,9 +1025,6 @@
   "src/renderer/platform/host.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/renderer/vite.config.ts": {
