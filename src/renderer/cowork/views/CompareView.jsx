@@ -310,7 +310,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
       setHasMore(!!page?.hasMore);
       setLoadError('');
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadFailed'));
+      setLoadError(err?.message || tr('loadFailed'));
     }
   }, []);
 
@@ -327,7 +327,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
         setHasMore(page.hasMore);
       }
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadOlderFailed'));
+      setLoadError(err?.message || tr('loadOlderFailed'));
     } finally {
       setLoadingOlder(false);
     }
@@ -914,7 +914,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     try {
       setComparison(await fetchComparison(comparisonId));
     } catch (err) {
-      setError(err?.message || t('compare.loadOneFailed'));
+      setError(err?.message || tr('loadOneFailed'));
     }
   }, [comparisonId]);
 
@@ -954,7 +954,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         const uploaded = await uploadAttachments(files, { projectName: tasks[label]?.projectName, sessionId: sides[label].conversationId });
         attachmentIds[label] = uploaded.map((a) => a.id).filter(Boolean);
       } catch (err) {
-        setError(err?.message || t('compare.attachFailed'));
+        setError(err?.message || tr('attachFailed'));
         return false;
       }
     }
