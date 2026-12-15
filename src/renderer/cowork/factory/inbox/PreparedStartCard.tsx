@@ -9,15 +9,21 @@
  * as with "Suggest each agent's picks" off, it shows the row with no tag and
  * no line. The user can change any pick.
  *
- * Start sends the go through the Inbox's answer, the next-agent Start every
- * card uses. A kind other than the work item's is set first, which reopens
- * the ask on that kind, and the go goes to the reopened ask.
+ * Start reads what every next-agent Start reads before its go
+ * (useHostedStart): the Project's repositories, the launch checks and the
+ * agent's skill preview, for the kind the card shows. Under the picks, the
+ * card shows each blocker as the next-agent card does (HostedStartNotes),
+ * and Start stays off while one blocks; a warning turns Start into Start
+ * anyway. The go goes through the Inbox's answer, the next-agent Start every
+ * card uses, with the checks it showed. A kind other than the work item's is
+ * set first, which reopens the ask on that kind, and the go goes to the
+ * reopened ask.
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  WORK_KINDS, type FactoryStartPick, type WorkKind,
+  WORK_KINDS, type FactoryStartPick, type MemoryLevel, type WorkKind,
 } from '../../../../shared/factory-contract';
-import type { LaunchResult } from '../../../../shared/factory-launch';
+import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -26,8 +32,10 @@ import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence } from '../asks/types';
 import { suggestedPick, suggestionHolds } from '../start/coordinatorSuggestion';
 import { startBoxPick } from '../start/firstStart';
+import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
-import { startEffortLevels, StartPicks, SuggestedTag, type StartCatalog } from '../start/StartPicks';
+import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, type StartCatalog } from '../start/StartPicks';
+import type { ShownChecks } from '../start/useHostedPreflight';
 import { useStartPrefill } from '../start/useStartPrefill';
 import { patchWorkItem } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
@@ -55,6 +63,13 @@ interface OwnPicks {
   readonly effort?: boolean;
 }
 
+/* The go a kind change waits to send once the ask reopens on that kind. */
+interface HeldGo {
+  readonly afterSeq: number;
+  readonly kind: WorkKind;
+  readonly send: (reopened: FactoryAsk) => void;
+}
+
 export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
@@ -68,12 +83,10 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
   const { t: factory } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   const kindTagId = useId();
+  const agent = writer('writers.start_work');
   const suggestion = item.suggestion ?? null;
   const [own, setOwn] = useState<OwnPicks>({});
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  /* The go a kind change waits to send once the ask reopens on that kind. */
-  const pending = useRef<{ readonly afterSeq: number; readonly kind: WorkKind; readonly pick: FactoryStartPick } | null>(null);
+  const held = useRef<HeldGo | null>(null);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
   const suggestedKind = item.work_kind === null && own.kind === undefined ? suggestion?.work_kind ?? null : null;
   const kind = own.kind !== undefined ? own.kind : item.work_kind ?? suggestedKind;
@@ -95,72 +108,91 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     pick = own.effort && userPick ? { ...suggested, effort: userPick.effort, ultracode: userPick.ultracode } : suggested;
     if (userPick && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')) pick = userPick;
   }
-  const holds = suggestion && rowPick && pick ? suggestionHolds(pick, rowPick, suggestion, levelsFor) : null;
+  /* The checks every next-agent Start reads, for the picks and kind the
+     card shows. Until the kind's row answers, the card shows no picks and
+     Start stays off. */
+  const start = useHostedStart({
+    projectId: item.project_id, flowAgent: 'start_work', workKind: kind, repositories: ask.proposal?.repositories,
+    agentFolder: ask.agent_folder ?? null, pick: pick ?? DEFAULT_START_PICK, modelMeta, ready: live && pick !== null,
+    failureMessage: t('workItemPage.startCard.failed'), onStart: go,
+  });
+  const shownPick = pick && start.shownPick;
+  const holds = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
   const kindTagged = suggestedKind !== null && kind === suggestedKind;
   const suggests = kindTagged || Boolean(holds?.model) || Boolean(holds?.effort);
 
-  async function go(target: FactoryAsk, chosen: FactoryStartPick) {
-    try {
-      const result = await onAnswer(target.ask_id, { decision: 'start', opened_seq: target.opened_seq!, pick: startBoxPick(chosen), memory_level: null });
-      if (result) onOutcome?.(result);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
+  /* The Start useHostedStart sends once the checks allow it: on the ask
+     that reopened on the card's kind when the kind changed, else on this
+     one. */
+  async function go(chosen: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, _action: unknown,
+    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
+    let target = ask;
+    if (kind !== null && kind !== item.work_kind) {
+      const reopened = reopenedAsk(ask.opened_seq!, kind, signal);
+      /* After a failed patch nothing awaits the wait, so its abort at
+         unmount must not surface as an unhandled rejection. */
+      void reopened.catch(() => undefined);
+      try {
+        await patchWorkItem(item.id, { work_kind: kind });
+      } catch (cause) {
+        held.current = null;
+        throw cause;
+      }
+      target = await reopened;
     }
+    const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: startBoxPick(chosen), memory_level: memory };
+    /* The trailing argument goes only when set, as the next-agent card sends it. */
+    const result = await (codexCheckouts ? onAnswer(target.ask_id, body, shownChecks, undefined, undefined, codexCheckouts)
+      : onAnswer(target.ask_id, body, shownChecks));
+    if (!result) return null;
+    onOutcome?.(result);
+    return result;
   }
 
-  async function start() {
-    if (!pick || busy) return;
-    setBusy(true);
-    setFailed(false);
-    if (kind !== null && kind !== item.work_kind) {
-      /* The ask reopens on the kind, and the go waits for it. */
-      try {
-        pending.current = { afterSeq: ask.opened_seq!, kind, pick };
-        await patchWorkItem(item.id, { work_kind: kind });
-      } catch {
-        pending.current = null;
-        setBusy(false);
-        setFailed(true);
-      }
-      return;
-    }
-    await go(ask, pick);
+  /* The ask once it reopens on `kind` after `afterSeq`, or the abort of the
+     card's Start. */
+  function reopenedAsk(afterSeq: number, kind: WorkKind, signal: AbortSignal): Promise<FactoryAsk> {
+    return new Promise((resolve, reject) => {
+      held.current = { afterSeq, kind, send: resolve };
+      signal.addEventListener('abort', () => {
+        held.current = null;
+        reject(signal.reason);
+      }, { once: true });
+    });
   }
 
   /* The ask reopened on the kind the click set: the held go goes to it. */
   const sendHeld = useEffectEvent((target: FactoryAsk) => {
-    const held = pending.current;
-    if (!held || !hasOpeningSequence(target.opened_seq) || target.opened_seq <= held.afterSeq || target.proposal?.work_kind !== held.kind) return;
-    pending.current = null;
-    void go(target, held.pick);
+    const waiting = held.current;
+    if (!waiting || !hasOpeningSequence(target.opened_seq) || target.opened_seq <= waiting.afterSeq || target.proposal?.work_kind !== waiting.kind) return;
+    held.current = null;
+    waiting.send(target);
   });
   useEffect(() => { sendHeld(ask); }, [ask]);
 
   function changePick(next: FactoryStartPick) {
-    if (!pick) return;
+    if (!shownPick) return;
     setOwn(current => ({
       ...current, pick: next,
-      model: current.model || next.model !== pick!.model,
-      effort: current.effort || next.effort !== pick!.effort || next.ultracode !== pick!.ultracode,
+      model: current.model || next.model !== shownPick.model,
+      effort: current.effort || next.effort !== shownPick.effort || next.ultracode !== shownPick.ultracode,
     }));
   }
 
-  return <section className="factory-wi-prepared" aria-label={writer('writers.start_work')}>
+  return <section className="factory-wi-prepared" aria-label={agent}>
     <div className="factory-wi-prepared__head">
       <div className="factory-wi-prepared__title">
-        <h3 className="factory-wi-prepared__name">{writer('writers.start_work')}</h3>
+        <h3 className="factory-wi-prepared__name">{agent}</h3>
         {suggests && suggestion && <p className="factory-wi-prepared__line">
           {factory('handoff.suggests', { agent: suggestion.coordinator_name })}</p>}
       </div>
-      <Button size="sm" variant="primary" disabled={!live || busy || !pick} aria-busy={busy || undefined} onClick={() => { void start(); }}>
-        {t('workItemPage.startCard.start')}
+      <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={start.busy || undefined} onClick={() => { void start.submit(); }}>
+        {start.gate === 'warned' ? factory('launch.startAnyway') : t('workItemPage.startCard.start')}
       </Button>
     </div>
     <div className="factory-wi-prepared__picks">
       <span className="factory-wi-prepared__label" aria-hidden>{t('workItemPage.startCard.kind')}</span>
-      <Select variant="pill" size="sm" showLabel={false} value={kind ?? NO_KIND} disabled={busy}
+      <Select variant="pill" size="sm" showLabel={false} value={kind ?? NO_KIND} disabled={start.busy}
         ariaLabel={factory('startBox.kind')} aria-describedby={kindTagged ? kindTagId : undefined}
         trailing={kindTagged ? <SuggestedTag /> : undefined} menuMinWidth={200} menuLabel={factory('startBox.kind')}
         onValueChange={value => setOwn(current => ({ ...current, kind: value === NO_KIND ? null : CARD_KINDS.find(entry => entry === value) ?? null,
@@ -169,10 +201,11 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
           ...CARD_KINDS.map(entry => ({ value: entry, label: factory('startBox.kindLabels.' + entry) }))]} />
       {kindTagged && <span id={kindTagId} hidden>{factory('startBox.suggested')}</span>}
       <span className="factory-wi-prepared__label factory-wi-prepared__runs-on">{factory('startBox.runsOn')}</span>
-      {pick && <StartPicks agent={writer('writers.start_work')} pick={startBoxPick(pick)} onChange={changePick} supported={claude}
-        engineSupported={engine} disabled={busy} flexibleUltracode models={models} modelMeta={modelMeta}
+      {shownPick && <StartPicks agent={agent} pick={startBoxPick(shownPick)} onChange={changePick} supported={claude}
+        engineSupported={engine} disabled={start.busy} flexibleUltracode={start.flexibleUltracode} models={models} modelMeta={modelMeta}
         coordinatorTags={holds ?? undefined} />}
     </div>
-    {failed && <p role="alert" className="factory-wi-prepared__failed">{t('workItemPage.startCard.failed')}</p>}
+    {/* Empty, and so drawn as nothing, while nothing blocks Start. */}
+    <div className="factory-wi-prepared__notes"><HostedStartNotes start={start} agent={agent} /></div>
   </section>;
 }

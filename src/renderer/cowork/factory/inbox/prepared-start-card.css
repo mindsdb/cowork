@@ -45,8 +45,14 @@
 .factory-wi-prepared__runs-on {
   margin-inline-start: 10px;
 }
-.factory-wi-prepared__failed {
-  margin: 0;
-  font-size: 12px;
-  color: var(--danger);
+/* What keeps Start off or why the last Start started nothing, as the
+   next-agent card shows it (HostedStartNotes). With nothing to show, the
+   box is empty and takes no row, so the card keeps the board's look. */
+.factory-wi-prepared__notes {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.factory-wi-prepared__notes:empty {
+  display: none;
 }

@@ -69,6 +69,17 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', model, effort, ultracode: false, mode: 'manual' },
       prefill_source: kind ? 'kind_of_work_table' : 'user_default' });
   }
+  /* The prepared cards' Start reads the sidecar's skill preview for Start
+     work, which names its built-in skill alone, so nothing blocks Start. */
+  if (params.get('case')?.startsWith('prepared-')) {
+    if (url.includes('/factory/version')) {
+      return Response.json({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'] });
+    }
+    if (url.includes('/factory/skill-dependencies')) {
+      return Response.json({ roots: ['start-work'], warnings: [], refusal: null,
+        skills: [{ name: 'start-work', layer: 'built_in', source_name: 'Built-in', version: '1', replaced: [], requires: [] }] });
+    }
+  }
   const scenario = layers ? skillLayerRoute(new URL(url, window.location.href)) : undefined;
   if (scenario !== undefined) return Response.json(scenario);
   return originalFetch(input, init);
@@ -80,6 +91,10 @@ const MODEL_META = { modelEfforts: {
   [OPUS]: { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high'] },
 } };
+/* The prepared cards' catalog, in which Sonnet 5.5 takes Xhigh, as the
+   prepared work item's board draws it on case b. The card shows and sends
+   only an effort its model takes, as every Start does. */
+const PREPARED_META = { modelEfforts: { ...MODEL_META.modelEfforts, 'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] } } };
 
 const review = params.get('case') === 'review';
 const launch = params.get('case') === 'launch';
@@ -166,7 +181,7 @@ function Fixture() {
     const item = { id: LOGIN_TEST_ID, project_id: 'p-1', ...PREPARED[preparedCase] };
     return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">
       <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
-        models={MODELS} modelMeta={MODEL_META} workItem={item} live />
+        models={MODELS} modelMeta={PREPARED_META} workItem={item} live />
     </main>;
   }
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
