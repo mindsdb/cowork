@@ -3342,6 +3342,17 @@ export type AntonTooOld =
 export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
 export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 
+/* The sidecar reopened a first start with no go on the work item's new kind. */
+export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+/* Reasons the sidecar reopens a next-agent ask for the person's own edit of
+   its card, such as a new kind or new repositories. They are not launch
+   failures, so no surface words them as one. */
+export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+
+export function isEditReopenReason(value: string | null | undefined): boolean {
+  return isOneOf(EDIT_REOPEN_REASONS, value);
+}
+
 export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
   return isOneOf(ANTON_REOPEN_REASONS, value);
 }

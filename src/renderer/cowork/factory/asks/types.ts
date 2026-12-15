@@ -1,6 +1,6 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ANTON_REOPEN_REASONS, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
@@ -44,7 +44,7 @@ export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
  * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
  * card names no failure for it: Start work's card that waits for the user's
  * Start stays that card (PreparedStartCard). */
-export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+export { KIND_CHANGED_REOPEN };
 /** Any other reason the sidecar reopened the ask for, which this build
  * doesn't know: the ask still reads as reopened, and no card names why. */
 export const OTHER_REOPEN_REASON = 'other';

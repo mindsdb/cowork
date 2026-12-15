@@ -411,6 +411,24 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners.map(n => n.body)).toEqual(['Start work', 'Couldn’t start this agent. Try again.']);
   });
 
+  it.each(['work_kind_changed', 'repositories_changed'])('raises no failure body for a reopen from the person\'s own edit (%s)', (reason) => {
+    const d = desktop();
+    const card = ask(1, { ask_id: 'start', kind: 'next_agent', session_id: null, launch_failure_reason: reason });
+    d.notifier.onSnapshot(state(1, [card]));
+    d.notifier.onEvent(opened(card, { proposal: { flow_agent: 'start_work', launch_mode: 'own_login', harness: 'claude_code' } }));
+    d.advance(10_001);
+    expect(d.banners.map(n => n.body)).toEqual(['Start work']);
+  });
+
+  it.each(['spawn_failed', 'worktree_failed'])('keeps the failure body for a real launch failure (%s)', (reason) => {
+    const d = desktop();
+    const card = ask(1, { ask_id: 'start', kind: 'next_agent', session_id: null, launch_failure_reason: reason });
+    d.notifier.onSnapshot(state(1, [card]));
+    d.notifier.onEvent(opened(card, { proposal: { flow_agent: 'start_work', launch_mode: 'own_login', harness: 'claude_code' } }));
+    d.advance(10_001);
+    expect(d.banners.map(n => n.body)).toEqual(['Couldn’t start this agent. Try again.']);
+  });
+
   /* Fix my PR's first agent is Review, so its Start reads as a first Start;
      a Review with no session on any other kind reads as a hand-off. */
   it.each([['pr_fix', 'Review'], ['feature', 'Agent is done. Review is next.']] as const)("names a Review proposal on %s as %s", (workKind, body) => {
