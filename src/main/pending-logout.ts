@@ -42,10 +42,6 @@ export interface LogoutRequest {
 
 export const PENDING_LOGOUT_RETRY_MS = 5 * 60 * 1000;
 
-export async function requestKeycloakLogout(refreshToken: string, req: LogoutRequest): Promise<LogoutOutcome> {
-  return (await sendKeycloakLogout(refreshToken, req)).outcome;
-}
-
 async function sendKeycloakLogout(refreshToken: string, req: LogoutRequest): Promise<LogoutResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), req.timeoutMs);

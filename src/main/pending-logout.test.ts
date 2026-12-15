@@ -177,8 +177,10 @@ describe('startPendingLogoutRetries', () => {
 });
 
 describe('app.ts', () => {
-  it('starts the held sign-out retries at launch', () => {
+  it('starts the held sign-out retries at launch, after the stored session loads', () => {
     const source = fs.readFileSync(path.resolve(__dirname, 'app.ts'), 'utf-8');
-    expect(source).toMatch(/^\s*startPendingKeycloakLogoutRetries\(\);/m);
+    const loaded = source.indexOf('await initTokenStore();');
+    expect(loaded).toBeGreaterThan(-1);
+    expect(source.search(/^\s*startPendingKeycloakLogoutRetries\(\);/m)).toBeGreaterThan(loaded);
   });
 });
