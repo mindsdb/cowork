@@ -3205,13 +3205,12 @@ function AppCore() {
         // failed — absent for an empty/config-error turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== taskId) return t;
@@ -3219,9 +3218,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -3241,7 +3237,7 @@ function AppCore() {
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
           // Open the side panel if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
@@ -4816,17 +4812,12 @@ function AppCore() {
         // failed — absent for an empty/config-error turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        // Anton sometimes wraps auth failures into a 200 stream that
-        // emits the error as plain assistant text. Detect that case
-        // and replace the assistant turn with the provider_required
-        // card instead of rendering the raw SDK message.
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== finalId && t.id !== resolvedId && t.id !== taskId) return t;
@@ -4834,9 +4825,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -4863,7 +4851,7 @@ function AppCore() {
         // inline artifact cards, and scratchpad tabs. Anton's own
         // history file doesn't carry step metadata, so this is a
         // sidecar in localStorage.
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
           // If the agent streamed a connect form, open the side panel
           // now (keyed to the resolved conversation id the panel reads).
@@ -5379,13 +5367,12 @@ function AppCore() {
         // failed — absent for an empty/config-error turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== id && t.id !== resolvedId) return t;
@@ -5393,9 +5380,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -5414,7 +5398,7 @@ function AppCore() {
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           // Sidecar — see persistTurnState comment for the full schema.
           persistTurnState(resolvedId, finalAssistantMessageId, finalSteps, finalStartedAt);
           openStreamedForm(resolvedId, finalContent);
