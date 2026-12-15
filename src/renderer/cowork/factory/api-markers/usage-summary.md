@@ -1,0 +1,1 @@
+GET /api/v1/factory/usage-summary answers a .zip holding one JSON usage summary of every local day the records hold, with counts only, each work item's cost line and the versions, and takes the window's app, Claude Code and Codex versions as query parameters. The snapshot's `today` carries `agents_without_cost`, the listed agents whose cost is unavailable.

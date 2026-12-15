@@ -80,7 +80,7 @@ function board(): InboxSnapshot {
     session_costs: [cost('n1'), cost('n2', { usd_priced: 840_000, working_seconds: 2940, served_by: ['claude-sonnet-5-5'] }),
       cost('w1', { usd_priced: 60_000, working_seconds: 180, unpriced_requests: 2, usd_list: null }),
       cost('w2', { usd_priced: 210_000, working_seconds: 180 }), cost('s1', { cost_unavailable: true })],
-    today: { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 },
+    today: { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 },
   });
 }
 
@@ -984,7 +984,7 @@ describe("the Agents list's cost", () => {
 
   it("names today's unpriced requests beside today's total", async () => {
     saved = { ...saved, show_cost: true };
-    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 2, working_seconds: 7500 };
+    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 2, working_seconds: 7500, agents_without_cost: 0 };
     await loaded();
     await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min · 2 requests have no price$/));
     /* Only the cost is white: the unpriced count keeps the line's gray. */
@@ -992,9 +992,16 @@ describe("the Agents list's cost", () => {
     expect(within(total()!).getByText('$4.21').tagName).toBe('B');
   });
 
+  it("names today's agents with no cost beside today's total", async () => {
+    saved = { ...saved, show_cost: true };
+    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 1 };
+    await loaded();
+    await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min · 1 agent has no cost$/));
+  });
+
   it("leaves out totals that count from an earlier midnight, since they aren't today's", async () => {
     saved = { ...saved, show_cost: true };
-    state.today = { since: minutesAgo(720 + 24 * 60), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 };
+    state.today = { since: minutesAgo(720 + 24 * 60), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 };
     await loaded();
     await waitFor(() => expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/));
     expect(total()).toBeNull();

@@ -706,6 +706,16 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "title": "Export a usage summary",
+      "line": "A .zip of your Factory records for every day so far: time, cost, asks and answers. No transcripts and no code.",
+      "button": "Export…",
+      "exporting": "Exporting…",
+      "waits": "The export waits until Cowork reconnects.",
+      "failed": "Couldn’t export the usage summary. Try again.",
+      "missing": "This Cowork service can’t export a usage summary yet.",
+      "unavailable": "This app can’t save files. Export from Cowork on your computer."
+    },
     "states": {
       "reconnecting": "Reconnecting… as of {time}",
       "stale": "Couldn’t refresh. As of {time}.",

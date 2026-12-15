@@ -706,6 +706,16 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "title": "Exportar un resumen de uso",
+      "line": "Un .zip con tus registros de Factory de cada día hasta ahora: tiempo, costo, preguntas y respuestas. Sin transcripciones ni código.",
+      "button": "Exportar…",
+      "exporting": "Exportando…",
+      "waits": "La exportación espera hasta que Cowork se vuelva a conectar.",
+      "failed": "No se pudo exportar el resumen de uso. Inténtalo de nuevo.",
+      "missing": "Este servicio de Cowork todavía no puede exportar un resumen de uso.",
+      "unavailable": "Esta app no puede guardar archivos. Exporta desde Cowork en tu computadora."
+    },
     "states": {
       "reconnecting": "Reconectando… datos de las {time}",
       "stale": "No se pudo actualizar. Datos de las {time}.",

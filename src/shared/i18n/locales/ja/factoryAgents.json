@@ -149,6 +149,7 @@
     "conversations": "{count, plural, other {#件の会話}}",
     "servedBy": "応答モデル: {models}",
     "unpriced": "{count, plural, other {#件のリクエストに価格がありません}}",
+    "noCost": "{count, plural, other {#件のエージェントにコストがありません}}",
     "unavailable": "コストは利用できません"
   },
   "attempts": {

@@ -19,6 +19,8 @@ vi.mock('../../api', () => ({
 }));
 
 const { cliVersions } = vi.hoisted(() => ({ cliVersions: vi.fn() }));
+const { downloadBlob } = vi.hoisted(() => ({ downloadBlob: vi.fn(() => true) }));
+vi.mock('../../lib/browserDownload', () => ({ downloadBlob }));
 vi.mock('../../../platform/host', () => ({
   host: { factoryHealth: { cliVersions } },
 }));
@@ -52,10 +54,10 @@ const STATE = {
 const COVERAGE = {
   groups: [{
     agent: 'claude_code', user_id: 'u-1', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
-    turns: 10, turns_with_requests: 9, incomplete_turns: 1, requests_by_maker: { session: 31, subagent: 6 },
+    turns: 10, turns_with_requests: 9, incomplete_turns: 1, requests_by_maker: { session: 31, subagent: 6 }, priced_requests: 0,
   }, {
     agent: 'claude_code', user_id: 'u-2', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
-    turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {},
+    turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {}, priced_requests: 0,
   }],
   engineers: [{ harness: 'codex', engineers: 1, per_path: { codex_engine: 1, codex_tab: 0 } }],
   sessions: [{ session_id: 's-1', hook_turn_share: 0.98, telemetry: 'off_user_exporter' }],
@@ -65,7 +67,7 @@ const CLI: FactoryCliVersions = {
   codex: { kind: 'version', version: '0.170.0' },
 };
 
-type Routes = Partial<Record<'version' | 'state' | 'coverage', () => Response | Promise<Response>>>;
+type Routes = Partial<Record<'version' | 'state' | 'coverage' | 'usageSummary', () => Response | Promise<Response>>>;
 
 function serve(routes: Routes = {}) {
   vi.mocked(authFetch).mockImplementation(async (url: string) => {
@@ -73,6 +75,9 @@ function serve(routes: Routes = {}) {
     if (path === '/factory/version') return (routes.version ?? (() => json(versionBody())))();
     if (path === '/factory/state') return (routes.state ?? (() => json(STATE)))();
     if (path === '/factory/coverage') return (routes.coverage ?? (() => json(COVERAGE)))();
+    if (path.split('?')[0] === '/factory/usage-summary') {
+      return (routes.usageSummary ?? (() => new Response(new Uint8Array([0x50, 0x4b]), { status: 200 })))();
+    }
     throw new Error(`unexpected request to ${url}`);
   });
 }
@@ -375,7 +380,9 @@ describe('the load states', () => {
     await screen.findByRole('region', { name: 'Open agents' });
 
     view.rerender(<FactoryHealthPane connected={false} />);
-    expect(screen.getByRole('status').textContent).toMatch(/^Reconnecting… as of /);
+    const [asOf, exportWait] = screen.getAllByRole('status');
+    expect(asOf.textContent).toMatch(/^Reconnecting… as of /);
+    expect(exportWait).toHaveTextContent('The export waits until Cowork reconnects.');
     expect(screen.getByRole('region', { name: 'Open agents' })).toBeTruthy();
   });
 
@@ -449,5 +456,23 @@ describe('the read-only rule', () => {
       expect((options?.method ?? 'GET').toUpperCase()).toBe('GET');
       expect(options?.body).toBeUndefined();
     }
+  });
+
+  it('exports the usage summary with a GET that sends the versions the pane read', async () => {
+    serve();
+    render(<FactoryHealthPane connected />);
+    await screen.findByRole('region', { name: 'Coverage' });
+    await waitFor(() => expect(cliVersions).toHaveBeenCalled());
+    await userEvent.click(within(screen.getByRole('region', { name: 'Export a usage summary' })).getByRole('button', { name: 'Export…' }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+
+    const exports = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/usage-summary'));
+    expect(exports).toHaveLength(1);
+    const [url, options] = exports[0];
+    expect((options?.method ?? 'GET').toUpperCase()).toBe('GET');
+    expect(options?.body).toBeUndefined();
+    const query = new URL(String(url)).searchParams;
+    expect(query.get('claude_version')).toBe('2.1.322');
+    expect(query.get('codex_version')).toBe('0.170.0');
   });
 });
