@@ -964,10 +964,12 @@ it('only unlocks the form on a definitive rejection of its first attempt', async
   render(<FactoryStartBox {...props} />);
   await fill('Review');
   fireEvent.click(start());
-  await screen.findByRole('alert');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a valid project');
   expect(description()).toBeEnabled();
   vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('Lost response'))
     .mockRejectedValueOnce(new StartCreateRefused('Sign in'));
+  // The rejection unlocks the draft before the new read of its start picks settles.
+  await waitFor(() => expect(start()).toBeEnabled());
   fireEvent.click(start());
   /* Wait for the lost attempt to be sent and settled, so the next click
      isn't swallowed by a request still in flight on a slow runner. */
