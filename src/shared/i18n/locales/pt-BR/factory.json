@@ -442,6 +442,7 @@
       "fixReady": "O plano de correção de {agent} está pronto",
       "readyNoAgent": "Um plano está pronto",
       "effort": "Esforço para o build: {effort}",
+      "estimate": "Estimativa: {text}",
       "input": "Adicione seu comentário (opcional)",
       "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
       "openPlan": "Abrir o plano",

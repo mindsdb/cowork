@@ -132,6 +132,8 @@
     "many": "{count} Aktualisierungen · anzeigen"
   },
   "row": {
+    "took": "Erledigt · Dauer: {took}",
+    "tookWithEstimate": "Erledigt · Dauer: {took}, geschätzt: {estimate}",
     "waitsOnYou": "Wartet auf Sie",
     "waiting": "wartet seit {time}",
     "running": "läuft seit {time}",
@@ -156,7 +158,8 @@
   },
   "time": {
     "minutes": "{count} Min.",
-    "hours": "{count} Std.",
+    "hours": "{count, number} Std.",
+    "lessThanHours": "weniger als {count, number} Std.",
     "days": "{count} Tg.",
     "hoursMinutes": "{hours} Std. {minutes} Min."
   },

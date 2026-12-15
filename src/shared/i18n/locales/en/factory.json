@@ -442,6 +442,7 @@
       "fixReady": "{agent}’s fix plan is ready",
       "readyNoAgent": "A plan is ready",
       "effort": "Effort for the build: {effort}",
+      "estimate": "Estimate: {text}",
       "input": "Add your input (optional)",
       "keys": "Tab moves between the buttons · Esc closes it without answering",
       "openPlan": "Open the plan",

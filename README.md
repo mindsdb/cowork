@@ -495,6 +495,8 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+Build and Debug can give a plan an estimate. For a native Claude Code plan, open the work item from Inbox or view the agent tab to read the latest estimate. A plan submitted at handoff also shows its estimate directly in the Inbox list. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
+
 From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
 
 Keep running leaves an agent and its asks accessible until it ends. When you choose graceful Stop during a Drop, answer any outstanding permission prompt on the agent so it can write its note and stop. Anton defaults to Keep running and offers Stop now. Use Undo on the Closed or Dropped toast to restore the selected items to their previous states. Reopen on a Done row returns that item to In progress.

@@ -75,6 +75,20 @@ describe('the Work items list', () => {
     expect(titles('Combined')).toEqual(['G combined']);
   });
 
+  it('shows Took and the first upper bound, Took alone, or the existing date for an older item', () => {
+    const data = inboxData();
+    data.work_items.push(
+      workItem(8, { title: 'With estimate', state: 'done', took_hours: 4 + 1 / 6, first_estimate_high_hours: 3 }),
+      workItem(9, { title: 'Without estimate', state: 'done', took_hours: 0, first_estimate_high_hours: null }),
+    );
+    render(<List data={data} tab="done" />);
+    expect(within(row('With estimate')).getByText('Done · took 4.167 h, estimate 3 h')).toBeVisible();
+    expect(within(row('Without estimate')).getByText('Done · took 0 h')).toBeVisible();
+    expect(row('Without estimate')).not.toHaveTextContent('estimate 0 h');
+    expect(row('E done')).not.toHaveTextContent('took');
+    expect(within(row('E done')).getByText('Done Tue')).toBeInTheDocument();
+  });
+
   it("times a closed work item from its record's last change, with its own mark", () => {
     render(<List tab="all" />);
     expect(within(row('E done')).getByText('Done Tue')).toHaveClass('sr-only');
@@ -84,6 +98,30 @@ describe('the Work items list', () => {
     expect(row('G combined').querySelector('.factory-row__time svg')).toHaveClass('lucide-git-merge');
     expect(row('F dropped').querySelector('.factory-work-step')).toBeNull();
     expect(row('G combined').querySelector('.factory-work-step')).toBeNull();
+  });
+
+  it('distinguishes brief work from zero with and without an estimate', () => {
+    const data = inboxData();
+    const brief = 0.056315 / 3600;
+    data.work_items.push(
+      workItem(8, { title: 'Brief', state: 'done', took_hours: brief }),
+      workItem(9, { title: 'Brief, estimated', state: 'done', took_hours: brief, first_estimate_high_hours: 4 }),
+      workItem(10, { title: 'Zero', state: 'done', took_hours: 0 }),
+      workItem(11, { title: 'Zero, estimated', state: 'done', took_hours: 0, first_estimate_high_hours: brief }),
+    );
+    render(<List data={data} tab="done" />);
+    expect(within(row('Brief')).getByText('Done · took less than 0.001 h')).toBeVisible();
+    expect(within(row('Brief, estimated')).getByText('Done · took less than 0.001 h, estimate 4 h')).toBeVisible();
+    expect(within(row('Zero')).getByText('Done · took 0 h')).toBeVisible();
+    expect(within(row('Zero, estimated')).getByText('Done · took 0 h, estimate less than 0.001 h')).toBeVisible();
+  });
+
+  it.each(['done', 'all'] as const)('shows measured hours on %s after an item closes before its reminder', tab => {
+    const data = inboxData();
+    const snoozed_until = new Date(NOW + 86_400_000).toISOString();
+    data.work_items.push(workItem(8, { title: 'Closed early', state: 'done', snoozed_until, took_hours: 2, first_estimate_high_hours: 3 }));
+    render(<List data={data} tab={tab} />);
+    expect(within(row('Closed early')).getByText('Done · took 2 h, estimate 3 h')).toBeVisible();
   });
 
   it('gives a row its kind, step, asks and PR chips, its due day and its rule count', async () => {

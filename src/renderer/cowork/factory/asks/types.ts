@@ -224,6 +224,8 @@ export interface FactoryAsk {
   go_pick?: AnsweredPick | null;
   launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
   plan?: string | null;
+  /** The latest estimate wording on this plan ask. Older sidecars omit it. */
+  estimate_text?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];

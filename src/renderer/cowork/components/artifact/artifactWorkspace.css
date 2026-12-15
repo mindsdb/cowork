@@ -125,7 +125,7 @@
 /* The call's card inside the viewer, which covers the floating one: above
    the ask bar, the width of the viewer's content. */
 .artifact-viewer-call { flex-shrink: 0; padding: 8px 12px 0; }
-/* An inbox's counter: comments still to review, on the icon's corner. */
+/* Comments still to review, on the icon's corner. */
 .artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-mode-rail .artifact-feedback-badge { animation: none; } }
