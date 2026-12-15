@@ -160,7 +160,8 @@ interface ChatEntryProps {
   onOpenTerminal: () => void;
 }
 
-function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: ChatEntryProps) {
+/* One item of the list. The coordinator's chat draws its session's items with it too. */
+export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: ChatEntryProps) {
   const { t, i18n } = useTranslation('factory');
   const notes = <Notes notes={item.notes} harness={harness} onOpenTerminal={onOpenTerminal} />;
   switch (item.kind) {
