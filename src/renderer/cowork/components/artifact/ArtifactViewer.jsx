@@ -29,6 +29,7 @@ import Ico from '../Icons';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { useArtifactAuthorship } from '../../hooks/useArtifactAuthorship';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
+import { useArtifactMultiFile } from './useArtifactMultiFile';
 import { fetchAuthenticatedResponse } from '../../lib/authenticatedResource';
 import {
   // Aliased: the component keeps its own `artifactRef` (a React ref).
@@ -952,6 +953,9 @@ export function ArtifactViewer({
   // cache-busting below. A Markdown document's own images key on the same
   // version (ArtifactViewerBody), so Reload fetches them again too.
   const contentVersion = `${artifact?.mtime ?? 0}.${reloadNonce}`;
+  // A page with files beside it downloads as a .zip; it also offers the page
+  // alone (ENG-5509).
+  const multiFile = useArtifactMultiFile(artifact, artifact?.mtime ?? 0);
   const isImage = isImageArtifact(artifact);
   // Hosted drafts are served by the authenticated drafts API. The serve
   // route is only available on desktop.
@@ -1832,6 +1836,11 @@ export function ArtifactViewer({
       setErr(downloadUnavailableMessage(disabledReason || t('viewer.noDownload')));
     }
   };
+  const onDownloadPageOnly = multiFile ? async () => {
+    if (!(await downloadArtifactFile(artifact, { actionPath, entry: 'viewer', pageOnly: true }))) {
+      setErr(downloadUnavailableMessage(disabledReason || t('viewer.noDownload')));
+    }
+  } : null;
 
   const onTrash = () => {
     if (pub.busy || deletion.busy) return;
@@ -1952,6 +1961,7 @@ export function ArtifactViewer({
     onOpenFolder,
     onOpenOS,
     onDownload,
+    onDownloadPageOnly,
     onTrash,
   };
   /* The document preview's plain source and callbacks. The draft URL is made

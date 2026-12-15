@@ -17373,6 +17373,40 @@
       "text": "0f0b582b29a3"
     }
   },
+  "artifacts:header.downloadPageOnly": {
+    "de": {
+      "from": "f8d1c3a910d3",
+      "text": "a04a76a4d164"
+    },
+    "es": {
+      "from": "f8d1c3a910d3",
+      "text": "2a4149237f38"
+    },
+    "fr": {
+      "from": "f8d1c3a910d3",
+      "text": "751128672b0e"
+    },
+    "it": {
+      "from": "f8d1c3a910d3",
+      "text": "15e5b78a682f"
+    },
+    "ja": {
+      "from": "f8d1c3a910d3",
+      "text": "14a3ca147131"
+    },
+    "ko": {
+      "from": "f8d1c3a910d3",
+      "text": "fbb043d561c9"
+    },
+    "pt-BR": {
+      "from": "f8d1c3a910d3",
+      "text": "9ad8e309799e"
+    },
+    "zh-CN": {
+      "from": "f8d1c3a910d3",
+      "text": "a225fffa2c96"
+    }
+  },
   "artifacts:header.hideComments": {
     "de": {
       "from": "7ff1ff02ca92",

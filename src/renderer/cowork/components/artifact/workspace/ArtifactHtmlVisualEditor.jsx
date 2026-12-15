@@ -12,6 +12,7 @@ import {
 } from './htmlVisualEditorRuntime';
 import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
 import { restoreOnlineImageUrls } from '../onlineImageProxy';
+import { restoreInlinedRefs } from '../../../lib/inlineHtmlAssets';
 import { normalizePreviewView } from '../usePreviewView';
 import { EditModeSwitch } from './EditModeSwitch';
 import { LiveEditControls } from './LiveEditPanel';
@@ -93,6 +94,12 @@ export function ArtifactHtmlVisualEditor({
   // Built from the source first, then inlined: element ranges are offsets
   // into the source, and parse5 never parses the inlined document.
   const inlined = useInlinedFrameDocument(frame.content, documentUrl);
+  // The data: copies the canvas shows of the page's own files, and the refs
+  // they stand for: an edit saves `assets/logo.png`, never the copy (ENG-5509).
+  const inlinedOriginalsRef = useRef(inlined.originals);
+  useInsertionEffect(() => {
+    inlinedOriginalsRef.current = inlined.originals;
+  });
   const elementRangesRef = useRef(frame.elements);
   // An edit to text a script writes is waiting for the canvas to run it.
   const scriptEditedRef = useRef(false);
@@ -314,8 +321,9 @@ export function ArtifactHtmlVisualEditor({
             previous.content,
             previous.elements,
             message.elementId,
-            // The canvas shows online images as data: copies; save the URLs.
-            restoreOnlineImageUrls(message.html),
+            // The canvas shows online images and the page's own files as
+            // data: copies; save the URLs and refs the page wrote.
+            restoreInlinedRefs(restoreOnlineImageUrls(message.html), inlinedOriginalsRef.current),
           );
           recordChange(message.elementId, next.content, next.elements, previous);
           if (previous.elements.find((element) => element.id === message.elementId)?.kind) scriptEditedRef.current = true;
