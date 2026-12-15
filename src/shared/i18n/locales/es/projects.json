@@ -530,7 +530,8 @@
       "requestTooLarge": "Esta solicitud supera el límite de tamaño. Intenta enviar menos contenido."
     },
     "projectUploads": {
-      "notUploaded": "Archivos no subidos: {files}."
+      "notUploaded": "Archivos no subidos: {files}.",
+      "unsupportedType": "Archivos no subidos: {files}. No se admiten archivos comprimidos, ejecutables ni imágenes SVG."
     },
     "fileDrop": {
       "uploading": "Subiendo…"

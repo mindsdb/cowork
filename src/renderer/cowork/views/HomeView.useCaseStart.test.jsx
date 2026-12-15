@@ -123,7 +123,7 @@ describe('HomeView with a use case start', () => {
     expect(within(area).getByText('PowerPoint or PDF')).toBeInTheDocument();
     expect(area.textContent).not.toMatch(/Google/);
     const input = screen.getByTestId('start-attach-input');
-    expect(input.getAttribute('accept')).toBe('.ppt,.pptx,.pdf');
+    expect(input.getAttribute('accept')).toBe('.pptx,.pdf');
     // It sits inside the box, above the text.
     const textarea = screen.getByPlaceholderText(IMPROVE);
     expect(area.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -150,7 +150,7 @@ describe('HomeView with a use case start', () => {
     expect(screen.getByPlaceholderText(DOCUMENT)).toBeInTheDocument();
     expect(within(attachArea()).getByText('Attach your document')).toBeInTheDocument();
     expect(within(attachArea()).getByText('Word, PDF or text, or paste it into the box')).toBeInTheDocument();
-    expect(screen.getByTestId('start-attach-input').getAttribute('accept')).toContain('.docx');
+    expect(screen.getByTestId('start-attach-input').getAttribute('accept')).toBe('.docx,.pdf,.txt,.md,.rtf');
   });
 
   it('switching start changes the box to match', () => {

@@ -530,7 +530,8 @@
       "requestTooLarge": "Diese Anfrage überschreitet die zulässige Größe. Versuchen Sie, weniger Inhalt zu senden."
     },
     "projectUploads": {
-      "notUploaded": "Nicht hochgeladene Dateien: {files}."
+      "notUploaded": "Nicht hochgeladene Dateien: {files}.",
+      "unsupportedType": "Nicht hochgeladene Dateien: {files}. Archive, ausführbare Dateien und SVG-Bilder werden nicht unterstützt."
     },
     "fileDrop": {
       "uploading": "Wird hochgeladen…"

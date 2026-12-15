@@ -2722,6 +2722,34 @@ describe('attachment send that would strand at "Queued"', () => {
     expect(screen.getByText('shot.png')).toBeInTheDocument();
   });
 
+  it('keeps a file of an unsupported type off the composer and says why, staging the rest', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    const input = document.querySelector('input[type="file"]');
+
+    await user.upload(input, [new File(['a'], 'main.ts'), new File(['b'], 'setup.exe')]);
+
+    expect(await screen.findByText('Files not uploaded: setup.exe. Archives, executables and SVG images aren’t supported.')).toBeInTheDocument();
+    expect(screen.getByText('main.ts')).toBeInTheDocument();
+    expect(screen.queryByText('setup.exe')).toBeNull();
+
+    await send(user, composer, 'review this');
+    await waitFor(() => expect(uploadAttachments).toHaveBeenCalledTimes(1));
+    expect(uploadAttachments.mock.calls[0][0].map((f) => f.name)).toEqual(['main.ts']);
+  });
+
+  it("shows the server's sentence when it refuses a file's type", async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    uploadAttachments.mockRejectedValueOnce(Object.assign(new Error('data.dat is not a supported file type.'), { status: 415 }));
+
+    await attach(user, 'data.dat');
+    await send(user, composer, 'here it is');
+
+    expect(await screen.findByText('data.dat is not a supported file type.')).toBeInTheDocument();
+    expect(spies.streamMessage).not.toHaveBeenCalled();
+  });
+
   it('surfaces the failure instead of sending against a phantom project when the bootstrap fails', async () => {
     const user = userEvent.setup();
     // No project, none loaded, and creating one fails.

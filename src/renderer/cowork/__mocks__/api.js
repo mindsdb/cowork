@@ -68,6 +68,7 @@ export const listCustomConnections = vi.fn(real.listCustomConnections);
 export const openBrowserAt = vi.fn(real.openBrowserAt);
 export const provisionBrowser = vi.fn(real.provisionBrowser);
 export const sendAddon = vi.fn(real.sendAddon);
+export const startVoiceSession = vi.fn(real.startVoiceSession);
 export const streamDataVaultSubmission = vi.fn(real.streamDataVaultSubmission);
 export const streamMessage = vi.fn(real.streamMessage);
 export const streamNewSession = vi.fn(real.streamNewSession);

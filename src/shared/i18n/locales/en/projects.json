@@ -530,7 +530,8 @@
       "requestTooLarge": "This request is over the size limit. Try sending less content."
     },
     "projectUploads": {
-      "notUploaded": "Files not uploaded: {files}."
+      "notUploaded": "Files not uploaded: {files}.",
+      "unsupportedType": "Files not uploaded: {files}. Archives, executables and SVG images aren’t supported."
     },
     "fileDrop": {
       "uploading": "Uploading…"
