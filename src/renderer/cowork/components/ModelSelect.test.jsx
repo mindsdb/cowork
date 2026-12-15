@@ -643,13 +643,14 @@ describe('ModelSelect: the Auto router row', () => {
     { id: 'auto', name: 'Auto' },
   ], { modelProviders: { sonnet: 'anthropic', auto: 'mindshub' }, routerModels: ['auto'] });
 
-  it('lists Auto first under MindsHub, described on hover and to screen readers', async () => {
+  it('lists Auto first under MindsHub, with an info icon and a screen-reader description', async () => {
     const user = userEvent.setup();
     render(<Harness initial="sonnet" options={options} />);
     await user.click(screen.getByRole('combobox'));
     const row = screen.getAllByRole('option')[0];
     expect(row).toHaveTextContent('Auto');
-    expect(row).toHaveAttribute('title', 'Picks the best model for each task');
+    expect(row).not.toHaveAttribute('title');
+    expect(within(row).getByTestId('combobox-item-info')).toBeInTheDocument();
     expect(row).toHaveAttribute('aria-description', 'Picks the best model for each task');
   });
 

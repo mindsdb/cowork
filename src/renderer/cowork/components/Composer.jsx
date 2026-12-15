@@ -582,7 +582,7 @@ export default function Composer({
         value: MODEL_ROUTER_ID,
         label: modelRouterLabel(),
         maker: 'mindshub',
-        title: t('composer.model.routerTitle'),
+        info: t('composer.model.routerTitle'),
         // What it will run: the pill's one line, and the row's note.
         ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also

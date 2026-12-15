@@ -82,7 +82,7 @@ export function ModelEffortPicker({
         value: MODEL_ROUTER_ID,
         label: modelRouterLabel(),
         maker: 'mindshub',
-        title: t('composer.model.routerTitle'),
+        info: t('composer.model.routerTitle'),
         // A bar request under Model Router carries no effort, so the quick
         // edit runs at its own default rather than the saved one.
         ...routerDetailFields(modelRouterStatus(models || [], modelMeta, null, DEFAULT_EFFORT)),

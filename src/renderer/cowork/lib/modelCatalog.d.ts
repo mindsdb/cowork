@@ -45,7 +45,7 @@ export function isClaudeCodeModel(id: string | null | undefined, meta?: RouterMo
 export function withoutRouterModels(ids: string[], meta?: RouterModelMeta): string[];
 export function withoutRouterModelEntries<T extends { id: string }>(models: T[], meta?: RouterModelMeta): T[];
 export function routerModelsFirst(ids: string[], meta?: RouterModelMeta): string[];
-export function routerModelFields(): { maker: 'mindshub'; title: string; description: string };
+export function routerModelFields(): { maker: 'mindshub'; info: string; description: string };
 export const MODEL_RESTRICTED_REASON: 'model_restricted';
 export const RESTRICTED_MODEL_TITLE: string;
 export const ZDR_RESTRICTED_REASON: 'zdr_restricted';

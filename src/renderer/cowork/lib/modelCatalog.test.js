@@ -491,10 +491,10 @@ describe('router models (MindsHub auto)', () => {
     expect(groups[0].items.map((o) => o.value)).toEqual(['auto', 'mindshub_air']);
   });
 
-  it('gives a router row the MindsHub mark and a description', () => {
+  it('gives a router row the MindsHub mark and an info tooltip', () => {
     expect(routerModelFields()).toEqual({
       maker: 'mindshub',
-      title: 'Picks the best model for each task',
+      info: 'Picks the best model for each task',
       description: 'Picks the best model for each task',
     });
   });

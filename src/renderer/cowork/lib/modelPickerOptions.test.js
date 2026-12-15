@@ -390,7 +390,7 @@ describe('buildModelPickerOptions with a router model', () => {
       label: 'Auto',
       provider: 'mindshub',
       maker: 'mindshub',
-      title: 'Picks the best model for each task',
+      info: 'Picks the best model for each task',
       description: 'Picks the best model for each task',
     });
     expect(options[1]).not.toHaveProperty('description');

@@ -181,10 +181,10 @@ export function routerModelsFirst(ids, meta = {}) {
   return routers.length ? [...routers, ...list.filter((id) => !routers.includes(id))] : list;
 }
 
-/** Row fields for a router model: MindsHub's mark and a short description on hover. */
+/** Row fields for a router model: MindsHub's mark and an info icon explaining it. */
 export function routerModelFields() {
   const desc = tr('auto.desc');
-  return { maker: 'mindshub', title: desc, description: desc };
+  return { maker: 'mindshub', info: desc, description: desc };
 }
 
 /**

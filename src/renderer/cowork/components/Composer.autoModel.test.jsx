@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -47,14 +47,15 @@ function renderComposer(props = {}) {
 const pill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
 describe('Auto in the composer picker', () => {
-  it('is the first option, ahead of Model Router, with a description', async () => {
+  it('is the first option, ahead of Model Router, each with an info icon', async () => {
     renderComposer();
     await userEvent.setup().click(pill());
     const rows = screen.getAllByRole('option');
     expect(rows[0]).toHaveTextContent(/^Auto$/);
-    expect(rows[0]).toHaveAttribute('title', 'Picks the best model for each task');
+    expect(within(rows[0]).getByTestId('combobox-item-info')).toBeInTheDocument();
     expect(rows[0]).toHaveAttribute('aria-description', 'Picks the best model for each task');
     expect(rows[1]).toHaveTextContent('Model Router');
+    expect(within(rows[1]).getByTestId('combobox-item-info')).toBeInTheDocument();
     expect(rows[2]).toHaveTextContent('MindsHub Air');
     expect(rows[2]).not.toHaveAttribute('aria-description');
   });

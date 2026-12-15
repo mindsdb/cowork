@@ -72,6 +72,8 @@ export interface ModelPickerOption {
   title?: string;
   /** The row's accessible description. */
   description?: string;
+  /** Explains the row: an info icon after the label, with this as its tooltip. */
+  info?: string;
   /** Icon identity, over inference from the id and label. */
   maker?: string;
   /** What the row stands for right now (Model Router: the model it will run):
