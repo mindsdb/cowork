@@ -37,7 +37,7 @@ import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { changeLocale, useTranslation, type AppLocale } from '../lib/i18n';
-import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
+import { agentsSnapshot, mailHistory, stepsAnswers, type AgentsCase } from './factory-agents-snapshot';
 import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, changedSample, CODEX_ASK_CASES, codexAsk,
   codexSample, type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody,
   linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
@@ -66,6 +66,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=steps the list by work item in the Normal style, with R9-Agents-
+   Linear-v8's rows, costs and earlier attempts,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
@@ -105,7 +107,8 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' || agentsParam === 'steps'
+  ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
@@ -163,8 +166,8 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
 /* The Codex ask opened a moment before the page loaded, so a held one shows
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
-// The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
-if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+// The Linear boards, the to-do boards, the Codex asks and the Agents list by work item draw in the Normal style.
+if (linear || todoBoard || codexCase || agentsCase === 'steps') document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -281,7 +284,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
-  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
+  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' });
   if (path.endsWith('/factory/state')) return answer(state);
   /* No work item has history beyond the snapshot's: its page's Activity
      shows the snapshot's launches and finishes. */
@@ -294,8 +297,9 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (path.endsWith('/factory/answers')) {
     const sessionId = url.searchParams.get('session_id');
     const workItemId = url.searchParams.get('work_item_id');
-    return answer({ asks: linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId)) : [],
-      next_before: null });
+    const asks = linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId))
+      : agentsCase === 'steps' && workItemId ? stepsAnswers(workItemId) : [];
+    return answer({ asks, next_before: null });
   }
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
