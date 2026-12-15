@@ -1,12 +1,19 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
 import { WorkItemDescription } from '../library/LibraryPage';
-import type { PageSummary, PageVersion } from '../library/pages';
+import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
+import type { PageSave, PageSummary, PageVersion } from '../library/pages';
+/* The Description's edit loads the editor as its own chunk. Loading it here
+   first keeps that load out of the edit test's wait for the editor. */
+import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
@@ -44,9 +51,13 @@ function entry(fields: Partial<InboxWorkItem> = {}) {
   })] }))[0];
 }
 
+/* The Details fold's button, whose summary follows its name; the cards'
+   toggle is named Details alone. */
+const DETAILS = { name: /^Details.*ID, sources, repositories, parts$/ };
+
 /* Opens Details and answers its panel. */
 async function openDetails() {
-  const toggle = screen.getByRole('button', { name: /^Details/ });
+  const toggle = screen.getByRole('button', DETAILS);
   await userEvent.click(toggle);
   return toggle.closest('[data-open]') as HTMLElement;
 }
@@ -161,37 +172,86 @@ describe("the work item page in Linear's layout", () => {
     expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
   });
 
-  it('puts the asks first on Overview, then the agents grouped by state with their findings, then Details', () => {
-    page();
-    const overview = screen.getByRole('tabpanel');
-    const asks = within(overview).getByRole('region', { name: 'Plan review' });
-    expect(overview.firstElementChild).toBe(asks);
-    expect(Array.from(overview.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
-    const rows = Array.from(overview.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'));
-    expect(rows).toEqual([
-      'Build · Plan · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting 2 min', 'Where the sync job retries',
-      'Answer · Anton · Opus 5.5 · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done /),
+  /* The board at 1,440: what waits on you, the agents, the Findings card,
+     then Properties and the other cards, then Details, all in the right
+     half, and the Description alone in the left. */
+  it('puts what waits on you, then the agents grouped by state, then Findings and the cards, then Details in the right half', () => {
+    page({}, { notes_page_id: 'note' });
+    const right = screen.getByRole('complementary', { name: 'What waits on you, the agents, the findings and the details' });
+    const asks = within(right).getByRole('region', { name: 'Plan review' });
+    const agents = right.querySelector('.factory-wi-agents') as HTMLElement;
+    const findings = within(right).getByRole('group', { name: 'Findings' });
+    const properties = within(right).getByRole('group', { name: 'Properties' });
+    const details = within(right).getByRole('button', DETAILS);
+    for (const [before, after] of [[asks, agents], [agents, findings], [findings, properties], [properties, details]]) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
+    expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
+      'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
+      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done · Done /),
     ]);
-    const details = within(overview).getByRole('button', { name: /^Details/ });
-    expect(overview.querySelector('.factory-wi-agents')?.compareDocumentPosition(details)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    /* The finding shows once, in the card, never under its writer. */
+    expect(right.querySelector('.factory-wi-finding')).toBeNull();
+    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, a findings note by Build, today, / })).toBeVisible();
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
+      .toEqual(['Findings1', 'Properties', 'Steps', 'Time and cost', 'Activity']);
+    const overview = screen.getByRole('tabpanel');
+    expect(overview.closest('.factory-wi__left')).not.toBeNull();
+    expect(within(overview).queryByRole('complementary')).toBeNull();
+    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({ notesPageId: 'note', fill: true, frame: expect.any(Function) });
   });
 
-  it('holds Properties, Steps, Time and cost, and Activity in the right panel, and hides it from the toggle', async () => {
+  it('shows the state of each agent in words in place of its step, and a sign-off with its time', () => {
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      { seq: 1, kind: 'ask.opened', at: minutesAgo(60), session_id: 'start', work_item_id: ID, harness: 'claude_code', source: 'sidecar',
+        data: { ask_id: 'so-1', kind: 'sign_off' } },
+      { seq: 2, kind: 'ask.answered', at: minutesAgo(45), session_id: 'start', work_item_id: ID, harness: 'claude_code', source: 'sidecar',
+        data: { ask_id: 'so-1', kind: 'sign_off', decision: 'sign_off' } },
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
+    const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off ' + signedOff]);
+    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Plan');
+  });
+
+  it('hides the cards from the toggle, and keeps what waits on you, the agents and the Findings card', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
-    const panel = screen.getByRole('complementary', { name: 'Work item panel' });
-    expect(Array.from(panel.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
-      .toEqual(['Properties', 'Steps', 'Time and cost', 'Activity']);
-    expect(within(panel).getByText('$3.72 so far')).toBeVisible();
-    expect(within(panel).getByText('83%')).toBeVisible();
-    const toggle = screen.getByRole('button', { name: 'Side panel' });
+    const right = screen.getByRole('complementary');
+    expect(within(right).getByText('$3.72 so far')).toBeVisible();
+    expect(within(right).getByText('83%')).toBeVisible();
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
-    expect(screen.queryByRole('complementary')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent)).toEqual(['Findings1']);
+    expect(within(right).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(within(right).getByRole('button', { name: /^Build · / })).toBeVisible();
+    expect(within(right).getByRole('button', DETAILS)).toBeVisible();
+    await user.click(toggle);
+    expect(within(right).getByRole('group', { name: 'Properties' })).toBeVisible();
   });
 
-  it('opens Priority from P and Due from D with the panel hidden or Properties folded', async () => {
+  /* The page measures itself, so a split pane under 900px gets one column,
+     in the board's order: what waits on you, the view's body, the agents,
+     the cards, then Details. */
+  it('draws one column under 900px of page, in the order of the Narrow board', () => {
+    const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
+    expect(css).toContain('container: factory-wi / inline-size;');
+    const start = css.indexOf('@container factory-wi (width < 900px) {');
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('\n}', start));
+    for (const [selector, order] of [['.factory-wi__waits', 1], ['.factory-wi__main', 2], ['.factory-wi-agents', 3],
+      ['.factory-wi__cards', 4], ['.factory-wi__details', 5]] as const) {
+      expect(block).toContain(`  ${selector} { order: ${order};`);
+    }
+    /* It follows the rules it changes, so it wins over them. */
+    expect(start).toBeGreaterThan(css.indexOf('\n.factory-wi-agents {'));
+  });
+
+  it('opens Priority from P and Due from D with the cards hidden or Properties folded', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     let keys: WorkItemActions = {};
     function Keys() {
@@ -202,8 +262,8 @@ describe("the work item page in Linear's layout", () => {
     render(<FactoryWorkItemActions><Keys />
       <WorkItemPage entry={buildEntries(state)[0]} titleOf={() => undefined} models={undefined} navigationActive />
     </FactoryWorkItemActions>);
-    await user.click(screen.getByRole('button', { name: 'Side panel' }));
-    expect(screen.queryByRole('complementary')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.queryByRole('group', { name: 'Properties' })).toBeNull();
     act(() => keys.priority?.(ID));
     expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
     await user.keyboard('{Escape}');
@@ -246,7 +306,8 @@ describe("the work item page in Linear's layout", () => {
     expect(retryHistory).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
-    await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
+    /* The findings' line sits over the Findings card, on every view. */
+    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Retry' }));
     expect(retryPages).toHaveBeenCalledOnce();
   });
 
@@ -432,11 +493,11 @@ describe("the work item page in Linear's layout", () => {
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
     page({ onOpenAgent, onOpenPage });
-    await user.click(screen.getByRole('button', { name: /^Build · Plan/ }));
+    await user.click(screen.getByRole('button', { name: /^Build · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true, otherPane: false });
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
-    await user.click(screen.getByRole('button', { name: 'Where the sync job retries' }));
+    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
@@ -634,5 +695,74 @@ describe("the work item's Manual / Auto switch", () => {
       expect(option('Manual')).toBeDisabled();
       expect(option('Auto')).toBeDisabled();
     }
+  });
+});
+
+/* The Library's own Description, in the left half's card, with the page's
+   read and save routes of the sidecar. */
+describe("the work item page's Description", () => {
+  const NOTE = 'wi-page-note';
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  afterEach(async () => {
+    /* Closing an editor can save, so it meets this test's sidecar. */
+    cleanup();
+    await new Promise(resolve => { setTimeout(resolve, 0); });
+    clearPageDraft(NOTE);
+    flushPageDrafts();
+    localStorage.clear();
+  });
+
+  /* The note's page and save routes; a save becomes the head version. */
+  function sidecar(body: string) {
+    const page: PageSummary = { page_id: NOTE, project_id: 'p1', project_name: 'general', kind: 'note', title: 'Add retry to the sync job',
+      path: 'note/add-retry.md', writer_session_id: null, writer_flow_agent: null, work_item_id: ID, work_item_title: null,
+      head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, asked: null, trashed_at: null, file_missing: false };
+    const bodies = [body];
+    const saves: Omit<PageSave, 'save_id'>[] = [];
+    const version = (number: number): PageVersion => ({ page_id: NOTE, version: number, sha256: 'sha-' + number,
+      base_version: number > 1 ? number - 1 : null, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: null,
+      created_at: '2026-12-04T11:00:00Z' });
+    vi.mocked(authFetch).mockImplementation(async (url: string, options: RequestInit = {}) => {
+      const [, id, list, number] = new URL(url).pathname.match(/\/pages\/([^/]+)(\/versions(?:\/(\d+))?)?$/) ?? [];
+      if (id !== NOTE) return json({ detail: 'not_found' }, 404);
+      if (list && options.method === 'POST') {
+        const { save_id: saveId, ...save }: PageSave = JSON.parse(String(options.body));
+        expect(saveId).toEqual(expect.any(String));
+        saves.push(save);
+        bodies.push(save.body_markdown);
+        return json({ page_id: NOTE, version: bodies.length, concurrent_with: null }, 201);
+      }
+      if (number) return json({ ...version(Number(number)), body_markdown: bodies[Number(number) - 1] });
+      if (list) return json({ versions: bodies.map((_, index) => version(index + 1)).reverse() });
+      return json({ ...page, head_version: bodies.length, version: bodies.length, body_markdown: bodies.at(-1), file_state: 'ok' });
+    });
+    return { saves };
+  }
+
+  it('opens the editor from the card head link in the left half, and shows the saved text after Done', async () => {
+    const actual = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(WorkItemDescription).mockImplementation(actual.WorkItemDescription);
+    const { saves } = sidecar('Retry a slow call.');
+    const user = userEvent.setup();
+    const load = { loading: false, failed: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined} />);
+    const overview = screen.getByRole('tabpanel');
+    expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
+    const card = within(overview).getByRole('group', { name: 'Description' });
+    const frame = card.closest('.factory-wi-description') as HTMLElement;
+    expect(frame).toHaveAttribute('data-editing', 'false');
+    const head = card.querySelector('.factory-panel-card__head') as HTMLElement;
+    await user.click(within(head).getByRole('button', { name: 'Edit' }));
+    await within(overview).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+    expect(frame).toHaveAttribute('data-editing', 'true');
+    const view = EditorView.findFromDOM(overview.querySelector('.cm-editor') as HTMLElement);
+    if (!view) throw new Error('No editor view is mounted.');
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: ' Cap the wait.' }, userEvent: 'input.type' }));
+    await user.click(within(head).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(overview).queryByRole('textbox', { name: 'Markdown' })).toBeNull());
+    expect(await within(overview).findByText('Retry a slow call. Cap the wait.')).toBeVisible();
+    expect(saves).toEqual([{ base_version: 1, body_markdown: 'Retry a slow call. Cap the wait.' }]);
+    expect(frame).toHaveAttribute('data-editing', 'false');
   });
 });

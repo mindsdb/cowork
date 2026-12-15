@@ -5,7 +5,7 @@
 //   /?welcome=1&from=desktop    signed up from the desktop app
 //
 // Like consoleHandoff.js, the marker is read before the Keycloak redirect
-// (web-main.tsx's redirectUri is the bare pathname, so the query string does
+// (web-main.tsx's redirectUri is the site root, so the query string does
 // not survive login), held in sessionStorage for that one round trip, and
 // stripped from the address bar so a reload never shows it again. Home takes
 // it exactly once. It is never written anywhere that outlives the tab.

@@ -109,10 +109,6 @@
   },
   "inbox": "收件箱",
   "sidebar": {
-    "agentsOn": "{title} 的智能体",
-    "findings": "调查结果",
-    "findingsFrom": "{title} 的调查结果",
-    "showAll": "全部显示",
     "openInSplit": "在拆分视图中打开"
   },
   "workItems": "工作项",
@@ -302,21 +298,6 @@
     "failed": "失败",
     "done": "已完成"
   },
-  "sideBarAgentStates": {
-    "starting": "正在启动",
-    "waiting_on_trust": "等待信任",
-    "waiting_on_approval": "等待批准",
-    "working": "工作中",
-    "needs_you": "需要你处理",
-    "waiting_outside": "在外部等待",
-    "limit_reached": "使用限额",
-    "idle": "空闲",
-    "stopping": "正在停止",
-    "stopped": "已停止",
-    "interrupted": "已中断",
-    "failed": "失败",
-    "done": "已完成"
-  },
   "partStates": {
     "proposed": "已提议",
     "running": "运行中",
@@ -450,9 +431,8 @@
     "agentCount": "{count, plural, other {# 个智能体}}",
     "views": "工作项视图",
     "overview": "概览",
-    "panel": "工作项面板",
-    "panelToggle": "侧边面板",
-    "today": "今天",
+    "rightHalf": "等待你的事项、智能体、调查结果和详细信息",
+    "cardsToggle": "详细信息",
     "findingsFailed": "无法加载此工作项的发现。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
@@ -462,11 +442,27 @@
       "todo": "待办"
     },
     "groupDone": "已完成",
+    "rowState": {
+      "waiting": "等待你的答复",
+      "working": "工作中",
+      "signed_off": "已签核 {time}",
+      "idle": "空闲",
+      "done": "已完成",
+      "stopped": "已停止",
+      "failed": "失败"
+    },
     "cards": {
       "description": "描述",
+      "findings": "调查结果",
       "properties": "属性",
       "steps": "步骤",
       "cost": "时间和成本"
+    },
+    "findings": {
+      "list": "调查结果笔记，最新的在前",
+      "today": "今天 {time}",
+      "rowBy": "{title}，{agent} 写的调查结果笔记，{date}",
+      "row": "{title}，调查结果笔记，{date}"
     },
     "properties": {
       "due": "截止",

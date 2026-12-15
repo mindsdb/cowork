@@ -162,6 +162,27 @@ describe('inline generated image', () => {
     expect(screen.queryByRole('img', { name: 'Generated image cat.png' })).toBeNull();
   });
 
+  /* A Factory agent saves into its own checkout, outside the project, and the
+     sidecar lists that image by its absolute path. */
+  it("reads an image outside the project through a Factory agent's worktree file route", async () => {
+    const fetched = [];
+    globalThis.fetch = vi.fn(async (url) => {
+      fetched.push(String(url));
+      return { ok: true, blob: async () => new Blob(['png-bytes'], { type: 'image/png' }) };
+    });
+
+    render(<ChatView
+      task={taskWith([imageResult('docs/arch.png', { generated_images: [{ path: '/home/u/wt/docs/arch.png' }] })])}
+      project={PROJECT}
+      projects={[PROJECT]}
+      worktreeSessionId="s-1"
+    />);
+
+    await screen.findByRole('img', { name: 'Generated image arch.png' });
+    expect(fetched).toContain('http://127.0.0.1:26866/api/v1/factory/sessions/s-1/worktree-file?path=%2Fhome%2Fu%2Fwt%2Fdocs%2Farch.png');
+    expect(fetched.filter((url) => url.includes('files-raw'))).toEqual([]);
+  });
+
   it('asks for no file outside the project', async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, blob: async () => new Blob([]) }));
 

@@ -1,4 +1,4 @@
-import { fixtureAgent, planAgent } from './factory-agent-bridge';
+import { fixtureAgent, planAgent, signOffCase } from './factory-agent-bridge';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -39,13 +39,16 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    Chat from recorded session events, with a quiet stream, a Prompts rail too
    long to fit, and its composer with an unsent draft and one queued text,
    ?case=chat-states each panel of R14-AgentChat-States as a Chat of its own,
-   and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   ?case=sign-off-waiting and ?case=signed-off Review's page on the sync job
+   at 4:41 PM while its sign-off waits, and after you signed it off at
+   4:43 PM with its next turn not started (R14-AgentTerm-k3-Waiting and
+   -SignedOff, drawn dark at the page's 1,100 px), and ?theme=dark the dark pass, in the Normal look the boards draw. The
    factory-parts browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
-document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase ? 'dark' : 'light';
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
 document.body.style.overflow = 'auto';
@@ -356,6 +359,7 @@ if (chatCase || statesCase) {
 }
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
+const workItemReadRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/(events|comments)$/;
 const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -365,6 +369,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const read = statesCase && events ? statesRead(decodeURIComponent(events[1])) : null;
   if (read) return read;
+  const workItemRead = signOffCase ? workItemReadRoute.exec(url.pathname) : null;
+  if (workItemRead) {
+    return workItemRead[1] === 'events' ? Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false })
+      : Response.json({ comments: [] });
+  }
+  if (signOffCase && url.pathname.endsWith('/factory/tray/sends')) return Response.json({ sends: [] });
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -506,6 +516,39 @@ function PlanPicksCards() {
   </main>;
 }
 
+/* Review's page on the sync job at its Sign-off step, the third of five
+   agents: waiting on your sign-off since 4:39 PM, or signed off at 4:43 PM
+   and idle at its prompt. */
+const tue = (hours: number, minutes: number) => new Date(2026, 11, 1, hours, minutes).toISOString();
+const SYNC_JOB = workItem(12, { title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'review', agent_step: 'sign_off',
+  branch: 'feat/add-retry-sync-job', session_ids: ['plan', 'build', fixtureAgent.sessionId, 'answer', 'backoff'] });
+const SIGN_OFF_ASK = ask('review-sign-off', {
+  kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Review', work_item_id: SYNC_JOB.id,
+  handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
+  summary: 'Review pushed 2 fixes to PR #812. Sign it off, or send it back with a note.', opened_at: tue(16, 39), opened_seq: 21, storeEpoch: 1,
+});
+const signOffEvent = (seq: number, kind: string, at: string, data: Record<string, unknown>) => ({
+  seq, kind, at, session_id: fixtureAgent.sessionId, work_item_id: SYNC_JOB.id, harness: 'claude_code', source: 'sidecar', data,
+});
+const SIGN_OFF_EVENTS = [
+  signOffEvent(21, 'ask.opened', tue(16, 39), { ask_id: 'review-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'review' } }),
+  ...(signOffCase === 'signed' ? [signOffEvent(22, 'ask.answered', tue(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off' })] : []),
+];
+const signOffPage = signOffCase ? snapshot({
+  work_items: [SYNC_JOB],
+  sessions: [
+    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: tue(9, 14) }),
+    agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: tue(9, 52) }),
+    agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: tue(15, 31),
+      ...(signOffCase === 'waiting'
+        ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(16, 39) }
+        : { group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(16, 43) }) }),
+    agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: tue(15, 57) }),
+    agent('backoff', SYNC_JOB.id, { harness: 'anton', name: 'Ask about the backoff cap', launched_at: tue(16, 38) }),
+  ],
+  open_asks: signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [],
+}) : null;
+
 /* Build's or Review's page, with its own plan waiting above the Terminal. */
 const planPage = planAgent ? snapshot({
   work_items: [ITEM],
@@ -529,7 +572,15 @@ function ExtraFolderStates() {
 }
 
 const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
-  : params.get('case') === 'setup' ? (
+  : params.get('case') === 'anton-version' ? (
+  <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>
+    <main style={{ padding: 24, maxWidth: 560 }} data-shot="anton-version">
+      <LaunchRefusalNote agent="Build" harness="anton"
+        refusal={{ code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5' }} />
+    </main>
+  </FactoryProjectSettingsProvider>
+) : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
     <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />
@@ -561,11 +612,13 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 ) : (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
-    : planPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
-    style={{ height: planPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
+    : planPage || signOffPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
+    style={{ height: planPage || signOffPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
-      inbox={{ load: { snapshot: planPage, loading: false, stale: false, failed: false, live: planPage !== null, syncedAt: null, retry() {} },
-        latest: [], asks: planPage ? planCards : [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
+      inbox={{ load: { snapshot: planPage ?? signOffPage, loading: false, stale: false, failed: false, live: (planPage ?? signOffPage) !== null,
+        syncedAt: null, retry() {} },
+        latest: [], asks: planPage ? planCards : signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [], answer: async () => undefined }}
+      onBack={() => {}} onOutcome={() => {}} />
   </main>
 );
 

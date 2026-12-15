@@ -144,8 +144,8 @@
     "noKindName": "Type : choisi par « Démarrer le travail »",
     "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
     "offReasons": {
-      "project": "Choisissez un projet",
-      "text": "Décrivez le travail"
+      "project": "Choisissez un projet pour démarrer.",
+      "text": "Décrivez le travail pour démarrer."
     },
     "model": "Modèle",
     "effort": "Effort",
@@ -162,22 +162,8 @@
     "projectReadFailedBody": "Démarrer reste désactivé tant que Cowork ne peut pas les lire.",
     "preparing": "Préparation",
     "start": "Démarrer",
+    "runsOn": "S’exécute avec",
     "retry": "Réessayer",
-    "flows": {
-      "feature": "Trois agents pour une fonctionnalité",
-      "small_fix": "Trois agents pour une petite correction",
-      "debug": "Trois agents pour le débogage",
-      "pr_review": "Un agent pour une revue de PR",
-      "pr_fix": "Un agent pour corriger votre PR",
-      "refactor": "Trois agents pour une refactorisation",
-      "tests": "Trois agents pour des tests",
-      "docs": "Trois agents pour de la documentation",
-      "dependency_update": "Trois agents pour une mise à jour de dépendance",
-      "security": "Trois agents pour un travail de sécurité",
-      "ops": "Trois agents pour un travail d’exploitation",
-      "architecture": "Trois agents pour un travail d’architecture",
-      "general": "Deux agents pour une question générale"
-    },
     "createFailed": "Impossible de démarrer cette tâche. Réessayez.",
     "answerFailed": "Impossible de démarrer cet agent. Réessayez.",
     "kindLabels": {
@@ -718,6 +704,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Résumé d’utilisation",
+      "title": "Exporter un résumé d’utilisation",
+      "line": "Un .zip de vos enregistrements Factory pour chaque jour jusqu’ici : temps, coût, demandes et réponses. Aucune transcription et aucun code.",
+      "button": "Exporter…",
+      "exporting": "Exportation…",
+      "waits": "L’export attend que Cowork se reconnecte.",
+      "failed": "Impossible d’exporter le résumé d’utilisation. Réessayez.",
+      "missing": "Ce service Cowork ne peut pas encore exporter de résumé d’utilisation.",
+      "unavailable": "Cette app ne peut pas enregistrer de fichiers. Exportez depuis Cowork sur votre ordinateur."
+    },
     "states": {
       "reconnecting": "Reconnexion… données de {time}",
       "stale": "Impossible d'actualiser. Données de {time}.",
@@ -728,11 +725,25 @@
   },
   "agent": {
     "position": "Agent {position} sur {total}",
+    "waitingOnYou": "En attente de votre avis",
+    "signOffStep": {
+      "name": "Validation",
+      "open": "Validation, en attente de votre avis. Ouvrir la validation.",
+      "signedOff": "Validé {time}"
+    },
+    "continue": {
+      "label": "Continuer {agent}",
+      "head": "Vous avez validé à {time}, et {agent} n’a pas encore commencé son tour suivant.",
+      "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
+      "button": "Continuer",
+      "failed": "Continuer n’a pas atteint {agent}. Réessayez."
+    },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
     "openFailed": "Impossible d’ouvrir cet agent.",
     "backgroundOff": "Les sessions en arrière-plan sont désactivées dans les onglets Cowork, et /fork lance un sous-agent.",
     "messagesUnchecked": "Les messages de vos autres agents arrivent ici sans vérification.",
+    "antonNoTerminal": "Anton s’exécute dans le service de Cowork : cet onglet a donc Discussion et Messages, mais pas de Terminal.",
     "ownCodex": "Le propre Codex de {agent}, avec votre compte, exécuté dans Cowork. La discussion affiche la même session dans les mots de Cowork.",
     "chat": "Discussion",
     "terminal": "Terminal",
@@ -907,6 +918,18 @@
       "go_cancelled": "Ce démarrage a été annulé.",
       "not_main_frame": "Le démarrage ne fonctionne que dans la fenêtre principale de Cowork.",
       "launch_running": "{agent} est déjà en train de démarrer.",
+      "antonTooOld": "Anton {installed} est trop ancien pour Factory",
+      "antonUpdate": "Factory nécessite Anton {required} ou une version plus récente. Mettez Anton à jour dans Paramètres › Backend, puis réessayez.",
+      "antonNotInstalled": "Anton n’est pas installé dans le service de Cowork",
+      "antonMissingSupport": "Anton {installed} ne prend pas en charge les worktrees dont Factory a besoin",
+      "antonInstallSupported": "Installez {required} ou une version ultérieure qui les prend en charge.",
+      "anton_start_failed": "Impossible de démarrer Anton. Réessayez.",
+      "anton_git_source_unwritable": "Anton ne peut pas indexer les modifications dans un dépôt situé en dehors de ce projet. Ouvrez ce dépôt comme dossier du projet, puis relancez.",
+      "anton_port_name_not_supported": "Anton ne peut pas transmettre un port configuré à ses cellules. Renommez le port dans les paramètres du projet, puis relancez.",
+      "anton_too_old": "L’Anton du service de Cowork ne peut pas exécuter les agents Factory. Mettez Anton à jour dans Paramètres › Backend, puis réessayez.",
+      "antonPortName": "Anton ne peut pas transmettre le port {port} à ses cellules. Renommez-le dans les paramètres du projet, puis relancez.",
+      "anton_start_unconfirmed": "Cowork n’a pas pu confirmer le démarrage d’Anton. Réessayez pour vérifier ce même démarrage.",
+      "anton_worktree_not_ready": "L’arbre de travail de l’agent n’est pas prêt. Réessayez.",
       "engine_start_failed": "Le moteur n’a pas pu démarrer. Réessayez.",
       "engine_worktree_not_ready": "L’arbre de travail de l’agent n’est pas prêt. Réessayez.",
       "folder_busy": "Un autre agent travaille dans ce dossier. Réessayez quand il aura terminé.",
@@ -983,8 +1006,7 @@
     "history": "Historique",
     "whereYouAre": "Où vous êtes",
     "welcome": "Bienvenue",
-    "welcomeTitle": "Commencez votre premier élément de travail",
-    "welcomeLead": "Dites ce que vous voulez faire. Factory le planifie, y fait travailler des agents et vous demande quand une décision est nécessaire."
+    "welcomeTitle": "Commencez votre premier élément de travail"
   },
   "parts": {
     "asks": "{count, plural, one {# question} other {# questions}}",
@@ -1095,6 +1117,10 @@
       "laterHarness": "Les envois du panier vers cet environnement arriveront dans une version ultérieure"
     },
     "reasons": {
+      "no_coordinator": "Aucun coordinateur n’est actif pour ce projet Cowork.",
+      "message_too_long": "Le message formaté dépasse la limite du destinataire. Raccourcissez les notes et réessayez.",
+      "queue_full": "Le moteur a déjà 20 instructions en attente. Vos notes sont revenues dans le bac.",
+      "engine_unavailable": "Le moteur n’a pas pu recevoir les notes. Réessayez.",
       "needs_you": "Non envoyé : {agent} a besoin de vous. Répondez à sa demande, puis renvoyez vos notes.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert",
       "input_not_clear": "Non envoyé : dans {agent}, fermez menus et dialogues, videz la saisie avec Ctrl+U, au moins une fois, faites un Retour arrière et envoyez un message. Dans vim, tout en mode insertion après G et A. Puis renvoyez vos notes.",
@@ -1278,6 +1304,7 @@
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
     "noMessages": "Aucun message pour l’instant.",
+    "terminalWaits": "Le terminal du coordinateur s’affiche ici dès qu’il démarre.",
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",

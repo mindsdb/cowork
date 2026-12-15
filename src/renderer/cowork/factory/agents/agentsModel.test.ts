@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
-import { AGENT_GROUPS, parseInboxSnapshot, type TodayTotals } from '../inbox/inboxModel';
+import type { WorkItemPart } from '../workItems';
+import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type InboxWorkItem, type TodayTotals } from '../inbox/inboxModel';
 import {
-  AGENT_HARNESSES, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday, viewCounts,
-  viewShowsCoordinators, VIEW_GROUPS, workItemOptions, workItemTitles,
+  AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday,
+  viewCounts, viewShowsCoordinators, VIEW_GROUPS, workItemGroups, workItemOptions, workItemTitles, type AgentsFilters, type AgentsView,
+  type WorkItemGroup,
 } from './agentsModel';
 
 const ALL = { work_item_id: null, harness: null };
@@ -131,7 +133,7 @@ describe('the snapshot parts the Agents list reads', () => {
       session_id: 's1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
       served_by: ['claude-opus-5-5'], cost_unavailable: false,
     }],
-    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 },
+    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 },
   };
 
   it('reads every session field, the costs and today', () => {
@@ -160,6 +162,7 @@ describe('the snapshot parts the Agents list reads', () => {
     const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [older] });
     expect(parsed.sessions[0].recurring_crons).toBe(0);
     expect(parsed.sessions[0].tools_cause).toBeNull();
+    expect(parsed.sessions[0].codex_telemetry_missing).toBe(false);
     expect(parsed.sessions[0].records_deleted).toBe(false);
     expect(parsed.sessions[0].launch_seq).toBeNull();
     expect(parsed.sessions[0].trust_step).toBe(false);
@@ -210,7 +213,7 @@ describe('the snapshot parts the Agents list reads', () => {
 });
 
 describe('totalsAreToday', () => {
-  const totals = (since: Date): TodayTotals => ({ since: since.toISOString(), usd_priced: 0, unpriced_requests: 0, working_seconds: 0 });
+  const totals = (since: Date): TodayTotals => ({ since: since.toISOString(), usd_priced: 0, unpriced_requests: 0, working_seconds: 0, agents_without_cost: 0 });
   const midnight = new Date(NOW);
   midnight.setHours(0, 0, 0, 0);
 
@@ -258,6 +261,242 @@ describe('the Open, Ended and All views', () => {
     expect(viewShowsCoordinators('open')).toBe(true);
     expect(viewShowsCoordinators('all')).toBe(true);
     expect(viewShowsCoordinators('ended')).toBe(false);
+  });
+});
+
+describe('workItemGroups', () => {
+  const ended = (id: string, item: number, fields: Partial<InboxAgent> = {}) =>
+    agent(id, workItemUuid(item), { group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(300), ...fields });
+  const startWork = { flow_agent: 'start_work', name: 'start-work' };
+  const review = { flow_agent: 'review', name: 'review' };
+
+  /*
+   * Work item 1 waits at Build's plan for 2 minutes, with an Answer beside
+   * it. Work item 2 has waited at Review's fix plan for 34 minutes, and its
+   * Review ran once before. Work item 3 runs its third Build. Work item 4 is
+   * done. Work item 9 is one the snapshot doesn't list, and the writer has
+   * no work item. Nine agents are open and seven have ended.
+   */
+  const sessions = [
+    agent('coord', null, { name: 'Coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you' }),
+    ended('sw-1', 1, startWork),
+    agent('build-1', workItemUuid(1), { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) }),
+    agent('answer-1', workItemUuid(1), { flow_agent: 'answer', name: 'answer', harness: 'anton' }),
+    agent('sw-2', workItemUuid(2), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
+    agent('build-2', workItemUuid(2), { group: 'idle', state: 'idle', line_code: 'idle' }),
+    ended('review-2a', 2, review),
+    agent('review-2', workItemUuid(2), { ...review, group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(34) }),
+    agent('sw-3', workItemUuid(3), { ...startWork, group: 'stopped', state: 'stopped', line_code: 'stopped' }),
+    ended('build-3a', 3, { state: 'failed', line_code: 'failed', harness: 'codex_engine' }),
+    ended('build-3b', 3),
+    agent('build-3', workItemUuid(3), { harness: 'codex_engine' }),
+    ended('sw-4', 4, startWork),
+    ended('build-4', 4),
+    ended('review-4', 4, review),
+    agent('other-9', workItemUuid(9), { group: 'idle', state: 'idle', line_code: 'idle' }),
+    agent('writer', null, { flow_agent: 'answer', name: 'answer', harness: 'anton' }),
+  ];
+  const fleet = snapshot({
+    sessions,
+    work_items: [
+      workItem(1, { flow_step: 'build', agent_step: 'plan', session_ids: ['sw-1', 'build-1', 'answer-1'] }),
+      workItem(2, { flow_step: 'review', agent_step: 'fix_plan', session_ids: ['sw-2', 'build-2', 'review-2a', 'review-2'] }),
+      workItem(3, { flow_step: 'build', agent_step: 'code', session_ids: ['sw-3', 'build-3a', 'build-3b', 'build-3'] }),
+      workItem(4, { state: 'done', flow_step: 'review', agent_step: null, session_ids: ['sw-4', 'build-4', 'review-4'] }),
+    ],
+  });
+  const entries = buildEntries(fleet, NOW);
+  const groupsIn = (view: AgentsView, filters: AgentsFilters = ALL, revealId?: string) => workItemGroups(sessions, entries, filters, view, revealId);
+  const shape = (groups: WorkItemGroup[]) => groups.map(group => [group.workItemId, group.rows.map(row => row.agent.session_id)]);
+  const group = (groups: WorkItemGroup[], item: number) => groups.find(candidate => candidate.workItemId === workItemUuid(item))!;
+  const attemptsOf = (groups: WorkItemGroup[], item: number, sessionId: string) =>
+    group(groups, item).rows.find(row => row.agent.session_id === sessionId)!.attempts.map(attempt => [attempt.agent.session_id, attempt.number]);
+
+  it('gives each work item a group with its agents in step order, the longest wait first, and no coordinator', () => {
+    expect(shape(groupsIn('open'))).toEqual([
+      [workItemUuid(2), ['sw-2', 'build-2', 'review-2']],
+      [workItemUuid(1), ['build-1', 'answer-1']],
+      [workItemUuid(3), ['sw-3', 'build-3']],
+      [workItemUuid(9), ['other-9']],
+      [null, ['writer']],
+    ]);
+  });
+
+  it('puts a work item the side bar leaves out after the ones it lists, in All', () => {
+    expect(shape(groupsIn('all'))).toEqual([
+      [workItemUuid(2), ['sw-2', 'build-2', 'review-2']],
+      [workItemUuid(1), ['sw-1', 'build-1', 'answer-1']],
+      [workItemUuid(3), ['sw-3', 'build-3']],
+      [workItemUuid(4), ['sw-4', 'build-4', 'review-4']],
+      [workItemUuid(9), ['other-9']],
+      [null, ['writer']],
+    ]);
+  });
+
+  it('shows one row for a step that ran more than once, with its ended sessions as attempts, newest first', () => {
+    const open = groupsIn('open');
+    expect(attemptsOf(open, 3, 'build-3')).toEqual([['build-3b', 2], ['build-3a', 1]]);
+    expect(attemptsOf(open, 2, 'review-2')).toEqual([['review-2a', 1]]);
+    expect(attemptsOf(open, 2, 'build-2')).toEqual([]);
+  });
+
+  it('heads a step with its newest ended session in Ended, and keeps the older ones as its attempts', () => {
+    const groups = groupsIn('ended');
+    expect(shape(groups)).toEqual([
+      [workItemUuid(2), ['review-2a']],
+      [workItemUuid(1), ['sw-1']],
+      [workItemUuid(3), ['build-3b']],
+      [workItemUuid(4), ['sw-4', 'build-4', 'review-4']],
+    ]);
+    expect(attemptsOf(groups, 3, 'build-3b')).toEqual([['build-3a', 1]]);
+    expect(attemptsOf(groups, 2, 'review-2a')).toEqual([]);
+  });
+
+  it('counts both ways: each view holds as many agents as its pill counts', () => {
+    const counts = viewCounts(agentsList(sessions, ALL));
+    expect(counts).toEqual({ open: 9, ended: 7, all: 16 });
+    for (const view of AGENTS_VIEWS) {
+      const held = groupsIn(view).flatMap(candidate => candidate.rows)
+        .flatMap(row => [row.agent, ...row.attempts.map(attempt => attempt.agent)])
+        .filter(row => VIEW_GROUPS[view].includes(row.group));
+      expect([view, held.length]).toEqual([view, counts[view]]);
+    }
+  });
+
+  it('loses nothing: every agent the state groups show in a view is a row or an attempt there, once', () => {
+    const list = agentsList(sessions, ALL);
+    for (const view of AGENTS_VIEWS) {
+      const before = VIEW_GROUPS[view].flatMap(state => ids(list.groups[state]));
+      const after = groupsIn(view).flatMap(candidate => candidate.rows)
+        .flatMap(row => [row.agent.session_id, ...row.attempts.map(attempt => attempt.agent.session_id)]);
+      expect(new Set(after).size).toBe(after.length);
+      expect(before.filter(id => !after.includes(id))).toEqual([]);
+    }
+  });
+
+  it('never hides a live session: an older Build that still waits keeps its own row above the newer one', () => {
+    const live = [
+      agent('build-5a', workItemUuid(5), { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(9) }),
+      agent('build-5', workItemUuid(5)),
+      ended('build-5x', 5),
+    ];
+    const items = buildEntries(snapshot({ sessions: live, work_items: [workItem(5, { session_ids: ['build-5x', 'build-5a', 'build-5'] })] }), NOW);
+    for (const view of ['open', 'all'] as const) {
+      const [only] = workItemGroups(live, items, ALL, view);
+      expect(only.rows.map(row => [row.agent.session_id, row.attempts.map(attempt => attempt.agent.session_id)]))
+        .toEqual([['build-5a', []], ['build-5', ['build-5x']]]);
+    }
+  });
+
+  it('shows one Build row for a Build that ran twice, and the ended one as the row in Ended', () => {
+    const twice = [ended('build-6a', 6), agent('build-6', workItemUuid(6))];
+    const items = buildEntries(snapshot({ sessions: twice, work_items: [workItem(6, { session_ids: ['build-6a', 'build-6'] })] }), NOW);
+    const [open] = workItemGroups(twice, items, ALL, 'open');
+    expect(open.rows).toHaveLength(1);
+    expect(open.rows[0].agent.session_id).toBe('build-6');
+    expect(open.rows[0].attempts.map(attempt => [attempt.agent.session_id, attempt.number])).toEqual([['build-6a', 1]]);
+    const [past] = workItemGroups(twice, items, ALL, 'ended');
+    expect(past.rows.map(row => [row.agent.session_id, row.attempts])).toEqual([['build-6a', []]]);
+  });
+
+  it('filters as the pills count: a harness filter drops another harness\'s attempt and keeps the attempt\'s number', () => {
+    const codex = groupsIn('open', { work_item_id: null, harness: 'codex_engine' });
+    expect(shape(codex)).toEqual([[workItemUuid(3), ['build-3']]]);
+    expect(attemptsOf(codex, 3, 'build-3')).toEqual([['build-3a', 1]]);
+    /* Claude Code's only Build on work item 3 has ended, so Open shows no Build row and no attempt. */
+    expect(shape(groupsIn('open', { work_item_id: workItemUuid(3), harness: 'claude_code' }))).toEqual([[workItemUuid(3), ['sw-3']]]);
+    expect(shape(groupsIn('open', { work_item_id: workItemUuid(1), harness: null }))).toEqual([[workItemUuid(1), ['build-1', 'answer-1']]]);
+  });
+
+  it('lets a revealed agent through the filters', () => {
+    expect(shape(groupsIn('open', { work_item_id: workItemUuid(1), harness: null }, 'writer')))
+      .toEqual([[workItemUuid(1), ['build-1', 'answer-1']], [null, ['writer']]]);
+  });
+
+  it('gives an unlisted work item and the agents with no work item a group with no entry and no step', () => {
+    const [unlisted, none] = groupsIn('open').slice(-2);
+    expect([unlisted.workItemId, unlisted.entry, unlisted.rows[0].step]).toEqual([workItemUuid(9), null, null]);
+    expect([none.workItemId, none.entry, none.rows[0].step]).toEqual([null, null, null]);
+  });
+
+  it('names the head\'s own step, Signed off for a step the work item left behind, and nothing for an agent outside the flow', () => {
+    const steps = (view: AgentsView, item: number) => group(groupsIn(view), item).rows.map(row => [row.agent.session_id, row.step]);
+    expect(steps('all', 1)).toEqual([['sw-1', { kind: 'signed_off' }], ['build-1', { kind: 'step', step: 'plan' }], ['answer-1', null]]);
+    expect(steps('open', 2)).toEqual([
+      ['sw-2', { kind: 'signed_off' }], ['build-2', { kind: 'signed_off' }], ['review-2', { kind: 'step', step: 'fix_plan' }],
+    ]);
+    /* A done work item has left every step behind. */
+    expect(steps('all', 4).map(([, step]) => step)).toEqual([{ kind: 'signed_off' }, { kind: 'signed_off' }, { kind: 'signed_off' }]);
+    /* Review's earlier session is no step's newest and sits at the current step, so it names none. */
+    expect(steps('ended', 2)).toEqual([['review-2a', null]]);
+  });
+
+  it('lists a general work item\'s Start work and then its Answer, and names the Answer\'s step as any other step\'s', () => {
+    const rows = [
+      agent('answer-5', workItemUuid(5), { flow_agent: 'answer', name: 'answer', harness: 'anton', state_since: minutesAgo(3) }),
+      agent('sw-5', workItemUuid(5), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
+    ];
+    const steps = (fields: Partial<InboxWorkItem>) => {
+      const item = workItem(5, { work_kind: 'general', flow_step: 'answer', agent_step: 'answer', session_ids: ['sw-5', 'answer-5'], ...fields });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW), ALL, 'open');
+      return only.rows.map(row => [row.agent.session_id, row.step]);
+    };
+    expect(steps({})).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'step', step: 'answer' }]]);
+    expect(steps({ state: 'done', agent_step: null })).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'signed_off' }]]);
+    /* A work item stored at the Picks step, which no agent has any more, names the agent's first step. */
+    expect(steps({ agent_step: 'picks' }).at(-1)).toEqual(['answer-5', { kind: 'step', step: 'answer' }]);
+  });
+
+  it('reads Sent back for a Review that sent Build back, until Review runs again', () => {
+    const rows = [
+      agent('sw-6', workItemUuid(6), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
+      ended('build-6a', 6),
+      agent('build-6', workItemUuid(6)),
+      agent('review-6', workItemUuid(6), { ...review, group: 'idle', state: 'idle', line_code: 'idle' }),
+    ];
+    const steps = (fields: Partial<InboxWorkItem>) => {
+      const item = workItem(6, { flow_step: 'build', agent_step: 'code', session_ids: ['sw-6', 'build-6a', 'build-6', 'review-6'], ...fields });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW), ALL, 'open');
+      return only.rows.map(row => [row.agent.session_id, row.step]);
+    };
+    expect(steps({})).toEqual([
+      ['sw-6', { kind: 'signed_off' }], ['build-6', { kind: 'step', step: 'code' }], ['review-6', { kind: 'sent_back' }],
+    ]);
+    /* A Build stored at the Picks step names Plan, its first step. */
+    expect(steps({ agent_step: 'picks' })[1]).toEqual(['build-6', { kind: 'step', step: 'plan' }]);
+    /* Once the work item reaches Review again, the earlier Review is at the current step and names none. */
+    expect(steps({ flow_step: 'review', agent_step: 'fix_plan' }).at(-1)).toEqual(['review-6', { kind: 'step', step: 'fix_plan' }]);
+    expect(steps({ state: 'done', flow_step: 'build', agent_step: null }).at(-1)).toEqual(['review-6', { kind: 'signed_off' }]);
+  });
+
+  it('gives each part of a split Build its own row: a finished part is never an earlier attempt, and attempts count without the parts', () => {
+    const part = (label: string, sessionId: string, state: WorkItemPart['state'], agentStep: string | null): WorkItemPart => ({
+      label, behavior: '', repository_ids: [], low_hours: 1, high_hours: 2, session_id: sessionId, branch: null, ticket_ref: null, state,
+      agent_step: agentStep,
+    });
+    const rows = [
+      ended('build-7x', 7),
+      agent('build-7', workItemUuid(7), { group: 'idle', state: 'idle', line_code: 'idle' }),
+      ended('part-a', 7),
+      agent('part-b', workItemUuid(7)),
+    ];
+    const item = workItem(7, {
+      flow_step: 'build', agent_step: 'code', session_ids: ['build-7x', 'build-7', 'part-a', 'part-b'],
+      parts: [part('a', 'part-a', 'done', null), part('b', 'part-b', 'running', 'code')],
+    });
+    const items = buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW);
+    const shapeIn = (view: AgentsView) => workItemGroups(rows, items, ALL, view)[0].rows
+      .map(row => [row.agent.session_id, row.attempts.map(attempt => [attempt.agent.session_id, attempt.number])]);
+    expect(shapeIn('open')).toEqual([['build-7', [['build-7x', 1]]], ['part-b', []]]);
+    expect(shapeIn('all')).toEqual([['build-7', [['build-7x', 1]]], ['part-a', []], ['part-b', []]]);
+    expect(shapeIn('ended')).toEqual([['build-7x', []], ['part-a', []]]);
+    /* Each view still holds as many agents as its pill counts. */
+    const counts = viewCounts(agentsList(rows, ALL));
+    for (const view of AGENTS_VIEWS) {
+      const held = workItemGroups(rows, items, ALL, view).flatMap(group => group.rows)
+        .flatMap(row => [row.agent, ...row.attempts.map(attempt => attempt.agent)]).filter(row => VIEW_GROUPS[view].includes(row.group));
+      expect([view, held.length]).toEqual([view, counts[view]]);
+    }
   });
 });
 

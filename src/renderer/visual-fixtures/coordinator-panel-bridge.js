@@ -4,7 +4,8 @@
    project id picks the coordinator read's answer: p-none has no
    coordinator, p-loading never answers, p-failed fails, and any other has a
    running coordinator, one agent started from its
-   proposals and one reply. ?case=asks opens the coordinator's
+   proposals, one reply and what its session holds: two prompts, a tool step
+   and its answers. ?case=asks opens the coordinator's
    own ask. The change cases draw the coordinator's change card as the
    C-Change boards do: ?case=change open, ?case=change-ended open after its
    coordinator ended, ?case=change-applied answered with a combine refused,
@@ -53,6 +54,7 @@ const QUESTION = {
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
 const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', work_item_id: null, harness: 'claude_code',
+  pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
   state: ended ? 'done' : lifecycle?.stopped_at ? 'stopped' : SESSION.state,
   group: ended ? 'ended' : lifecycle?.stopped_at ? 'stopped' : 'working',
   state_since: lifecycle?.stopped_at ?? SESSION.launched_at };
@@ -93,6 +95,22 @@ const SNAPSHOT = {
   recent_change_cards: answered ? [ANSWERED_CHANGE] : [],
 };
 
+/* The coordinator's stored session events, oldest first. */
+const event = (seq, minutes, kind, data) => ({
+  seq, at: minutesAgo(minutes), session_id: SESSION.session_id, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [], kind, data,
+});
+const turn = (index, prompt) => ({ turn_index: index, opened_by: 'user', prompt, spans: [], command: null });
+const turnEnd = (index, reply) => ({ turn_index: index, reason: 'stop', reply, historical: false, phantom: false, restored: false });
+const EVENTS = [
+  event(31, 14, 'turn.started', turn(1, 'What’s left on the sync job retry?')),
+  event(32, 14, 'tool.used', { tool_name: 'Bash', tool_use_id: 't32', turn_index: 1, success: true, input: { command: 'git log --oneline -3' },
+    output: '4f2a91c Retry the sync job on a timeout\n9b17e03 Add the retry budget\n1c0d5aa Read the job state once', from_agent: false,
+    measurement_source: null }),
+  event(33, 13, 'turn.ended', turnEnd(1, 'Add retry to the sync job is in Build. Its plan waits on your approval.')),
+  event(34, 6, 'turn.started', turn(2, 'The flaky login test should go first. And it looks like the same work as Retry flaky CI jobs.')),
+  event(35, 5, 'turn.ended', turnEnd(2, 'Here’s what I’d change:')),
+];
+
 const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -104,6 +122,10 @@ window.fetch = async (input, init) => {
     return json(coordinator(projectId));
   }
   if (url.includes('/factory/state')) return json(SNAPSHOT);
+  if (url.includes('/factory/sessions/') && url.includes('/events')) {
+    const after = Number(new URL(url, window.location.href).searchParams.get('after'));
+    return json({ items: EVENTS.filter(row => row.seq > after), as_of_seq: SNAPSHOT.as_of_seq, epoch: SNAPSHOT.epoch, more: false });
+  }
   /* Undo's PATCH, which sets the work item's priority back. */
   if (url.includes('/factory/work-items/') && init?.method === 'PATCH') {
     const item = WORK_ITEMS.find(row => url.includes(row.id));

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
-import type { LaunchResult } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
@@ -100,6 +100,19 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
       onClick={() => stop()}>{t('stop.actions.stop_now')}</button>
     <StopNowResult state={state} />
   </>;
+}
+
+/* Whether a kept Start's note names its launch's refusal. A click's card
+   keeps the composer that launched, which shows a held refusal itself
+   (isHeldRefusal). A saved go's card ran no launch, so its composer shows
+   only the held refusals it reads again: desktop main's held setup and
+   branch (heldSetup), the checks the launch refused (setHostedChecks), and
+   a pending tab row, which the note never named. Its note names a busy
+   folder and an unconfirmed Anton start, which only the composer that
+   launched holds. */
+function keptNoteNames(refusal: LaunchRefusal, savedGo: boolean): boolean {
+  if (!isHeldRefusal(refusal)) return true;
+  return savedGo && (refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed');
 }
 
 /* The card of a Start that Auto sent and whose launch started no agent. No
@@ -233,12 +246,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     /* A kept Start that failed after its ask closed: a card says so under
        itself, and a row shows it as an error with the same note in Details.
        A row's refused check, branch or worktree is no error: the row says
-       Start is off, and Details holds the refusal. */
+       Start is off, and Details holds the refusal. A held refusal keeps the
+       card's composer, which shows its own note, so the card adds no second
+       copy, unless the composer never held it (keptNoteNames). */
     const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
     const keptError = Boolean(failure?.failed || (refusal && refusalFailsStart(refusal))) && ask.state !== 'open';
     const keptNote = keptFailure ? <>
       {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
-      {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
+      {refusal && keptNoteNames(refusal, savedGo) &&
         <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
           harness={ask.proposal?.harness} projectId={ask.project_id} />}
       {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
@@ -246,7 +261,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </> : null;
     const card = { ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
-      layout: asRow ? 'row' as const : 'card' as const, keptError: asRow && keptError ? t('startBox.answerFailed') : null,
+      layout: asRow ? 'row' as const : 'card' as const,
+      keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
       keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: asRow ? (error: boolean) => errorChange(key, error) : undefined };
     // The same parent and key preserve input and focus when a rate spike regroups cards.
     return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined}

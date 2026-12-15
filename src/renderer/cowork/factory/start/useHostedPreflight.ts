@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import type { FactoryStartPick, FlowAgent, HostedHarness, StartHarness } from '../../../../shared/factory-contract';
+import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type StartHarness } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
@@ -10,10 +10,10 @@ import { factoryLaunch } from '../../../platform/host';
 export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
 
 /* The context a start's checks run with: Claude Code's alone, since a Codex
-   tab or the Codex engine runs none of the checks that depend on the project
-   and the agent. */
+   tab, and a harness the sidecar runs (the Codex engine or Anton), run none
+   of the checks that depend on the project and the agent. */
 export function startCheckContext(projectId: string | null, flowAgent: FlowAgent, harness: StartHarness | undefined): LaunchCheckContext | undefined {
-  return projectId && harness !== 'codex_tab' && harness !== 'codex_engine' ? { projectId, flowAgent } : undefined;
+  return projectId && harness !== 'codex_tab' && !isServiceHarness(harness) ? { projectId, flowAgent } : undefined;
 }
 
 /* What a Start carries into its launch options from the checks: the

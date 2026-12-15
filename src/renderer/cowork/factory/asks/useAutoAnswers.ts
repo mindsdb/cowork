@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
 import { diagnostic } from '../../../../shared/diagnostics';
-import type { HostedHarness } from '../../../../shared/factory-contract';
+import { isServiceHarness, type HostedHarness } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
@@ -54,7 +54,7 @@ export interface AutoAnswerCall {
   readonly branch?: BranchTarget;
   readonly worktree?: WorktreeTarget;
   /* The harness whose checks a Start read before it went, which the cards
-     on it show. A Codex engine Start reads none. */
+     on it show. A Codex engine or Anton Start reads none. */
   readonly hosted?: HostedHarness;
   /* A Codex tab Start's checkouts, whose Codex config its checks read and
      desktop main reads again before the go. */
@@ -94,8 +94,9 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | null> {
   const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick, memory_level: null, by_auto: true };
   const context = startCheckContext(ask.project_id, proposal.flow_agent, opened.harness);
   /* The card's Start reads a Codex tab's checks for the folder the ask
-     names, and a Codex engine Start reads none. */
-  const hosted: HostedHarness | undefined = engine ? undefined : opened.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
+     names, and a Start on a harness the sidecar runs, the Codex engine or
+     Anton, reads none. */
+  const hosted: HostedHarness | undefined = isServiceHarness(opened.harness) ? undefined : opened.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const codexCheckouts = hosted === 'codex_tab' ? codexTrustCheckouts(null, ask.agent_folder ?? null) ?? [] : [];
   if (hosted) {
     const gate = launchGate(await readStartChecks(hosted, codexCheckouts, context));

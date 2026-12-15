@@ -10,6 +10,8 @@ import {
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SENDS_PATH,
   TRAY_REASONS,
+  SESSION_STATES,
+  FACTORY_TRAY_PREVIEW_PATH,
   TRAY_SEND_STATES,
   TRAY_WRITER_HARNESSES,
   trayNotePath,
@@ -49,6 +51,7 @@ function writerOf(value: unknown): TrayWriter | null {
     session_id: text(row.session_id),
     agent_name: text(row.agent_name),
     harness: oneOf(TRAY_WRITER_HARNESSES, row.harness),
+    ...(row.state !== undefined && { state: nullOr(value => oneOf(SESSION_STATES, value), row.state) }),
   };
 }
 
@@ -119,6 +122,9 @@ function sendOf(value: unknown): TraySendRow {
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
+    ...(row.harness != null && { harness: oneOf(TRAY_WRITER_HARNESSES, row.harness) }),
+    to: row.to === undefined ? 'writer' : oneOf(['writer', 'coordinator'] as const, row.to),
+    intent: row.intent === undefined ? 'discuss' : oneOf(['discuss', 'start_line'] as const, row.intent),
     page_id: pageId,
     passages: row.passages?.map(passage => sentPassage(passage, pageId)),
     project_id: text(row.project_id),
@@ -167,6 +173,7 @@ export async function listTrayNotes(pageId: string, signal: AbortSignal): Promis
   return {
     notes: body.notes.map(noteOf).filter(note => note.page_id === pageId),
     writer: writerOf(body.writer),
+    coordinator: body.coordinator == null ? null : writerOf(body.coordinator),
     returned: returnedOf(body.returned),
   };
 }
@@ -234,4 +241,22 @@ export async function resolveTraySend(sendId: string, signal: AbortSignal): Prom
 export async function takeBackTraySend(sendId: string, signal: AbortSignal): Promise<void> {
   const response = await authFetch(factoryRouteUrl(trayTakeBackPath(sendId)).href, { method: 'POST', signal: within(signal) });
   if (!response.ok) throw new LibraryHttpError(response.status);
+}
+
+export class StaleTrayPreview extends Error {
+  constructor(readonly noteIds: string[]) { super('Stale tray passages'); }
+}
+
+/** Measures the exact formatted message on the sidecar before offering Send. */
+export async function previewTray(body: string, signal: AbortSignal): Promise<{ length: number; limit: number | null }> {
+  const response = await authFetch(factoryRouteUrl(FACTORY_TRAY_PREVIEW_PATH).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: within(signal),
+  });
+  if (response.status === 422 && response.headers.get('X-Cowork-Reason') === 'stale_passage') {
+    const stale = record(await response.json());
+    if (Array.isArray(stale.notes) && stale.notes.length) throw new StaleTrayPreview(stale.notes.map(text));
+  }
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const value = record(await response.json());
+  return { length: count(value.length), limit: nullOr(count, value.limit) };
 }

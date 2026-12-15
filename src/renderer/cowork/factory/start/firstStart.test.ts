@@ -1,6 +1,7 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { launchHarness, readFirstStart, readLaunchOpening, startBoxPick, validPick, validStartPrefill } from './firstStart';
+import { readStartPrefill } from './startRequest';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '' }));
 
@@ -30,7 +31,8 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   expect(validPick({ ...tab, effort: 'none' })).toBe(false);
   expect(validPick({ ...tab, ultracode: true })).toBe(false);
   expect(validPick({ ...tab, harness: 'claude_code' })).toBe(false);
-  expect(validPick({ ...tab, harness: 'anton' })).toBe(false);
+  expect(validPick({ ...tab, harness: 'anton', effort: 'medium' })).toBe(true);
+  expect(launchHarness({ ...tab, harness: 'anton' }, [], '00000012-0000-4000-8000-000000000012')).toEqual({ antonWorkItemId: '00000012-0000-4000-8000-000000000012' });
 
   const opening = { prefill_source: 'kind_of_work_table', prefill: { ...tab, launch_mode: null, mode: 'manual' } } as const;
   expect(validStartPrefill(opening)).toBe(true);
@@ -98,4 +100,37 @@ it.each([
   expect(await readFirstStart(record.work_item_id, signal)).toEqual(record);
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, flow_agent: other }));
   await expect(readFirstStart(record.work_item_id, signal)).rejects.toThrow('Unexpected first agent');
+});
+
+/* The sidecar reports the work item's own mode on every opening: Tests,
+   Docs and Dependency update ship in Auto, as does no kind when "Mode for
+   new work items" is Auto. */
+describe("an opening of a work item in Auto", () => {
+  const ID = '00000012-0000-4000-8000-000000000012';
+  const pick = { harness: 'claude_code', model: null, effort: null, ultracode: false } as const;
+  const opening = (mode: unknown) => ({ prefill_source: 'kind_of_work_table', prefill: { ...pick, launch_mode: 'own_login', mode } });
+  const record = (mode: unknown) => ({ work_item_id: ID, ask_id: 'ask', opened_seq: 4, original_opening: true, state: 'open',
+    pick, opening: opening(mode), work_kind: 'tests', flow_agent: 'start_work', session_id: null });
+  const signal = new AbortController().signal;
+
+  it.each(['manual', 'auto'])("reads the Start box's %s prefill", async mode => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(opening(mode)));
+    expect(await readStartPrefill('p1', 'tests', signal)).toEqual(opening(mode));
+  });
+
+  it.each(['manual', 'auto'])("reads a Draft's reopened %s opening and a hand-off's", async mode => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record(mode)));
+    expect(await readFirstStart(ID, signal)).toEqual(record(mode));
+    const handoff = { ...record(mode), original_opening: false, flow_agent: 'build', start_line: 'Build it.' };
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(handoff));
+    expect(await readLaunchOpening(ID, signal, 'ask')).toEqual(handoff);
+  });
+
+  it.each([['another mode', 'other'], ['no mode', undefined]])('refuses %s', async (_, mode) => {
+    expect(validStartPrefill(opening(mode) as never)).toBe(false);
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(opening(mode)));
+    await expect(readStartPrefill('p1', 'tests', signal)).rejects.toThrow();
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record(mode)));
+    await expect(readFirstStart(ID, signal)).rejects.toThrow();
+  });
 });

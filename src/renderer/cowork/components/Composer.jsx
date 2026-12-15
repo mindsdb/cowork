@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Spinner, Tooltip } from './ui';
+import { Button, Spinner, Tooltip } from './ui';
 import { ChatHarnessMenu, chatHarnessPickerEnabled } from '../factory/harness/ChatHarnessMenu';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -42,6 +42,7 @@ import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
 import { plainEnterSends, typesOnTouchKeyboard } from '../lib/enterKey';
 import StartAttach from './taskmodes/StartAttach';
+import { imageRefNumbers, imageRefNumbersForAdded, insertImageRefs, removeImageRef } from '../lib/imageRefs';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -174,6 +175,11 @@ export default function Composer({
   /** In the model picker's place: New task in Compare's two pickers
       (ENG-5106). Null keeps the composer's own model and effort pills. */
   modelControl = null,
+  /** Words for a labeled primary button in Send's place, on a surface whose
+      box starts something before it can send (Factory's coordinator panel
+      with no coordinator). The button follows `canSend` and runs `onSend`,
+      as Send does, and so does Enter. Null keeps Send. */
+  sendLabel = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -906,11 +912,51 @@ export default function Composer({
     updateAttachPlacement();
   }, [openMenu, connectorsOpen, busy, disabled]);
 
+  // `[image N]` for each image just attached, at the caret (lib/imageRefs).
+  // A caller whose onAttachFiles returns nothing gets no references.
+  const insertRefsForAdded = (numbers) => {
+    if (!numbers.length) return;
+    const ta = taRef.current;
+    const current = ta ? ta.value : value;
+    const caret = ta ? ta.selectionEnd : current.length;
+    const next = insertImageRefs(current, caret, numbers);
+    if (ta) {
+      if (document.activeElement !== ta) ta.focus();
+      try { ta.setSelectionRange(caret, caret); } catch { /* noop */ }
+    }
+    const inserted = next.text.slice(caret, caret + next.text.length - current.length);
+    if (!insertTextWithUndo(inserted, next.caret)) {
+      pendingCaretRef.current = next.caret;
+      setValue(next.text);
+    }
+  };
+
+  // Removing an image renumbers the later ones, so the text's references are
+  // rewritten to match and the removed image's own are dropped. References
+  // the person deleted by hand never remove an image.
+  const removeAttachment = onRemoveAttachment ? (id) => {
+    const removed = imageRefNumbers(attachments).get(id);
+    if (removed != null) {
+      const ta = taRef.current;
+      const caret = ta ? ta.selectionStart : value.length;
+      const next = removeImageRef(value, removed, caret);
+      if (next.text !== value) {
+        pendingCaretRef.current = next.caret;
+        setValue(next.text);
+      }
+    }
+    onRemoveAttachment(id);
+  } : undefined;
+
   async function handleAttachFiles(files) {
     if (!files?.length || !onAttachFiles) return;
     setError('');
+    // The draft before these files joined it, so the new images are
+    // numbered after the ones already there.
+    const before = attachments;
     try {
-      await Promise.resolve(onAttachFiles(files));
+      const added = await Promise.resolve(onAttachFiles(files));
+      insertRefsForAdded(imageRefNumbersForAdded(before, added));
       setOpenMenu(null);
       // The picker's menu item unmounts with the menu, which leaves focus on
       // the page, so Enter would do nothing until the reader clicks back in.
@@ -998,6 +1044,8 @@ export default function Composer({
   // as ChatGPT's does; a call running with nothing to click shows no button
   // (its card ends it), as the old launcher did.
   const voiceCallShown = Boolean(voiceCall && !(voiceCall.live && !voiceCall.onClick));
+  // Each image's number, shown on its chip as in the text's `[image N]`.
+  const imageRefs = useMemo(() => imageRefNumbers(attachments), [attachments]);
   const showsVoice = voiceCallShown && !value.trim() && !(attachments?.length);
   useEffect(() => {
     onValueChange?.(value);
@@ -1164,7 +1212,12 @@ export default function Composer({
           {attachments.length > 0 && (
             <div className="attachment-strip">
               {attachments.map((attachment) => (
-                <AttachmentChip key={attachment.id} attachment={attachment} onRemove={onRemoveAttachment} />
+                <AttachmentChip
+                  key={attachment.id}
+                  attachment={attachment}
+                  imageRef={imageRefs.get(attachment.id)}
+                  onRemove={removeAttachment}
+                />
               ))}
             </div>
           )}
@@ -1749,6 +1802,11 @@ export default function Composer({
                 {Ico.stop(14)}
               </button>
               </Tooltip>
+            ) : sendLabel ? (
+              /* As tall as Send, whose place it takes. */
+              <Button variant="primary" size="sm" className="!h-[30px] shrink-0 !px-3" disabled={disabled || !sendable || busy} onClick={handleSend}>
+                {sendLabel}
+              </Button>
             ) : (
               /* Send, or with nothing written yet, the voice call: one slot,
                  the two cross-fading as the box fills or empties (ENG-5106).

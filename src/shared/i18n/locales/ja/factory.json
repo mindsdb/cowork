@@ -210,8 +210,8 @@
     "noKindName": "種類：作業開始が選択",
     "noKindLead": "種類を選ばない場合は、作業開始が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
     "offReasons": {
-      "project": "プロジェクトを選択してください",
-      "text": "作業内容を入力してください"
+      "project": "開始するにはプロジェクトを選択してください。",
+      "text": "開始するには作業内容を入力してください。"
     },
     "model": "モデル",
     "effort": "推論の強度",
@@ -228,22 +228,8 @@
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
     "start": "開始",
+    "runsOn": "実行環境",
     "retry": "再試行",
-    "flows": {
-      "feature": "機能開発を担当する3つのエージェント",
-      "small_fix": "小規模な修正を担当する3つのエージェント",
-      "debug": "デバッグを担当する3つのエージェント",
-      "pr_review": "PRレビューを担当する1つのエージェント",
-      "pr_fix": "自分のPRを修正する1つのエージェント",
-      "refactor": "リファクタリングを担当する3つのエージェント",
-      "tests": "テストを担当する3つのエージェント",
-      "docs": "ドキュメントを担当する3つのエージェント",
-      "dependency_update": "依存関係の更新を担当する3つのエージェント",
-      "security": "セキュリティ作業を担当する3つのエージェント",
-      "ops": "運用作業を担当する3つのエージェント",
-      "architecture": "アーキテクチャ作業を担当する3つのエージェント",
-      "general": "一般的な質問を担当する2つのエージェント"
-    },
     "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
     "kindLabels": {
@@ -782,6 +768,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "使用量サマリー",
+      "title": "使用量サマリーを書き出す",
+      "line": "これまでの毎日の Factory の記録を .zip にまとめます: 時間、コスト、確認と回答。トランスクリプトとコードは含みません。",
+      "button": "書き出す…",
+      "exporting": "書き出し中…",
+      "waits": "Cowork が再接続するまで書き出しは待機します。",
+      "failed": "使用量サマリーを書き出せませんでした。もう一度お試しください。",
+      "missing": "この Cowork サービスはまだ使用量サマリーを書き出せません。",
+      "unavailable": "このアプリではファイルを保存できません。お使いのコンピューターの Cowork から書き出してください。"
+    },
     "states": {
       "reconnecting": "再接続中… {time}時点",
       "stale": "更新できませんでした。{time}時点のデータです。",
@@ -792,11 +789,25 @@
   },
   "agent": {
     "position": "エージェント {position} / {total}",
+    "waitingOnYou": "あなたの回答待ち",
+    "signOffStep": {
+      "name": "承認",
+      "open": "承認、あなたの回答待ち。承認を開きます。",
+      "signedOff": "承認済み {time}"
+    },
+    "continue": {
+      "label": "{agent} を続行",
+      "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
+      "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
+      "button": "続行",
+      "failed": "続行が {agent} に届きませんでした。もう一度お試しください。"
+    },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
     "openFailed": "このエージェントを開けませんでした。",
     "backgroundOff": "Coworkのタブではバックグラウンドセッションはオフです。/forkはサブエージェントを起動します。",
     "messagesUnchecked": "ほかのエージェントからのメッセージは、ここでは確認されずに届きます。",
+    "antonNoTerminal": "Anton は Cowork のサービス内で動作するため、このタブにはチャットとメッセージがあり、ターミナルはありません。",
     "ownCodex": "自分のアカウントで動く{agent}専用のCodexがCoworkで実行されています。チャットには同じセッションがCoworkの言葉で表示されます。",
     "chat": "チャット",
     "terminal": "ターミナル",
@@ -971,6 +982,18 @@
       "go_cancelled": "この起動はキャンセルされました。",
       "not_main_frame": "開始はCoworkのメインウィンドウでのみ使えます。",
       "launch_running": "{agent}はすでに開始しています。",
+      "antonTooOld": "Anton {installed} は古いため Factory で使用できません",
+      "antonUpdate": "Factory には Anton {required} 以降が必要です。設定 › バックエンドで更新してから、もう一度開始してください。",
+      "antonNotInstalled": "Anton が Cowork のサービスにインストールされていません",
+      "antonMissingSupport": "Anton {installed} には Factory に必要なワークツリーのサポートがありません",
+      "antonInstallSupported": "{required}、またはこのサポートを含むそれ以降のビルドをインストールしてください。",
+      "anton_start_failed": "Anton を開始できませんでした。もう一度お試しください。",
+      "anton_git_source_unwritable": "Anton はこのプロジェクト外のリポジトリで変更をステージできません。そのリポジトリをプロジェクトフォルダーとして開き、もう一度開始してください。",
+      "anton_port_name_not_supported": "設定されたポートを Anton のセルに渡せません。プロジェクト設定でポート名を変更し、もう一度開始してください。",
+      "anton_too_old": "Cowork のサービスの Anton では Factory のエージェントを実行できません。設定 › バックエンドで更新してから、もう一度開始してください。",
+      "antonPortName": "ポート {port} を Anton のセルに渡せません。プロジェクト設定で名前を変更し、もう一度開始してください。",
+      "anton_start_unconfirmed": "Cowork は Anton が開始したか確認できませんでした。再試行すると、今回の起動状況を確認できます。",
+      "anton_worktree_not_ready": "エージェントの作業ツリーの準備ができていません。もう一度お試しください。",
       "engine_start_failed": "エンジンを開始できませんでした。もう一度お試しください。",
       "engine_worktree_not_ready": "エージェントの作業ツリーの準備ができていません。もう一度お試しください。",
       "folder_busy": "別のエージェントがこのフォルダで作業中です。終了してからもう一度お試しください。",
@@ -1047,8 +1070,7 @@
     "history": "履歴",
     "whereYouAre": "現在の場所",
     "welcome": "ようこそ",
-    "welcomeTitle": "最初の作業項目を始めましょう",
-    "welcomeLead": "やりたいことを入力してください。Factoryが計画を立て、エージェントに作業させ、判断が必要なときに確認します。"
+    "welcomeTitle": "最初の作業項目を始めましょう"
   },
   "parts": {
     "asks": "{count, plural, other {質問 #件}}",
@@ -1159,6 +1181,10 @@
       "laterHarness": "この環境へのトレイ送信は今後のビルドで対応します"
     },
     "reasons": {
+      "no_coordinator": "この Cowork プロジェクトではコーディネーターが起動していません。",
+      "message_too_long": "整形後のメッセージが送信先の上限を超えています。メモを短くして再試行してください。",
+      "queue_full": "エンジンのキューにはすでに 20 件の指示があります。メモをトレイに戻しました。",
+      "engine_unavailable": "エンジンはメモを受信できませんでした。再試行してください。",
       "needs_you": "未送信: {agent}が応答を待っています。リクエストに回答してから、メモを送り直してください。",
       "unsent_text": "{agent} に未送信のテキストか開いたメニューがある可能性があります",
       "input_not_clear": "未送信: {agent} でメニューやダイアログを閉じ、Ctrl+U を 1 回以上、入力が空になるまで押し、Backspace を 1 回押して、メッセージを送ってください。vim では G、A の後すべて挿入モードで行います。その後メモを送り直してください。",
@@ -1342,6 +1368,7 @@
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
     "noMessages": "メッセージはまだありません。",
+    "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",

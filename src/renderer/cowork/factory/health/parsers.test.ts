@@ -5,9 +5,11 @@ import {
   FACTORY_COVERAGE_PATH,
   HARNESSES,
   LAUNCH_PATHS,
+  ANTON_PAYERS,
   MAKERS,
   TELEMETRY_STATES,
   TURN_SOURCES,
+  UNPRICED_REASONS,
   parseFactoryCoverage,
 } from './coverage';
 import { parseHealthSnapshot } from './snapshot';
@@ -26,6 +28,7 @@ const SESSION = {
 /* A group that parses; each failure case below changes one field. */
 const ANTON_GROUP = {
   agent: 'anton', user_id: 'u-1', launch_path: 'anton', source: 'anton', turns: 1, turns_with_requests: 0, incomplete_turns: 0,
+  priced_requests: 0,
 };
 
 describe('the coverage contract', () => {
@@ -41,6 +44,9 @@ describe('the coverage contract', () => {
     expect(HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
     /* EngineerCount.harness in cowork/factory/schemas.py. */
     expect(ENGINEER_HARNESSES).toEqual(['claude_code', 'codex', 'anton']);
+    /* UnpricedReason in cowork/factory/prices.py, with ProxyMiss's two. */
+    expect(UNPRICED_REASONS).toEqual(['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied']);
+    expect(ANTON_PAYERS).toEqual(['mindshub']);
   });
 
   it('reads a full body, with two groups apart only by their user', () => {
@@ -48,9 +54,11 @@ describe('the coverage contract', () => {
       groups: [{
         agent: 'claude_code', user_id: 'u-1', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
         turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {},
+        priced_requests: 0, unpriced_requests_by_reason: {}, anton_requests_by_payer: {},
       }, {
         agent: 'claude_code', user_id: 'u-2', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
         turns: 10, turns_with_requests: 10, incomplete_turns: 0, requests_by_maker: { session: 31, subagent: 6 },
+        priced_requests: 35, unpriced_requests_by_reason: { no_row: 1, served_unknown: 1 }, anton_requests_by_payer: {},
       }],
       engineers: [{ harness: 'codex', engineers: 1, per_path: { codex_engine: 1, codex_tab: 0 } }],
       sessions: [{ session_id: 's-1', hook_turn_share: 0.98, telemetry: 'off_user_exporter' }],
@@ -62,8 +70,19 @@ describe('the coverage contract', () => {
   it('reads missing lists as empty and a missing version as null', () => {
     expect(parseFactoryCoverage({})).toEqual({ groups: [], engineers: [], sessions: [] });
     expect(parseFactoryCoverage({
-      groups: [{ agent: 'anton', user_id: 'u-1', launch_path: 'anton', source: 'anton', turns: 1, turns_with_requests: 1, incomplete_turns: 0 }],
-    })?.groups[0]).toMatchObject({ harness_version: null, requests_by_maker: {} });
+      groups: [{ ...ANTON_GROUP, anton_requests_by_payer: { mindshub: 2 } }],
+    })?.groups[0]).toMatchObject({
+      harness_version: null, requests_by_maker: {}, unpriced_requests_by_reason: {}, anton_requests_by_payer: { mindshub: 2 },
+    });
+  });
+
+  it('keeps Codex hook coverage when a request has no measured service tier', () => {
+    const group = {
+      agent: 'codex_tab', user_id: 'u-1', launch_path: 'codex_tab', harness_version: '0.177.4', source: 'hook',
+      turns: 1, turns_with_requests: 1, incomplete_turns: 0, requests_by_maker: { session: 2 },
+      priced_requests: 1, unpriced_requests_by_reason: { tier_unknown: 1 }, anton_requests_by_payer: {},
+    };
+    expect(parseFactoryCoverage({ groups: [group] })?.groups).toEqual([group]);
   });
 
   it.each([
@@ -71,6 +90,9 @@ describe('the coverage contract', () => {
     ['a share above one', { sessions: [{ session_id: 's', hook_turn_share: 1.5, telemetry: 'on' }] }],
     ['a negative count', { groups: [{ ...ANTON_GROUP, turns: -1 }] }],
     ['an unknown maker', { groups: [{ ...ANTON_GROUP, requests_by_maker: { robot: 1 } }] }],
+    ['an unknown unpriced reason', { groups: [{ ...ANTON_GROUP, unpriced_requests_by_reason: { cheap: 1 } }] }],
+    ['an unknown payer', { groups: [{ ...ANTON_GROUP, anton_requests_by_payer: { someone: 1 } }] }],
+    ['a group without its priced count', { groups: [{ ...ANTON_GROUP, priced_requests: undefined }] }],
     ['a group without a user', { groups: [{ ...ANTON_GROUP, user_id: undefined }] }],
     ['a group with an empty user', { groups: [{ ...ANTON_GROUP, user_id: '' }] }],
     ['an unknown harness', { groups: [{ ...ANTON_GROUP, agent: 'gemini' }] }],

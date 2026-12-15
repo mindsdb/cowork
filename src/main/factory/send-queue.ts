@@ -33,7 +33,7 @@ import {
   type TrayRefusal,
   type TrayRelease,
   type TrayScreenRead,
-  type TraySendAnswer,
+  type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
@@ -297,7 +297,7 @@ export interface ReturnedRecord extends QueuedRecord {
    queued tray sends' ids, the queued send records, and the closed records
    whose words no box took. */
 export interface QueuedAtStart {
-  readonly traySendIds: readonly string[];
+  readonly traySends: ReadonlyArray<{ readonly id: string; readonly sessionId: string }>;
   readonly records: readonly QueuedRecord[];
   readonly returned: readonly ReturnedRecord[];
 }
@@ -467,10 +467,11 @@ function readTextRow(row: unknown): { readonly record: QueuedRecord; readonly st
    gives its words no cause back (returnCauseOf) is left out. */
 export function parseQueuedSends(body: unknown): QueuedAtStart | null {
   if (!isRecord(body) || !Array.isArray(body.tray) || !Array.isArray(body.records) || !Array.isArray(body.returned)) return null;
-  const traySendIds: string[] = [];
+  const traySends: Array<{ id: string; sessionId: string }> = [];
   for (const send of body.tray) {
-    if (!isRecord(send) || typeof send.send_id !== 'string' || send.send_id === '') return null;
-    traySendIds.push(send.send_id);
+    if (!isRecord(send) || typeof send.send_id !== 'string' || send.send_id === ''
+      || typeof send.session_id !== 'string' || !SESSION_ID_PATTERN.test(send.session_id)) return null;
+    traySends.push({ id: send.send_id, sessionId: send.session_id });
   }
   const records: QueuedRecord[] = [];
   for (const row of body.records) {
@@ -485,7 +486,7 @@ export function parseQueuedSends(body: unknown): QueuedAtStart | null {
     const cause = returnCauseOf(read.state, read.reason);
     if (cause) returned.push({ ...read.record, cause });
   }
-  return { traySendIds, records, returned };
+  return { traySends, records, returned };
 }
 
 /* A tray route's answer that carries a TraySendRow: the send's state. */
@@ -598,7 +599,7 @@ type Entry = TrayEntry | TextEntry;
 /* What a record write that closes a text send, and its returned words, need. */
 type TextRecord = Pick<TextEntry, 'id' | 'sessionId' | 'agentName' | 'box' | 'text' | 'scope'>;
 /* What a tray report needs: the send and the store it belongs to. */
-type TraySend = Pick<TrayEntry, 'id' | 'scope'>;
+type TraySend = Pick<TrayEntry, 'id' | 'scope' | 'sessionId'>;
 
 /* Returned words, with the store whose sidecar returned them. */
 interface Returned {
@@ -949,7 +950,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Reports a tray send that left the queue unsent, in its store, under
      persist's rules. */
   async function reportTray(send: TraySend, delivery: TrayDelivery): Promise<void> {
-    await persist(delivery.result, () => deps.storeSidecar(send.scope).deliver(send.id, delivery));
+    await persist(delivery.result, () => deps.storeSidecar(send.scope).deliver(send.id, { ...delivery, recipient_session_id: send.sessionId }));
   }
 
   /* Settles an item a drain took: End agent's drain reports a tray send
@@ -1102,7 +1103,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const sendNow = mode === 'send_now';
     const postedAt = deps.clock.now();
     entry.attemptId ??= deps.newAttemptId();
-    const answered = await deps.sidecar.release(entry.id, { screen: turn, send_now: sendNow, attempt_id: entry.attemptId });
+    const answered = await deps.sidecar.release(entry.id, { recipient_session_id: entry.sessionId, screen: turn, send_now: sendNow, attempt_id: entry.attemptId });
     /* No answer: the attempt may have released the send, so the next check
        names it again. */
     if (answered.kind === 'unavailable') return UNAVAILABLE;
@@ -1145,6 +1146,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow, postedAt, cancelled, writing,
     }));
     if (outcome.kind === 'typed') {
+      if (outcome.state === 'read') return UNAVAILABLE;
       leave(entry);
       return { kind: 'typed', state: outcome.state };
     }
@@ -1466,7 +1468,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   async function remove(entry: Entry): Promise<SendQueueActionOutcome> {
     if (entry.kind === 'tray') {
-      const answered = await deps.sidecar.deliver(entry.id, removedFor('removed_by_user'));
+      const answered = await deps.sidecar.deliver(entry.id, { ...removedFor('removed_by_user'), recipient_session_id: entry.sessionId });
       /* A send the sidecar no longer holds queued answers `removed` with
          delivery_conflict. */
       const gone = answered.kind === 'refused' && (dropsItem(answered) || answered.refusal === 'delivery_conflict');
@@ -1486,8 +1488,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Remove of a tray send the queue doesn't hold, as one whose join never
      landed: the sidecar returns it with `removed_by_user` while it holds it
      queued, and refuses any other. */
-  async function removeUnheld(sendId: string): Promise<SendQueueActionOutcome> {
-    const answered = await deps.sidecar.deliver(sendId, removedFor('removed_by_user'));
+  async function removeUnheld(sendId: string, sessionId?: string): Promise<SendQueueActionOutcome> {
+    const answered = await deps.sidecar.deliver(sendId, { ...removedFor('removed_by_user'), recipient_session_id: sessionId });
     if (answered.kind === 'answered') return { kind: 'removed', text: null };
     return answered.kind === 'refused' ? NOT_QUEUED : ACT_UNAVAILABLE;
   }
@@ -1629,7 +1631,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (action.action === 'retry_record') return retryRecord(action.id, action.sessionId);
       if (action.action === 'resolve_record') return resolveRecord(action.id);
       const entry = find(action.id);
-      if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id) : NOT_QUEUED;
+      if (!entry) return action.action === 'remove' && !SEND_RECORD_ID_PATTERN.test(action.id) ? removeUnheld(action.id, action.sessionId) : NOT_QUEUED;
+      if (action.action === 'remove' && action.sessionId && entry.sessionId !== action.sessionId) return NOT_QUEUED;
       if (action.action === 'edit_begin' || action.action === 'edit_end') {
         return entry.kind === 'text' && isOneOf(FIXED_LINE_BOXES, entry.box) ? NOT_QUEUED : editHold(entry, action.action === 'edit_begin');
       }
@@ -1709,7 +1712,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
          ready reads again. */
       if (answered.kind !== 'answered' || stopped || deps.scope() !== scope || readScopes.has(scope)) return;
       readScopes.add(scope);
-      const { traySendIds, records, returned: back } = answered.value;
+      const { traySends, records, returned: back } = answered.value;
       /* An item this run queues, a record it made and words it already
          gives back are this run's own, not what a quit, a crash or a switch
          left. */
@@ -1719,7 +1722,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       });
       for (const record of back) if (left(record.recordId)) giveBack(textOf(record), record.cause);
       await Promise.allSettled([
-        ...traySendIds.filter((sendId) => !find(sendId)).map((sendId) => reportTray({ id: sendId, scope }, removedFor('restarted'))),
+        ...traySends.filter((send) => !find(send.id)).map((send) => reportTray({ ...send, scope }, removedFor('restarted'))),
         /* The words come back once the record is closed, which keeps them
            until their box takes them. */
         ...records.filter((record) => left(record.recordId)).map((record) => {

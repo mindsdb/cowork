@@ -12,6 +12,7 @@ import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
+import { devServerPort } from '../shared/server-port';
 import { checkInstallStatus, runInstaller } from './installer';
 import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
@@ -47,7 +48,7 @@ import { publishWithApproval as publishWithApprovalInMain } from './publish-appr
 import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
 import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
 import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, reconnectCustom, setCustomTools } from './custom-mcp-manage';
-import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
+import { checkCustomMcpRefreshesAfterResume, stopAllCustomRefreshLoops } from './custom-mcp-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
 import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, refreshLoopKey, getPickerAccess } from './token-refresh';
@@ -57,7 +58,7 @@ import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } fr
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
-import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
+import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
@@ -632,7 +633,7 @@ function createWindow() {
   // from it.
   const viteDevPort = source.kind === 'dev-server' ? source.port : null;
   // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
-  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
+  const viteProxyPort = viteDevPort !== null ? devServerPort(process.env) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -907,6 +908,7 @@ function mindsSignOutDeps(): SignOutDeps {
     getRevokeToken,
     getRefreshToken,
     revokeDeviceKeyAndEndSession,
+    holdKeycloakLogout,
     cancelScheduledRefresh,
     cancelCurrentOAuth,
     clearTokens,
@@ -2044,6 +2046,7 @@ app.whenReady().then(async () => {
   // signed out"). powerMonitor is only usable after app ready.
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
+    checkCustomMcpRefreshesAfterResume();
   });
   /* The system restarts, shuts down or logs out, so its quit skips the
      hosted agents' question (quit-confirm.ts). On macOS, Electron's
@@ -2055,6 +2058,10 @@ app.whenReady().then(async () => {
      hold ends. Another app can still cancel the logout or shutdown, and then
      Cowork keeps running, so the restarts come back. */
   powerMonitor.on('shutdown', holdServerSupervision);
+
+  // Sign-outs whose Keycloak session end was never confirmed are sent again
+  // until it is. In the background: it must not hold boot.
+  startPendingKeycloakLogoutRetries();
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so

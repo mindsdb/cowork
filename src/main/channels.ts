@@ -8,6 +8,8 @@
 // Pure (no electron/fs/env) so it's testable and cycle-free; which kind is THIS
 // process is resolved in cowork-home.ts.
 
+import { DEFAULT_SERVER_PORT } from '../shared/server-port';
+
 export const BUILD_KINDS = ['dev', 'preview', 'stable', 'prod'] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 
@@ -53,6 +55,56 @@ export const CHANNELS: Record<BuildKind, ChannelSpec> = {
   // historical 'anton' userData name (never re-set — see app-identity.ts).
   prod: { kind: 'prod', homeDirName: '.cowork', apiHost: API_PROD, envSlug: '', serverRef: 'main', appName: 'anton', iconName: 'icon.png' },
 };
+
+/** A named development run: `make dev RUN=<name>` (scripts/factory-dev.sh). It
+ *  shares nothing with a plain dev run or with another named run: its app name
+ *  (so its userData folder, single-instance lock and safeStorage item), its
+ *  Keychain services, its sidecar port and its Cowork home are its own. */
+export interface DevRun {
+  readonly name: string;
+  readonly serverPort: number;
+  readonly home: string;
+}
+
+/** A run name: 1 to 20 lowercase letters, digits and inner hyphens. The script
+ *  refuses any other name before the build, with the same pattern. */
+export const DEV_RUN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$/;
+
+/** The named run an environment asks for, or null for a plain run. Only a dev
+ *  build takes a run name. A name that isn't a slug, or a named run without its
+ *  own sidecar port and Cowork home, THROWS: started anyway, it would share the
+ *  default port or ~/.cowork-dev with the plain dev run. */
+export function devRunFrom(kind: BuildKind, env: Record<string, string | undefined>): DevRun | null {
+  const name = env.COWORK_DEV_RUN ?? '';
+  if (kind !== 'dev' || name === '') return null;
+  if (!DEV_RUN_NAME.test(name)) {
+    throw new Error(`[channels] COWORK_DEV_RUN "${name}" is not a run name: use 1 to 20 lowercase letters, digits and inner hyphens.`);
+  }
+  const serverPort = Number(env.COWORK_SERVER_PORT);
+  if (!Number.isInteger(serverPort) || serverPort <= 0 || serverPort > 65535 || serverPort === DEFAULT_SERVER_PORT) {
+    throw new Error(`[channels] the dev run "${name}" needs its own COWORK_SERVER_PORT, not "${env.COWORK_SERVER_PORT ?? ''}"; the default port ${DEFAULT_SERVER_PORT} belongs to the plain dev run.`);
+  }
+  const home = env.COWORK_DEV_HOME?.trim() ?? '';
+  if (home === '') {
+    throw new Error(`[channels] the dev run "${name}" needs its own COWORK_DEV_HOME; without one it would share ~/${CHANNELS.dev.homeDirName} with the plain dev run.`);
+  }
+  return { name, serverPort, home };
+}
+
+/** The Electron app name, which picks the userData folder. A named dev run adds
+ *  its name: "MindsHub Cowork (Dev devruns)". */
+export function channelAppName(kind: BuildKind, run: DevRun | null): string {
+  const appName = CHANNELS[kind].appName;
+  return run ? appName.replace(/\)$/, ` ${run.name})`) : appName;
+}
+
+/** A Keychain service name for this build. prod keeps the historical bare
+ *  name, where existing users' entries live; every other kind adds -<kind>, and
+ *  a named dev run then adds -<name>: cowork-oauth-dev-devruns. */
+export function keychainServiceName(base: string, kind: BuildKind, run: DevRun | null): string {
+  if (kind === 'prod') return base;
+  return run ? `${base}-${kind}-${run.name}` : `${base}-${kind}`;
+}
 
 /** Coerce a raw string (env / build-config.json / CI input) to a BuildKind.
  *  Fail-closed: an empty value → "prod" (legacy releases carry no signal); a

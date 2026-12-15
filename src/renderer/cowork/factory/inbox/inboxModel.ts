@@ -167,6 +167,8 @@ export interface InboxAgent {
   plan_go_held: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
+  /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
+  codex_telemetry_missing: boolean;
   /* Set when the agent started without Cowork's skills and tools. */
   tools_cause: ToolsCause | null;
   line_code: LineCode | null;
@@ -209,6 +211,8 @@ export interface TodayTotals {
   usd_priced: number;
   unpriced_requests: number;
   working_seconds: number;
+  /* The listed agents whose cost is unavailable, so the total leaves them out. */
+  agents_without_cost: number;
 }
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
@@ -534,6 +538,7 @@ function agent(value: unknown): InboxAgent {
     plan_go_held: row.plan_go_held === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
+    codex_telemetry_missing: row.codex_telemetry_missing === true,
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
     line_args: lineArgs(row.line_args),
@@ -607,6 +612,7 @@ function todayTotals(value: unknown): TodayTotals {
     usd_priced: number(row.usd_priced),
     unpriced_requests: number(row.unpriced_requests),
     working_seconds: number(row.working_seconds),
+    agents_without_cost: number(row.agents_without_cost),
   };
 }
 

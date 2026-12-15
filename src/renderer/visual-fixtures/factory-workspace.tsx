@@ -37,7 +37,7 @@ import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { changeLocale, useTranslation, type AppLocale } from '../lib/i18n';
-import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
+import { agentsSnapshot, mailHistory, stepsAnswers, type AgentsCase } from './factory-agents-snapshot';
 import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, changedSample, CODEX_ASK_CASES, codexAsk,
   codexSample, type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody,
   linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
@@ -66,6 +66,9 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=steps the list by work item in the Normal style, with R9-Agents-
+   Linear-v8's rows, costs and earlier attempts,
+   ?agents=codex-cost the Codex row of D-Cost after telemetry stops arriving,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
@@ -94,7 +97,10 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    window, with its Codex tab's shell permission held for the Inbox;
    ?codex=tab the same ask left to the Terminal, and ?codex=plan a Plan mode
    question. Add &layout=card for the ask's card alone, 358 px wide as
-   R7-Asks-v4 draws it, and ?lng=de for another language. */
+   R7-Asks-v4 draws it, and ?lng=de for another language. ?startbox draws the
+   Start box as C-StartBox-k7 does, in the Normal style with Claude on the
+   user's sign-in, Opus 5.5 and Medium picked in the project cowork-server:
+   ?startbox=480 sets the box's width in px, and &project= names the project. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -105,7 +111,9 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail'
+  || agentsParam === 'steps' || agentsParam === 'codex-cost'
+  ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
@@ -115,6 +123,8 @@ const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ?
 const layersParam = params.get('layers');
 const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
 
+// The Start box's width in px with ?startbox: the board's 680 unless the value names another.
+const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
 const board = params.get('board');
 const linear = board !== null && LINEAR_BOARDS.includes(board);
 const todoBoard = board !== null && TODO_BOARDS.includes(board);
@@ -123,7 +133,7 @@ const loadCase = todoBoard ? params.get('load') : null;
 // default for the rest. The Linear and to-do boards name it "general", as
 // they draw it, and ?layers names it auth.
 const project = layersCase ? { ...AUTH, resources: [] }
-  : { id: 'p1', name: linear || todoBoard ? 'general' : 'engineering', resources: [] };
+  : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
 /* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
 const codeProject: CodeProject = {
   schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
@@ -137,6 +147,18 @@ if (params.has('draft') || layersCase === 'start') {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
     projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
+  }));
+} else if (startBoxWidth) {
+  /* The Welcome box and the Start work tab hold the same draft. */
+  const draft = JSON.stringify({
+    projectId: project.id, text: 'Fix the flaky login test in the auth service', kind: null,
+    pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
+  });
+  sessionStorage.setItem('factory.startBox.fixture', draft);
+  sessionStorage.setItem('factory.startTab.fixture', draft);
+  /* The column holds the box between its two 24px gutters. */
+  document.head.append(Object.assign(document.createElement('style'), {
+    textContent: `.factory-start-column { max-width: ${startBoxWidth + 48}px; }`,
   }));
 } else {
   sessionStorage.removeItem('factory.startBox.fixture');
@@ -163,8 +185,8 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
 /* The Codex ask opened a moment before the page loaded, so a held one shows
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
-// The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
-if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+// The Linear boards, the to-do boards, the Codex asks, the Agents list by work item and the Start box draw in the Normal style.
+if (linear || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth) document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -223,6 +245,15 @@ let firstMailRead: number | null = null;
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (board === 'G-AntonTab') {
+    if (path.endsWith('/conversations/answer')) return answer({ id: 'answer', projectId: project.id, project: project.name,
+      harness: 'anton', model: 'claude-sonnet-5-5', reasoningEffort: 'medium' });
+    if (path.endsWith('/conversations/answer/items')) return answer({ items: [
+      { id: 'question', role: 'user', content: 'Do API tokens live in the same table?' },
+      { id: 'response', role: 'assistant', harness: 'anton', content: 'No. A browser session is a row in the sessions table, keyed by the id in its cookie, and it expires after 14 days without use. API tokens live hashed in api_tokens, and nothing expires them on their own.' },
+    ], hasMore: false });
+    if (path.endsWith('/responses/in-flight')) return answer({ in_flight: false });
+  }
   const history = /^\/api\/v1\/factory\/sessions\/([^/]+)\/messages$/.exec(path);
   if (history && agentsCase === 'mail') {
     firstMailRead ??= Date.now();
@@ -272,7 +303,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
-  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
+  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' || agentsCase === 'codex-cost' });
   if (path.endsWith('/factory/state')) return answer(state);
   /* No work item has history beyond the snapshot's: its page's Activity
      shows the snapshot's launches and finishes. */
@@ -285,8 +316,9 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (path.endsWith('/factory/answers')) {
     const sessionId = url.searchParams.get('session_id');
     const workItemId = url.searchParams.get('work_item_id');
-    return answer({ asks: linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId)) : [],
-      next_before: null });
+    const asks = linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId))
+      : agentsCase === 'steps' && workItemId ? stepsAnswers(workItemId) : [];
+    return answer({ asks, next_before: null });
   }
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
@@ -486,10 +518,11 @@ function Fixture() {
     onOpenCoordinator: navigation ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} online={!inbox.load.stale} />,
+      selection={selection} onOpen={open} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
-    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey) });
+    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
+    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }] }) });
   const startBox = <FactoryStartBox {...startProps('welcome')} />;
   const modeSwitch = collapsed ? (
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />

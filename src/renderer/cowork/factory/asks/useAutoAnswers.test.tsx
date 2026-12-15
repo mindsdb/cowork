@@ -107,6 +107,24 @@ describe("Auto's answers, through the click path", () => {
     expect(host.projectChecks).not.toHaveBeenCalled();
   });
 
+  it("starts an Anton agent on the proposal's Anton pick, and reads no Claude Code checks, as the card's Start reads none", async () => {
+    const anton = nextAgent({
+      proposal: { ...proposal, flow_agent: 'answer', work_kind: 'general', harness: 'anton', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+    const send = deps();
+    await expect(sendAutoAnswer(anton, { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(sent(vi.mocked(send.answer))).toEqual([{
+      askId: 'next',
+      body: {
+        decision: 'start', opened_seq: 12, memory_level: null, by_auto: true,
+        pick: { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+      },
+      shownChecks: {}, branch: undefined, worktree: undefined,
+    }]);
+    expect(host.preflight).not.toHaveBeenCalled();
+    expect(host.projectChecks).not.toHaveBeenCalled();
+  });
+
   it("reads a Codex tab's checks for the folder the ask names, and sends that checkout with the Start", async () => {
     const tab = nextAgent({
       proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'medium', ultracode: false },

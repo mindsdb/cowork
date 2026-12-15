@@ -19,3 +19,8 @@ afterEach(() => {
 // run as a web build then see a loaded, empty brand, as a real page does,
 // instead of a failed load.
 window.COWORK_DEPLOYMENT_BRAND = {};
+
+// happy-dom implements Element.getAnimations(), so Base UI would wait a frame
+// for exit animations before unmounting a closed popup or inactive tab panel.
+// Tests assert on the settled DOM; this is Base UI's own switch for that.
+(globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED = true;

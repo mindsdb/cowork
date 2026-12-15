@@ -14,16 +14,18 @@ import { appEnvironment, assertRemoved, assertTrimmed, installedExecutable, remo
 
 const R3 = 'D69B561148F01C77C54578C10926DF5B856976AD';
 const X1 = 'CABD2A79A1076A31F21D253635CB039D4329A5E8';
+const R46 = '53A2B04BCA6BD645E6398A8EC40DD2BF77C3A290';
+const YR = 'C5F111DA84F7DEF8E6F3F99F8F5F36FF85BAB1B1';
 const OTHER = 'A'.repeat(40);
 const entry = (store, thumbprint, subject = 'CN=Fixture') => ({ store, thumbprint, subject });
 
 test('the trim removes every downloaded root and the named roots the image installed, nothing else', () => {
   const stores = [
     entry('LocalMachine\\AuthRoot', OTHER), entry('LocalMachine\\AuthRoot', R3),
-    entry('LocalMachine\\Root', X1), entry('LocalMachine\\Root', 'B'.repeat(40)),
+    entry('LocalMachine\\Root', X1), entry('LocalMachine\\Root', R46), entry('LocalMachine\\Root', YR), entry('LocalMachine\\Root', 'B'.repeat(40)),
     entry('CurrentUser\\Root', R3), entry('CurrentUser\\Root', 'B'.repeat(40)),
   ];
-  assert.deepEqual(rootsToRemove(stores), [stores[0], stores[1], stores[2]]);
+  assert.deepEqual(rootsToRemove(stores), [stores[0], stores[1], stores[2], stores[3], stores[4]]);
   assert.deepEqual(rootsToRemove([entry('LocalMachine\\Root', X1.toLowerCase())]).length, 1);
 });
 
@@ -57,9 +59,26 @@ test('a trim that left a downloaded root, a named root visible to Python, or roo
   assert.throws(() => trimmed([entry('LocalMachine\\AuthRoot', R3)]), /GlobalSign Root CA - R3 in LocalMachine\\AuthRoot/);
   assert.throws(() => trimmed([entry('CurrentUser\\Root', R3)]), /GlobalSign Root CA - R3 in CurrentUser\\Root/);
   assert.throws(() => trimmed([entry('LocalMachine\\Root', X1)]), /ISRG Root X1 in LocalMachine\\Root/);
+  // pypi.org and GitHub's hosts send a newer root cross-signed by R3 or X1, and verify at either.
+  assert.throws(() => trimmed([entry('LocalMachine\\Root', R46)]), /GlobalSign Root R46 in LocalMachine\\Root/);
+  assert.throws(() => trimmed([entry('CurrentUser\\Root', YR)]), /ISRG Root YR in CurrentUser\\Root/);
   // The hosted image sets the policy; left on, Install uv fails where a fresh machine downloads ISRG Root X1.
   assert.throws(() => trimmed([], { policy: 1, setting: null }), /still turned off/);
   assert.throws(() => trimmed([], { policy: null, setting: 1 }), /still turned off/);
+});
+
+test('the release-server-install Windows jobs remove and check the same named roots, with no list of their own', () => {
+  const workflow = readFileSync(resolve('.github/workflows/tests-unit.yml'), 'utf8');
+  const job = workflow.slice(workflow.indexOf('\n  release-server-install:'), workflow.indexOf('\n  nginx-logging:'));
+  const trim = job.slice(job.indexOf('- name: Remove the roots a fresh Windows downloads only on demand'), job.indexOf('- name: Verify real downloads on that store'));
+  assert.match(trim, /import \{ ON_DEMAND_ROOTS \} from '\.\/scripts\/windows-setup-contract\.mjs'/);
+  assert.match(trim, /"COWORK_ON_DEMAND_ROOTS=\$roots" >> \$env:GITHUB_ENV/);
+  // An action pinned to a commit SHA is not a root list.
+  assert.doesNotMatch(job.replace(/^\s*(?:- )?uses: .*$/gm, ''), /[0-9A-F]{40}/i);
+  // ReleaseTests may hold commit ids and wheel digests; the trust and store tests come after it.
+  const python = readFileSync(resolve('scripts/test_install_release_server.py'), 'utf8');
+  assert.notEqual(python.indexOf('\nclass TrustTests('), -1);
+  assert.doesNotMatch(python.slice(python.indexOf('\nclass TrustTests(')), /\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/i);
 });
 
 test('the harness checks the emptied AuthRoot before it turns root downloads back on', () => {

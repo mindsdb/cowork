@@ -37,6 +37,7 @@ interface PagePanelProps {
   /* The writer's name, its session's name where the sidecar has it, or
      null when the page has none. */
   writer: string | null;
+  writerContext?: ReactNode;
   /* The agent the version list names the writer's versions by, or null. */
   agent: string | null;
   versions: VersionList;
@@ -49,7 +50,7 @@ interface PagePanelProps {
   onClose: () => void;
 }
 
-export function PagePanel({ id, summary, writer, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
+export function PagePanel({ id, summary, writer, writerContext, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent, writerSessionId: summary.writer_session_id });
   /* ] closes the panel from any of its cards. It takes Option, since German,
@@ -64,7 +65,7 @@ export function PagePanel({ id, summary, writer, agent, versions, comments, onSe
     {/* The panel's keys bubble to this wrapper, which only catches them. */}
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
       <PanelCard title={t('pageView.properties')}>
-        <PageProperties summary={summary} writer={writer} versions={versions} labels={labels} />
+        <PageProperties summary={summary} writer={writer} writerContext={writerContext} versions={versions} labels={labels} />
       </PanelCard>
       {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>{comments.tray}</PanelCard>}
       <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-panel-card__action"
@@ -78,6 +79,7 @@ export function PagePanel({ id, summary, writer, agent, versions, comments, onSe
 interface PagePropertiesProps {
   summary: PageSummary;
   writer: string | null;
+  writerContext?: ReactNode;
   versions: VersionList;
   labels: VersionLabels;
 }
@@ -85,7 +87,7 @@ interface PagePropertiesProps {
 /* The page's work item, or its project when it has none, its kind, its
    writer, its head version and when it changed. The work item and the
    writer are links to their pages. */
-function PageProperties({ summary, writer, versions, labels }: PagePropertiesProps) {
+function PageProperties({ summary, writer, writerContext, versions, labels }: PagePropertiesProps) {
   const { t } = useTranslation('factoryLibrary');
   const openWorkItem = useWorkItemOpener();
   const now = useNow();
@@ -119,6 +121,7 @@ function PageProperties({ summary, writer, versions, labels }: PagePropertiesPro
         {sessionId
           ? <button type="button" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{shownWriter}</button>
           : <span className="library-props__text">{shownWriter}</span>}</dd>
+      {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small>{writerContext}</small></dd></>}
     </>}
     <dt>{t('pageView.version')}</dt>
     <dd><span className="library-props__text">{t('history.version', { version: summary.head_version })}</span>

@@ -13,9 +13,11 @@
 
 import * as crypto from 'crypto';
 import { buildKind } from './cowork-home';
+import { devRun } from './dev-run';
+import { keychainServiceName } from './channels';
 import { storeScope } from './keychain-service';
 
-const SERVICE_NAME = buildKind() === 'prod' ? 'cowork-custom-mcp' : `cowork-custom-mcp-${buildKind()}`;
+const SERVICE_NAME = keychainServiceName('cowork-custom-mcp', buildKind(), devRun());
 // 1800 bytes are 2400 base64 characters, all ASCII, so 2400 bytes in any encoding.
 const PIECE_BYTES = 1800;
 const COUNT_PATTERN = /^([0-9a-f]{16}):([1-9][0-9]{0,3})$/;
@@ -30,8 +32,20 @@ export class CustomMcpKeychainError extends Error {
   }
 }
 
-async function keytar() {
+/** The keytar module itself; callers use `keytar()`, which imports it only once. */
+async function importKeytar() {
   return (await import('keytar')).default;
+}
+
+let keytarModule: ReturnType<typeof importKeytar> | null = null;
+
+/** keytar, imported once and shared, so calls that start together all use the same module. */
+async function keytar() {
+  keytarModule ??= importKeytar().catch((err: unknown) => {
+    keytarModule = null;
+    throw err;
+  });
+  return keytarModule;
 }
 
 function connectionPrefix(storeRoot: string, id: string): string {

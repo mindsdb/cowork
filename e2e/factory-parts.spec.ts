@@ -428,7 +428,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }, BOX);
     /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
     const details = async (frame: string, name: string) => {
-      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: 'Details', exact: true }).click();
+      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: /^Details / }).click();
       const dialog = page.getByRole('dialog', { name });
       await expect(dialog).toBeVisible();
       await page.mouse.move(0, 0);

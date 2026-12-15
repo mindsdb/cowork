@@ -109,10 +109,6 @@
   },
   "inbox": "Bandeja de entrada",
   "sidebar": {
-    "agentsOn": "Agentes de {title}",
-    "findings": "Hallazgos",
-    "findingsFrom": "Hallazgos de {title}",
-    "showAll": "Mostrar todo",
     "openInSplit": "Abrir en vista dividida"
   },
   "workItems": "Elementos de trabajo",
@@ -302,21 +298,6 @@
     "failed": "Fallido",
     "done": "Hecho"
   },
-  "sideBarAgentStates": {
-    "starting": "iniciando",
-    "waiting_on_trust": "esperando confianza",
-    "waiting_on_approval": "esperando aprobación",
-    "working": "trabajando",
-    "needs_you": "te necesita",
-    "waiting_outside": "esperando algo externo",
-    "limit_reached": "límite de uso",
-    "idle": "inactivo",
-    "stopping": "deteniéndose",
-    "stopped": "detenido",
-    "interrupted": "interrumpido",
-    "failed": "fallido",
-    "done": "hecho"
-  },
   "partStates": {
     "proposed": "Propuesta",
     "running": "En ejecución",
@@ -450,9 +431,8 @@
     "agentCount": "{count, plural, one {# agente} other {# agentes}}",
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
-    "panel": "Panel del elemento de trabajo",
-    "panelToggle": "Panel lateral",
-    "today": "hoy",
+    "rightHalf": "Lo que espera tu respuesta, los agentes, los hallazgos y los detalles",
+    "cardsToggle": "Detalles",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
@@ -462,11 +442,27 @@
       "todo": "Pendiente"
     },
     "groupDone": "Hecho",
+    "rowState": {
+      "waiting": "Espera tu respuesta",
+      "working": "Trabajando",
+      "signed_off": "Aprobado {time}",
+      "idle": "Inactivo",
+      "done": "Hecho",
+      "stopped": "Detenido",
+      "failed": "Fallido"
+    },
     "cards": {
       "description": "Descripción",
+      "findings": "Hallazgos",
       "properties": "Propiedades",
       "steps": "Pasos",
       "cost": "Tiempo y coste"
+    },
+    "findings": {
+      "list": "Notas de hallazgos, las más recientes primero",
+      "today": "hoy, {time}",
+      "rowBy": "{title}, una nota de hallazgos de {agent}, {date}",
+      "row": "{title}, una nota de hallazgos, {date}"
     },
     "properties": {
       "due": "Vence",

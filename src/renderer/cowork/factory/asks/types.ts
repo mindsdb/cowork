@@ -1,9 +1,9 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type ClaudeEffortLevel, type DraftPr, type EnginePermissionMode, type HarnessEffort,
-  type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
-  type WorkItemChangeOutcome, type WorkItemChangeRefusal,
+  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -31,7 +31,9 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * stays paired with the launch failures desktop main posts), or an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it. The sidecar sends the reason as free text and reopens
- * an ask for other reasons too, which the card doesn't name. */
+ * an ask for other reasons too, which the card doesn't name, Anton's
+ * refusals of an unused go among them (ANTON_REOPEN_REASONS): the card shows
+ * the launch's own refusal for those. */
 export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
@@ -232,7 +234,7 @@ export interface FactoryAsk {
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
-  launch_failure_reason?: AskReopenReason | null;
+  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
   plan?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
@@ -608,8 +610,8 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
   const claude = proposal.harness === 'claude_code' && proposal.launch_mode !== null;
-  const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
-  if (!claude && !codex) return null;
+  const supported = (isServiceHarness(proposal.harness) || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
+  if (!claude && !supported) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
   if (proposesFirstAgent(proposal.flow_agent, proposal.work_kind)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;

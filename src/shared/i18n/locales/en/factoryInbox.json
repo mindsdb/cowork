@@ -109,10 +109,6 @@
   },
   "inbox": "Inbox",
   "sidebar": {
-    "agentsOn": "Agents on {title}",
-    "findings": "Findings",
-    "findingsFrom": "Findings from {title}",
-    "showAll": "Show all",
     "openInSplit": "Open in split view"
   },
   "workItems": "Work items",
@@ -302,21 +298,6 @@
     "failed": "Failed",
     "done": "Done"
   },
-  "sideBarAgentStates": {
-    "starting": "starting",
-    "waiting_on_trust": "waiting on trust",
-    "waiting_on_approval": "waiting on approval",
-    "working": "working",
-    "needs_you": "needs you",
-    "waiting_outside": "waiting outside",
-    "limit_reached": "usage limit",
-    "idle": "idle",
-    "stopping": "stopping",
-    "stopped": "stopped",
-    "interrupted": "interrupted",
-    "failed": "failed",
-    "done": "done"
-  },
   "partStates": {
     "proposed": "Proposed",
     "running": "Running",
@@ -450,9 +431,8 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Work item views",
     "overview": "Overview",
-    "panel": "Work item panel",
-    "panelToggle": "Side panel",
-    "today": "today",
+    "rightHalf": "What waits on you, the agents, the findings and the details",
+    "cardsToggle": "Details",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
     "loadError": "Couldn’t load this work item.",
@@ -462,11 +442,27 @@
       "todo": "To-do"
     },
     "groupDone": "Done",
+    "rowState": {
+      "waiting": "Waiting on you",
+      "working": "Working",
+      "signed_off": "Signed off {time}",
+      "idle": "Idle",
+      "done": "Done",
+      "stopped": "Stopped",
+      "failed": "Failed"
+    },
     "cards": {
       "description": "Description",
+      "findings": "Findings",
       "properties": "Properties",
       "steps": "Steps",
       "cost": "Time and cost"
+    },
+    "findings": {
+      "list": "Findings notes, newest first",
+      "today": "today, {time}",
+      "rowBy": "{title}, a findings note by {agent}, {date}",
+      "row": "{title}, a findings note, {date}"
     },
     "properties": {
       "due": "Due",

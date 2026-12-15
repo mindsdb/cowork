@@ -6,7 +6,7 @@ import { startPath } from '../harness/harnessOptions';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
-import { LaunchRefusalNote } from '../launch/LaunchChecks';
+import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
@@ -42,6 +42,7 @@ import { closedAt } from './useAnswerHistory';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
+import { isAntonReopenReason } from '../../../../shared/factory-contract';
 import './ask-cards.css';
 import '../start/start-box.css';
 
@@ -81,8 +82,9 @@ export interface AskCardProps extends StartCatalog {
    * closed and how, and Details read-only, as the ask was when it closed. */
   layout?: 'card' | 'row' | 'history';
   /** A kept Start that failed after its ask closed: the row shows it as an
-   * error, and Retry opens Details, where the Start's own Retry sits. */
-  keptError?: string | null;
+   * error, and Retry opens Details, where the Start's own Retry sits. An
+   * Anton refusal names itself on the row, with no Retry. */
+  keptError?: Pick<StartState, 'antonRefusal'> | null;
   /** What the kept Start's failure adds in Details, such as its refusal. */
   keptNote?: ReactNode;
   /** Whether the row shows an error, so the list puts it first. */
@@ -462,6 +464,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const [pageAnswer, setPageAnswer] = useState('');
   const pageInput = useRef<HTMLTextAreaElement>(null);
   const radioGroupId = useId();
+  /* A History row's ids, which name its Details after the row. */
+  const historyId = useId();
   const summaryButton = useRef<HTMLButtonElement>(null);
   const seconds = useDeadline(ask.state === 'open' ? ask.expires_at : null);
   const minute = seconds !== null && seconds > 0 && seconds <= 60
@@ -646,7 +650,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const proposalShown = proposal !== null && !tabOnly && !ask.secret && !history;
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
-  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
+  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && !isAntonReopenReason(ask.launch_failure_reason)
+    && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
@@ -837,8 +842,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* A row shows an answer that failed to send, or a kept Start's failure, as
      an error, which the list puts first. */
   const failedAnswer = keptError === null && open && !ask.sent_at ? failure : null;
-  const errorMessage = keptError ?? (failedAnswer ? t(failureMessages[failedAnswer]) : null)
-    ?? (startState?.failed ? t('startBox.answerFailed') : null);
+  /* A Start that failed: the kept Start's, else the card's own. Starting
+     again on Anton meets Anton's refusal again, so the row names it, as the
+     Start box does, where any other failure asks for a Retry. */
+  const failedStart = keptError ?? (startState?.failed ? startState : null);
+  const startError = failedStart && (failedStart.antonRefusal ? antonRefusalLine(failedStart.antonRefusal, t) : t('startBox.answerFailed'));
+  const errorMessage = (failedAnswer ? t(failureMessages[failedAnswer]) : null) ?? startError;
   const reportError = useEffectEvent((error: boolean) => onErrorChange?.(error));
   const hasError = row && errorMessage !== null;
   /* A row that leaves while it shows an error takes it off the list's errors. */
@@ -1160,9 +1169,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
-        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
+        <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
@@ -1170,7 +1179,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         </div>
         {chip}
         {hasDetails
-          ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+          /* Named after the row, "Details Review · Your sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
+          ? <Button id={`${historyId}-details`} size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}
+            aria-labelledby={`${historyId}-details ${historyId}-kind ${historyId}-asked`}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
@@ -1240,8 +1251,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       && onlyQuestion.options.length > 0 && onlyQuestion.options.length <= ROW_CHOICES_MAX ? onlyQuestion.options : null;
     const startOff = proposalShown && startState !== null && !startState.canStart && !startState.busy && startState.refused > 0;
     /* Retry sends a failed answer again when sending again can work. A
-       Start's Retry is in Details, and a refusal that stands has only
-       Details. */
+       Start's Retry is in Details, and a refusal that stands, Anton's
+       included, has only Details. */
     const resend = failedAnswer !== null && RESENDABLE_FAILURES.has(failedAnswer);
     /* A row has no room under its line, so an open row says beside its
        buttons what the card says under the question: why its answers are
@@ -1254,7 +1265,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const describedBy = rowNoteText ? rowNoteId : undefined;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
-        : !failedAnswer && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
+        : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
         <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}

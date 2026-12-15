@@ -9,8 +9,12 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
 import { harnessLine } from './LoadCard';
 
-const owner = vi.hoisted(() => ({ id: 'coord' }));
-vi.mock('./useCoordinator', () => ({ useCoordinator: () => ({ load: { status: 'loaded', coordinator: { coordinator: { session_id: owner.id } } } }) }));
+/* The session that owns the project's coordinator; null while the project has none. */
+const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false }));
+vi.mock('./useCoordinator', () => ({
+  useCoordinator: () => ({ load: owner.loading ? { status: 'loading' }
+    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null } } }),
+}));
 const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
 /* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
@@ -62,6 +66,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   memory.reading = { level: 'normal', swap: '' };
   terminal.props = [];
+  owner.id = 'coord';
+  owner.loading = false;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -124,13 +130,47 @@ describe("the coordinator's page", () => {
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('offers no Terminal pill for a coordinator with no terminal, such as an Anton one, or before one runs', () => {
+  it('offers no Terminal pill for a running coordinator with no terminal, such as an Anton one, or before its row loads', () => {
     const view = page({ rows: board(coordinator({ harness: 'anton' })) });
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     view.unmount();
     page({ rows: board().slice(1) });
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     expect(screen.getByText('Chat for general')).toBeVisible();
+  });
+
+  it('shows Chat and Terminal before a start, with one line in the Terminal, and the coordinator’s own Terminal once it starts', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    owner.id = null;
+    const view = page({ rows: board().slice(1) });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Terminal']);
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Chat for general')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(/^The coordinator’s Terminal shows here once it starts\.$/);
+    expect(terminal.props).toEqual([]);
+
+    owner.id = 'coord';
+    view.rerender(<CoordinatorPage {...view.props} inbox={{ ...view.props.inbox,
+      load: { ...view.props.inbox.load, snapshot: snapshot({ sessions: board() }) } } as CoordinatorPageProps['inbox']} />);
+    expect(screen.getByText('Terminal of coord')).toBeVisible();
+    expect(screen.queryByText(/shows here once it starts/)).toBeNull();
+  });
+
+  it('shows no Terminal while the coordinator read is still out, for a project whose rows hold no coordinator', () => {
+    owner.id = null;
+    owner.loading = true;
+    page({ rows: board().slice(1), route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat']);
+    expect(screen.queryByText(/shows here once it starts/)).toBeNull();
+  });
+
+  it('opens on the waiting Terminal for a Terminal open before a start', () => {
+    owner.id = null;
+    page({ rows: board().slice(1), route: { kind: 'coordinator', projectId: 'p1', section: 'terminal' } });
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('The coordinator’s Terminal shows here once it starts.')).toBeVisible();
   });
 
   it("lists its properties: project, harness and model, effort, and how long it's been open", () => {

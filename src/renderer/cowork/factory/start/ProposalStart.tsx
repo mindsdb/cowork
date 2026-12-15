@@ -23,7 +23,7 @@ import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
 import { CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
-import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
+import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
 
@@ -151,7 +151,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }
     setEdited(menuPick(next));
   };
-  const permissionTarget: PermissionTarget | null = !startable || !ask ? null
+  const permissionTarget: PermissionTarget | null = !startable || !ask || shownHarness === 'anton' ? null
     : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
       : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
   const permissionAsk = routed ? route : ask;
@@ -212,6 +212,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      every card of the ask the sidecar reopened for that spawn failure shows
      until a Retry. */
   const spawnChecks = useSpawnChecks(ask?.state === 'open' && ask.launch_failure_reason === 'spawn_failed' ? ask.ask_id : null);
+  /* Anton's refusal of the ask's last go, which every card of the ask the
+     sidecar reopened for it shows until a pick off Anton or the next go. */
+  const antonRefusal = useAntonRefusal(ask?.state === 'open' ? ask.ask_id : null, ask?.launch_failure_reason);
   /* The branch refusal desktop main still holds for this ask, when the card
      mounts after its answer: the card shows it and offers Start again. */
   const heldRefusal = useEffectEvent((refusal: BranchRefusal) => {
@@ -256,8 +259,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts),
-          ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
         if (!ready || !ask || (ask.expires_at && Date.parse(ask.expires_at) <= Date.now())
@@ -283,7 +285,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       if (!result) throw new StartRequestError(t('startBox.answerFailed'));
       /* A fold or a replacement snapshot can unmount the card while desktop
          finishes. Its work-item owner still receives the outcome for this
-         visit, and the reopened ask's cards the checks its spawn refused. */
+         visit, and the reopened ask's cards the checks its spawn refused, or
+         Anton's refusal. */
       keepSpawnChecks(id, result);
       onOutcome?.(result);
       if (!result.ok && result.refusal.code === 'branch_refused') branch.refused(result.refusal.refusal);
@@ -375,7 +378,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           {agentSkills.map(line => <CheckRow key={line.skill} icon="info">{line.text}</CheckRow>)}
         </ul>}
       </>}
-      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks
+      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={askId ? () => dropSpawnChecks(askId) : undefined} onPendingConfirmed={onStarted}
