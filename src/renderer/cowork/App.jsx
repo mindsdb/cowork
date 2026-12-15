@@ -1414,7 +1414,11 @@ function AppCore() {
   }), [hasLiveTurnHere, refetchConversationMessages]);
 
   const reconcileInFlight = useCallback(async () => {
+    const reservationAtStart = staleReservationRef.current;
     const items = await fetchInFlightList();
+    // Polls are serialized. A new reservation replaces the tally even for the
+    // same conversation, so this snapshot could mark a later turn as seen.
+    if (reservationAtStart !== staleReservationRef.current) return;
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
     // reports nothing" would clear inFlightSet and count a false miss, so two blips
     // could abort a healthy turn. Skip; the tally is preserved for the next poll.

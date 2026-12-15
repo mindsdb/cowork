@@ -192,15 +192,25 @@ afterEach(() => {
 });
 
 describe('a follow-up turn the in-flight poll has not listed yet', () => {
-  it('stays live after the previous turn in the conversation was listed and ended (ENG-5257)', async () => {
+  it.each(['before', 'after'])('stays live when the previous poll returns %s the follow-up starts (ENG-5257)', async (timing) => {
     const user = userEvent.setup();
     const composer = await openTask(user);
 
-    // The first turn: the poll lists it, so the self-heal tally reads it as seen.
+    // Start a poll while the first turn is live. Its response lists that turn.
     await send(user, composer, 'hi');
     await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
     await emit({ type: 'response.created', response: { id: 'resp_1' }, conversation_id: 'conv-a' });
-    await poll([{ conversation_id: 'conv-a' }]);
+    const listed = [{ conversation_id: 'conv-a' }];
+    let finishPoll;
+    if (timing === 'before') {
+      await poll(listed);
+    } else {
+      spies.fetchInFlightList.mockImplementationOnce(() => new Promise((resolve) => {
+        finishPoll = () => resolve(listed);
+      }));
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(finishPoll).toBeTypeOf('function');
+    }
     // It ends; the heartbeat stops with nothing in flight, so no poll runs
     // before the next send.
     await act(async () => { streams[0].opts.onDone(); await Promise.resolve(); });
@@ -212,8 +222,13 @@ describe('a follow-up turn the in-flight poll has not listed yet', () => {
     await emit({ type: 'response.created', response: { id: 'resp_2' }, conversation_id: 'conv-a' });
     expect(screen.getByText(/Streaming…|Thinking…/)).toBeInTheDocument();
 
+    if (timing === 'after') {
+      await act(async () => { finishPoll(); });
+      await settle();
+    }
+
     // Three spaced polls without it: past the two misses a seen turn is
-    // released at, within the four an unseen turn with events is never.
+    // released at. An unseen turn with events should stay live.
     for (let i = 0; i < 3; i += 1) {
       clockOffset += 5000;
       await poll([]);
