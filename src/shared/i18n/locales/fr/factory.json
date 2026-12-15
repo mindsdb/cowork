@@ -316,8 +316,8 @@
     "refused": "Une réponse est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée.",
     "planRefused": "Une approbation de ce plan est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée et le plan attend toujours votre décision.",
     "openAgent": "Ouvrir l’agent",
-    "expiredAt": "Expirée à {time}",
-    "engineDenied": "Expirée à {time} · le moteur l’a refusée de lui-même",
+    "expiredAt": "Expirée ({time})",
+    "engineDenied": "Expirée ({time}) · le moteur l’a refusée de lui-même",
     "engineAskedToRun": "Codex a demandé à exécuter {command}",
     "hunksUnavailable": "Aucun bloc en conflit disponible.",
     "hunksIncomplete": "L’aperçu du conflit est incomplet.",
@@ -429,8 +429,8 @@
       "waitsApproval": "Anton attend encore {minutes, plural, one {# min} other {# min}}, puis continue sans la modification · Plus de temps ajoute 5 minutes",
       "moreTime": "Plus de temps",
       "moreTimeFailed": "Cowork n’a pas pu ajouter plus de temps.",
-      "expiredQuestion": "Expirée à {time} · Anton a été informé de l’absence de réponse",
-      "expiredApproval": "Expirée à {time} · Anton a continué sans la modification"
+      "expiredQuestion": "Expirée ({time}) · Anton a été informé de l’absence de réponse",
+      "expiredApproval": "Expirée ({time}) · Anton a continué sans la modification"
     },
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
@@ -722,7 +722,7 @@
     },
     "continue": {
       "label": "Continuer {agent}",
-      "head": "Vous avez validé à {time}, et {agent} n’a pas encore commencé son tour suivant.",
+      "head": "Vous avez validé ({time}), et {agent} n’a pas encore commencé son tour suivant.",
       "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
       "button": "Continuer",
       "failed": "Continuer n’a pas atteint {agent}. Réessayez."
@@ -968,7 +968,7 @@
     "projectSettings": "Paramètres du projet"
   },
   "workspace": {
-    "splitRight": "Scinder à droite",
+    "splitView": "Vue scindée",
     "inboxOptions": "Options de la boîte de réception",
     "closeSplit": "Fermer la vue scindée",
     "resizePanes": "Redimensionner les volets",
@@ -1066,7 +1066,7 @@
       "stop_wrap_up_waits_draft": "La clôture attend votre texte non envoyé dans son terminal",
       "stop_wrap_up_typed_not_sent": "Clôture saisie, non envoyée. Appuyez sur Entrée dans son terminal ou utilisez Arrêter maintenant.",
       "stop_wrap_up_waits_outside": "Rédige sa note et s’arrête à la fin de son attente",
-      "stopped_wrote_note": "Arrêté à {time} · a écrit sa note",
+      "stopped_wrote_note": "Arrêté ({time}) · a écrit sa note",
       "stopped_no_note": "Arrêté, sans note"
     },
     "wrapUpCauses": {
@@ -1275,7 +1275,7 @@
     "contextFull": "Lorsqu’il est bloqué ou que son contexte est plein",
     "waitsOnYou": "Coordinateur, en attente de votre réponse",
     "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
-    "restartBody": "Il s’est arrêté à {time} et a noté où il en était. Il redémarrera à partir de cette note.",
+    "restartBody": "Il s’est arrêté ({time}) et a noté où il en était. Il redémarrera à partir de cette note.",
     "replaceTitle": "Remplacer le coordinateur ?",
     "replaceBody": "Le nouveau coordinateur démarre à partir de la note de l’ancien, qui prend fin. Vos éléments de travail restent inchangés.",
     "replace": "Remplacer",
@@ -1599,8 +1599,6 @@
   "coordinatorPage": {
     "views": "Vues du coordinateur",
     "details": "Détails",
-    "showDetails": "Afficher les détails",
-    "hideDetails": "Masquer les détails",
     "load": {
       "title": "Charge",
       "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",

@@ -30,7 +30,7 @@ import type { InboxAgent } from './inboxModel';
 import { ticketSource } from './workItemView';
 import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
-import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
+import { dateTitle, dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
 
 type Patch = { priority: WorkItem['priority'] } | { due: string | null };
@@ -230,7 +230,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       </dd>
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
-        <span className="factory-wi-props__text">{creator
+        <span className="factory-wi-props__text" title={dateTitle(item.created_at, locale)}>{creator
           ? t('workItemPage.properties.createdByAgent', { day, agent: agentTitle(t, creator) })
           : t('workItemPage.properties.createdBy', { day })}</span>
         {item.origin?.url && <span className="factory-wi-props__text">

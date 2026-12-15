@@ -1032,7 +1032,7 @@
     "projectSettings": "プロジェクト設定"
   },
   "workspace": {
-    "splitRight": "右に分割",
+    "splitView": "分割表示",
     "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
@@ -1599,8 +1599,6 @@
   "coordinatorPage": {
     "views": "コーディネーターの表示",
     "details": "詳細",
-    "showDetails": "詳細を表示",
-    "hideDetails": "詳細を隠す",
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",

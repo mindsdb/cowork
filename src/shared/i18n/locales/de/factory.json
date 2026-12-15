@@ -316,8 +316,8 @@
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
     "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",
     "openAgent": "Agenten öffnen",
-    "expiredAt": "Um {time} abgelaufen",
-    "engineDenied": "Um {time} abgelaufen · die Engine hat sie selbst abgelehnt",
+    "expiredAt": "Abgelaufen {time}",
+    "engineDenied": "Abgelaufen {time} · die Engine hat sie selbst abgelehnt",
     "engineAskedToRun": "Codex wollte {command} ausführen",
     "hunksUnavailable": "Keine Konfliktabschnitte verfügbar.",
     "hunksIncomplete": "Die Konfliktvorschau ist unvollständig.",
@@ -429,8 +429,8 @@
       "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
       "moreTime": "Mehr Zeit",
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
-      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
-      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+      "expiredQuestion": "Abgelaufen {time} · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Abgelaufen {time} · Anton hat ohne die Änderung weitergemacht"
     },
     "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
     "plan": {
@@ -722,7 +722,7 @@
     },
     "continue": {
       "label": "{agent} fortsetzen",
-      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
       "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
@@ -968,7 +968,7 @@
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitRight": "Nach rechts teilen",
+    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -1066,7 +1066,7 @@
       "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
       "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
       "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
-      "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
+      "stopped_wrote_note": "Gestoppt {time} · hat seine Notiz geschrieben",
       "stopped_no_note": "Gestoppt, keine Notiz"
     },
     "wrapUpCauses": {
@@ -1275,7 +1275,7 @@
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "waitsOnYou": "Koordinator wartet auf Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
-    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "restartBody": "Er hat angehalten ({time}) und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
@@ -1599,8 +1599,6 @@
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",
     "details": "Details",
-    "showDetails": "Details einblenden",
-    "hideDetails": "Details ausblenden",
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",

@@ -9,7 +9,7 @@
  */
 import { useState, type ComponentProps } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
@@ -101,9 +101,9 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       </header>
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
-          aria-pressed={details} aria-label={details ? t('coordinatorPage.hideDetails') : t('coordinatorPage.showDetails')}
+          aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}
           onClick={() => setDetails(open => !open)}>
-          <PanelRight aria-hidden="true" size={15} />
+          <Info aria-hidden="true" size={15} />
         </button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
           {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}

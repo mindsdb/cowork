@@ -137,7 +137,7 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
-  expect((await box(row.locator('.factory-row__time'))).width).toBe(86);
+  expect((await box(row.locator('.factory-row__time'))).width).toBe(112);
   await expect(row.locator('.factory-row__chips > *')).toHaveCount(4);
   /* One line between the groups, open or folded: a folded group's own bottom
      line is the line, so the next bar draws no top line on it. */
@@ -214,7 +214,7 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split to the right/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split view/]);
   await shot(page, 'bar-inbox-menu', page.locator('body'));
   expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
   await page.keyboard.press('Escape');
