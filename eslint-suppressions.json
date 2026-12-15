@@ -235,9 +235,6 @@
     }
   },
   "src/renderer/cowork/components/AskUserCard.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -249,61 +246,13 @@
   },
   "src/renderer/cowork/components/Composer.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/HandOverCard.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/MobileShell.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/MoveToProjectModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/NotionPagePickerModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/components/ProjectPicker.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/RecipientField.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/SearchModal.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/SkillModal.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/SkillShareMenu.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/UpToDateTag.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -390,61 +339,17 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifacts/LiveAppShareDialog.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/browser/BrowserFrame.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/browser/BrowserPanel.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 4
     }
   },
-  "src/renderer/cowork/components/browser/LocalBrowserStage.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/chat/TurnActions.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/connector/ConnectorPicker.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/components/connector/CustomMcpDetailSection.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/datavault/DataVaultForm.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 6
+      "count": 1
     }
   },
   "src/renderer/cowork/components/doc/DocCanvas.jsx": {
@@ -499,24 +404,11 @@
     }
   },
   "src/renderer/cowork/components/project/ContextFileModal.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/project/NewProjectModal.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/renderer/cowork/components/project/ProjectCard.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/components/project/SharedProjectFiles.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -526,26 +418,10 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 5
+      "count": 3
     }
   },
   "src/renderer/cowork/components/rail/WorkingFolderLive.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
-    }
-  },
-  "src/renderer/cowork/components/schedule/ScheduleTaskModal.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/sharepoint/SharePointImportModal.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
@@ -553,9 +429,9 @@
       "count": 3
     }
   },
-  "src/renderer/cowork/components/sharepoint/SharePointSetupModal.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
+  "src/renderer/cowork/components/sharepoint/SharePointImportModal.jsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "src/renderer/cowork/components/sharepoint/useSharePointTree.js": {
@@ -566,11 +442,6 @@
   "src/renderer/cowork/components/thinking/FirstTake.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/renderer/cowork/components/ui/Modal.test.jsx": {

@@ -6,7 +6,7 @@
 // The title is a real button stretched over the item, so it opens on
 // click, Enter or Space anywhere outside the actions.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { projectEditableName, projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
@@ -60,10 +60,13 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
   const [memCount, setMemCount] = useState(null);
   const [artCount, setArtCount] = useState(null);
 
+  // The effect asks again when the project's id or path changes, not when a
+  // refetched list hands over an equal project object.
+  const readMemory = useEffectEvent(() => fetchMemory(project));
   useEffect(() => {
     if (project?.shared || (!project?.id && !project?.path)) return;
     let cancelled = false;
-    fetchMemory(project).then((data) => {
+    readMemory().then((data) => {
       if (cancelled) return;
       setMemCount(countNonEmptyMemory(data));
     }).catch(() => setMemCount(0));

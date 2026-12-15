@@ -194,7 +194,11 @@ export default function MobileShell({
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
-  useEffect(() => { setFabMenuOpen(false); }, [route]);
+  const [fabRoute, setFabRoute] = useState(route);
+  if (fabRoute !== route) {
+    setFabRoute(route);
+    setFabMenuOpen(false);
+  }
 
   // The round button tucks away while the person types (ENG-5288): the
   // keyboard shrinks the screen and the button, pinned bottom-right, lands on
