@@ -408,6 +408,7 @@
     },
     "closeMenu": "Fermer le menu",
     "openMenu": "Ouvrir le menu",
+    "taskMenu": "Menu de la tâche : {title}",
     "switchToLight": "Passer au thème clair",
     "switchToDark": "Passer au thème sombre",
     "inProject": "dans {project}",
@@ -432,16 +433,6 @@
     "seeAllCount": "Tout voir ({count})",
     "signedIn": "Connecté",
     "logOut": "Se déconnecter"
-  },
-  "dispatch": {
-    "qrAriaLabel": "Code d’association décoratif",
-    "defaultAgent": "l’agent",
-    "title": "Dispatch",
-    "heading": "Associer l’app mobile {product}",
-    "body": "Avec l’app mobile, parlez à {agent} pendant qu’il travaille depuis votre ordinateur. Scannez le code pour la télécharger sur votre téléphone.",
-    "signedIn": "Je suis connecté sur mon téléphone",
-    "comingSoon": "Bientôt disponible",
-    "later": "Configurer plus tard"
   },
   "tasks": {
     "sort": {

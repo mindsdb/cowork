@@ -1,6 +1,6 @@
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
-import type { EngineCommand, InputReference, QueuedInstruction } from './api';
+import type { InputReference, QueuedInstruction } from './api';
 import { MoreNotices } from './ComposerLip';
 import { useTranslation } from '../../lib/i18n';
 
@@ -58,43 +58,6 @@ export function PromptQueue({
         </div>
       ))}
       {more > 0 && <span className="code-prompt-queue__more"><MoreNotices count={more} onShow={onShowMore} /></span>}
-    </div>
-  );
-}
-
-
-export function SlashMenu({
-  commands,
-  selectedIndex,
-  onChoose,
-}: {
-  commands: EngineCommand[];
-  selectedIndex: number;
-  onChoose: (command: EngineCommand) => void;
-}) {
-  const { t } = useTranslation('code');
-  if (commands.length === 0) return null;
-  return (
-    <div className="code-slash-menu" role="listbox" aria-label={t('slashMenu.ariaLabel')}>
-      <div className="code-slash-menu__label section-label">{t('slashMenu.label')}</div>
-      {commands.map((command, index) => (
-        <button
-          key={command.name}
-          type="button"
-          role="option"
-          aria-selected={index === selectedIndex}
-          className={index === selectedIndex ? 'is-selected' : ''}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onChoose(command)}
-        >
-          <code>/{command.name}</code>
-          <span>
-            <strong>{command.label}</strong>
-            <small>{command.description}</small>
-          </span>
-          {command.argument_hint && <em>{command.argument_hint}</em>}
-        </button>
-      ))}
     </div>
   );
 }

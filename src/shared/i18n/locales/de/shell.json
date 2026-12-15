@@ -408,6 +408,7 @@
     },
     "closeMenu": "Menü schließen",
     "openMenu": "Menü öffnen",
+    "taskMenu": "Aufgabenmenü: {title}",
     "switchToLight": "Zum hellen Design wechseln",
     "switchToDark": "Zum dunklen Design wechseln",
     "inProject": "in {project}",
@@ -432,16 +433,6 @@
     "seeAllCount": "Alle {count} anzeigen",
     "signedIn": "Angemeldet",
     "logOut": "Abmelden"
-  },
-  "dispatch": {
-    "qrAriaLabel": "Dekorativer Kopplungscode",
-    "defaultAgent": "dem Agenten",
-    "title": "Dispatch",
-    "heading": "Mit der mobilen {product}-App koppeln",
-    "body": "Sprechen Sie über die mobile App mit {agent}, während die Arbeit auf Ihrem Desktop weiterläuft. Scannen Sie den Code, um die App auf Ihr Smartphone zu laden.",
-    "signedIn": "Ich bin auf meinem Smartphone angemeldet",
-    "comingSoon": "Demnächst verfügbar",
-    "later": "Später einrichten"
   },
   "tasks": {
     "sort": {

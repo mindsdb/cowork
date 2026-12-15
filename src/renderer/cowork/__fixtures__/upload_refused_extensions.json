@@ -1,0 +1,7 @@
+{
+  "note": "The extensions every upload refuses, as the server lists them (_ALWAYS_REFUSED in mindsdb/cowork-server's cowork/services/upload_types.py, pinned by its tests/fixtures/upload_refused_extensions.json). REFUSED_EXTENSIONS in src/renderer/cowork/lib/uploadFileTypes.js must match; change both repos together.",
+  "extensions": [
+    "7z", "apk", "bz2", "com", "deb", "dll", "dmg", "dylib", "exe", "gz", "iso", "jar", "msi",
+    "pkg", "rar", "rpm", "scr", "so", "svg", "svgz", "tar", "tgz", "xz", "zip"
+  ]
+}

@@ -31,31 +31,8 @@ import {
   setGenerationMarker,
 } from './keychain-service';
 
-export const STATIC_CREDENTIAL_KEYS = [
-  'GOOGLE_DRIVE_CLIENT_ID',
-  'GOOGLE_DRIVE_CLIENT_SECRET',
-  'GOOGLE_CALENDAR_CLIENT_ID',
-  'GOOGLE_CALENDAR_CLIENT_SECRET',
-  'GMAIL_CLIENT_ID',
-  'GMAIL_CLIENT_SECRET',
-  'GOOGLE_ADS_CLIENT_ID',
-  'GOOGLE_ADS_CLIENT_SECRET',
-  'GOOGLE_ANALYTICS_CLIENT_ID',
-  'GOOGLE_ANALYTICS_CLIENT_SECRET',
-  'GOOGLE_PICKER_API_KEY',
-  'LINEAR_CLIENT_ID',
-  'LINEAR_CLIENT_SECRET',
-  'GITHUB_CLIENT_ID',
-  'GITHUB_CLIENT_SECRET',
-  'SUPABASE_CLIENT_ID',
-  'SUPABASE_CLIENT_SECRET',
-  'POSTHOG_CLIENT_ID',
-  'HUBSPOT_CLIENT_ID',
-  'HUBSPOT_CLIENT_SECRET',
-  'NOTION_CLIENT_ID',
-  'SLACK_CLIENT_ID',
-  'SLACK_CLIENT_SECRET',
-] as const;
+import { STATIC_CREDENTIAL_KEYS } from '../shared/connector-credentials';
+export { STATIC_CREDENTIAL_KEYS };
 
 /**
  * Deterministic fingerprint of a credential set — sorted so key order in the
@@ -246,7 +223,7 @@ export async function loadStaticCredentials(): Promise<Record<string, string>> {
  * Drop-in async replacement for the old synchronous, file-based
  * loadBundledServerCredentials(). Provisions from a staged file if one
  * exists and is newer, then returns whatever's currently in the secure
- * store, for the caller to merge into the spawned server's environment.
+ * store for the desktop launcher to deliver to the server.
  */
 export async function loadBundledServerCredentials(): Promise<Record<string, string>> {
   try {

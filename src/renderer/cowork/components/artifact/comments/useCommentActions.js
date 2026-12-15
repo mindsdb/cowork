@@ -54,5 +54,3 @@ export function useCommentActions(artifact, comments, { revisionId = null, onErr
 
   return { create, reply, loadImage };
 }
-
-export default useCommentActions;

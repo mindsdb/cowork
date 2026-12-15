@@ -14,7 +14,7 @@ export default function MobileTaskGrid({ onPick }) {
   function action(mode) {
     return (
       <button type="button" key={mode.id} onClick={() => { setOpen(false); onPick(mode); }}>
-        {Ico[mode.icon](18)}
+        {Ico[mode.icon](20)}
         {mode.pillLabel}
       </button>
     );

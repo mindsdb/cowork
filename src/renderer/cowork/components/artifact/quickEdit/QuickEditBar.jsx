@@ -5,7 +5,9 @@
 //
 // A message handed to the chat shows the agent's reply here as it streams,
 // read from the chat's own task state (lib/quickEditPrompt chatReplyFor), in
-// a chat or on Live Artifacts alike (ENG-4560). Closing the viewer shows that
+// a chat or on Live Artifacts alike (ENG-4560), with the agent's steps as
+// they happen, the chat's own step block, so a long run shows what it is
+// doing (ENG-5490). Closing the viewer shows that
 // chat (or the host opens it), so the bar offers "Open in chat" only while the
 // turn waits for an answer there. Once the agent has answered a comment sent
 // to it, the bar asks whether to resolve the comment.
@@ -16,6 +18,8 @@ import { ArrowUpIcon } from '../comments/icons';
 import { Button, Spinner, Tooltip } from '../../ui';
 import { MarkdownContent } from '../../markdown/MarkdownContent';
 import { chatReplyFor } from '../../../lib/quickEditPrompt';
+import { ThinkingBlock } from '../../thinking/ThinkingBlock';
+import { stepDisplayLabel } from '../../../lib/responseStreamAdapter';
 import { useImageAttachments } from '../../../lib/imageAttachments';
 import { FileDropOverlay } from '../../../lib/useFileDrop';
 import { AttachmentStrip } from '../../AttachmentChip';
@@ -182,6 +186,34 @@ function ResolveThreadPrompt({ reply, choice, threadStatus, onResolve, onDismiss
   );
 }
 
+// The agent's steps for a message that went to the chat: the chat's step
+// block, open while it works and folded to "Worked for …" after, in a box
+// that scrolls (and follows the newest step) so a long run doesn't push the
+// preview away.
+function MirrorSteps({ mirror }) {
+  const { t } = useTranslation('artifacts');
+  const boxRef = useRef(null);
+  const { steps, active } = mirror;
+  const current = active ? [...steps].reverse().find((s) => s.status === 'in_progress') : null;
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (box && active) box.scrollTop = box.scrollHeight;
+  }, [steps, active, mirror.currentThought]);
+  if (!active && steps.length === 0) return null;
+  return (
+    <div ref={boxRef} className="artifact-quick-edit-steps">
+      <ThinkingBlock
+        steps={steps}
+        isActive={active}
+        startedAt={mirror.startedAt}
+        endedAt={mirror.endedAt}
+        currentThought={mirror.currentThought}
+        currentLabel={(current && stepDisplayLabel(current)) || t('quickEdit.workingOnIt')}
+      />
+    </div>
+  );
+}
+
 // The reply of a message that went to the chat, mirrored from it.
 function ChatMirror({ reply, chatMessages, onOpenChat, resolve = null }) {
   const { t } = useTranslation('artifacts');
@@ -199,9 +231,13 @@ function ChatMirror({ reply, chatMessages, onOpenChat, resolve = null }) {
       onDismiss={() => resolve.dismiss(reply)}
     />
   ) : null;
+  const steps = mirror ? <MirrorSteps mirror={mirror} /> : null;
+  // The step block's header says the agent is working; no second spinner.
+  const working = !!mirror?.active;
   if (mirror?.needsAnswer) {
     return (
       <>
+        {steps}
         <span className="artifact-quick-edit-muted">{t('quickEdit.needsAnswer')}</span>
         <div className="artifact-quick-edit-actions"><OpenInChat onOpenChat={onOpenChat} /></div>
       </>
@@ -210,25 +246,28 @@ function ChatMirror({ reply, chatMessages, onOpenChat, resolve = null }) {
   if (mirror?.text) {
     return (
       <>
+        {steps}
         <div className="artifact-quick-edit-mirror" data-live={mirror.live || undefined}>
           <MarkdownContent text={mirror.text} id={`quick-edit-${reply.id}`} complete={!mirror.live} size="dense" isAssistant animateStreamingWords={false} />
         </div>
-        {mirror.live && (
+        {mirror.live && !working && (
           <div className="artifact-quick-edit-actions"><span className="artifact-quick-edit-status"><Spinner /></span></div>
         )}
         {resolvePrompt}
       </>
     );
   }
-  const label = mirror?.failed
-    ? t('quickEdit.chatStopped')
-    : mirror
-      ? t('quickEdit.workingInChat')
-      : t('quickEdit.sentToChat');
+  // Working, or done with nothing to say beyond its steps.
+  if (working || (mirror && !mirror.live && !mirror.failed && mirror.steps.length > 0)) {
+    return <>{steps}{resolvePrompt}</>;
+  }
+  // Not in the chat yet (or its live row has not started): working on it.
+  const failed = !!mirror?.failed;
   return (
     <>
+      {steps}
       <span className="artifact-quick-edit-status" role="status">
-        {mirror && !mirror.failed && !askResolve ? <Spinner /> : null}{label}
+        {!failed && !askResolve ? <Spinner /> : null}{failed ? t('quickEdit.chatStopped') : t('quickEdit.workingOnIt')}
       </span>
       {resolvePrompt}
     </>
@@ -654,7 +693,9 @@ export function QuickEditBar({
           Images dropped anywhere on it attach, as in the main composer. */}
       <div className="artifact-quick-edit-input relative shrink-0 flex flex-col" {...attachments.dropHandlers}>
         <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
-        <div className="flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
+        {/* One row on a wide screen; narrow, the text gets its own line and
+            the model and Send go on the line under it (artifactWorkspace.css). */}
+        <div className="artifact-quick-edit-inputrow flex items-end gap-[2px] py-[7px] pl-[8px] pr-[4px]">
           <textarea
             ref={taRef}
             rows={1}
@@ -663,7 +704,7 @@ export function QuickEditBar({
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
             className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
-              text-[14px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
+              text-[14px] max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-[4px]"
             style={{ fontFamily: 'inherit', height: 24, overflowY: 'hidden' }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
@@ -682,7 +723,7 @@ export function QuickEditBar({
               disabled={!canSend}
               onClick={submit}
               className={[
-                'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
+                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
                 'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
                 canSend
                   ? 'bg-[#146573] text-white opacity-100 cursor-pointer'

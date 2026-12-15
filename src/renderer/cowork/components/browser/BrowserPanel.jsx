@@ -424,5 +424,3 @@ function WebBrowserStage({
     </BrowserFrame>
   );
 }
-
-export default BrowserPanel;

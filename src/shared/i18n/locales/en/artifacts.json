@@ -465,7 +465,9 @@
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",
-    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet"
+    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet",
+    "renameArtifact": "Rename artifact: {title}",
+    "artifactName": "Artifact name"
   },
   "body": {
     "previewWatermark": "Preview",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
     "openLiveApp": "Open the live app",
     "publishedRevisionNote": "Published. The live page now shows revision {number}.",
-    "publishedNote": "Published. The live page is up to date."
+    "publishedNote": "Published. The live page is up to date.",
+    "renameLinkFailed": "Name saved, but the shared link title couldn't be updated.",
+    "renameLinkUnsupported": "Name saved. This publisher keeps the page's own title on the shared link.",
+    "renameRetry": "Retry",
+    "renameFailed": "Couldn't rename the artifact: {message}"
   },
   "artifactsView": {
     "sort": {
@@ -747,8 +753,7 @@
     "placeholderChat": "Ask about or change this artifact…",
     "openInChat": "Open in chat",
     "needsAnswer": "Needs your answer in the chat",
-    "workingInChat": "Working in the chat…",
-    "sentToChat": "Sent to the chat.",
+    "workingOnIt": "Working on it…",
     "chatStopped": "The chat turn stopped before it answered.",
     "resolveThread": {
       "question": "Mark the comment as resolved?",
@@ -922,6 +927,9 @@
     "sourceHint": "Change text and layout on the page",
     "commentsHint": "Leave and review feedback",
     "statsHint": "Who viewed and for how long",
+    "askChange": "Edit",
+    "askChangeHint": "Ask for a change",
+    "voiceHint": "Ask for changes by voice",
     "commentsOpen": "Comments, {count} open",
     "openChat": "Open chat",
     "openChatHint": "Close the preview and go to the chat this was made in",

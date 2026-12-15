@@ -31,6 +31,8 @@ const spies = vi.hoisted(() => ({
   fetchArtifactsStrict: vi.fn(async () => []),
   // An artifact another viewer resolves a repair's chat for, mid-repair.
   otherArtifact: null,
+  // The chat the doc pane's ask bar follows, as useDocAsk hands it back.
+  docChat: null,
 }));
 
 // The live stream handles are captured per streamMessage call so the test can
@@ -38,82 +40,7 @@ const spies = vi.hoisted(() => ({
 // reducer instead of reaching into its internals.
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    fetchHealth: (...args) => spies.useActualHealth
-      ? actual.fetchHealth(...args)
-      : spies.fetchHealth(...args),
-    fetchSessions: vi.fn(async () => [
-      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
-      { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
-    ]),
-    fetchSession: (...args) => spies.fetchSession(...args),
-    fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-    fetchConversationList: vi.fn(async () => []),
-    fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-    fetchArtifacts: vi.fn(async () => []),
-    fetchArtifactsStrict: (...args) => spies.fetchArtifactsStrict(...args),
-    fetchSettings: vi.fn(async () => ({})),
-    fetchPins: vi.fn(async () => []),
-    fetchSchedules: vi.fn(async () => []),
-    fetchDatasources: vi.fn(async () => ({ connections: [] })),
-    fetchInFlightList: vi.fn(async () => []),
-    fetchInFlightStatus: (...args) => spies.fetchInFlightStatus(...args),
-    fetchConnector: vi.fn(async () => ({})),
-    fetchSavedConnection: vi.fn(async () => ({})),
-    createProject: vi.fn(async () => ({})),
-    updateSettings: vi.fn(async () => ({})),
-    allocateConversationId: vi.fn(() => 'conv-new'),
-    uploadAttachments: vi.fn(async () => []),
-    deleteAttachment: vi.fn(async () => ({})),
-    deletePickedFile: vi.fn(async () => ({})),
-    searchCowork: vi.fn(async () => ({ results: [] })),
-    pinTask: vi.fn(async () => ({})),
-    unpinTask: vi.fn(async () => ({})),
-    recordTaskVisit: vi.fn(async () => ({})),
-    createSchedule: vi.fn(async () => ({})),
-    updateSchedule: vi.fn(async () => ({})),
-    deleteSchedule: vi.fn(async () => ({})),
-    pauseSchedule: vi.fn(async () => ({})),
-    resumeSchedule: vi.fn(async () => ({})),
-    runScheduleNow: vi.fn(async () => ({})),
-    renameConversation: vi.fn(async () => ({})),
-    deleteConversation: vi.fn(async () => ({})),
-    deleteConversationTurn: vi.fn(async () => ({})),
-    moveConversation: vi.fn(async () => ({})),
-    moveTaskToProject: vi.fn(async () => ({})),
-    deleteProject: vi.fn(async () => ({})),
-    deleteDatasource: vi.fn(async () => ({})),
-    cancelScratchpad: vi.fn(async () => ({})),
-    cancelResponse: (...args) => spies.cancelResponse(...args),
-    submitAnswer: (...args) => spies.submitAnswer(...args),
-    streamNewSession: (...args) => {
-      const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamDataVaultSubmission: (...args) => {
-      const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    tailInFlight: (...args) => {
-      if (spies.useActualStreams) return actual.tailInFlight(...args);
-      const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-    streamMessage: (...args) => {
-      spies.streamMessage(...args);
-      if (spies.useActualStreams) return actual.streamMessage(...args);
-      const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-      streams.push(handle);
-      return handle;
-    },
-  };
-});
+vi.mock('./api');
 
 // The chat follows a streaming turn's doc events; kept so a test can have the
 // agent make a doc.
@@ -139,7 +66,14 @@ vi.mock('./components/doc/DocPane', async () => {
       return (
         <>
           <button type="button" onClick={() => onViewChange?.({ ...view, selection: spies.picked })}>Pick a passage</button>
-          <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit' })}>
+          <button
+            type="button"
+            onClick={() => onAskAgent({
+              blockIds: ['b_1'], quote: 'Acme leads', request: 'Make it shorter', tabId: 't_1', mode: 'edit',
+              conversationId: spies.docChat,
+              onChat: (id) => { spies.docChat = id; },
+            })}
+          >
             Edit with agent
           </button>
         </>
@@ -166,38 +100,7 @@ vi.mock('./components/artifact', () => ({
   ) : null),
 }));
 
-// Spread the real host rather than listing methods, and override only what
-// these tests need to control. A hand-listed mock breaks whenever App gains a
-// host call in a mount effect — `getShellAutoUpdate` / `onShellAutoUpdate`
-// (ENG shell auto-update) did exactly that, and every test in this file died on
-// `host.getShellAutoUpdate is not a function` even though none of them touch
-// updates. This file is the only place that mocks the host and renders the
-// whole App, so there is no shared fixture to keep in sync; spreading the real
-// module is what makes it stop being a tripwire. Safe because every real host
-// method is web-aware: `isElectron` is false under jsdom, so each one returns
-// its no-Electron default instead of reaching for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      getAccessToken: vi.fn(async () => null),
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
   trackDataSourceConnected: vi.fn(),
@@ -232,21 +135,7 @@ import { composeOwnWorkMessage } from './components/taskmodes/taskModes';
 
 const OWN_WORK_SEND = composeOwnWorkMessage('Weekly ops notes');
 import { markOptimisticConversation, clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
-import {
-  fetchSessions,
-  fetchProjects,
-  fetchSettings,
-  createProject,
-  uploadAttachments,
-  renameConversation,
-  moveTaskToProject,
-  cancelScratchpad,
-  SHORT_REQUEST_TIMEOUT_MS,
-  deleteConversationTurn,
-  fetchInFlightList,
-  fetchSchedules,
-  runScheduleNow,
-} from './api';
+import { fetchSessions, fetchProjects, fetchSettings, createProject, uploadAttachments, renameConversation, moveTaskToProject, cancelScratchpad, SHORT_REQUEST_TIMEOUT_MS, deleteConversationTurn, fetchInFlightList, fetchSchedules, runScheduleNow, fetchHealth, fetchSession, fetchSessionResult, fetchArtifactsStrict, fetchPins, fetchInFlightStatus, cancelResponse, submitAnswer, streamNewSession, streamDataVaultSubmission, tailInFlight, streamMessage } from './api';
 import {
   setForm as setDataVaultForm,
   clearForm as clearDataVaultForm,
@@ -254,6 +143,45 @@ import {
 } from './components/datavault/formStore';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
+
+const actual = await vi.importActual('./api');
+fetchHealth.mockImplementation((...args) => spies.useActualHealth
+  ? actual.fetchHealth(...args)
+  : spies.fetchHealth(...args));
+fetchSessions.mockImplementation(async () => [
+  { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+  { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
+]);
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+fetchPins.mockImplementation(async () => []);
+fetchInFlightStatus.mockImplementation((...args) => spies.fetchInFlightStatus(...args));
+cancelResponse.mockImplementation((...args) => spies.cancelResponse(...args));
+submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+tailInFlight.mockImplementation((...args) => {
+  if (spies.useActualStreams) return actual.tailInFlight(...args);
+  const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  if (spies.useActualStreams) return actual.streamMessage(...args);
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 // The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
 const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
@@ -2453,7 +2381,10 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     uploadAttachments.mockReset();
     uploadAttachments.mockResolvedValue([]);
   });
-  afterEach(() => { spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]); });
+  afterEach(() => {
+    spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]);
+    spies.docChat = null;
+  });
 
   async function askFromTheLibrary(user) {
     await user.click(artifactsNav());
@@ -2461,7 +2392,14 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit with agent' }));
   }
 
-  it('asks in the doc\'s own chat, which keeps its history, and leaves the composer\'s files staged', async () => {
+  // The request goes in the background: the doc stays open over the library
+  // and no chat shows (its ask bar follows the chat instead).
+  function expectDocStillOpen() {
+    expect(screen.getByRole('button', { name: 'Edit with agent' })).toBeInTheDocument();
+    expect(document.querySelector('textarea')).toBeNull();
+  }
+
+  it('asks in the doc\'s own chat in the background, which keeps its history, and leaves the composer\'s files staged', async () => {
     // Found in review: the library sent the request through the new-chat
     // path under the doc's chat's id, so it built an empty task over that
     // chat (its history gone from view, a second row with its key, a new
@@ -2486,14 +2424,17 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     expect(opts).toMatchObject({ attachmentIds: [], docContext: docRequest });
     expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
     expect(uploadAttachments).not.toHaveBeenCalled();
-    // Back in that chat: its history, the file still staged, the doc beside it.
+    expectDocStillOpen();
+    // That chat, opened later: its history and the file still staged, and no
+    // doc docked beside it, since the preview kept it.
+    await openByTitle(user, 'Alpha task');
     expect(await screen.findByText('The plan is in a doc.')).toBeInTheDocument();
     expect(screen.getByText('Draft the hiring plan')).toBeInTheDocument();
     expect(screen.getByText('notes.txt')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick a passage' })).toBeNull();
   });
 
-  it('starts a new chat with the doc beside it when the doc has no chat to go back to', async () => {
+  it('starts a new chat in the background when the doc has no chat to go back to', async () => {
     spies.fetchArtifactsStrict.mockResolvedValue([plan]);
     const user = userEvent.setup();
     // Home, past the boot choreography (see the new-session tests above).
@@ -2511,14 +2452,35 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     expect(started.opts).toMatchObject({ conversationId: 'conv-new', attachmentIds: [], docContext: docRequest });
     expect(spies.streamMessage).not.toHaveBeenCalled();
     expect(uploadAttachments).not.toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
-    // A new chat clears the composer as any chat switch does, without sending its files.
-    expect(screen.queryByText('notes.txt')).toBeNull();
+    expectDocStillOpen();
   });
 
-  it('puts the doc beside the chat that asks for a provider, when none is set up', async () => {
-    // Found in review: that chat took a tmp- id of its own, not the one the
-    // doc was kept for, so it opened without the doc.
+  it('sends a second ask to the chat the first one started, when the doc has no chat of its own', async () => {
+    // Found in review: every ask from the open preview started a chat of its
+    // own, so two agents wrote the doc at once.
+    spies.fetchArtifactsStrict.mockResolvedValue([plan]);
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
+    await askFromTheLibrary(user);
+    const started = await waitFor(() => {
+      const handle = streams.find((h) => h.kind === 'new');
+      if (!handle) throw new Error('no new session yet');
+      return handle;
+    });
+    await act(async () => { started.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    await user.click(screen.getByRole('button', { name: 'Edit with agent' }));
+    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
+    expect(spies.streamMessage.mock.calls[0].slice(0, 2)).toEqual(['conv-new', '> Acme leads\n\nMake it shorter']);
+    expect(streams.filter((h) => h.kind === 'new')).toHaveLength(1);
+    expectDocStillOpen();
+  });
+
+  it('starts nothing and keeps the doc open when no provider is set up', async () => {
+    // In the background no chat opens to show the provider card: the send
+    // answers that nothing started, and the preview's bar says so.
     spies.fetchArtifactsStrict.mockResolvedValue([plan]);
     const user = userEvent.setup();
     await openTask(user);
@@ -2527,9 +2489,10 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
     await askFromTheLibrary(user);
 
-    expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Pick a passage' })).toBeInTheDocument();
+    await waitFor(() => expect(spies.fetchHealth).toHaveBeenCalled());
     expect(streams.filter((h) => h.kind === 'new')).toHaveLength(0);
+    expect(screen.queryByText('Connect a provider to start chatting')).toBeNull();
+    expectDocStillOpen();
   });
 
   it('lets the doc\'s chat read its history again when no turn starts', async () => {
@@ -2548,6 +2511,9 @@ describe('"Edit with agent" on a doc opened from the library', () => {
     spies.fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: false }));
     await askFromTheLibrary(user);
 
+    expectDocStillOpen();
+    // The provider card lands in that chat, opened by hand: the send is over.
+    await openByTitle(user, 'Alpha task');
     expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
     expect(spies.streamMessage).not.toHaveBeenCalled();
     await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(false));
@@ -2584,6 +2550,8 @@ describe('"Edit with agent" on a doc opened from the library', () => {
 
     await askFromTheLibrary(user);
     await waitFor(() => expect(isOptimisticConversation('conv-a')).toBe(true));
+    // Sent in the background: the queue is in that chat, opened by hand.
+    await openByTitle(user, 'Alpha task');
     await user.click(await screen.findByLabelText('Remove from queue'));
     // The chat's own turn still runs; once it ends, nothing holds the mark.
     await turns.finish(1);
@@ -2752,6 +2720,34 @@ describe('attachment send that would strand at "Queued"', () => {
     // Text and the staged file are kept for a retry, not silently dropped.
     expect(composer.value).toBe('here it is');
     expect(screen.getByText('shot.png')).toBeInTheDocument();
+  });
+
+  it('keeps a file of an unsupported type off the composer and says why, staging the rest', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    const input = document.querySelector('input[type="file"]');
+
+    await user.upload(input, [new File(['a'], 'main.ts'), new File(['b'], 'setup.exe')]);
+
+    expect(await screen.findByText('Files not uploaded: setup.exe. Archives, executables and SVG images aren’t supported.')).toBeInTheDocument();
+    expect(screen.getByText('main.ts')).toBeInTheDocument();
+    expect(screen.queryByText('setup.exe')).toBeNull();
+
+    await send(user, composer, 'review this');
+    await waitFor(() => expect(uploadAttachments).toHaveBeenCalledTimes(1));
+    expect(uploadAttachments.mock.calls[0][0].map((f) => f.name)).toEqual(['main.ts']);
+  });
+
+  it("shows the server's sentence when it refuses a file's type", async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    uploadAttachments.mockRejectedValueOnce(Object.assign(new Error('data.dat is not a supported file type.'), { status: 415 }));
+
+    await attach(user, 'data.dat');
+    await send(user, composer, 'here it is');
+
+    expect(await screen.findByText('data.dat is not a supported file type.')).toBeInTheDocument();
+    expect(spies.streamMessage).not.toHaveBeenCalled();
   });
 
   it('surfaces the failure instead of sending against a phantom project when the bootstrap fails', async () => {
