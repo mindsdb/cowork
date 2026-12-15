@@ -454,6 +454,7 @@
       "restart": "{agent} 正以 {running}、Ultracode {runningUltracode, select, on {开启} other {关闭}} 运行。批准后会在同一对话中以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动。",
       "restartNote": "批准后会以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动 {agent}",
       "picksUnavailable": "无法应用构建的选择，因此计划未获批准。请重试。",
+      "estimate": "预计用时：{text}",
       "input": "添加补充说明（可选）",
       "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
       "openPlan": "打开计划",
@@ -871,6 +872,10 @@
     "showError": "显示错误",
     "hideError": "隐藏错误",
     "checks": {
+      "factory_plugin_disabled": "项目技能已关闭。{agent} 将仅使用 Claude Code 自带的技能启动。",
+      "codexSkillsNeedRepository": "请为此项目添加仓库",
+      "codexSkillsNeedRepositoryBody": "{agent} 需要仓库才能加载 Codex 技能。",
+      "codexSkillsNoRepository": "此项目没有仓库，{agent} 将不加载项目技能直接启动。",
       "cli_missing": "这台电脑没有安装 Claude Code",
       "cliMissingBody": "请安装 Claude Code，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
       "codex_missing": "这台电脑没有安装 Codex CLI",
@@ -976,7 +981,7 @@
     "projectSettings": "项目设置"
   },
   "workspace": {
-    "splitRight": "向右拆分",
+    "splitView": "拆分视图",
     "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
@@ -1607,8 +1612,6 @@
   "coordinatorPage": {
     "views": "协调者视图",
     "details": "详细信息",
-    "showDetails": "显示详细信息",
-    "hideDetails": "隐藏详细信息",
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",

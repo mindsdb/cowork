@@ -126,6 +126,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
     {/* The go waits only while the launch it was for runs. */}
     {agent.running && agent.untypedPlanGo && <UntypedPlanGo agent={name} line={agent.untypedPlanGo} />}
+    {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
       {/* Codex's top line names its folder, and it has no SendMessage, so no
           messages note: other agents reach it only through the sidecar's

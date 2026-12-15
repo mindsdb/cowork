@@ -318,8 +318,8 @@
     "refused": "An answer came from outside this window. Cowork refused it.",
     "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",
     "openAgent": "Open the agent",
-    "expiredAt": "Expired at {time}",
-    "engineDenied": "Expired at {time} · the engine denied it on its own",
+    "expiredAt": "Expired {time}",
+    "engineDenied": "Expired {time} · the engine denied it on its own",
     "engineAskedToRun": "Codex asked to run {command}",
     "hunksUnavailable": "No conflict hunks available.",
     "hunksIncomplete": "The conflict preview is incomplete.",
@@ -432,8 +432,8 @@
       "waitsApproval": "Anton waits {minutes, plural, one {# more min} other {# more min}}, then goes on without the change · More time adds 5 minutes",
       "moreTime": "More time",
       "moreTimeFailed": "Cowork could not add more time.",
-      "expiredQuestion": "Expired at {time} · Anton was told no answer came",
-      "expiredApproval": "Expired at {time} · Anton went on without the change"
+      "expiredQuestion": "Expired {time} · Anton was told no answer came",
+      "expiredApproval": "Expired {time} · Anton went on without the change"
     },
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
@@ -454,6 +454,7 @@
       "restart": "{agent} runs at {running} with Ultracode {runningUltracode, select, on {on} other {off}}. Approve restarts it at {effort} with Ultracode {ultracode, select, on {on} other {off}}, in the same conversation.",
       "restartNote": "Approve restarts {agent} at {effort}, Ultracode {ultracode, select, on {on} other {off}}",
       "picksUnavailable": "Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.",
+      "estimate": "Estimate: {text}",
       "input": "Add your input (optional)",
       "keys": "Tab moves between the buttons · Esc closes it without answering",
       "openPlan": "Open the plan",
@@ -733,7 +734,7 @@
     },
     "continue": {
       "label": "Continue {agent}",
-      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "head": "You signed off {time}, and {agent} has not started its next turn.",
       "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
       "button": "Continue",
       "failed": "Continue didn’t reach {agent}. Try again."
@@ -871,6 +872,10 @@
     "showError": "Show the error",
     "hideError": "Hide the error",
     "checks": {
+      "factory_plugin_disabled": "This project’s skills are off. {agent} starts with Claude Code’s own skills only.",
+      "codexSkillsNeedRepository": "Add a repository to this project",
+      "codexSkillsNeedRepositoryBody": "{agent} needs a repository for its Codex skills.",
+      "codexSkillsNoRepository": "{agent} starts without its project skills because this project has no repository.",
       "cli_missing": "Claude Code isn't installed on this computer",
       "cliMissingBody": "Install Claude Code, then retry. Start stays off until Cowork finds it on your shell's PATH.",
       "codex_missing": "The Codex CLI isn't installed on this computer",
@@ -976,7 +981,7 @@
     "projectSettings": "Project settings"
   },
   "workspace": {
-    "splitRight": "Split to the right",
+    "splitView": "Split view",
     "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
@@ -1074,7 +1079,7 @@
       "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
       "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
       "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
-      "stopped_wrote_note": "Stopped at {time} · wrote its note",
+      "stopped_wrote_note": "Stopped {time} · wrote its note",
       "stopped_no_note": "Stopped, no note"
     },
     "wrapUpCauses": {
@@ -1283,7 +1288,7 @@
     "contextFull": "When it’s stuck or its context is full",
     "waitsOnYou": "Coordinator, waits on you",
     "restartTitle": "Restart the coordinator from its note?",
-    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "restartBody": "It stopped {time} and wrote where it was. A restart starts it again from that note.",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
@@ -1607,8 +1612,6 @@
   "coordinatorPage": {
     "views": "Coordinator views",
     "details": "Details",
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
     "load": {
       "title": "Load",
       "headline": "{count, plural, one {# agent running} other {# agents running}}",

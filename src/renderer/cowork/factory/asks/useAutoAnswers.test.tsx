@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_DECLINED } from '../../../../shared/factory-contract';
+import { AUTO_DECLINED, type FactorySkillPreview } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
@@ -27,17 +27,31 @@ vi.mock('../../code/api', async importActual => ({
   projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 
+/* Whether the sidecar serves skill dependencies, and the skill preview the
+   card's Start reads where it does (skillDependencies). */
+const skills = vi.hoisted(() => ({ served: vi.fn(), preview: vi.fn() }));
+vi.mock('../skills/skillDependencies', async importActual => ({
+  ...await importActual<typeof import('../skills/skillDependencies')>(),
+  skillDependenciesServed: skills.served,
+  readSkillPreview: skills.preview,
+}));
+
 /* A Project whose one repository has a checkout here, and one whose
    repository needs a clone. */
 const CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', local_path: '/work/app', default_branch: 'main' }] };
 const NOT_CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', local_path: null, default_branch: 'main' }] };
 
-/* The repositories and the checks the card's Start reads are ready and clear
-   unless a test says otherwise. */
+/* A skill preview with nothing to hold a Start. */
+const CLEAR_SKILLS: FactorySkillPreview = { roots: ['feature'], skills: [], warnings: [], refusal: null };
+
+/* The repositories and the checks the card's Start reads are ready and clear,
+   and the sidecar serves no skill dependencies, unless a test says otherwise. */
 beforeEach(() => {
   fetchProject.mockResolvedValue(CLONED);
   host.preflight.mockResolvedValue([]);
   host.projectChecks.mockResolvedValue([]);
+  skills.served.mockResolvedValue(false);
+  skills.preview.mockResolvedValue(CLEAR_SKILLS);
 });
 afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); vi.useRealTimers(); });
 
@@ -265,6 +279,69 @@ describe("Auto's answers, through the click path", () => {
     expect(answer).toHaveBeenCalledOnce();
     expect(send.wait).not.toHaveBeenCalled();
     expect(starts.kept().size).toBe(0);
+  });
+});
+
+describe("Auto's Start on a sidecar that serves skill dependencies, as the card's Start reads them", () => {
+  beforeEach(() => { skills.served.mockResolvedValue(true); });
+
+  /* The card's checks read the harness, the checkouts and the launch mode
+     of the start (startCheckContext), and its Start reads the skill preview. */
+  const SKILL_CONTEXT = {
+    projectId: 'p1', flowAgent: 'build', harness: 'claude_code', checkouts: [{ path: '/work/app', baseRef: null, includeCopy: false }],
+    hasSkillRepository: false, launchMode: 'mindshub', skillDependencies: true,
+  } as const;
+
+  it("reads the skill preview and runs the project checks with the card's skill context", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(skills.preview).toHaveBeenCalledExactlyOnceWith('p1', 'feature', 'build', 'claude_code');
+    expect(host.projectChecks.mock.calls).toEqual([[SKILL_CONTEXT]]);
+    expect(sent(vi.mocked(send.answer))[0].shownChecks).toEqual({ checkContext: SKILL_CONTEXT, hostedProjectId: 'p1' });
+  });
+
+  it("runs a Codex tab's project checks too, with its harness and a selected repository's remote identity", async () => {
+    fetchProject.mockResolvedValue({ resources: [{ ...CLONED.resources[0], repository: 'acme/app' }] });
+    const tab = nextAgent({
+      proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'medium', ultracode: false },
+    });
+    previewWorktree.mockResolvedValue(preview(null));
+    await expect(sendAutoAnswer(tab, { decision: 'start' }, deps())).resolves.toBe('sent');
+    expect(skills.preview).toHaveBeenCalledExactlyOnceWith('p1', 'pr_review', 'review', 'codex_tab');
+    expect(host.projectChecks.mock.calls).toEqual([[{ projectId: 'p1', flowAgent: 'review', harness: 'codex_tab',
+      checkouts: [{ path: '/work/app', baseRef: 'main', includeCopy: true }], hasSkillRepository: true, skillDependencies: true }]]);
+  });
+
+  it.each([
+    ['a missing skill', { ...CLEAR_SKILLS, refusal: { code: 'skill_missing', name: 'helper', chain: ['feature', 'helper'] } }],
+    ['a skill that requires itself', { ...CLEAR_SKILLS, refusal: { code: 'skill_cycle', name: 'feature', chain: ['feature', 'helper', 'feature'] } }],
+    ['a warning the user starts past', { ...CLEAR_SKILLS, warnings: [{ code: 'skill_depth', name: 'helper', parent: 'feature' }] }],
+  ] as const)('sends no Start while the skill preview holds %s, on every harness', async (_case, held) => {
+    skills.preview.mockResolvedValue(held);
+    const anton = nextAgent({
+      proposal: { ...proposal, flow_agent: 'answer', work_kind: 'general', harness: 'anton', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+    for (const row of [nextAgent(), anton]) {
+      const send = deps();
+      await expect(sendAutoAnswer(row, { decision: 'start' }, send)).resolves.toBe('unsendable');
+      expect(send.answer).not.toHaveBeenCalled();
+    }
+    expect(skills.preview.mock.calls.map(([, , , harness]) => harness)).toEqual(['claude_code', 'anton']);
+    expect(previewWorktree).not.toHaveBeenCalled();
+  });
+
+  it('starts past a disabled skill, which the card shows but starts past too', async () => {
+    skills.preview.mockResolvedValue({ ...CLEAR_SKILLS, warnings: [{ code: 'skill_disabled', name: 'helper', parent: null }] });
+    previewWorktree.mockResolvedValue(preview(null));
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, deps())).resolves.toBe('sent');
+  });
+
+  it("sends no Start whose skill preview can't be read", async () => {
+    skills.preview.mockRejectedValue(new Error('404'));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('unsendable');
+    expect(send.answer).not.toHaveBeenCalled();
   });
 });
 

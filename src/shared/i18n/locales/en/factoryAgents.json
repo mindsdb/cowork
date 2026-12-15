@@ -239,10 +239,10 @@
     "today": "Today {cost} and {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} stopped at {time}",
-    "coordinatorStopped": "The coordinator stopped at {time}",
-    "interrupted": "{agent} was interrupted at {time}",
-    "ended": "{agent} ended at {time}",
+    "stopped": "{agent} stopped {time}",
+    "coordinatorStopped": "The coordinator stopped {time}",
+    "interrupted": "{agent} was interrupted {time}",
+    "ended": "{agent} ended {time}",
     "writtenBy": "Written by {writer}",
     "outside": "Edited outside Cowork",
     "byYou": "Edited by you",

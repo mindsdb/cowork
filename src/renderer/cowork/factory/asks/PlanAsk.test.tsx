@@ -40,6 +40,40 @@ const agentPage = (ask: FactoryAsk = plan, props: Partial<FactoryAskCardsProps> 
 
 afterEach(() => { vi.clearAllMocks(); });
 
+describe('the estimate on a plan ask', () => {
+  const initial = '2 to 4 h of build after the go';
+  const revised = '3 to 6 h of build after the go';
+
+  it('refreshes the full and folded Claude plan and removes its line when the estimate is absent', () => {
+    const view = agentPage({ ...plan, estimate_text: initial });
+    expect(screen.getByText('Estimate: ' + initial)).toBeVisible();
+    view.rerender(cards([{ ...plan, estimate_text: revised }], { inAgentView: true }));
+    expect(screen.queryByText('Estimate: ' + initial)).toBeNull();
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
+    expect(screen.getByText('Estimate: ' + revised)).toBeVisible();
+    view.rerender(cards([plan], { inAgentView: true }));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+  });
+
+  it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)('shows the estimate on the %s row and in Details', async harness => {
+    const card: FactoryAsk = harness === 'claude_code' ? plan : { ...plan, source: 'sidecar', harness,
+      summary: 'Retry the sync job', handoff: { kind: 'plan', flow_agent: 'build', report_written: true } };
+    render(cards([{ ...card, estimate_text: revised }], { layout: 'rows' }));
+    const estimate = 'Estimate: ' + revised;
+    expect(within(askRow(/^Plan /)).getByText(estimate)).toBeVisible();
+    expect((await openDetails()).getByText(estimate)).toBeVisible();
+  });
+
+  it('keeps the plan estimate when only the tab can answer, and hides it on secret and unrelated asks', () => {
+    const view = agentPage({ ...plan, answerable_in: ['tab'], estimate_text: revised });
+    expect(screen.getByText('Estimate: ' + revised)).toBeVisible();
+    view.rerender(cards([{ ...plan, secret: true, estimate_text: revised }]));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+    view.rerender(cards([{ ...question, estimate_text: revised }]));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+  });
+});
+
 describe("a Claude Code agent's own plan", () => {
   it('names its buttons and heading by the agent that asks, with Review asking for a fix plan at its Fix plan step', () => {
     const view = agentPage();

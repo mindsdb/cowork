@@ -20,7 +20,7 @@ vi.mock('../../../platform/host', async actual => ({
 import { SIGN_OFF_LINE } from '../../../../shared/factory-send-queue';
 import { currentLocale } from '../../../lib/i18n';
 import { agent, minutesAgo, workItemUuid } from '../inbox/inboxFixtures';
-import { clockTime } from '../inbox/inboxLabels';
+import { dayLabel } from '../inbox/inboxLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { ContinueCard } from './ContinueCard';
@@ -60,7 +60,7 @@ describe('Continue for a Codex · MindsHub agent', () => {
   it('says when you signed it off, and sends the sign-off line once as a Code turn, not through a tab', async () => {
     const view = renderCard();
     const card = screen.getByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(SIGNED_AT, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off ${dayLabel(SIGNED_AT, Date.now(), currentLocale())}, and Review has not started its next turn.`);
     const go = within(card).getByRole('button', { name: 'Continue' });
     await waitFor(() => expect(go).toBeEnabled());
     await userEvent.click(go);

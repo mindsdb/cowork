@@ -90,6 +90,25 @@ test('a mixed page keeps each rejected fence as source and draws the valid diagr
   await expect(reader.locator('canvas')).toHaveCount(0);
 });
 
+/* In the 3,133 px main column a 3,840-point window gives beside the right
+   panel, each diagram keeps its own size at the text column's left edge,
+   as R8-Reader-UltraWide draws it. */
+test('a diagram keeps its own size at the text column\'s left edge in a 3,133 px main column', async ({ page }) => {
+  await page.goto('/?scenario=mermaid-sizes&theme=dark&frame=3493x900');
+  const column = page.locator('.library-reader-column');
+  await expect(page.locator('.library-reader [data-mermaid-source] img')).toHaveCount(2);
+  const text = await column.boundingBox();
+  expect(text?.width).toBe(2841);
+  const figures = page.locator('.library-reader [data-mermaid-source]');
+  for (const index of [0, 1]) {
+    const image = figures.nth(index).locator('img');
+    const size = await imageSize(image);
+    expect(size.nativeWidth).toBeLessThan(text!.width);
+    expect(Math.abs(size.width - size.nativeWidth)).toBeLessThanOrEqual(1);
+    expect((await image.boundingBox())?.x).toBe(text!.x);
+  }
+});
+
 test('a narrow flowchart keeps its own width and a wide sequence shrinks with the reader', async ({ page }) => {
   await page.goto('/?scenario=mermaid-sizes&theme=dark');
   const figures = page.locator('.library-reader [data-mermaid-source]');

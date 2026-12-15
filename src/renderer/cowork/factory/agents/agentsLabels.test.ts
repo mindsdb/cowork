@@ -11,6 +11,8 @@ import {
 const t = sharedTranslator('factoryAgents');
 const inbox = sharedTranslator('factoryInbox');
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
+/* A time earlier on NOW's day, as dayLabel writes it: "today, 11:30 AM". */
+const today = (at: string) => `today, ${clock(at)}`;
 
 /* An agent at a usage limit since 20 minutes ago, whose last news came then,
    with the reset the sidecar sends in line_args.until. */
@@ -289,7 +291,6 @@ describe('stateWord', () => {
 describe('rowStateTime', () => {
   const ITEM = '00000001-0000-4000-8000-000000000001';
   const read = (row: InboxAgent) => rowStateTime(t, inbox, row, NOW, 'en');
-  const day = (at: string) => new Date(at).toLocaleDateString('en', { weekday: 'short' });
 
   it('says how long the agent has been in its state, with the same meaning on every row', () => {
     expect(read(agent('w1', ITEM, { state_since: new Date(NOW - 30_000).toISOString() }))).toMatchObject({ word: 'Working', time: 'just now' });
@@ -311,9 +312,9 @@ describe('rowStateTime', () => {
     const at = minutesAgo(24 * 60);
     const idle = (since: string) => agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', state_since: since });
     expect(read(idle(before)).time).toBe('23 h');
-    expect(read(idle(at)).time).toBe(day(at));
+    expect(read(idle(at)).time).toBe('Thu, Dec 3');
     expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(3 * 24 * 60) })))
-      .toMatchObject({ word: 'Stopped', time: day(minutesAgo(3 * 24 * 60)) });
+      .toMatchObject({ word: 'Stopped', time: 'Tue, Dec 1' });
   });
 
   it('names the full date and time the state began, for the hover', () => {
@@ -333,10 +334,16 @@ describe('rowStateTime', () => {
     expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toMatchObject({ word: 'Waiting', time: '1 h' });
     for (const minutes of [60, 61]) {
       expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) })))
-        .toMatchObject({ word: 'Waiting', time: `no news since ${clock(minutesAgo(minutes))}` });
+        .toMatchObject({ word: 'Waiting', time: `no news since ${today(minutesAgo(minutes))}` });
     }
     /* With no signal yet, its news is its entry into the state. */
-    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${clock(minutesAgo(90))}`);
+    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${today(minutesAgo(90))}`);
+  });
+
+  it('hovers the time of the last news on a "no news since" row, not the time the state began', () => {
+    const lastNews = minutesAgo(75);
+    expect(read(atLimit(null, { state_since: minutesAgo(300), last_signal_at: lastNews })).title)
+      .toBe(new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(lastNews)));
   });
 });
 
@@ -441,16 +448,16 @@ describe("the lines of Stop's wrap-up", () => {
   });
   const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
 
-  it('says when an agent that wrote its note stopped, as a clock time on its line', () => {
+  it('says when an agent that wrote its note stopped, as the date rule writes it', () => {
     const wrote = stopped({ line_code: 'stopped_wrote_note' });
-    expect(line(wrote)).toBe(`Stopped at ${clock(stoppedAt)} · wrote its note`);
+    expect(line(wrote)).toBe(`Stopped ${today(stoppedAt)} · wrote its note`);
   });
 
-  it('names the clock time of a stop on an earlier day, where the row\'s time names its day', () => {
+  it('names the day of a stop on an earlier day, as the row\'s time does', () => {
     const monday = minutesAgo(3 * 24 * 60);
     const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
-    expect(line(wrote)).toBe(`Stopped at ${clock(monday)} · wrote its note`);
-    expect(rowStateTime(t, inbox, wrote, NOW, 'en').time).toBe(new Date(monday).toLocaleDateString('en', { weekday: 'short' }));
+    expect(line(wrote)).toBe('Stopped Tue, Dec 1 · wrote its note');
+    expect(rowStateTime(t, inbox, wrote, NOW, 'en').time).toBe('Tue, Dec 1');
   });
 
   it('says an agent stopped without a note', () => {

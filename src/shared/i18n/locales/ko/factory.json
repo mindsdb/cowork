@@ -518,6 +518,7 @@
       "restart": "{agent}은(는) {running}, Ultracode {runningUltracode, select, on {켜짐} other {꺼짐}} 상태로 실행 중입니다. 승인하면 같은 대화에서 {effort}, Ultracode {ultracode, select, on {켜짐} other {꺼짐}} 상태로 다시 시작합니다.",
       "restartNote": "승인하면 {agent}을(를) {effort}, Ultracode {ultracode, select, on {켜짐} other {꺼짐}} 상태로 다시 시작합니다",
       "picksUnavailable": "빌드 선택을 적용하지 못해 계획이 승인되지 않았습니다. 다시 시도하세요.",
+      "estimate": "예상 시간: {text}",
       "input": "의견 추가(선택)",
       "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
       "openPlan": "계획 열기",
@@ -935,6 +936,10 @@
     "showError": "오류 보기",
     "hideError": "오류 숨기기",
     "checks": {
+      "factory_plugin_disabled": "프로젝트 스킬이 꺼져 있습니다. {agent}은(는) Claude Code의 스킬만 사용해 시작합니다.",
+      "codexSkillsNeedRepository": "이 프로젝트에 저장소를 추가하세요",
+      "codexSkillsNeedRepositoryBody": "{agent}의 Codex 스킬에는 저장소가 필요합니다.",
+      "codexSkillsNoRepository": "이 프로젝트에 저장소가 없으므로 {agent}은(는) 프로젝트 스킬 없이 시작합니다.",
       "cli_missing": "이 컴퓨터에 Claude Code가 설치되어 있지 않습니다",
       "cliMissingBody": "Claude Code를 설치한 후 다시 시도하세요. Cowork가 셸의 PATH에서 찾을 때까지 시작이 꺼져 있습니다.",
       "codex_missing": "이 컴퓨터에 Codex CLI가 설치되어 있지 않습니다",
@@ -1040,7 +1045,7 @@
     "projectSettings": "프로젝트 설정"
   },
   "workspace": {
-    "splitRight": "오른쪽으로 분할",
+    "splitView": "분할 보기",
     "inboxOptions": "받은 편지함 옵션",
     "closeSplit": "분할 보기 닫기",
     "resizePanes": "창 크기 조절",
@@ -1607,8 +1612,6 @@
   "coordinatorPage": {
     "views": "코디네이터 보기",
     "details": "세부 정보",
-    "showDetails": "세부 정보 보기",
-    "hideDetails": "세부 정보 숨기기",
     "load": {
       "title": "부하",
       "headline": "{count, plural, other {에이전트 #개 실행 중}}",

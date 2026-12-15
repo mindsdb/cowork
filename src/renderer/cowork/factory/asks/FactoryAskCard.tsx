@@ -39,7 +39,8 @@ import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
-import { pickParts, type Translate } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { isAntonReopenReason } from '../../../../shared/factory-contract';
@@ -336,14 +337,6 @@ function historyKind(ask: FactoryAsk, t: Translate): string {
   return t('asks.kinds.' + ask.kind);
 }
 
-/* "1:14 AM" today, and "Dec 12, 1:14 AM" on another day. */
-function historyTime(at: string): string {
-  const date = new Date(at);
-  const today = new Date().toDateString() === date.toDateString();
-  return date.toLocaleString(currentLocale(), today ? { hour: 'numeric', minute: '2-digit' }
-    : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
 /* The go record of a next-agent ask whose Start started its agent: the go
    check claimed a session for it, which a reopened ask clears. A go that a
    setup refusal holds keeps the card's Retry, and a go that never launched
@@ -354,8 +347,16 @@ function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { s
   return record.session_id ? { ...record, session_id: record.session_id } : null;
 }
 
-function clockTime(at: string) {
-  return new Date(at).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
+/* A past time on an ask card, as dayLabel writes it, with the full date and
+   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025". It reads
+   the clock each minute, so a card that stays open past midnight moves
+   "today" to the weekday. `words` puts the day in a line, such as "Expired
+   {time}". */
+function PastTime({ at, className, words }: { at: string; className?: string; words?: (day: string) => string }) {
+  const now = useNow(60_000);
+  const locale = currentLocale();
+  const day = dayLabel(at, now, locale);
+  return <time className={className} dateTime={at} title={dateTitle(at, locale)}>{words ? words(day) : day}</time>;
 }
 
 /* An Anton ask's lines, by what Anton does once its wait runs out. On a
@@ -870,6 +871,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
      summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
+  const estimate = open && !ask.secret && ask.kind === 'plan_review' && ask.estimate_text
+    ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
@@ -913,10 +916,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
           ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
           : antonHeading ?? (asked || kind)}</h3>
         {expiredAt
-          ? <time dateTime={expiredAt}>{t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'),
-            { time: clockTime(expiredAt) })}</time>
+          ? <PastTime at={expiredAt}
+            words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
           : ask.expires_at
-            ? <time dateTime={ask.expires_at}>{t('asks.expiredAt', { time: clockTime(ask.expires_at) })}</time>
+            ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
             : <span>{t('asks.states.expired')}</span>}
       </div>
       {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
@@ -963,6 +966,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         <div className="factory-ask__plan-line">
           <b>{planWords.ready}</b>
           <span>{firstLine && <>{firstLine}{' · '}</>}<PlanLineWait openedAt={ask.opened_at} /></span>
+          {estimate && <span>{estimate}</span>}
           {status !== 'open' && <span>{t('asks.states.' + status)}</span>}
           {queued ? (onShowEarlierAsk
             ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
@@ -1032,10 +1036,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
+            {/* Details shows the plan as its text, above. */}
+            {!row && planLive && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
+            {estimate && <p className="factory-ask__estimate">{estimate}</p>}
             {codexWriterPlan && effortLine}
             {planLive && <>
-              {/* Details shows the plan as its text, above. */}
-              {!row && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
               {planPicks && planRows ? <PlanPickRows picks={planPicks} rows={planRows} agent={noteAgent} disabled={!canAnswer}
                 levels={claudeEffortLevels(agentRow?.pick?.model ?? null, modelMeta)} onChange={setRowsDraft} /> : effortLine}
               {/* Code mode's Revise field, which Keep planning hands to the
@@ -1168,7 +1173,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
-        <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
+        <PastTime className="factory-answer__time" at={at} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
@@ -1198,7 +1203,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             </div>}
           </div>
           <footer className="factory-answer__footer">
-            <time dateTime={at}>{historyTime(at)}</time>
+            <PastTime at={at} />
             <div>{note}</div>
             {chip}
           </footer>
@@ -1291,8 +1296,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
-        data={cardIdentity} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
+        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
@@ -1364,6 +1369,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
           {untypedAlert}

@@ -9,11 +9,36 @@ import { factoryLaunch } from '../../../platform/host';
    with, so the go runs them the same way. */
 export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
 
-/* The context a start's checks run with: Claude Code's alone, since a Codex
-   tab, and a harness the sidecar runs (the Codex engine or Anton), run none
-   of the checks that depend on the project and the agent. */
-export function startCheckContext(projectId: string | null, flowAgent: FlowAgent, harness: StartHarness | undefined): LaunchCheckContext | undefined {
-  return projectId && harness !== 'codex_tab' && !isServiceHarness(harness) ? { projectId, flowAgent } : undefined;
+/* What a start's checks know of its repository read: the checkouts it
+   found, and whether a selected repository has a remote identity, which
+   can supply a session worktree. */
+export interface StartRepositories {
+  readonly checkouts: readonly CodexCheckout[];
+  readonly hasSkillRepository: boolean;
+}
+
+/* The context a start's checks run with. A harness the sidecar runs (the
+   Codex engine or Anton) runs none of the checks that depend on the project
+   and the agent. Where the sidecar serves skill dependencies and the start's
+   repositories were read, a Claude Code or Codex tab start's checks also
+   read its harness, its checkouts and its launch mode, to check the skills
+   that reach its terminal. Otherwise they are Claude Code's alone. */
+export function startCheckContext({ projectId, flowAgent, harness, launchMode, skillDependencies, repositories }: {
+  projectId: string | null;
+  flowAgent: FlowAgent;
+  harness: StartHarness | undefined;
+  launchMode: FactoryStartPick['launch_mode'];
+  skillDependencies: boolean;
+  /* Null until the start's repository read answers. */
+  repositories: StartRepositories | null;
+}): LaunchCheckContext | undefined {
+  if (!projectId || isServiceHarness(harness)) return undefined;
+  const hosted: HostedHarness = harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
+  if (skillDependencies && repositories) {
+    return { projectId, flowAgent, harness: hosted, checkouts: repositories.checkouts, hasSkillRepository: repositories.hasSkillRepository,
+      ...(launchMode === 'mindshub' && { launchMode: 'mindshub' as const }), skillDependencies: true };
+  }
+  return hosted === 'claude_code' ? { projectId, flowAgent } : undefined;
 }
 
 /* What a Start carries into its launch options from the checks: the
@@ -61,7 +86,7 @@ function storeKey(harness: HostedHarness, checkouts: readonly CodexCheckout[]): 
 }
 
 function contextKey(context: LaunchCheckContext): string {
-  return JSON.stringify([context.projectId, context.flowAgent]);
+  return JSON.stringify(context);
 }
 
 function isProjectCheck(check: LaunchCheck): boolean {
@@ -73,6 +98,12 @@ function isProjectCheck(check: LaunchCheck): boolean {
 function sharedAsk(harness: HostedHarness, checkouts: readonly CodexCheckout[]): () => Promise<readonly LaunchCheck[]> {
   if (harness === 'claude_code') return () => factoryLaunch.preflight();
   return checkouts.length ? () => factoryLaunch.preflight(harness, checkouts) : () => factoryLaunch.preflight(harness);
+}
+
+/* The context whose own checks a start on `harness` reads: Claude Code's,
+   and a Codex tab's where the context checks skill dependencies. */
+function ownContext(harness: HostedHarness, context: LaunchCheckContext | undefined): LaunchCheckContext | undefined {
+  return context && (harness === 'claude_code' || context.skillDependencies) ? context : undefined;
 }
 
 /* A project and agent's own checks. A shell from before the project checks
@@ -88,8 +119,9 @@ function projectAsk(context: LaunchCheckContext): () => Promise<readonly LaunchC
 export async function readStartChecks(
   harness: HostedHarness, checkouts: readonly CodexCheckout[] = NO_CHECKOUTS, context?: LaunchCheckContext,
 ): Promise<readonly LaunchCheck[]> {
-  const [all, own] = await Promise.all([sharedAsk(harness, checkouts)(), context ? projectAsk(context)() : NONE]);
-  return own.length ? [...all, ...own] : all;
+  const own = ownContext(harness, context);
+  const [all, ownChecks] = await Promise.all([sharedAsk(harness, checkouts)(), own ? projectAsk(own)() : NONE]);
+  return ownChecks.length ? [...all, ...ownChecks] : all;
 }
 
 function show(entry: Read, next: readonly LaunchCheck[] | null) {
@@ -222,14 +254,12 @@ export function useHostedPreflight(
   enabled: boolean, harness: HostedHarness = 'claude_code', checkouts: readonly CodexCheckout[] = NO_CHECKOUTS, context?: LaunchCheckContext,
 ) {
   const sharedKey = storeKey(harness, checkouts);
-  const projectId = harness === 'claude_code' ? context?.projectId ?? null : null;
-  const flowAgent: FlowAgent | null = harness === 'claude_code' ? context?.flowAgent ?? null : null;
-  /* Keyed on the checkouts' contents, so a render with an equal new list
-     keeps its read and reads nothing again. */
+  const own = ownContext(harness, context);
+  const key = own ? contextKey(own) : null;
   const subscribeTo = useCallback((notify: () => void) => {
     const [keyedHarness, keyedCheckouts] = JSON.parse(sharedKey) as [HostedHarness, CodexCheckout[]];
-    return subscribe(keyedHarness, keyedCheckouts, projectId === null || flowAgent === null ? undefined : { projectId, flowAgent }, notify);
-  }, [sharedKey, projectId, flowAgent]);
-  const key = projectId === null || flowAgent === null ? null : contextKey({ projectId, flowAgent });
+    const keyedContext = key === null ? undefined : JSON.parse(key) as LaunchCheckContext;
+    return subscribe(keyedHarness, keyedCheckouts, keyedContext, notify);
+  }, [sharedKey, key]);
   return useSyncExternalStore(enabled ? subscribeTo : inactive, () => enabled ? snapshot(sharedKey, key) : null);
 }

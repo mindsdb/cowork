@@ -91,6 +91,16 @@ export function rereadFactoryVersion(): Promise<void> {
   return startRead(true);
 }
 
+/**
+ * The shared answer for code outside React, such as Auto's Start: it reads
+ * the route first when no answer is kept yet or the kept one failed, as a
+ * mounting reader does. Null only when that read published nothing.
+ */
+export async function readFactoryVersion(): Promise<FactoryVersionResult | null> {
+  await startRead(false);
+  return store.result;
+}
+
 export interface FactoryVersionState {
   /* Null while the first read runs, and while the read is not enabled. */
   result: FactoryVersionResult | null;

@@ -318,8 +318,8 @@
     "refused": "Uma resposta veio de fora desta janela. O Cowork a recusou.",
     "planRefused": "Uma aprovação para este plano veio de fora desta janela. O Cowork a recusou, e o plano ainda aguarda sua decisão.",
     "openAgent": "Abrir o agente",
-    "expiredAt": "Expirou às {time}",
-    "engineDenied": "Expirou às {time} · o mecanismo a negou por conta própria",
+    "expiredAt": "Expirou ({time})",
+    "engineDenied": "Expirou ({time}) · o mecanismo a negou por conta própria",
     "engineAskedToRun": "O Codex pediu para executar {command}",
     "hunksUnavailable": "Nenhum trecho em conflito disponível.",
     "hunksIncomplete": "A prévia do conflito está incompleta.",
@@ -432,8 +432,8 @@
       "waitsApproval": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois continua sem a alteração · Mais tempo adiciona 5 minutos",
       "moreTime": "Mais tempo",
       "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
-      "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
-      "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
+      "expiredQuestion": "Expirou ({time}) · Anton foi informado de que não houve resposta",
+      "expiredApproval": "Expirou ({time}) · Anton continuou sem a alteração"
     },
     "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
     "plan": {
@@ -454,6 +454,7 @@
       "restart": "{agent} roda com {running} e Ultracode {runningUltracode, select, on {ativado} other {desativado}}. Ao aprovar, ele reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}, na mesma conversa.",
       "restartNote": "Ao aprovar, {agent} reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}",
       "picksUnavailable": "Não foi possível aplicar as escolhas para o build, então o plano não foi aprovado. Tente novamente.",
+      "estimate": "Estimativa: {text}",
       "input": "Adicione seu comentário (opcional)",
       "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
       "openPlan": "Abrir o plano",
@@ -733,7 +734,7 @@
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Você aprovou às {time}, e {agent} ainda não começou o próximo turno.",
+      "head": "Você aprovou ({time}), e {agent} ainda não começou o próximo turno.",
       "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
       "button": "Continuar",
       "failed": "Continuar não chegou a {agent}. Tente de novo."
@@ -871,6 +872,10 @@
     "showError": "Mostrar o erro",
     "hideError": "Ocultar o erro",
     "checks": {
+      "factory_plugin_disabled": "As habilidades do projeto estão desativadas. {agent} inicia apenas com as habilidades do Claude Code.",
+      "codexSkillsNeedRepository": "Adicione um repositório a este projeto",
+      "codexSkillsNeedRepositoryBody": "{agent} precisa de um repositório para as habilidades do Codex.",
+      "codexSkillsNoRepository": "{agent} inicia sem as habilidades do projeto porque este projeto não tem repositório.",
       "cli_missing": "O Claude Code não está instalado neste computador",
       "cliMissingBody": "Instale o Claude Code e tente de novo. Iniciar fica desativado até que o Cowork o encontre no PATH do seu shell.",
       "codex_missing": "A CLI do Codex não está instalada neste computador",
@@ -976,7 +981,7 @@
     "projectSettings": "Configurações do projeto"
   },
   "workspace": {
-    "splitRight": "Dividir à direita",
+    "splitView": "Visualização dividida",
     "inboxOptions": "Opções da Caixa de entrada",
     "closeSplit": "Fechar a visualização dividida",
     "resizePanes": "Redimensionar painéis",
@@ -1074,7 +1079,7 @@
       "stop_wrap_up_waits_draft": "O encerramento aguarda seu texto não enviado no terminal do agente",
       "stop_wrap_up_typed_not_sent": "Encerramento digitado, não enviado. Pressione Enter no terminal do agente ou use Parar agora.",
       "stop_wrap_up_waits_outside": "Escreve sua nota e para quando a espera terminar",
-      "stopped_wrote_note": "Parou às {time} · escreveu sua nota",
+      "stopped_wrote_note": "Parou ({time}) · escreveu sua nota",
       "stopped_no_note": "Parado, sem nota"
     },
     "wrapUpCauses": {
@@ -1283,7 +1288,7 @@
     "contextFull": "Quando está travado ou o contexto está cheio",
     "waitsOnYou": "Coordenador aguardando sua resposta",
     "restartTitle": "Reiniciar o coordenador a partir da nota?",
-    "restartBody": "Ele parou às {time} e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "restartBody": "Ele parou ({time}) e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
     "replaceTitle": "Substituir o coordenador?",
     "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
     "replace": "Substituir",
@@ -1607,8 +1612,6 @@
   "coordinatorPage": {
     "views": "Visualizações do coordenador",
     "details": "Detalhes",
-    "showDetails": "Mostrar detalhes",
-    "hideDetails": "Ocultar detalhes",
     "load": {
       "title": "Carga",
       "headline": "{count, plural, one {# agente em execução} other {# agentes em execução}}",

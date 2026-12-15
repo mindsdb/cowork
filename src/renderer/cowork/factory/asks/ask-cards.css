@@ -433,7 +433,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* The agent page's and the work item page's open asks and errors, one row
    each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
    rows in one box. */
-.factory-ask-rows { display: grid; gap: 0; min-width: 0; }
+.factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
 /* Two classes, so the count stays amber over the dark theme's
    body[data-theme="dark"] b. */
@@ -478,6 +478,21 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask-row__description {
+  min-width: 0;
+  max-width: 45%;
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-factory-ask-kind="plan_review"] { flex-wrap: wrap; row-gap: 2px; }
+  .factory-ask-row[data-factory-ask-kind="plan_review"] .factory-ask-row__text { flex-basis: 0; }
+  .factory-ask-row__description { order: 1; flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
+}
 .factory-ask-row__text code {
   padding: 0 4px;
   border-radius: 4px;

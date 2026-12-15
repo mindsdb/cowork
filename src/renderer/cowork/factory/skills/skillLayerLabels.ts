@@ -42,6 +42,10 @@ export function layerBadge(state: SkillLayerState): string {
   if (state.state === 'unavailable') {
     return t('skillLayers.badge.unavailable', { layer: state.layer, source: state.layer === 'team' ? state.source_name : '' });
   }
+  return resolvedLayerBadge(state);
+}
+
+export function resolvedLayerBadge(state: { layer: SkillLayer; source_name: string | null; replaced: readonly SkillLayer[] }): string {
   const replacesBuiltIn = state.replaced.includes('built_in');
   switch (state.layer) {
     case 'built_in':

@@ -44,6 +44,8 @@ export interface AskRowProps {
   /* The whole line for hover, when the row cuts it. Without one, hover
      shows the line's own text, such as a permission's command. */
   title?: string;
+  /** Additional row text, such as a plan estimate. */
+  description?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
   /* The row's main buttons. */
@@ -57,7 +59,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, title, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, title, description, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   const { t } = useTranslation('factory');
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. */
@@ -72,11 +74,12 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
   return <div role="presentation" onKeyDown={onKeyDown}>
-    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} aria-describedby={description ? `${id}-description` : undefined} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
       <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+      {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
       {note}
       {children}
       {/* "Details" alone would name several buttons on a page, so its name

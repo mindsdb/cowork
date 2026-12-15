@@ -7,9 +7,10 @@
  * way a click on Start would. Nothing here decides whether Auto answers: an
  * ask without `auto` waits on the user.
  *
- * A Start goes only while the repositories and the checks its card reads
- * before a Start are ready and clear (readRepositoryCheck, readStartChecks):
- * a repository that needs a clone, or a check that needs the user's review,
+ * A Start goes only while the repositories, the checks and the skill
+ * preview its card reads before a Start are ready and clear
+ * (readRepositoryCheck, readStartChecks, readSkillPreview): a repository
+ * that needs a clone, or a check or skill that needs the user's review,
  * leaves the ask to the user's own Start, on the card that shows it. A launch
  * that starts no agent is kept as a card's own Start keeps it
  * (launchAnswered).
@@ -30,7 +31,9 @@ import { isServiceHarness, type HostedHarness } from '../../../../shared/factory
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
-import { launchGate } from '../launch/LaunchChecks';
+import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
+import { skillPreviewGate } from '../skills/DependencyChecks';
+import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
 import { proposalPick } from '../start/firstStart';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
@@ -95,9 +98,9 @@ export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string 
    does. `waits` while a repository the card's Start reads needs a clone,
    which keeps the card's Start off until the user acts. `unsendable` while
    the Project can't be read, which a later read may, and while the checks
-   the card's Start reads hold a check: a warning is the user's to start
-   past, and a refusal or a wait keeps the card's Start off too. A writer's
-   folder follows the preview the card's Start reads. */
+   or the skill preview the card's Start reads hold a check: a warning is the
+   user's to start past, and a refusal or a wait keeps the card's Start off
+   too. A writer's folder follows the preview the card's Start reads. */
 async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
@@ -113,21 +116,27 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: repositories.status });
     return repositories.status === 'remote' ? 'waits' : 'unsendable';
   }
-  const context = startCheckContext(ask.project_id, proposal.flow_agent, opened.harness);
+  const workKind = proposal.work_kind ?? null;
+  const skillDependencies = await skillDependenciesServed();
+  const context = startCheckContext({ projectId: ask.project_id, flowAgent: proposal.flow_agent, harness: opened.harness,
+    launchMode: opened.launch_mode, skillDependencies, repositories });
   /* The card's Start reads a Codex tab's checks for the folder the ask
      names, else for the opening's only checkout, and a Start on a harness
-     the sidecar runs, the Codex engine or Anton, reads none. */
+     the sidecar runs, the Codex engine or Anton, reads none. Where the
+     sidecar serves skill dependencies, it reads the agent's skill preview on
+     every harness too. */
   const hosted: HostedHarness | undefined = isServiceHarness(opened.harness) ? undefined : opened.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const codexCheckouts = hosted === 'codex_tab' ? codexTrustCheckouts(repositories.checkouts, ask.agent_folder ?? null) ?? [] : [];
-  if (hosted) {
-    const gate = launchGate(await readStartChecks(hosted, codexCheckouts, context));
-    if (gate !== 'clear') {
-      diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate });
-      return 'unsendable';
-    }
+  let gate: LaunchGate = hosted ? launchGate(await readStartChecks(hosted, codexCheckouts, context)) : 'clear';
+  if (skillDependencies) {
+    const skills = await readSkillPreview(ask.project_id, workKind, proposal.flow_agent, opened.harness ?? 'claude_code');
+    gate = skillPreviewGate(gate, { status: 'ready', value: skills });
+  }
+  if (gate !== 'clear') {
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate });
+    return 'unsendable';
   }
   const workItemId = ask.work_item_id;
-  const workKind = proposal.work_kind ?? null;
   const branch: BranchTarget | undefined = workItemId && makesBranch(proposal.flow_agent, workKind)
     ? { workItemId, flowAgent: proposal.flow_agent, ...(workKind && { workKind }), name: null }
     : undefined;

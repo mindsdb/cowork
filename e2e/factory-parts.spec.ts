@@ -137,7 +137,7 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
-  expect((await box(row.locator('.factory-row__time'))).width).toBe(86);
+  expect((await box(row.locator('.factory-row__time'))).width).toBe(112);
   await expect(row.locator('.factory-row__chips > *')).toHaveCount(4);
   /* One line between the groups, open or folded: a folded group's own bottom
      line is the line, so the next bar draws no top line on it. */
@@ -214,7 +214,7 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split to the right/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split view/]);
   await shot(page, 'bar-inbox-menu', page.locator('body'));
   expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
   await page.keyboard.press('Escape');
@@ -387,6 +387,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=plan');
     const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
     await expect(row).toBeVisible();
+    const estimate = 'Estimate: 3 to 6 h of build after the go';
+    await expect(row.getByText(estimate)).toBeVisible();
+    await expect(row).toHaveAccessibleDescription(estimate);
     await expect(row.getByRole('button')).toHaveText([/^Approve build plan/, 'Details']);
     const rowBox = await box(row);
     expect(rowBox.height).toBeLessThanOrEqual(48);
@@ -398,6 +401,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await box(page.getByRole('tabpanel', { name: 'Terminal' }))).y);
     await row.getByRole('button', { name: 'Details' }).click();
     const details = page.getByRole('dialog', { name: 'Build · Plan' });
+    await expect(details.getByText(estimate)).toBeVisible();
     await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
@@ -458,12 +462,32 @@ test.describe("a Claude Code agent's own plan and question", () => {
     for (const label of labels) expect.soft(label).toEqual(labels[0]);
   });
 
+  test('both plan controls fit a 300px row with or without an estimate', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
+      const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const bounds = await box(row);
+      for (const name of [/^Approve build plan/, 'Details']) {
+        const button = row.getByRole('button', { name });
+        await expect(button).toBeVisible();
+        const { x, width } = await box(button);
+        expect(x).toBeGreaterThanOrEqual(bounds.x);
+        expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+    }
+  });
+
   test('the plan cards and rows have no accessibility violations', async ({ page }) => {
     await planCard(page, LONG_PLAN);
     const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
       .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
       .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
-    expect(plans).toHaveLength(9);
+    expect(plans).toHaveLength(12);
+    for (const state of ['14 · Build plan with estimate', '15 · Split Build plan with estimate']) {
+      const selector = `[data-state="${state}"]`;
+      expect(plans).toContain(selector);
+      await expect(page.locator(selector).getByText('Estimate: 2 to 3 h')).toBeVisible();
+    }
     expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });

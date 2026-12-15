@@ -52,7 +52,7 @@
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
     "note": "Adicionar nota ao texto selecionado",
-    "togglePanel": "Abrir ou fechar o painel direito",
+    "togglePanel": "Mostrar ou ocultar os detalhes",
     "sendTray": "Enviar as notas da bandeja",
     "oldestAsk": "Abrir a solicitação mais antiga",
     "hideSidebar": "Ocultar a barra lateral",
@@ -73,7 +73,7 @@
     "back": "Voltar",
     "forward": "Avançar",
     "closePane": "Fechar a visualização dividida",
-    "split": "Dividir à direita",
+    "split": "Visualização dividida",
     "otherPane": "Abrir um link no outro painel",
     "toggleTerminal": "Mostrar ou ocultar o terminal",
     "newTerminal": "Nova aba do terminal",
@@ -132,6 +132,8 @@
     "many": "{count} atualizações · mostrar"
   },
   "row": {
+    "took": "Concluído · levou {took}",
+    "tookWithEstimate": "Concluído · levou {took}, estimativa de {estimate}",
     "waitsOnYou": "Aguarda você",
     "waiting": "aguardando há {time}",
     "running": "em execução há {time}",
@@ -156,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "menos de {count, number} h",
     "days": "{count} d",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "hoje, {time}"
   },
   "load": {
     "loading": "Carregando a caixa de entrada…",
@@ -184,7 +188,7 @@
     "whyText": "O Cowork define os interruptores de segurança do servidor local quando inicia o servidor, então um interruptor de segurança escrito no .env não os altera. O Cowork iniciou normalmente. Remova a linha do .env."
   },
   "restoreCard": {
-    "header": "O Cowork fechou inesperadamente. Horário do fechamento: {time}. {count, plural, one {# agente estava aberto.} other {# agentes estavam abertos.}}",
+    "header": "O Cowork fechou inesperadamente ({time}). {count, plural, one {# agente estava aberto.} other {# agentes estavam abertos.}}",
     "dismiss": "Dispensar",
     "back": "De volta",
     "backIdle": "De volta, inativo",
@@ -460,7 +464,6 @@
     },
     "findings": {
       "list": "Notas de resultados, as mais recentes primeiro",
-      "today": "hoje, {time}",
       "rowBy": "{title}, uma nota de resultados de {agent}, {date}",
       "row": "{title}, uma nota de resultados, {date}"
     },

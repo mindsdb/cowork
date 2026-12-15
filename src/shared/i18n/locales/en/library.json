@@ -135,6 +135,17 @@
     "addInstructions": "Add instructions"
   },
   "skillModal": {
+    "factory": {
+      "title": "Skills it loads",
+      "agents": "Each agent’s skill",
+      "agentsHelp": "Each agent loads this skill and the one named beside it. Leave a row empty and that agent loads its built-in skill.",
+      "requires": "Loads with it",
+      "requiresHelp": "Every agent that loads this skill also loads these. Separate names with commas.",
+      "none": "None",
+      "invalidName": "Use up to 64 lowercase letters, digits or hyphens. Start with a letter or digit.",
+      "invalidAgents": "Check the skill names assigned to the agents.",
+      "invalidRequires": "Enter valid skill names separated by commas. Each name must start with a lowercase letter or digit and contain up to 64 lowercase letters, digits or hyphens."
+    },
     "noEditPermission": "You do not have permission to edit this shared skill.",
     "unknownError": "unknown error",
     "shareUpdateFailed": "Skill saved, but sharing couldn't be updated: {reason}.",

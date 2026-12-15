@@ -68,10 +68,13 @@ describe("the work item page's Properties card", () => {
     expect(screen.getByRole('link', { name: 'northwind/app#7' })).toBeVisible();
   });
 
-  it('says who created the work item: you, or the agent that captured it', () => {
+  it('says who created the work item, you or the agent that captured it, and when, with the full date on hover', () => {
     const start = agent('start', workItemUuid(4), { name: 'Start work', flow_agent: 'start_work' });
     const { rerender } = render(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} />);
-    expect(screen.getByText(/, by you$/)).toBeVisible();
+    const created = screen.getByText(/, by you$/);
+    expect(created).toBeVisible();
+    expect(created).toHaveTextContent(/^today, 12:00\sPM, by you$/);
+    expect(created.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 12:00\sPM$/);
     rerender(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} creator={start} />);
     expect(screen.getByText(/, by Start work$/)).toBeVisible();
   });

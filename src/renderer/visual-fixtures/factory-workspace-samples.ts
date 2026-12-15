@@ -1,5 +1,6 @@
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
+import type { InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import type { PageDetail } from '../cowork/factory/library/pages';
 import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceRoute } from '../cowork/factory/workspace/workspaceModel';
 import { savedWorkspace } from '../../shared/factory-workspace';
@@ -100,14 +101,32 @@ const todos = [
 export function boardSample(board: string) {
   const fewer = board === 'G-MoveTab' ? 1 : 0;
   const shownRunning = running.slice(0, running.length - fewer);
-  return snapshot({
+  const state = snapshot({
     ...sample,
     work_items: [{ ...retry, agent_step: board === 'R14-Nav-n3b' ? 'code' : 'plan', session_ids: ['retry-start', 'build'] }, { ...login, flow_step: 'review', agent_step: 'fix_plan',
       session_ids: ['login-start', 'login-build', 'review'] }, question, ...shownRunning.map(row => row.item), ...todos.slice(0, todos.length - fewer)],
     sessions: [{ ...build, state_since: minutesBefore(2) }, retryStart, loginStart, loginBuild, loginReview, anton, ...shownRunning.map(row => row.agent)],
-    open_asks: [{ ...sample.open_asks[0], opened_at: minutesBefore(2) }, ask('fix-plan', { kind: 'plan_review', session_id: review.session_id,
+    open_asks: [{ ...sample.open_asks[0], opened_at: minutesBefore(2), ...(board === 'R10-Close' && {
+      kind: 'plan_review' as const, source: 'hook' as const, harness: 'claude_code' as const,
+      summary: 'ExitPlanMode', plan: 'Retry the sync job on network errors.', estimate_text: '2 to 3 h',
+    }) }, ask('fix-plan', { kind: 'plan_review', session_id: review.session_id,
       work_item_id: login.id, agent_name: 'Review', summary: 'Approve the fix plan?', opened_at: minutesBefore(34) })],
   });
+  if (board !== 'C-Done') return state;
+  const hours = new Map<string, Pick<InboxWorkItem, 'took_hours' | 'first_estimate_high_hours'>>([
+    [retry.id, { took_hours: 4, first_estimate_high_hours: 3 }],
+    [question.id, { took_hours: 1, first_estimate_high_hours: null }],
+  ]);
+  return {
+    ...state,
+    work_items: state.work_items.map(item => {
+      const measured = hours.get(item.id);
+      return measured ? { ...item, ...measured, state: 'done' as const, closed_reason: 'done' as const } : item;
+    }),
+    sessions: state.sessions.map(session => session.work_item_id && hours.has(session.work_item_id)
+      ? { ...session, state: 'done' as const, group: 'ended' as const } : session),
+    open_asks: state.open_asks.filter(ask => !ask.work_item_id || !hours.has(ask.work_item_id)),
+  };
 }
 /* The boards that draw this side bar. */
 export const SIDE_BAR_BOARDS = ['R14-Nav-n3b', 'R14-Tabs', 'R14-OpenB', 'R14-Split', 'R14-Relaunch', 'R14-Light', 'G-MoveTab'];

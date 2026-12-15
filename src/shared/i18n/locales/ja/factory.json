@@ -518,6 +518,7 @@
       "restart": "{agent} は {running}、Ultracode {runningUltracode, select, on {オン} other {オフ}} で実行中です。承認すると、同じ会話のまま {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します。",
       "restartNote": "承認すると {agent} を {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します",
       "picksUnavailable": "ビルドの選択を適用できなかったため、プランは承認されていません。もう一度お試しください。",
+      "estimate": "見積もり：{text}",
       "input": "補足を入力（任意）",
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
       "openPlan": "プランを開く",
@@ -935,6 +936,10 @@
     "showError": "エラーを表示",
     "hideError": "エラーを隠す",
     "checks": {
+      "factory_plugin_disabled": "プロジェクトのスキルは無効です。{agent} は Claude Code のスキルのみで起動します。",
+      "codexSkillsNeedRepository": "このプロジェクトにリポジトリを追加してください",
+      "codexSkillsNeedRepositoryBody": "{agent} の Codex スキルにはリポジトリが必要です。",
+      "codexSkillsNoRepository": "このプロジェクトにはリポジトリがないため、{agent} はプロジェクトのスキルなしで起動します。",
       "cli_missing": "このコンピューターにClaude Codeがインストールされていません",
       "cliMissingBody": "Claude Codeをインストールしてから再試行してください。CoworkがシェルのPATHでClaude Codeを見つけるまで開始できません。",
       "codex_missing": "このコンピューターにCodex CLIがインストールされていません",
@@ -1040,7 +1045,7 @@
     "projectSettings": "プロジェクト設定"
   },
   "workspace": {
-    "splitRight": "右に分割",
+    "splitView": "分割表示",
     "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
@@ -1607,8 +1612,6 @@
   "coordinatorPage": {
     "views": "コーディネーターの表示",
     "details": "詳細",
-    "showDetails": "詳細を表示",
-    "hideDetails": "詳細を隠す",
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",
