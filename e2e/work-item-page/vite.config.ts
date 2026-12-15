@@ -5,6 +5,8 @@ import path from 'node:path';
 export default defineConfig({
   root: __dirname,
   plugins: [react()],
+  // The renderer's fonts, so the page measures in Inter as the app draws it.
+  publicDir: path.resolve(__dirname, '../../src/renderer/public'),
   // Standalone fixture: supply the renderer's compile-time switches.
   define: {
     __PLATFORM_UI__: 'true', __WEB_BUILD__: 'false', __APP_VERSION__: '"0.0.0"', __GIT_HASH__: '""', __BUILD_TIME__: '""',

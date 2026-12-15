@@ -124,7 +124,7 @@ describe("the work item page's agents", () => {
     expect(document.querySelector('.factory-wi-agent__state')).toHaveAttribute('title',
       `Signed off today, ${clock}\n${new Date(at).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' })}`);
     /* Any other state keeps its whole words on hover, which a long
-       translation cuts in the 160px column. */
+       translation cuts in the 168px column. */
     renderAgents(vi.fn(), [{ group: 'needs_you', dot: 'needs_you', rows: [row(anton, { state: { kind: 'waiting' } })] }]);
     expect(document.querySelectorAll('.factory-wi-agent__state')[1]).toHaveAttribute('title', 'Waiting on you');
     const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
@@ -133,7 +133,7 @@ describe("the work item page's agents", () => {
       expect(start).toBeGreaterThan(-1);
       return css.slice(start, css.indexOf('\n}', start));
     };
-    expect(rule('.factory-wi-agent__state')).toContain('width: 160px;');
+    expect(rule('.factory-wi-agent__state')).toContain('width: 168px;');
     expect(rule('.factory-wi-agent__state[data-state="waiting"]')).toContain('color: var(--warning-text);');
   });
 

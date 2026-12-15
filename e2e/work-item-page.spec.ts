@@ -35,6 +35,7 @@ async function open(page: Page, width: number, height: number) {
   await expect(page.locator('.factory-wi').getByRole('group', { name: 'Findings', exact: true })).toBeVisible();
   await expect(page.locator('.factory-wi__waits .factory-ask-row')).toHaveCount(1);
   await expect(page.locator('.factory-wi-description').getByRole('heading', { name: 'Story' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 }
 
 async function box(locator: Locator) {
@@ -138,21 +139,27 @@ test('flows the cards into columns of at least 360px: one at 1,440, two at 1,920
   for (const width of widths) expect(width).toBeGreaterThanOrEqual(360);
 });
 
-test("draws each agent's row with no empty context, its state 160px wide before the time, and an ask's kind 64px wide", async ({ page }) => {
+test("draws each agent's row with no empty context, its state 168px wide before the time, and an ask's kind 64px wide", async ({ page }) => {
   await open(page, 1920, 1200);
   const contexts = await page.locator('.factory-wi-agent .factory-row__context').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).display));
   expect(contexts).toEqual(Array(5).fill('none'));
   const row = page.locator('.factory-wi-agent').filter({ hasText: 'Review' });
   const state = await box(row.locator('.factory-wi-agent__state'));
   const time = await box(row.locator('.factory-row__time'));
-  /* The state's 160px, a 10px gap and every row's 112px time column. */
-  expect(state.width).toBeCloseTo(160, 0);
-  expect(time.x + time.width - state.x).toBeCloseTo(282, 0);
+  /* The state's 168px, a 10px gap and every row's 112px time column. */
+  expect(state.width).toBeCloseTo(168, 0);
+  expect(time.x + time.width - state.x).toBeCloseTo(290, 0);
   await expect(row.locator('.factory-wi-agent__state')).toHaveText('Waiting on you');
   /* A sign-off today shows whole, as every Factory date reads it. */
   await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Signed off today, \d/);
   const cut = await page.locator('.factory-wi-agent__state').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
   expect(cut).toEqual([]);
+  /* So does the widest, at the longest clock. */
+  const widest = await page.locator('.factory-wi-agent__state[data-state="signed_off"]').evaluate(node => {
+    node.textContent = 'Signed off today, 12:59 PM';
+    return [node.scrollWidth, node.clientWidth];
+  });
+  expect(widest[0]).toBeLessThanOrEqual(widest[1]);
   /* The chips follow the name after one gap. */
   const name = await box(row.locator('.factory-row__name'));
   const chips = await box(row.locator('.factory-row__chips'));
@@ -173,6 +180,7 @@ for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
     await page.goto('/?scene=findings');
     await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 20_000 });
     await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await page.evaluate(() => document.fonts.ready);
     const kind = await page.locator('.factory-wi__waits .factory-ask-row__kind').evaluate(node => [node.scrollWidth, node.clientWidth]);
     expect(kind[0]).toBeLessThanOrEqual(kind[1]);
     expect(kind[1]).toBeGreaterThanOrEqual(64);
@@ -180,13 +188,14 @@ for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
   });
 }
 
-test("fits each agent's state in its 160px column in French, the longest words", async ({ page }) => {
+test("fits each agent's state in its 168px column in French, the longest words", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('cowork.language', 'fr'));
   await page.setViewportSize({ width: 1440, height: 1610 });
   await page.clock.setFixedTime(BOARD_TIME);
   await page.goto('/?scene=findings');
   const states = page.locator('.factory-wi-agent__state');
   await expect(states.first()).toHaveText('En attente de vous', { timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Validé aujourd’hui, \d/);
   const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
   expect(cut).toEqual([]);
