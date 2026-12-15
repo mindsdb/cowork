@@ -3525,7 +3525,9 @@ export interface FactoryStartReceipt {
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
    cowork-server's cowork/factory/start_box.py. Start records the go with the
    final pick; Not now closes the ask and launches nothing. `opened_seq` names
-   the opening the user saw, so an answer never lands on a later reopening. */
+   the opening the user saw, so an answer never lands on a later reopening.
+   Both carry the memory pressure the window read at the click, null when it
+   had no reading, so the usage summary counts each answer at its level. */
 export interface FactoryProposalStart {
   readonly decision: 'start';
   readonly opened_seq: number;
@@ -3536,6 +3538,7 @@ export interface FactoryProposalStart {
 export interface FactoryProposalNotNow {
   readonly decision: 'not_now';
   readonly opened_seq: number;
+  readonly memory_level: MemoryLevel | null;
 }
 
 export type FactoryProposalAnswer = FactoryProposalStart | FactoryProposalNotNow;
