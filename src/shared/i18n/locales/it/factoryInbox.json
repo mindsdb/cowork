@@ -512,6 +512,7 @@
         "question": "{agent} ti fa una domanda",
         "permission": "{agent} chiede il tuo permesso",
         "reachesPeople": "{agent} chiede prima di contattare persone",
+        "draftPr": "{agent} chiede di eseguire il push di {head} e aprire una bozza di PR su {repo}",
         "sessionClose": "{agent} chiede di terminare",
         "other": "{agent} ti chiede"
       }
@@ -562,7 +563,8 @@
       "next_agent_final": "{agent} ha finito",
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "sign_off": "{agent} chiede la tua approvazione",
-      "reaches_people": "{agent} chiede di: {target}"
+      "reaches_people": "{agent} chiede di: {target}",
+      "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}"
     },
     "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
     "waiting": "{agent} ti sta aspettando",

@@ -399,6 +399,11 @@
       "memory_change": "메모리 변경",
       "session_close": "에이전트 종료"
     },
+    "draftPr": {
+      "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
+      "mergesAfter": "{prs} 이후에 병합됩니다",
+      "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다."
+    },
     "states": {
       "open": "열림",
       "sent": "전송됨",
@@ -411,6 +416,7 @@
       "restarted": "Cowork가 다시 시작됨",
       "expired": "만료됨",
       "terminal": "에이전트의 터미널에서 답변",
+      "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
       "remembered": "내가 규칙을 승인함",
       "timeUp": "시간 만료",
@@ -425,6 +431,7 @@
       "engineWithdrew": "엔진이 요청을 철회했습니다",
       "engineFailed": "Cowork에서 승인을 시작하지 못했습니다",
       "questionCanceled": "엔진이 질문을 취소했습니다",
+      "superseded": "새 요청으로 대체되었습니다",
       "planRevised": "계획 수정됨",
       "conversationChanged": "대화가 전환됨",
       "notStarted": "시작 안 함",

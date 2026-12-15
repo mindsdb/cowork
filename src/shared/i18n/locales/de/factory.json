@@ -334,6 +334,11 @@
       "memory_change": "Speicheränderung",
       "session_close": "Agent beenden"
     },
+    "draftPr": {
+      "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
+      "mergesAfter": "Wird nach {prs} gemergt",
+      "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben."
+    },
     "states": {
       "open": "Offen",
       "sent": "Gesendet",
@@ -346,6 +351,7 @@
       "restarted": "Cowork wurde neu gestartet",
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
+      "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
       "denied": "Von Ihnen abgelehnt",
       "remembered": "Regel von Ihnen genehmigt",
       "timeUp": "Zeit abgelaufen",
@@ -360,6 +366,7 @@
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
+      "superseded": "Durch eine neuere Anfrage ersetzt",
       "planRevised": "Plan überarbeitet",
       "conversationChanged": "Unterhaltung gewechselt",
       "notStarted": "Nicht gestartet",

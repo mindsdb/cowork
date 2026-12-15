@@ -319,11 +319,14 @@ export interface AnswerReceipt {
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
    no one answered: the engine's own closes, a Stop, a quit, a lost hold, and
-   the session events that end the agent's wait. The ask card labels each one
-   (withdrawalLabels in src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+   the session events that end the agent's wait. It also holds the reason a
+   pr_create_draft call writes when it withdraws an older Claude Code hook ask
+   for the same draft, because the agent's retry raised a newer one that
+   answers the call. The ask card labels each one (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
-  'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed',
+  'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
@@ -333,6 +336,53 @@ export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
    start too, which makesBranch (src/shared/factory-branch.ts) adds. */
 export const CODE_FIRST_FLOW_AGENTS = ['build', 'debug'] as const satisfies readonly FlowAgent[];
 export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
+
+/* Mirrored as DRAFT_PR_AGENTS in cowork-server's cowork/factory/draft_prs.py
+   and as DraftPrAgent in cowork/factory/ask_records.py. The agents that call
+   pr_create_draft, which a draft PR ask names as its asker. */
+export const DRAFT_PR_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
+export type DraftPrAgent = (typeof DRAFT_PR_AGENTS)[number];
+
+/* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
+   draft PR ask's push and PR: Allow once pushes `head` to `repo`
+   (owner/name) and opens a draft PR into `base` whose title is `title` and
+   whose body is publishedBody(). When the branch already has an open PR, the
+   allow pushes `head` and returns that PR, whose title and body stay as they
+   were. `merge_after` names the work item's PRs that merge first, as
+   owner/name#number, and `agent` is the work item's agent that asks. Desktop
+   main's OS banner reads it from the ask's opening event, and the window's
+   card from the snapshot's ask. */
+export interface DraftPr {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  merge_after: string[];
+  agent: DraftPrAgent;
+  /* The Depends-On lines the sidecar adds after `body`, after a blank line
+     when `body` isn't empty. Missing when it adds none. */
+  published_body_tail?: string;
+}
+
+/* The body a PR that Allow once opens gets, as draft_prs.py's
+   _push_and_open writes it: the agent's body as written, then its tail. */
+export function publishedBody(draft: DraftPr): string {
+  return draft.body + (draft.published_body_tail ?? '');
+}
+
+/* `value` as a draft PR, or null when it has another shape. The sidecar's
+   model takes any string in each text field, defaults `merge_after` to an
+   empty list, and leaves `published_body_tail` off when it is empty. */
+export function readDraftPr(value: unknown): DraftPr | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail } = value as Record<string, unknown>;
+  if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
+    || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
+    || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
+    || (tail !== undefined && typeof tail !== 'string')) return null;
+  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}) };
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    The agents a work item's first Start launches: PR review for a pr_review
@@ -2437,6 +2487,7 @@ export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
   'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
+  'ask.draft_pr',
   'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
@@ -2450,7 +2501,11 @@ export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
 export interface InboxNewLineParams {
   readonly agent?: FlowAgent;
   readonly other_agent?: FlowAgent;
+  /* A permission's command, path, host or tool, a Reaches other people
+     ask's action, or the branch a draft PR ask pushes. */
   readonly target?: string;
+  /* The repository, as owner/name, that a draft PR ask opens its PR on. */
+  readonly repo?: string;
   readonly summary?: string;
   readonly number?: number;
   readonly checks?: readonly string[];
