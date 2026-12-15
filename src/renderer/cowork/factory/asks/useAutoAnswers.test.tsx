@@ -169,12 +169,15 @@ describe("Auto's answers, through the click path", () => {
   });
 
   /* The card's Start stays off until the user clones the repository
-     (CloneRepositoryNotice), so Auto's waits on the user's own Start. */
+     (CloneRepositoryNotice), so Auto's waits on the user's own Start. A
+     Project read that failed is this window's own, which a later try may
+     read. */
   it.each([
-    ['ready', CLONED, 'sent'],
-    ['in need of a clone', NOT_CLONED, 'waits'],
-  ] as const)("reads the repositories the card's Start reads, and sends a Start only while they are ready: %s", async (_case, project, outcome) => {
-    fetchProject.mockResolvedValue(project);
+    ['ready', async () => CLONED, 'sent'],
+    ['in need of a clone', async () => NOT_CLONED, 'waits'],
+    ["a Project that can't be read", async () => { throw new Error('Project read failed'); }, 'unsendable'],
+  ] as const)("reads the repositories the card's Start reads, and sends a Start only while they are ready: %s", async (_case, read, outcome) => {
+    fetchProject.mockImplementation(read);
     previewWorktree.mockResolvedValue(preview(null));
     const send = deps();
     await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe(outcome);
@@ -487,22 +490,45 @@ describe("the window's Auto sender", () => {
     expect(answer).not.toHaveBeenCalled();
   });
 
-  /* Only the user's clone readies the repository, which the card's Start
-     waits on, so Auto spends no try on it and its timer tries nothing. */
-  it('leaves a Start whose repository needs a clone to the user, with no try again', async () => {
+  /* Only the user's clone readies a repository, which the card's Start waits
+     on, so Auto spends no try on it and its timer reads nothing. A Project
+     read that failed may answer later, so the timer reads it again, within
+     the same tries as any other Start this window couldn't make. */
+  it.each([
+    ['needs a clone, and waits on the user with no try again', async () => NOT_CLONED, 1],
+    ["can't be read, and reads it again on its timer, at most the same number of times",
+      async () => { throw new Error('Project read failed'); }, 1 + AUTO_LOCAL_RETRY_MS.length],
+  ] as const)('leaves a Start whose Project %s', async (_case, read, reads) => {
     vi.useFakeTimers();
-    fetchProject.mockResolvedValue(NOT_CLONED);
+    fetchProject.mockImplementation(read);
     const answer = vi.fn<AnswerPath>(async () => undefined);
     const start = nextAgent();
     const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [start] } });
     await pass();
     expect(fetchProject).toHaveBeenCalledOnce();
+    /* No render reads it again. */
     await rerenders(view, start);
-    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
     expect(fetchProject).toHaveBeenCalledOnce();
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    await pass(10 * 60_000);
+    await rerenders(view, start);
+    expect(fetchProject).toHaveBeenCalledTimes(reads);
     expect(previewWorktree).not.toHaveBeenCalled();
     expect(answer).not.toHaveBeenCalled();
     expect(view.result.current.kept.size).toBe(0);
+  });
+
+  it('sends the Start once a later read of its Project answers', async () => {
+    vi.useFakeTimers();
+    fetchProject.mockRejectedValueOnce(new Error('Project read failed'));
+    previewWorktree.mockResolvedValue(preview(null));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([nextAgent()], answer, true));
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(fetchProject).toHaveBeenCalledTimes(2);
+    expect(answer).toHaveBeenCalledOnce();
   });
 
   it('sends one try at a time for an opening', async () => {

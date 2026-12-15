@@ -75,8 +75,9 @@ export type AnswerPath = (askId: string, body: FactoryAnswerBody, shownChecks?: 
    the user can make, such as one whose repository needs a clone: the opening
    waits on the user's own Start, and no try is spent on it. `unsendable` and
    `not_sent` are this window's own: it couldn't make the answer now, such as
-   a Start whose checks need the user's review or whose folder the preview
-   can't read, or the answer reached no sidecar. A later try may send those. */
+   a Start whose Project or folder it can't read, or whose checks need the
+   user's review, or the answer reached no sidecar. A later try may send
+   those. */
 export type AutoSendOutcome = 'sent' | 'refused' | 'waits' | 'unsendable' | 'not_sent';
 
 /* No answer this window can send now: `waits` for one only the user can
@@ -91,12 +92,12 @@ export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string 
 /* The Start Auto sends for a next-agent ask: the proposal's picks as they
    are, with no ask-first and no start line, which the sidecar compares to the
    pick it chose. An engine pick carries the Code Project's mode, as the card's
-   does. `waits` while a repository the card's Start reads isn't ready, as one
-   that needs a clone, which keeps the card's Start off until the user acts.
-   `unsendable` while the checks the card's Start reads hold a check: a
-   warning is the user's to start past, and a refusal or a wait keeps the
-   card's Start off too. A writer's folder follows the preview the card's
-   Start reads. */
+   does. `waits` while a repository the card's Start reads needs a clone,
+   which keeps the card's Start off until the user acts. `unsendable` while
+   the Project can't be read, which a later read may, and while the checks
+   the card's Start reads hold a check: a warning is the user's to start
+   past, and a refusal or a wait keeps the card's Start off too. A writer's
+   folder follows the preview the card's Start reads. */
 async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
@@ -110,7 +111,7 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);
   if (repositories.status !== 'ready') {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: repositories.status });
-    return 'waits';
+    return repositories.status === 'remote' ? 'waits' : 'unsendable';
   }
   const context = startCheckContext(ask.project_id, proposal.flow_agent, opened.harness);
   /* The card's Start reads a Codex tab's checks for the folder the ask

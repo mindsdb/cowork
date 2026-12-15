@@ -1,9 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { diagnostic } from '../../shared/diagnostics';
 import type { HeldPlanGo } from '../../shared/factory-contract';
 import type { ResumeResult } from '../../shared/factory-launch';
 import { createPlanRestart, heldGoText, type AgentRestart } from './plan-restart';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
+beforeEach(() => { vi.mocked(diagnostic).mockClear(); });
+
+/* What each WARNING of a restart that started nothing logged. */
+const failures = () => vi.mocked(diagnostic).mock.calls
+  .filter(([, level, event]) => level === 'WARNING' && event === 'factory_plan_restart_failed').map(([, , , fields]) => fields);
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const OTHER = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
@@ -76,6 +82,34 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
     await expect(planRestart.request(REQUEST)).resolves.toEqual(outcome);
     await expect(planRestart.request(REQUEST)).resolves.toEqual(outcome);
     expect(restart).toHaveBeenCalledOnce();
+  });
+
+  /* Each window asks again for a launch with no process at each change of its
+     row, so a not_found logs once for its agent and launch. */
+  it('logs a launch that answered not_found once, however many requests ask, and a new launch or agent again', async () => {
+    const { restart, planRestart } = setup(endedNothing('not_found'));
+    await planRestart.request(REQUEST);
+    await planRestart.request({ ...REQUEST });
+    expect(restart).toHaveBeenCalledTimes(2);
+    expect(failures()).toEqual([{ session_id: SESSION, relaunch_reason: 'not_found', ended: false }]);
+    await planRestart.request({ sessionId: SESSION, launchSeq: 44 });
+    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
+    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
+    expect(failures()).toEqual([
+      { session_id: SESSION, relaunch_reason: 'not_found', ended: false },
+      { session_id: SESSION, relaunch_reason: 'not_found', ended: false },
+      { session_id: OTHER, relaunch_reason: 'not_found', ended: false },
+    ]);
+  });
+
+  it('logs every other refusal that ended nothing each time', async () => {
+    const { planRestart } = setup(endedNothing('unavailable'));
+    await planRestart.request(REQUEST);
+    await planRestart.request(REQUEST);
+    expect(failures()).toEqual([
+      { session_id: SESSION, relaunch_reason: 'unavailable', ended: false },
+      { session_id: SESSION, relaunch_reason: 'unavailable', ended: false },
+    ]);
   });
 
   it('answers a restart that threw as unavailable after the end, and keeps it for a second request', async () => {

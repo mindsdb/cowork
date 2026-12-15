@@ -84,6 +84,10 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
   const restarts = new Map<string, Promise<PlanRestartOutcome>>();
   /* Each launch whose go's line this run typed, by agent and launch. */
   const typed = new Set<string>();
+  /* Each launch this run logged as not_found, by agent and launch. Every
+     window asks again for such a launch at each change of its row, and each
+     answer ends nothing, so the launch logs once. */
+  const loggedNotFound = new Set<string>();
 
   /* A restart that threw answers `unavailable`, so the outcome a second
      request reads is never a rejection. The launcher throws only once it
@@ -98,7 +102,11 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
     }
     const { ended, result } = restarted;
     if (result.ok) return { kind: 'restarted' };
-    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason, ended });
+    const key = launchKey(sessionId, launchSeq);
+    if (result.reason !== 'not_found' || !loggedNotFound.has(key)) {
+      if (result.reason === 'not_found') loggedNotFound.add(key);
+      diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason, ended });
+    }
     return { kind: 'not_restarted', reason: result.reason, ended };
   }
 

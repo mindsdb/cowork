@@ -28,13 +28,18 @@ export function planRestartRequest(agent: Pick<InboxAgent, 'session_id' | 'launc
 }
 
 /* Asks desktop main for one restart, and answers whether its answer ended
-   the launch's process. A restart that started nothing, and a call that
-   failed, are logged. A call that failed ended nothing: main's own outcome
-   for the launch stops a later request from ending it twice. */
+   the launch's process. A restart that ended the process and started
+   nothing, a refused request, and a call that failed, are logged. Main logs
+   a restart that ended nothing itself, a launch's not_found once
+   (plan-restart.ts), so this window's asks again at each change of the row
+   log nothing more. A call that failed ended nothing: main's own outcome for
+   the launch stops a later request from ending it twice. */
 async function restart(request: PlanRestartRequest): Promise<boolean> {
   try {
     const outcome = await factoryLaunch.restartForPlan?.(request);
-    if (outcome && outcome.kind !== 'restarted') diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_not_done', { outcome: outcome.kind });
+    if (outcome?.kind === 'refused' || (outcome?.kind === 'not_restarted' && outcome.ended)) {
+      diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_not_done', { outcome: outcome.kind });
+    }
     return outcome !== undefined && planRestartEnded(outcome);
   } catch (cause) {
     diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_call_failed', cause);

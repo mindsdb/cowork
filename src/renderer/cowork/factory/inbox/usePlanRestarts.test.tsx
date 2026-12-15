@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { agent } from './inboxFixtures';
 import type { InboxAgent } from './inboxModel';
 import { planRestartRequest, usePlanRestarts } from './usePlanRestarts';
@@ -87,6 +88,22 @@ describe("the window's plan restarts", () => {
     view.rerender({ agents: [held(BUILD, 41)] });
     await settle();
     expect(restartForPlan).toHaveBeenCalledTimes(2);
+  });
+
+  /* Main logs a restart that ended nothing, and a launch's not_found once,
+     so the window's asks again at each change of the row log nothing more. */
+  it.each([
+    ['logs nothing in the window for a not_found that ended nothing, which main logs', { kind: 'not_restarted', reason: 'not_found', ended: false }, 0],
+    ['logs once in the window for a restart that ended the process and then its relaunch refused',
+      { kind: 'not_restarted', reason: 'not_resumable', ended: true }, 1],
+  ])('%s', async (_name, outcome, logs) => {
+    restartForPlan.mockResolvedValue(outcome);
+    const view = renderHook(({ agents }) => usePlanRestarts(agents, true), { initialProps: { agents: [held(BUILD, 41)] } });
+    await settle();
+    view.rerender({ agents: [held(BUILD, 41)] });
+    await settle();
+    const warnings = vi.mocked(diagnostic).mock.calls.filter(([, level, event]) => level === 'WARNING' && event === 'factory_plan_restart_not_done');
+    expect(warnings).toHaveLength(logs);
   });
 
   it('keeps one request in flight for a launch across renders', async () => {
