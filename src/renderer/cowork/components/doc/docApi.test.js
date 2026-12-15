@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: (...a) => api.authFetch(...a) }));
 
 const {
-  createDocTheme, deleteDocTheme, fetchDoc, fetchDocHistory, fetchDocThemes, fetchDocVersion, followConversationDocs,
+  createDocTheme, deleteDocTheme, fetchDoc, fetchDocHistory, fetchDocThemes, fetchDocVersion, followConversationDocs, updateDocTheme,
   postDocOps, restoreDocVersion, uploadDocImage,
 } = await import('./docApi');
 
@@ -200,6 +200,15 @@ describe('saved doc themes', () => {
     expect(JSON.parse(save.body)).toEqual(THEME);
     expect(deleteUrl).toBe('/api/v1/doc-themes/th%201');
     expect(del.method).toBe('DELETE');
+  });
+
+  it('overwrites one at its own address', async () => {
+    api.authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'th 1', ...THEME }) });
+    await expect(updateDocTheme('th 1', THEME)).resolves.toEqual({ id: 'th 1', ...THEME });
+    const [[url, put]] = api.authFetch.mock.calls;
+    expect(url).toBe('/api/v1/doc-themes/th%201');
+    expect(put.method).toBe('PUT');
+    expect(JSON.parse(put.body)).toEqual(THEME);
   });
 
   it('gives the server\'s reason for a refused save', async () => {

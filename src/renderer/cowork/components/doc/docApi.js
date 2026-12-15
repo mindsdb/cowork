@@ -123,6 +123,9 @@ export const fetchDocThemes = () => call('/doc-themes/');
 /** Save `theme` ({name, font, text, background, pageWidth, tabs}); resolves the saved theme with its id. */
 export const createDocTheme = (theme) => call('/doc-themes/', { method: 'POST', body: JSON.stringify(theme) });
 
+/** Overwrite saved theme `id` with `theme`, its name included; resolves the saved theme. */
+export const updateDocTheme = (id, theme) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(theme) });
+
 /** Delete saved theme `id`; docs using its values keep them. */
 export const deleteDocTheme = (id) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 

@@ -183,6 +183,13 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 }
 .doc-tabs__add:hover { background: var(--doc-hover); color: var(--ink); }
 .doc-tabstrip { display: flex; align-items: center; gap: 4px; padding: 10px 16px 0; }
+/* Tabs on top (a doc theme's `tabs: top`): the first starts at the text's left
+   edge, so the strip takes the page's width and gutter. */
+.doc-body[data-tabs-side="top"] .doc-tabstrip {
+  max-width: var(--doc-page-max);
+  margin: 0 auto;
+  padding-inline: var(--doc-gutter);
+}
 .doc-tabstrip__tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
 .doc-tabstrip .doc-tab { flex: 0 0 auto; }
 .doc-tabstrip__add {

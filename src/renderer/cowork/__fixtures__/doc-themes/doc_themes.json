@@ -8,7 +8,7 @@
   "tabs": ["left", "right", "top"],
   "pageWidth": {"min": 480, "max": 1600, "full": 0},
   "widthPresets": {"narrow": 640, "normal": 760, "wide": 1000, "full": 0},
-  "name": {"maxLength": 40, "reserved": ["Default", "Light", "Dark"]},
+  "name": {"maxLength": 40, "reserved": ["Default", "Light", "Dark", "Custom"]},
   "savedThemesLimit": 50,
   "nameKey": {
     "rule": "trim, then fold case: Python name.strip().casefold(), JavaScript name.trim().toLowerCase()",

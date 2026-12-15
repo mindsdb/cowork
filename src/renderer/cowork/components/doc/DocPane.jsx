@@ -786,7 +786,7 @@ export default function DocPane({
             {shown && shownTab && (
               <div className="doc-themed" ref={themedRef} {...pageThemeProps}>
                 <div className="doc-body" data-tabs-hidden={railHidden || undefined}
-                  data-tabs-side={railSide === 'right' ? 'right' : undefined}>
+                  data-tabs-side={tabbed && (tabsAt === 'top' || railSide === 'right') ? tabsAt : undefined}>
                   {railSide === 'left' && rail}
                   {railHidden && (
                     <ShowTabsButton side={railSide} onShow={showTabs} changed={unseen.size > 0 && !version} buttonRef={showTabsRef} />

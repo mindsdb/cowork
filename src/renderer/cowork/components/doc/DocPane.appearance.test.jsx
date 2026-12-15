@@ -267,7 +267,7 @@ describe('DocPane tab positions', () => {
     api.fetchDoc.mockResolvedValue({ doc: doc({ tabs: 2, theme: themed('top') }), capabilities: caps() });
     render(<DocPane projectRef="p1" artifactId="a1" />);
     await screen.findByRole('tab', { name: 'Budget' });
-    expect(document.querySelector('.doc-tabstrip')).toBeInTheDocument();
+    expect(document.querySelector('.doc-body[data-tabs-side="top"] .doc-tabstrip')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Tabs' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Show tabs/ })).toBeNull();
     expect(document.querySelector('.doc-body')).not.toHaveAttribute('data-tabs-hidden');
@@ -296,6 +296,7 @@ describe('DocPane tab positions', () => {
       act(() => observed([{ target: pane, contentRect: { width: 500 } }]));
       expect(screen.queryByRole('navigation', { name: 'Tabs' })).toBeNull();
       expect(document.querySelector('.doc-tabstrip')).toBeInTheDocument();
+      expect(document.querySelector('.doc-body')).not.toHaveAttribute('data-tabs-side');
       // Renamed and managed from the strip as from the rail.
       expect(screen.getByRole('button', { name: 'Budget options' })).toBeInTheDocument();
     } finally {

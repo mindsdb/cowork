@@ -11,7 +11,8 @@ export const PAGE_WIDTH_MAX = 1600;
 export const NAME_MAX = 40;
 // The server refuses a save past this many (409 limit_reached); the bar only names it.
 export const SAVED_THEMES_LIMIT = 50;
-// A theme that left its tile is stored under this name; the bar never shows it as text.
+// A built-in theme that was changed is stored under this name, which no saved
+// theme may take; the bar never shows it as text.
 export const CUSTOM_NAME = 'Custom';
 // 0 is the pane's full width.
 export const WIDTH_PRESETS = Object.freeze({ narrow: 640, normal: 760, wide: 1000, full: 0 });
@@ -39,7 +40,7 @@ export const nameKey = (name) => String(name ?? '').trim().toLowerCase();
 
 /** A theme name as the server stores it: control characters removed first, then trimmed. */
 export const cleanThemeName = (value) => value.replace(CONTROL, '').trim();
-export const RESERVED_NAME_KEYS = new Set(BUILTIN_THEMES.map((t) => nameKey(t.name)));
+export const RESERVED_NAME_KEYS = new Set([...BUILTIN_THEMES.map((t) => t.name), CUSTOM_NAME].map(nameKey));
 
 // A colour as stored (lowercase #rrggbb), null for Auto, undefined for anything else.
 const colour = (v) => (v === null ? null : typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : undefined);
@@ -86,13 +87,20 @@ export function savedTheme(row) {
 export const selectedTileKey = (theme, tiles) => tiles.find((t) => sameTheme(t.theme, theme || DEFAULT_THEME))?.key ?? null;
 
 /**
- * The doc's theme with `patch` applied: named Custom once it leaves its tile,
- * and with both colours set once one is (`auto()` gives the colours the page
+ * The saved theme a doc's theme was made from: the one with its name, whatever
+ * the values now. Null for a built-in theme, a changed built-in one, and a name
+ * the person has not saved.
+ */
+export const sourceTheme = (theme, saved) => (theme && saved.find((s) => nameKey(s.name) === nameKey(theme.name))) || null;
+
+/**
+ * The doc's theme with `patch` applied: named Custom once it leaves a built-in
+ * tile (`builtin`), else under the name it has, and with both colours set once one is (`auto()` gives the colours the page
  * shows now). Null when the result is not a valid theme.
  */
-export function changedTheme(theme, patch, { selected, auto }) {
+export function changedTheme(theme, patch, { builtin, auto }) {
   const base = theme || DEFAULT_THEME;
-  const next = { ...themeParams(base), ...patch, name: selected ? CUSTOM_NAME : base.name };
+  const next = { ...themeParams(base), ...patch, name: builtin ? CUSTOM_NAME : base.name };
   if ((next.text === null) !== (next.background === null)) {
     const now = auto();
     if (next.text === null) next.text = now.text;

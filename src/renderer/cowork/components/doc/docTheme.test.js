@@ -6,14 +6,14 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BUILTIN_THEMES, CUSTOM_NAME, FONTS, NAME_MAX, PAGE_WIDTH_MAX, PAGE_WIDTH_MIN, RESERVED_NAME_KEYS, SAVED_THEMES_LIMIT,
-  TAB_POSITIONS, WIDTH_PRESETS, changedTheme, cleanThemeName, cssHex, lowContrast, nameKey, nameProblem, savedTheme, selectedTileKey,
+  TAB_POSITIONS, WIDTH_PRESETS, changedTheme, cleanThemeName, cssHex, lowContrast, nameKey, nameProblem, savedTheme, selectedTileKey, sourceTheme,
   validateTheme,
 } from './docTheme';
 
 const FIXTURE_BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/doc-themes/doc_themes.json'));
 const shared = JSON.parse(FIXTURE_BYTES);
 // The same digest is pinned in cowork-server's tests/test_docs_theme.py.
-const FIXTURE_SHA256 = '1a11eb159975f4a3f0f6b28208213f72dcea4be805413ab264669d44d179171f';
+const FIXTURE_SHA256 = '2785f326462c38fd73d998892a79557ec58ff49a278064474c01cc36f8ce541b';
 
 const DARK = { name: 'Dark', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' };
 const BEL = String.fromCharCode(7);
@@ -34,7 +34,7 @@ describe('the shared fixture', () => {
     expect(WIDTH_PRESETS).toEqual(shared.widthPresets);
     expect(NAME_MAX).toBe(shared.name.maxLength);
     expect(SAVED_THEMES_LIMIT).toBe(shared.savedThemesLimit);
-    expect(BUILTIN_THEMES.map((t) => t.name)).toEqual(shared.name.reserved);
+    expect([...BUILTIN_THEMES.map((t) => t.name), CUSTOM_NAME]).toEqual(shared.name.reserved);
     expect([...RESERVED_NAME_KEYS]).toEqual(shared.name.reserved.map(nameKey));
   });
 
@@ -103,8 +103,23 @@ describe('saved themes and their names', () => {
     const saved = [{ id: 'th_1', ...DARK, name: 'Ocean' }];
     expect(nameProblem('   ', saved)).toBe('empty');
     expect(nameProblem(' dark ', saved)).toBe('reserved');
+    expect(nameProblem('custom', saved)).toBe('reserved');
     expect(nameProblem('OCEAN', saved)).toBe('taken');
     expect(nameProblem('Night', saved)).toBeNull();
+  });
+});
+
+describe('sourceTheme', () => {
+  const ocean = { id: 'th_1', ...DARK, name: 'Ocean' };
+
+  it('is the saved theme with the name, whatever the values', () => {
+    expect(sourceTheme({ ...DARK, name: 'ocean', font: 'mono' }, [ocean])).toBe(ocean);
+  });
+
+  it('is none for no theme, a changed built-in one or a name not saved', () => {
+    for (const theme of [undefined, { ...DARK, name: CUSTOM_NAME }, { ...DARK, name: 'Sea' }]) {
+      expect(sourceTheme(theme, [ocean])).toBeNull();
+    }
   });
 });
 
@@ -130,32 +145,32 @@ describe('the selected tile', () => {
 });
 
 describe('changedTheme', () => {
-  it('names a theme that leaves its tile Custom', () => {
-    expect(changedTheme(DARK, { font: 'mono' }, { selected: true, auto: autoColours() }))
+  it('names a built-in theme that leaves its tile Custom', () => {
+    expect(changedTheme(DARK, { font: 'mono' }, { builtin: true, auto: autoColours() }))
       .toEqual({ ...DARK, font: 'mono', name: CUSTOM_NAME });
   });
 
-  it('keeps the name of a theme that matches no tile', () => {
-    expect(changedTheme({ ...DARK, name: 'Sea' }, { pageWidth: 0 }, { selected: false, auto: autoColours() }))
+  it('keeps the name of any other theme', () => {
+    expect(changedTheme({ ...DARK, name: 'Sea' }, { pageWidth: 0 }, { builtin: false, auto: autoColours() }))
       .toEqual({ ...DARK, name: 'Sea', pageWidth: 0 });
   });
 
   it('starts from Default for a doc without a theme, and leaves Auto colours alone', () => {
     const auto = autoColours();
-    expect(changedTheme(undefined, { tabs: 'top' }, { selected: true, auto }))
+    expect(changedTheme(undefined, { tabs: 'top' }, { builtin: true, auto }))
       .toEqual({ ...BUILTIN_THEMES[0], name: CUSTOM_NAME, tabs: 'top' });
     expect(auto).not.toHaveBeenCalled();
   });
 
   it('fills the other colour from the page when one leaves Auto', () => {
-    expect(changedTheme(undefined, { background: '#222222' }, { selected: true, auto: autoColours() }))
+    expect(changedTheme(undefined, { background: '#222222' }, { builtin: true, auto: autoColours() }))
       .toEqual({ ...BUILTIN_THEMES[0], name: CUSTOM_NAME, text: '#0e0f10', background: '#222222' });
-    expect(changedTheme(undefined, { text: '#ABCDEF' }, { selected: true, auto: autoColours() }))
+    expect(changedTheme(undefined, { text: '#ABCDEF' }, { builtin: true, auto: autoColours() }))
       .toEqual({ ...BUILTIN_THEMES[0], name: CUSTOM_NAME, text: '#abcdef', background: '#ffffff' });
   });
 
   it('is null for a value that is not valid', () => {
-    expect(changedTheme(DARK, { pageWidth: 100 }, { selected: true, auto: autoColours() })).toBeNull();
+    expect(changedTheme(DARK, { pageWidth: 100 }, { builtin: true, auto: autoColours() })).toBeNull();
   });
 });
 

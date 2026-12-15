@@ -202,6 +202,16 @@ describe('a themed doc\'s own colour roles (doc.css)', () => {
   );
 });
 
+describe('tabs on top (doc.css)', () => {
+  it('start at the text\'s left edge: the strip has the page\'s width, centring and gutter', () => {
+    const strip = ['.doc-body[data-tabs-side="top"] .doc-tabstrip'];
+    expect(value(strip, 'max-width')).toBe(value(['.doc-page'], 'max-width'));
+    expect(value(strip, 'margin')).toBe(value(['.doc-page'], 'margin'));
+    expect(value(strip, 'padding-inline')).toBe(value(['.doc-page'], 'padding-left'));
+    expect(value(['.doc-root--narrow .doc-tabstrip'], '--doc-gutter')).toBe(value(['.doc-root--narrow .doc-page'], '--doc-gutter'));
+  });
+});
+
 describe('the strip\'s tab options (doc.css)', () => {
   it('take no room until their tab is hovered or focused, or their menu is open', () => {
     expect(value(['.doc-tabstrip__item .doc-tab__more'], 'display')).toBe('none');

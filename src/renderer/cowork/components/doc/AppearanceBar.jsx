@@ -2,8 +2,9 @@
 // (built-in, then the person's saved ones), then the doc's own font, colours,
 // page width and tab position. It is the pane's chrome, in the app's look.
 // Every change is one set_theme op through `onApply`; a colour being picked is
-// only drawn (`onPreview`) until the picker commits it. Saved themes never
-// change: Save makes one from the doc's values, Delete removes one.
+// only drawn (`onPreview`) until the picker commits it. A saved theme changed in
+// the doc keeps its name: Save under that name overwrites it, under another
+// makes a new one.
 import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { Input } from '../ui/Input';
@@ -12,10 +13,10 @@ import { ConfirmModal } from '../ConfirmModal';
 import { useTranslation } from '../../../lib/i18n';
 import {
   BUILTIN_THEMES, CUSTOM_NAME, DEFAULT_THEME, FONTS, NAME_MAX, SAVED_THEMES_LIMIT, TAB_POSITIONS, WIDTH_PRESETS,
-  changedTheme, lowContrast, nameProblem, selectedTileKey, themeParams,
+  changedTheme, lowContrast, nameKey, nameProblem, sameTheme, selectedTileKey, sourceTheme, themeParams,
 } from './docTheme';
 import { FONT_STACKS } from './docThemeStyle';
-import { loadDocThemes, removeDocTheme, saveDocTheme, useDocThemes } from './docThemesStore';
+import { loadDocThemes, overwriteDocTheme, removeDocTheme, saveDocTheme, useDocThemes } from './docThemesStore';
 import './appearanceBar.css';
 
 const BUILTIN_TILES = BUILTIN_THEMES.map((theme) => ({ key: `builtin:${theme.name}`, theme, builtin: true }));
@@ -71,13 +72,18 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
   const current = theme || DEFAULT_THEME;
   const tileName = (tile) => (tile.builtin ? t(`appearance.builtin.${tile.theme.name.toLowerCase()}`) : tile.theme.name);
 
+  // The saved theme the doc's theme changes, once its values are no tile's.
+  const source = selected ? null : sourceTheme(theme, saved.themes);
+
   // The Name field holds what the person types until the doc's theme is named
-  // anew (a tile picked, a theme saved or deleted); typing sends nothing.
+  // anew or takes a tile's look (a tile picked, a theme saved); typing sends nothing.
   const baseName = selected ? tileName(selected) : (!theme || theme.name === CUSTOM_NAME ? '' : theme.name);
-  const [typed, setTyped] = useState({ base: baseName, value: baseName });
-  if (typed.base !== baseName) setTyped({ base: baseName, value: baseName });
-  const name = typed.base === baseName ? typed.value : baseName;
-  const problem = selected ? null : nameProblem(name, saved.themes);
+  const base = `${!!selected}:${baseName}`;
+  const [typed, setTyped] = useState({ base, value: baseName });
+  if (typed.base !== base) setTyped({ base, value: baseName });
+  const name = typed.base === base ? typed.value : baseName;
+  // The source's own name is free to it: saving under it overwrites the source.
+  const problem = selected ? null : nameProblem(name, saved.themes.filter((s) => s !== source));
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const nameId = useId();
@@ -86,7 +92,7 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
   // drag: reading them forces a style recalculation.
   const autoPair = useRef(null);
   const auto = () => (autoPair.current ??= autoColours());
-  const edit = (patch) => changedTheme(theme, patch, { selected: !!selected, auto });
+  const edit = (patch) => changedTheme(theme, patch, { builtin: !!selected?.builtin, auto });
   const change = (patch) => {
     const next = edit(patch);
     if (next) onApply(next);
@@ -108,12 +114,16 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
   const save = async () => {
     setBusy(true);
     try {
-      const made = await saveDocTheme({ ...themeParams(current), name: name.trim() });
-      await onApply(themeParams(made));
+      const next = { ...themeParams(current), name: name.trim() };
+      const overwrites = source && nameKey(name) === nameKey(source.name);
+      const made = await (overwrites ? overwriteDocTheme(source.id, next) : saveDocTheme(next));
+      // Overwritten under its own name, the doc already holds these values.
+      if (!sameTheme(made, theme)) await onApply(themeParams(made));
     } catch (e) {
       onError(failure(e, 'appearance.saveFailed'));
-      // Saved under this name elsewhere: learn it, so the Name field says so.
-      if (e?.code === 'name_taken') loadDocThemes({ force: true });
+      // Saved under this name, or deleted, elsewhere: show the list as it is now,
+      // so the Name field says so, or the next Save makes the theme anew.
+      if (e?.code === 'name_taken' || e?.code === 'not_found') loadDocThemes({ force: true });
     } finally {
       setBusy(false);
     }
@@ -189,7 +199,7 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
           <Input id={nameId} size="sm" className="doc-appearance__name" value={name} maxLength={NAME_MAX}
             placeholder={t('appearance.namePlaceholder')} disabled={disabled || !!selected}
             aria-describedby={hint ? `${nameId}-hint` : undefined}
-            onChange={(value) => setTyped({ base: baseName, value })} />
+            onChange={(value) => setTyped({ base, value })} />
           {hint && <p id={`${nameId}-hint`} className="doc-appearance__hint">{hint}</p>}
         </div>
         <div className="doc-appearance__actions">

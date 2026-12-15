@@ -196,6 +196,99 @@ describe('Save and Delete', () => {
     expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
   });
 
+  describe('for a saved theme changed in the doc', () => {
+    const changed = { ...OCEAN_THEME, font: 'mono' };
+
+    it('keep its name through the change, and turn Save on', async () => {
+      const user = userEvent.setup();
+      const { onApply, rerender } = setup({ theme: OCEAN_THEME });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Mono' }));
+      expect(onApply).toHaveBeenLastCalledWith(changed);
+      rerender({ theme: changed });
+      expect(screen.getByLabelText('Theme name')).toHaveValue('Ocean');
+      expect(screen.getByLabelText('Theme name')).toBeEnabled();
+      expect(screen.queryByText(/already/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save theme' })).toBeEnabled();
+    });
+
+    it('overwrite it under its own name, and select its tile', async () => {
+      const user = userEvent.setup();
+      api.updateDocTheme.mockResolvedValue({ ...OCEAN, font: 'mono' });
+      const { onApply } = setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      await user.click(screen.getByRole('button', { name: 'Save theme' }));
+      expect(api.updateDocTheme).toHaveBeenCalledWith('th_1', changed);
+      expect(api.createDocTheme).not.toHaveBeenCalled();
+      await waitFor(() => expect(tiles().getByRole('button', { name: 'Ocean' })).toHaveAttribute('aria-pressed', 'true'));
+      // The doc holds these values already.
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
+    });
+
+    it('overwrite it with its name in another case, which the doc then takes', async () => {
+      const user = userEvent.setup();
+      const renamed = { ...changed, name: 'OCEAN' };
+      api.updateDocTheme.mockResolvedValue({ ...OCEAN, ...renamed });
+      const { onApply } = setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      await user.clear(screen.getByLabelText('Theme name'));
+      await user.type(screen.getByLabelText('Theme name'), 'OCEAN');
+      await user.click(screen.getByRole('button', { name: 'Save theme' }));
+      expect(api.updateDocTheme).toHaveBeenCalledWith('th_1', renamed);
+      await waitFor(() => expect(onApply).toHaveBeenCalledWith(renamed));
+    });
+
+    it('make a new one under another name, and leave it as it was', async () => {
+      const user = userEvent.setup();
+      const deep = { ...changed, name: 'Ocean 2' };
+      api.createDocTheme.mockResolvedValue({ id: 'th_2', ...deep });
+      const { onApply } = setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      await user.type(screen.getByLabelText('Theme name'), ' 2');
+      await user.click(screen.getByRole('button', { name: 'Save theme' }));
+      await waitFor(() => expect(onApply).toHaveBeenCalledWith(deep));
+      expect(api.createDocTheme).toHaveBeenCalledWith(deep);
+      expect(api.updateDocTheme).not.toHaveBeenCalled();
+      expect(tiles().getByRole('button', { name: 'Ocean' })).toBeInTheDocument();
+    });
+
+    it('never overwrite another saved theme', async () => {
+      const user = userEvent.setup();
+      api.fetchDocThemes.mockResolvedValue([OCEAN, { ...OCEAN, id: 'th_2', name: 'Paper' }]);
+      setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Paper' });
+      await user.clear(screen.getByLabelText('Theme name'));
+      await user.type(screen.getByLabelText('Theme name'), 'paper');
+      expect(screen.getByText('You already have a theme with this name.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
+    });
+
+    it('forget a typed name when its tile is picked again', async () => {
+      const user = userEvent.setup();
+      const { rerender } = setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      await user.type(screen.getByLabelText('Theme name'), ' 2');
+      rerender({ theme: OCEAN_THEME });
+      expect(screen.getByLabelText('Theme name')).toHaveValue('Ocean');
+    });
+
+    it('make it anew once it is gone elsewhere', async () => {
+      const user = userEvent.setup();
+      api.fetchDocThemes.mockResolvedValueOnce([OCEAN]).mockResolvedValueOnce([]);
+      api.updateDocTheme.mockRejectedValue(Object.assign(new Error('gone'), { status: 404, code: 'not_found' }));
+      api.createDocTheme.mockResolvedValue({ ...OCEAN, id: 'th_2', font: 'mono' });
+      const { onError } = setup({ theme: changed });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      await user.click(screen.getByRole('button', { name: 'Save theme' }));
+      await waitFor(() => expect(onError).toHaveBeenCalledWith('This theme no longer exists.'));
+      await waitFor(() => expect(tiles().queryByRole('button', { name: 'Ocean' })).toBeNull());
+      await user.click(screen.getByRole('button', { name: 'Save theme' }));
+      await waitFor(() => expect(api.createDocTheme).toHaveBeenCalledWith(changed));
+    });
+  });
+
   const refusal = (status, code, message = `server says ${code}`) => Object.assign(new Error(message), { status, code });
 
   it.each([

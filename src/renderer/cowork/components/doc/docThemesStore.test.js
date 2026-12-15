@@ -7,7 +7,7 @@ vi.mock('./docApi');
 
 import * as api from './docApi';
 import {
-  getDocThemes, loadDocThemes, removeDocTheme, resetDocThemes, resetDocThemesForTests, saveDocTheme, useDocThemes,
+  getDocThemes, loadDocThemes, overwriteDocTheme, removeDocTheme, resetDocThemes, resetDocThemesForTests, saveDocTheme, useDocThemes,
 } from './docThemesStore';
 
 const THEME = { name: 'Night', font: 'inter', text: '#e6e6e6', background: '#101010', pageWidth: 760, tabs: 'left' };
@@ -52,6 +52,17 @@ describe('saved doc themes', () => {
     await removeDocTheme('th_1');
     expect(api.deleteDocTheme).toHaveBeenCalledWith('th_1');
     expect(getDocThemes()).toEqual({ status: 'ready', themes: [] });
+    expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
+  });
+
+  it('take an overwrite from its answer, in its place in the list', async () => {
+    const paper = { ...NIGHT, id: 'th_2', name: 'Paper' };
+    api.fetchDocThemes.mockResolvedValue([ROW, paper]);
+    api.updateDocTheme.mockResolvedValue({ ...ROW, font: 'mono' });
+    await loadDocThemes();
+    await expect(overwriteDocTheme('th_1', { ...THEME, font: 'mono' })).resolves.toEqual({ ...NIGHT, font: 'mono' });
+    expect(api.updateDocTheme).toHaveBeenCalledWith('th_1', { ...THEME, font: 'mono' });
+    expect(getDocThemes().themes).toEqual([{ ...NIGHT, font: 'mono' }, paper]);
     expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
   });
 

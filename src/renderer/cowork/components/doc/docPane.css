@@ -117,6 +117,7 @@
 
 /* A narrow pane gives the page a narrower gutter. */
 .doc-root--narrow .doc-page { --doc-gutter: 48px; padding-top: 24px; }
+.doc-root--narrow .doc-tabstrip { --doc-gutter: 48px; }
 
 /* Loading and failing to load */
 .doc-state { flex: 1; display: grid; place-items: center; padding: 40px; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }

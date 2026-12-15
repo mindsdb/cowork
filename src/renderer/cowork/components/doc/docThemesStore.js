@@ -4,7 +4,7 @@
 // then offers the built-in themes alone) and is read again the next time a bar
 // opens. Sign-out and organization switches drop it (lib/docThemesCache.js).
 import { useEffect, useSyncExternalStore } from 'react';
-import { createDocTheme, deleteDocTheme, fetchDocThemes } from './docApi';
+import { createDocTheme, deleteDocTheme, fetchDocThemes, updateDocTheme } from './docApi';
 import { savedTheme } from './docTheme';
 import {
   docThemesGeneration, getDocThemes, publishDocThemes, resetDocThemes, subscribeDocThemes,
@@ -54,6 +54,14 @@ export async function saveDocTheme(theme) {
   const [made] = savedTheme(row);
   if (made) updateLoaded(gen, (list) => [...list.filter((s) => s.id !== made.id), made]);
   return made || { ...theme, id: String(row?.id ?? '') };
+}
+
+/** Overwrite saved theme `id` with `theme`, in its place in the list; resolves the saved theme. */
+export async function overwriteDocTheme(id, theme) {
+  const gen = docThemesGeneration();
+  const [made] = savedTheme(await updateDocTheme(id, theme));
+  if (made) updateLoaded(gen, (list) => list.map((s) => (s.id === id ? made : s)));
+  return made || { ...theme, id };
 }
 
 /** Delete saved theme `id` and drop it from the list. */
