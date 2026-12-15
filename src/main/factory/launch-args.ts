@@ -63,6 +63,7 @@ export interface ClaudeArgsInput {
   readonly extraDirs: readonly string[];
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
   readonly startLine: string;
 }
 
@@ -88,6 +89,7 @@ export interface ClaudeSessionArgsInput {
   readonly extraDirs: readonly string[];
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
 }
 
 /* Where Ultracode goes: nowhere when it is off, `--effort ultracode` at
@@ -155,7 +157,8 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
     '--name', input.name,
     conversationFlag(input.conversation), input.conversation.harnessSessionId,
     '--settings', files.settings,
-    ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig, '--plugin-dir', files.pluginDir] : []),
+    ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig] : []),
+    ...(input.coworkTools === 'flags' && !input.pluginDisabled ? ['--plugin-dir', files.pluginDir] : []),
     '--append-system-prompt-file', files.memory,
   ];
   if (input.model !== null) args.push('--model', input.model);

@@ -847,6 +847,10 @@
     "showError": "Mostra l’errore",
     "hideError": "Nascondi l’errore",
     "checks": {
+      "factory_plugin_disabled": "Le competenze del progetto sono disattivate. {agent} si avvia solo con le competenze di Claude Code.",
+      "codexSkillsNeedRepository": "Aggiungi un repository a questo progetto",
+      "codexSkillsNeedRepositoryBody": "{agent} richiede un repository per le competenze di Codex.",
+      "codexSkillsNoRepository": "{agent} si avvia senza le competenze del progetto perché questo progetto non ha un repository.",
       "cli_missing": "Claude Code non è installato su questo computer",
       "cliMissingBody": "Installa Claude Code, poi riprova. Avvia resta disattivato finché Cowork non lo trova nel PATH della tua shell.",
       "codex_missing": "La CLI di Codex non è installata su questo computer",

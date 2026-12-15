@@ -552,13 +552,13 @@ const locale = params.get('lng');
 void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      {codexCard ? <CodexCard shown={codexCard} /> : folderNotice || layersCase === 'project' || layersCase === 'reader' ? (
+      {codexCard ? <CodexCard shown={codexCard} /> : folderNotice || layersCase ? (
         <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
           skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}
           /* As App passes it wherever Factory is available, so the Factory group follows Skills. */
           onOpenProjectKinds={layersCase ? () => {} : undefined}>
           <Fixture />
-          {layersCase && <OpenLayersBoard />}
+          {(layersCase === 'project' || layersCase === 'reader') && <OpenLayersBoard />}
         </FactoryProjectSettingsProvider>
       ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>

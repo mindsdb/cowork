@@ -7,7 +7,10 @@ import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, St
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+import { authFetch } from '../../api';
+import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), SHORT_REQUEST_TIMEOUT_MS: 5000, BASE: 'http://localhost/api/v1' }));
 /* The agent's send records from Chat, none unless a test lists some. */
 vi.mock('../followFactoryEvents', () => ({
   followFactoryEvents: vi.fn((follow: { read: () => void }) => {
@@ -206,6 +209,26 @@ const props = { sessionId: AGENT.sessionId, inbox: loaded, onOutcome: vi.fn(), o
 const codexTab = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab' }] }));
 
 describe('an agent in the workspace', () => {
+  it('shows the skills pinned to this agent at launch', async () => {
+    resetFactoryVersionStoreForTests();
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'],
+    })));
+    const previous = vi.mocked(readFactoryRoute).getMockImplementation()!;
+    vi.mocked(readFactoryRoute).mockImplementation((path, signal) =>
+      path.endsWith('/sessions/' + AGENT.sessionId + '/skills')
+        ? Promise.resolve({ kind: 'body', body: { skills: [
+          { name: 'pinned-helper', layer: 'team', source_name: 'Team', version: 'v1', replaced: [] },
+        ] } }) : previous(path, signal));
+    try {
+      render(<FactoryAgentTab {...props} receipt={AGENT} />);
+      expect(within(await screen.findByRole('region', { name: 'Skills loaded at launch' })).getByText('pinned-helper')).toBeVisible();
+      expect(vi.mocked(readFactoryRoute).mock.calls.some(([url]) => url.includes('skill-dependencies'))).toBe(false);
+    } finally {
+      resetFactoryVersionStoreForTests();
+    }
+  });
+
   it('shows only its own open hand-off above Terminal and answers it without leaving the tab', async () => {
     const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });

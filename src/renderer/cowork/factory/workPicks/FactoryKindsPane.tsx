@@ -14,6 +14,7 @@ import { useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
 import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import { KindSkillTree } from './KindSkillTree';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
 import { availablePicks, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
@@ -163,6 +164,7 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
   const { t } = useTranslation('factory');
   const [projectId, setProjectId] = useState(initialProjectId ?? null);
   const title = useId();
+  const [treeRevision, setTreeRevision] = useState(0);
   /* Null reads the answer a new Project gets, which "all your projects" means. */
   const { load, reload: reloadLayers } = useSkillLayers({ projectId, enabled: true });
   const openSkill = useOpenFactorySkill();
@@ -180,7 +182,8 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
       layers={load.status === 'ready' ? load.layers : null} onOpenSkill={slug => openSkill(slug, { projectId })} />
     {/* A Reset hands the kind's skill back to the built-in, so the column
         reads the layers again after each saved write. */}
-    <AdaptedSkillsCard onChanged={reloadLayers} />
+    <KindSkillTree projectId={projectId} revision={treeRevision} />
+    <AdaptedSkillsCard onChanged={() => { reloadLayers(); setTreeRevision(n => n + 1); }} />
   </section>;
 }
 

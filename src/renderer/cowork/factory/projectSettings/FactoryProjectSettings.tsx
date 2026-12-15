@@ -62,6 +62,7 @@ export interface OpenProjectSettingsOptions {
 interface FactoryProjectSettingsOpeners {
   openProjectSettings: (projectId: string, options?: OpenProjectSettingsOptions) => void;
   openSkill: OpenFactorySkill;
+  openSkillsLibrary: () => void;
 }
 
 /* One project's open settings: where they show, the repository whose
@@ -118,6 +119,8 @@ export function FactoryProjectSettingsProvider({
      onShowFactory through this ref when a click calls them. */
   const showFactory = useRef(sources.onShowFactory);
   useEffect(() => { showFactory.current = sources.onShowFactory; });
+  const libraryOpener = useRef(sources.onOpenSkills);
+  useEffect(() => { libraryOpener.current = sources.onOpenSkills; });
   const [openers] = useState<FactoryProjectSettingsOpeners>(() => ({
     openProjectSettings: (id, options = {}) => {
       setSkill(null);
@@ -127,6 +130,11 @@ export function FactoryProjectSettingsProvider({
         repositoryId: options.repositoryId ?? null,
         onClose: options.onClose,
       });
+    },
+    openSkillsLibrary: () => {
+      setSkill(null);
+      setOpened(null);
+      libraryOpener.current();
     },
     openSkill: (label, { projectId: id, workspace: where = 'factory' }) => {
       if (where === 'factory') showFactory.current?.();
@@ -216,6 +224,10 @@ export function useOpenFactorySkill(): OpenFactorySkill {
   return useOpeners('useOpenFactorySkill').openSkill;
 }
 
+export function useOpenFactorySkillsLibrary() {
+  return useOpeners('useOpenFactorySkillsLibrary').openSkillsLibrary;
+}
+
 function FactoryProjectSettingsDialog({
   projectId,
   repositoryId,
@@ -228,6 +240,7 @@ function FactoryProjectSettingsDialog({
   modelMeta,
   skillScopeKey,
   onOpenConnectors,
+  onOpenSkills,
   onOpenProjectKinds,
   onOpenSkill,
 }: FactoryProjectSettingsSources & {
@@ -293,8 +306,7 @@ function FactoryProjectSettingsDialog({
           projects.replace(await codingApi.project(project.id));
         }}
         onOpenProjectKinds={onOpenProjectKinds}
-        /* Factory's Skills group is Team sources, in place of Code's picker
-           and its way to the Skills page. */
+        onOpenSkills={() => { onClose(); onOpenSkills(); }}
         teamSources={{ onOpenSkill }}
         /* Opening Connectors leaves the project settings. */
         onOpenConnectors={() => {

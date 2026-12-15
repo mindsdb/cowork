@@ -5,9 +5,7 @@ import {
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
-  ERROR_SKILL_HEADER,
-  ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER,
+  FACTORY_SESSION_SKILL_FILES_PATH,
   EXTRA_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
@@ -24,13 +22,12 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, REPLACED_SESSION_HEADER,
+  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   pluginSkillFilesRefusal,
-  REFUSED_SKILL_LAYERS,
   RELAUNCH_REFUSALS,
   SESSION_STATES,
   harnessOffers,
@@ -59,7 +56,10 @@ import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
   validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
-import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
+import {
+  decodedHeader, refusedSkill, refusedSkillDependency, type EndAgentResult, type RelaunchNoReason, type WriteUnansweredReason, type WriteUnavailableReason,
+} from '../../shared/factory-launch';
+export { refusedSkill } from '../../shared/factory-launch';
 import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 
@@ -95,9 +95,10 @@ export interface LaunchClientDeps {
    A skill_unavailable refusal names the skill the same way. The folder and
    the skill go only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle'> }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly skill: RefusedSkill | null }
+  | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly slug: string | null; readonly chain: readonly string[] }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
   /* The yes may have been written: the caller ends that launch. */
@@ -125,7 +126,8 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly status: number; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly status: number; readonly skill: RefusedSkill | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
@@ -251,40 +253,12 @@ function parseExtraFolders(value: unknown): string[] | null {
   return [...value];
 }
 
-/* A refusal header's value, which the sidecar percent-encodes with
-   quote(value, safe=""). null when the header is absent or isn't valid
-   percent-encoding. */
-function decodedHeader(headers: Headers, name: string): string | null {
-  const encoded = headers.get(name);
-  if (encoded === null) return null;
-  try {
-    return decodeURIComponent(encoded);
-  } catch {
-    return null;
-  }
-}
-
 /* The folder a refusal names in ERROR_FOLDER_HEADER. null when the header
    is absent, isn't valid percent-encoding, or decodes to anything but an
    absolute, NUL-free path. */
 export function refusedFolder(headers: Headers): string | null {
   const folder = decodedHeader(headers, ERROR_FOLDER_HEADER);
   return folder !== null && isAbsolutePath(folder) ? folder : null;
-}
-
-/* The skill a 409 skill_unavailable names in ERROR_SKILL_HEADER and
-   ERROR_SKILL_LAYER_HEADER, with a team skill's source in
-   ERROR_SKILL_SOURCE_HEADER. null, so the card names every place a skill can
-   come from, when a sidecar from before the headers sends none, or when one
-   can't be read: a name that is no plugin skill name, a layer outside
-   REFUSED_SKILL_LAYERS, or a team skill without a source name. */
-export function refusedSkill(headers: Headers): RefusedSkill | null {
-  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
-  const layer = decodedHeader(headers, ERROR_SKILL_LAYER_HEADER);
-  if (name === null || !PLUGIN_SKILL_NAME_PATTERN.test(name) || !isOneOf(REFUSED_SKILL_LAYERS, layer)) return null;
-  if (layer !== 'team') return { name, layer };
-  const source = decodedHeader(headers, ERROR_SKILL_SOURCE_HEADER);
-  return source !== null && source.trim() !== '' && !source.includes('\0') ? { name, layer, source } : null;
 }
 
 /* The server names of a UNC root that Python's pathlib reads as Windows's
@@ -345,6 +319,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
+  if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   if (!extraFolders) return null;
   return {
@@ -365,6 +341,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     memory_md: b.memory_md,
     auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
+    ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
   };
@@ -382,11 +360,15 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
   if (row.conversation_empty !== undefined && typeof row.conversation_empty !== 'boolean') return null;
   if (row.claude_config_dir != null && (typeof row.claude_config_dir !== 'string' || !sidecarTakesConfigDir(row.claude_config_dir))) return null;
   if (row.inspect_only !== undefined && typeof row.inspect_only !== 'boolean') return null;
+  if (row.cwd != null && !isAbsolutePath(row.cwd)) return null;
+  if (row.worktree != null && (typeof row.worktree !== 'string' || !row.worktree)) return null;
   if (row.interrupted_step !== undefined && typeof row.interrupted_step !== 'boolean') return null;
   if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
   if (!isOneOf(HOSTED_HARNESSES, row.harness) || !conversationIdOrNull(row.harness, row.harness_session_id)) return null;
   return {
     session_id: row.session_id,
+    ...(row.cwd !== undefined && { cwd: row.cwd }),
+    ...(row.worktree !== undefined && { worktree: row.worktree }),
     launch_seq: row.launch_seq,
     name: row.name,
     flow_agent: row.flow_agent,
@@ -455,6 +437,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
+  if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   if (!extraFolders) return null;
   const startLine = b.start_line ?? null;
@@ -466,7 +450,10 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
-    memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked,
+    memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
+    ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
+    sideload_locked: b.sideload_locked,
     tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
@@ -507,7 +494,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
 
 export function parseSideloadAnswer(body: unknown): SideloadAnswer | null {
   if (!isRecord(body) || typeof body.sideload_locked !== 'boolean' || typeof body.project_folder !== 'boolean') return null;
-  return { sideload_locked: body.sideload_locked, project_folder: body.project_folder };
+  if (body.factory_plugin_enabled != null && typeof body.factory_plugin_enabled !== 'boolean') return null;
+  return {
+    sideload_locked: body.sideload_locked, project_folder: body.project_folder,
+    ...(typeof body.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: body.factory_plugin_enabled }),
+  };
 }
 
 /* Each skill becomes a folder under plugin/skills, so a name is one lowercase
@@ -707,6 +698,35 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     return response.ok ? { ok: true } : { ok: false, status: response.status };
   }
 
+  /* Each page must advance by exactly the number of skills it carries, and
+     every page must come from the same proven sidecar as the launch. */
+  async function completeBundle<T extends GoCheckAnswer | RelaunchAnswer>(answer: T, target: SidecarTarget): Promise<T | null> {
+    if (answer.plugin_skills_next == null) return answer;
+    const skills = [...answer.plugin_skills];
+    const names = new Set(skills.map(skill => skill.name));
+    let next: number | null = answer.plugin_skills_next;
+    const path = sessionPath(FACTORY_SESSION_SKILL_FILES_PATH, answer.session_id);
+    while (next !== null) {
+      if (deps.sidecar()?.generation !== target.generation) return null;
+      const receipt = await callSidecar(deps, {
+        method: 'GET', path: path + '?offset=' + next + (answer.harness === 'claude_code' && !answer.sideload_locked ? '&namespace_requires=true' : ''),
+        headers: launchHeaders(answer.launch_seq), timeoutMs: callTimeoutMs,
+      });
+      if (receipt.kind !== 'response' || receipt.target.generation !== target.generation || !receipt.response.ok) return null;
+      const page = await readJson(receipt.response);
+      if (!isRecord(page) || deps.sidecar()?.generation !== target.generation) return null;
+      const entries = parsePluginSkills(page.skills);
+      if (!entries?.length || (page.next !== null && page.next !== next + entries.length)) return null;
+      for (const skill of entries) {
+        if (names.has(skill.name)) return null;
+        names.add(skill.name);
+        skills.push(skill);
+      }
+      next = page.next === null ? null : next + entries.length;
+    }
+    return { ...answer, plugin_skills: skills, plugin_skills_next: null };
+  }
+
   async function readRefusal(response: Response): Promise<Refusal> {
     const json = await readJson(response);
     return { status: response.status, detail: isRecord(json) && typeof json.detail === 'string' ? json.detail : null };
@@ -753,6 +773,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'skill_missing' || detail === 'skill_cycle') {
+            if (response.status !== 409) return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+            return { ok: false, no: refusedSkillDependency(detail, response.headers) };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
           }
@@ -772,7 +796,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       }
       const answer = parseGoCheckAnswer(json, request.session_id, request.harness);
       if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
-      return { ok: true, answer, target };
+      const complete = await completeBundle(answer, target);
+      return complete ? { ok: true, answer: complete, target }
+        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
     },
     registerTokens: (sessionId, launchSeq, hashes) =>
       call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
@@ -789,8 +815,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
       reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
     }),
-    async putHostedTab(sessionId, { knownExit, ...body }, seq) {
+    async putHostedTab(sessionId, { knownExit, project_skills_off, ...body }, seq) {
       const headers = launchHeaders(seq);
+      if (project_skills_off === true) headers[PROJECT_SKILLS_OFF_HEADER] = '1';
       if (knownExit) headers[KNOWN_EXIT_HEADER] = JSON.stringify(knownExit);
       const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, headers);
       if (!response) return { ok: false, status: null, launchEnded: false };
@@ -841,6 +868,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         const detail = isRecord(json) ? json.detail : undefined;
         if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
         if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+          if (detail === 'skill_missing' || detail === 'skill_cycle') {
+            const no = refusedSkillDependency(detail, response.headers);
+            return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
           }
@@ -867,7 +898,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       if (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode)) {
         return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
       }
-      return { ok: true, answer };
+      const complete = await completeBundle(answer, target);
+      return complete ? { ok: true, answer: complete }
+        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
     },
   };
 }

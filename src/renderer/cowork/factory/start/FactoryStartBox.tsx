@@ -18,6 +18,7 @@ import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
 import { flowFor } from '../flow';
 import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { markWorkItemRead } from '../workItems';
 import { HostedStartComposer } from './HostedStartComposer';
@@ -408,6 +409,7 @@ function StartDraftForm({
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const hasDependencies = useSkillDependenciesSupported();
   const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null });
   const projectLabel = project ? project.display_name || project.name : '';
   const coordinator = useCoordinatorOnStart(project?.id ?? null);
@@ -671,7 +673,7 @@ function StartDraftForm({
      and then its own, that isn't the built-in in the picked project. None
      once Start sent its request, on a harness the skills don't reach, or
      until the read answers. */
-  const skillLineList = project && !draft.request && skillLayers.load.status === 'ready'
+  const skillLineList = project && !hasDependencies && !draft.request && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, project.id, firstAgent, shownKind, shownPick.harness ?? 'claude_code') : [];
   const todoRefused = refusedTodo !== null && refusedTodo === draft.workItemId ? refusedTodo : null;
   const coordinatorLine = coordinator.step && !draft.request
@@ -726,7 +728,7 @@ function StartDraftForm({
         toast shows once per failure. */}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
-    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
+    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
       startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}

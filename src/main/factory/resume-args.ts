@@ -58,6 +58,7 @@ export interface ClaudeResumeArgsInput {
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
 }
 
 /* `ultracode` says where Ultracode goes: settings.json carries
@@ -72,7 +73,7 @@ export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsR
     ultracode: input.resumeEffort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
   });
 }
 
@@ -89,6 +90,7 @@ export interface ClaudeFreshArgsInput {
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
 }
 
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
@@ -101,7 +103,7 @@ export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsRes
     ultracode: input.effort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
   });
 }
 
@@ -149,6 +151,7 @@ export interface RelaunchArgsInput {
   readonly newHarnessSessionId: string;
   /* How this relaunch gives the agent Cowork's tools (sideloadDelivery). */
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
   /* The Project's extra folders the launcher checked, without any that is
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
@@ -182,12 +185,12 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
     });
   return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
 }
