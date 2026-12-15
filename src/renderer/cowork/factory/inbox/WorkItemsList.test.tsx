@@ -75,6 +75,20 @@ describe('the Work items list', () => {
     expect(titles('Combined')).toEqual(['G combined']);
   });
 
+  it('shows Took and the first upper bound, Took alone, or the existing date for an older item', () => {
+    const data = inboxData();
+    data.work_items.push(
+      workItem(8, { title: 'With estimate', state: 'done', took_hours: 4 + 1 / 6, first_estimate_high_hours: 3 }),
+      workItem(9, { title: 'Without estimate', state: 'done', took_hours: 0, first_estimate_high_hours: null }),
+    );
+    render(<List data={data} tab="done" />);
+    expect(within(row('With estimate')).getByText('Done · took 4.167 h, estimate 3 h')).toBeVisible();
+    expect(within(row('Without estimate')).getByText('Done · took 0 h')).toBeVisible();
+    expect(row('Without estimate')).not.toHaveTextContent('estimate 0 h');
+    expect(row('E done')).not.toHaveTextContent('took');
+    expect(within(row('E done')).getByText('Done Tue')).toBeInTheDocument();
+  });
+
   it("times a closed work item from its record's last change, with its own mark", () => {
     render(<List tab="all" />);
     expect(within(row('E done')).getByText('Done Tue')).toHaveClass('sr-only');

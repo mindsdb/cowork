@@ -136,6 +136,8 @@
     "many": "{count}件の更新 · 表示"
   },
   "row": {
+    "took": "完了 · 所要時間 {took, number} 時間",
+    "tookWithEstimate": "完了 · 所要時間 {took, number} 時間、見積もり {estimate, number} 時間",
     "waitsOnYou": "あなたの対応待ち",
     "waiting": "{time}待ち",
     "running": "{time}実行中",

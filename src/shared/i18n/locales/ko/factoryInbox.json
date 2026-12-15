@@ -136,6 +136,8 @@
     "many": "업데이트 {count}개 · 표시"
   },
   "row": {
+    "took": "완료 · 소요 시간 {took, number}시간",
+    "tookWithEstimate": "완료 · 소요 시간 {took, number}시간, 예상 시간 {estimate, number}시간",
     "waitsOnYou": "내 응답 대기 중",
     "waiting": "{time} 대기 중",
     "running": "{time} 실행 중",

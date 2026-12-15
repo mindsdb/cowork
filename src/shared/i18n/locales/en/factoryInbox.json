@@ -136,6 +136,8 @@
     "many": "{count} updates · show them"
   },
   "row": {
+    "took": "Done · took {took, number} h",
+    "tookWithEstimate": "Done · took {took, number} h, estimate {estimate, number} h",
     "waitsOnYou": "Waits on you",
     "waiting": "waiting {time}",
     "running": "running {time}",

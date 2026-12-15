@@ -136,6 +136,8 @@
     "many": "{count} 条更新 · 显示"
   },
   "row": {
+    "took": "已完成 · 耗时 {took, number} 小时",
+    "tookWithEstimate": "已完成 · 耗时 {took, number} 小时，预计 {estimate, number} 小时",
     "waitsOnYou": "等待你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",

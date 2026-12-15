@@ -456,6 +456,7 @@
       "fixReady": "{agent}的修复计划已就绪",
       "readyNoAgent": "有计划已就绪",
       "effort": "构建的推理强度：{effort}",
+      "estimate": "预计用时：{text}",
       "input": "添加补充说明（可选）",
       "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
       "openPlan": "打开计划",

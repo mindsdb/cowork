@@ -821,6 +821,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
      summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
+  const estimate = open && !ask.secret && ask.kind === 'plan_review' && ask.estimate_text
+    ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
@@ -902,6 +904,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         <div className="factory-ask__plan-line">
           <b>{planWords.ready}</b>
           <span>{firstLine && <>{firstLine}{' · '}</>}<PlanLineWait openedAt={ask.opened_at} /></span>
+          {estimate && <span>{estimate}</span>}
           {status !== 'open' && <span>{t('asks.states.' + status)}</span>}
           {queued ? (onShowEarlierAsk
             ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
@@ -971,9 +974,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
+            {/* Details shows the plan as its text, above. */}
+            {!row && planLive && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
+            {estimate && <p className="factory-ask__estimate">{estimate}</p>}
             {planLive && <>
-              {/* Details shows the plan as its text, above. */}
-              {!row && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
               {effort && <p className="factory-ask__effort">{t('asks.plan.effort', { effort })}</p>}
               {/* Code mode's Revise field, which Keep planning hands to the
                   agent and Approve plan types into its Terminal. */}
@@ -1224,7 +1228,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={cardIdentity} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
@@ -1294,6 +1298,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             }} className="factory-ask__line">{line}</button>}
           {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
           {untypedAlert}

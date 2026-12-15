@@ -119577,6 +119577,40 @@
       "text": "e28916bdbd73"
     }
   },
+  "factory:asks.plan.estimate": {
+    "de": {
+      "from": "09516d34fffe",
+      "text": "58ee0c5b569d"
+    },
+    "es": {
+      "from": "09516d34fffe",
+      "text": "62c46adcb52b"
+    },
+    "fr": {
+      "from": "09516d34fffe",
+      "text": "0a3aedd04f83"
+    },
+    "it": {
+      "from": "09516d34fffe",
+      "text": "919582b266ab"
+    },
+    "ja": {
+      "from": "09516d34fffe",
+      "text": "b965e251c881"
+    },
+    "ko": {
+      "from": "09516d34fffe",
+      "text": "8621c5e32ec9"
+    },
+    "pt-BR": {
+      "from": "09516d34fffe",
+      "text": "6a1cd4679bd4"
+    },
+    "zh-CN": {
+      "from": "09516d34fffe",
+      "text": "e63cfbed9a49"
+    }
+  },
   "factory:asks.plan.fixQuestion": {
     "de": {
       "from": "975c1be96f12",
@@ -180027,6 +180061,74 @@
     "zh-CN": {
       "from": "0168f286e031",
       "text": "c21b21b5f084"
+    }
+  },
+  "factoryInbox:row.took": {
+    "de": {
+      "from": "b88642784e21",
+      "text": "db6080329d6b"
+    },
+    "es": {
+      "from": "b88642784e21",
+      "text": "d92f5875cb73"
+    },
+    "fr": {
+      "from": "b88642784e21",
+      "text": "424ecfa199e0"
+    },
+    "it": {
+      "from": "b88642784e21",
+      "text": "592ab7967436"
+    },
+    "ja": {
+      "from": "b88642784e21",
+      "text": "0ad93f391eb7"
+    },
+    "ko": {
+      "from": "b88642784e21",
+      "text": "d6a5048b56c8"
+    },
+    "pt-BR": {
+      "from": "b88642784e21",
+      "text": "5a1c5139631f"
+    },
+    "zh-CN": {
+      "from": "b88642784e21",
+      "text": "7453b4af818d"
+    }
+  },
+  "factoryInbox:row.tookWithEstimate": {
+    "de": {
+      "from": "c6d5e79ee8a2",
+      "text": "23007da97614"
+    },
+    "es": {
+      "from": "c6d5e79ee8a2",
+      "text": "8f3d5f8b6756"
+    },
+    "fr": {
+      "from": "c6d5e79ee8a2",
+      "text": "2337e6d8697a"
+    },
+    "it": {
+      "from": "c6d5e79ee8a2",
+      "text": "46280c029cb5"
+    },
+    "ja": {
+      "from": "c6d5e79ee8a2",
+      "text": "e39b5b36b6b9"
+    },
+    "ko": {
+      "from": "c6d5e79ee8a2",
+      "text": "91490d258813"
+    },
+    "pt-BR": {
+      "from": "c6d5e79ee8a2",
+      "text": "58a8bd3efa0e"
+    },
+    "zh-CN": {
+      "from": "c6d5e79ee8a2",
+      "text": "3381ac458ecb"
     }
   },
   "factoryInbox:row.waiting": {

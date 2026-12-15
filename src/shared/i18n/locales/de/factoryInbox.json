@@ -136,6 +136,8 @@
     "many": "{count} Aktualisierungen · anzeigen"
   },
   "row": {
+    "took": "Erledigt · Dauer: {took, number} Std.",
+    "tookWithEstimate": "Erledigt · Dauer: {took, number} Std., geschätzt: {estimate, number} Std.",
     "waitsOnYou": "Wartet auf Sie",
     "waiting": "wartet seit {time}",
     "running": "läuft seit {time}",

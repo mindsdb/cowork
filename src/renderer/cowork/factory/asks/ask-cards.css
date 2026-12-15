@@ -430,6 +430,20 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask-row:has(> .factory-ask-row__description) { flex-wrap: wrap; row-gap: 2px; }
+.factory-ask-row:has(> .factory-ask-row__description) .factory-ask-row__text { flex-basis: 0; }
+.factory-ask-row__description {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-inline-start: 25px;
+  box-sizing: border-box;
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .factory-ask-row__text code {
   padding: 0 4px;
   border-radius: 4px;

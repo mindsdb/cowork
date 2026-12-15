@@ -520,6 +520,7 @@
       "fixReady": "{agent}の修正プランができました",
       "readyNoAgent": "プランができました",
       "effort": "ビルドの推論の強度: {effort}",
+      "estimate": "見積もり：{text}",
       "input": "補足を入力（任意）",
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
       "openPlan": "プランを開く",
