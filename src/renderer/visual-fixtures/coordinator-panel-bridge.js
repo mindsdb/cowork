@@ -18,7 +18,7 @@ const params = new URLSearchParams(window.location.search);
 const fixtureCase = params.get('case') ?? 'running';
 
 const minutesAgo = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
-const SESSION = { session_id: 'coord-1', name: 'coord-general', state: 'working', launched_at: minutesAgo(40) };
+const SESSION = { session_id: 'coord-1', name: 'coord-general', state: 'working', launched_at: minutesAgo(40), launch_seq: 1, harness: 'claude_code' };
 const REPLY = {
   id: 'm1', sender: 'coord-general', subject: '', sent_at: minutesAgo(3),
   body: 'Add retry to the sync job is in Review. The review agent found two things to fix and is pushing them now. After your sign-off, it asks for reviews.',
@@ -111,6 +111,8 @@ window.fetch = async (input, init) => {
   }
   if (url.includes('/coding/projects/p')) return json({ id: 'p1', name: 'general', resources: [{ kind: 'repository', local_path: '/work/general' }] });
   if (url.includes('/skills')) return json({ skills: [] });
+  /* The coordinator has no text sends waiting. */
+  if (url.includes('/factory/send-records')) return json({ records: [] });
   return realFetch(input, init);
 };
 
