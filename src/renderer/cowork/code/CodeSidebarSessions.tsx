@@ -73,7 +73,7 @@ export function CodeSidebarSessions({
   showCounters?: boolean;
 }) {
   const { t } = useTranslation('code');
-  const preferences = useMemo(initialPreferences, []);
+  const preferences = useMemo(() => initialPreferences(), []);
   const isUnread = useTaskSeen(sessions, selectedId);
   const [organization, setOrganization] = useState<Organization>(preferences.organization);
   const [sortOrder, setSortOrder] = useState<SortOrder>(preferences.sortOrder);

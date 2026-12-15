@@ -135,6 +135,7 @@ export default function CodeView({
   const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
     setFilesOpen(false);
@@ -151,7 +152,6 @@ export default function CodeView({
   }, [selectedId]);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocusId, setTerminalFocusId] = useState<string | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
   const [extensionTab, setExtensionTab] = useState<ExtensionTab>('skills');
@@ -265,16 +265,14 @@ export default function CodeView({
   // render, not in an effect: an effect would commit one frame with the stale
   // editor open, and a Base UI dialog opened and closed in consecutive commits
   // never unmounts, leaving its backdrop over the app.
-  const resumeProjectEditor = useRef<{ id: string | null } | null>(null);
+  const [resumeProjectEditor, setResumeProjectEditor] = useState<{ id: string | null } | null>(null);
   const editorRoute = [newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
-    setProjectEditor(resumeProjectEditor.current);
+    setProjectEditor(resumeProjectEditor);
+    setResumeProjectEditor(null);
   }
-  useEffect(() => {
-    resumeProjectEditor.current = null;
-  }, [editorRoute]);
 
   // Leaving Connectors by any other route (the sidebar, opening a task) ends
   // the hand-back, so a later standalone visit adds nothing to that project.
@@ -463,10 +461,9 @@ export default function CodeView({
             backLabel={connectorReturn ? connectorReturnLabel(projectEditor ? 'settings' : connectorReturn.destination) : undefined}
             onBack={connectorReturn ? () => {
               const { projectId, destination } = connectorReturn;
-              resumeProjectEditor.current = projectEditor;
+              setResumeProjectEditor(destination === 'settings' ? { id: projectId } : projectEditor);
               if (destination === 'settings') {
                 projects.setSelectedId(projectId);
-                resumeProjectEditor.current = { id: projectId };
                 onOpenProjects();
               } else if (connectorReturn.destination === 'session') {
                 onSelectionChange(connectorReturn.sessionId, false);
@@ -869,7 +866,7 @@ export default function CodeView({
             }
           }}
           onOpenConnectors={() => {
-            resumeProjectEditor.current = projectEditor;
+            setResumeProjectEditor(projectEditor);
             const projectId = projectEditor?.id ?? null;
             if (projectsOpen) {
               setConnectorReturn({ projectId, destination: 'settings' });
