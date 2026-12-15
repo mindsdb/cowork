@@ -101,11 +101,9 @@ const BLOCKED_ARRIVAL_SETTLE_MS = 5000;
 // is over; it resumes at once when shown again.
 function usePauseAfterFade(hidden, fadeMs) {
   const [faded, setFaded] = useState(hidden);
+  if (!hidden && faded) setFaded(false);
   useEffect(() => {
-    if (!hidden) {
-      setFaded(false);
-      return undefined;
-    }
+    if (!hidden) return undefined;
     const timer = setTimeout(() => setFaded(true), fadeMs);
     return () => clearTimeout(timer);
   }, [hidden, fadeMs]);
@@ -178,9 +176,7 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase, typedCount, typingText]);
 
-  useEffect(() => {
-    if (phase !== 'typing') setTypedCount(0);
-  }, [phase]);
+  if (phase !== 'typing' && typedCount !== 0) setTypedCount(0);
 
   // 'settling' → 'idle' — pure-timer.
   useEffect(() => {
@@ -522,9 +518,6 @@ export default function HomeView({
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
   const [pickedSample, setPickedSample] = useState(null);
-  useEffect(() => {
-    if (!taskMode) setPickedSample(null);
-  }, [taskMode]);
   // Shown under the composer while a sample from a console link is in it.
   // Leaving that mode (send, or removing the chip) retires it for good, so it
   // cannot reappear over a different mode picked afterwards.
@@ -548,12 +541,15 @@ export default function HomeView({
   // The prompt of a gallery example being sent at once, until that send goes.
   const autoSendRef = useRef(null);
   const [galleryHint, setGalleryHint] = useState(null);
-  useEffect(() => {
+  const [seenTaskMode, setSeenTaskMode] = useState(taskMode);
+  if (taskMode !== seenTaskMode) {
+    setSeenTaskMode(taskMode);
     if (!taskMode) {
+      setPickedSample(null);
       setHandoffHint(false);
       setGalleryHint(null);
     }
-  }, [taskMode]);
+  }
   // A start is a way to begin of its own: an example left in the box untouched
   // goes with its text, while text the person wrote or edited stays.
   const [seenStartPlaced, setSeenStartPlaced] = useState(startPlaced);
@@ -866,11 +862,9 @@ export default function HomeView({
   // on its own and the link is left waiting, so the sample or use case still
   // lands if the composer becomes usable later, without a second record.
   const [blockedSettled, setBlockedSettled] = useState(false);
+  if (!blocked && blockedSettled) setBlockedSettled(false);
   useEffect(() => {
-    if (!blocked) {
-      setBlockedSettled(false);
-      return undefined;
-    }
+    if (!blocked) return undefined;
     const timer = setTimeout(() => setBlockedSettled(true), BLOCKED_ARRIVAL_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [blocked]);

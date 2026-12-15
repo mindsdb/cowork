@@ -644,22 +644,12 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useDesktopOrgAudience.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/hooks/useFold.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/renderer/cowork/hooks/useHubUsage.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/hooks/useLiveAppStates.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -702,15 +692,7 @@
   },
   "src/renderer/cowork/preview/DocumentPreview.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/views/ArtifactsView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
+      "count": 1
     }
   },
   "src/renderer/cowork/views/ChannelsView.jsx": {
@@ -742,24 +724,13 @@
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
     "react-hooks/set-state-in-effect": {
       "count": 4
-    }
-  },
-  "src/renderer/cowork/views/CustomizeView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/renderer/cowork/views/HomeView.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 12
+      "count": 7
     }
   },
   "src/renderer/cowork/views/HomeView.ownWork.test.jsx": {
@@ -767,25 +738,7 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/views/ProjectsView.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/ScheduleDetailView.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/SkillsView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/views/UtilitiesView.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
@@ -798,11 +751,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/views/settings/CodingAgentSettingsSection.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/views/settings/ConnectComputerModal.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -811,23 +759,10 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/views/settings/OrgBrandingFields.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/settings/SettingsView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/purity": {
       "count": 1
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/UpdatesSection.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
