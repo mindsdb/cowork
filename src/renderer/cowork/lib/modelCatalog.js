@@ -159,6 +159,11 @@ export function isRouterModel(id, { routerModels, modelProviders } = {}) {
   return id === AUTO_MODEL_ID && (modelProviders || {})[id] === 'mindshub';
 }
 
+/** True when Claude Code can run `id`: one fixed model, not Model Router or a router model. */
+export function isClaudeCodeModel(id, meta = {}) {
+  return !!id && id !== MODEL_ROUTER_ID && !isRouterModel(id, meta || {});
+}
+
 /** `ids` without router models: for pickers that only take a fixed model. */
 export function withoutRouterModels(ids, meta = {}) {
   return (ids || []).filter((id) => !isRouterModel(id, meta || {}));

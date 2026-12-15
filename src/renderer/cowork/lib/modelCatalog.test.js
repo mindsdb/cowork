@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, unavailableModelFields,
   knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
-  isRouterModel, withoutRouterModels, withoutRouterModelEntries, routerModelsFirst, routerModelFields,
+  isClaudeCodeModel, isRouterModel, withoutRouterModels, withoutRouterModelEntries, routerModelsFirst, routerModelFields, MODEL_ROUTER_ID,
 } from './modelCatalog';
 
 // The live minds-cloud catalog as of ENG-1096 (alias → MindsHub label).
@@ -455,6 +455,15 @@ describe('router models (MindsHub auto)', () => {
     expect(isRouterModel('auto', { modelProviders: { auto: 'openai' } })).toBe(false);
     expect(isRouterModel('auto', {})).toBe(false);
     expect(isRouterModel('sonnet', { routerModels: ['auto'] })).toBe(false);
+  });
+
+  it('lets Claude Code run only one fixed model', () => {
+    const meta = { routerModels: ['auto'] };
+    expect(isClaudeCodeModel('sonnet', meta)).toBe(true);
+    expect(isClaudeCodeModel('auto', meta)).toBe(false);
+    expect(isClaudeCodeModel(MODEL_ROUTER_ID, meta)).toBe(false);
+    expect(isClaudeCodeModel('', meta)).toBe(false);
+    expect(isClaudeCodeModel(undefined)).toBe(false);
   });
 
   it('filters router ids out, or moves them to the front', () => {

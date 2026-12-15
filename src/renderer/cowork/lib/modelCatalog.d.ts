@@ -41,6 +41,7 @@ export interface RouterModelMeta {
   modelProviders?: Record<string, string>;
 }
 export function isRouterModel(id: string, meta?: RouterModelMeta): boolean;
+export function isClaudeCodeModel(id: string | null | undefined, meta?: RouterModelMeta): boolean;
 export function withoutRouterModels(ids: string[], meta?: RouterModelMeta): string[];
 export function withoutRouterModelEntries<T extends { id: string }>(models: T[], meta?: RouterModelMeta): T[];
 export function routerModelsFirst(ids: string[], meta?: RouterModelMeta): string[];

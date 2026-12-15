@@ -184,7 +184,7 @@ import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isClaudeCodeModel, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
 import { sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
@@ -4609,7 +4609,9 @@ function AppCore() {
     if (!effectiveProject?.path) {
       throw new Error(tApp('codeMode.needFolder'));
     }
-    if (!meta.model || meta.model === MODEL_ROUTER_ID) {
+    // Claude Code runs one fixed model, so Model Router and router models (`auto`) can't launch it.
+    const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+    if (!isClaudeCodeModel(meta.model, routerMeta)) {
       throw new Error(tApp('codeMode.needModel'));
     }
     let authToken;
