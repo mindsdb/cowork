@@ -99,6 +99,34 @@ describe('open asks as rows', () => {
     expect(onAnswer).toHaveBeenCalledOnce();
   });
 
+  /* The sidecar refuses Start work's Sign off while the work item's
+     description can't take the draft. A resend gets the same refusal until
+     the user fixes the description, so the row offers Details, whose Sign off
+     stays on for the try after the fix. */
+  it.each([
+    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
+    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
+  ])("shows Start work's refused Sign off (%s) as an error with Details and no Retry, and signs off from Details", async (reason, message) => {
+    const draft = ask('draft', {
+      kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
+      summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+    });
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {})
+      .mockRejectedValueOnce(new AskAnswerRefused(409, null, null, reason));
+    render(rows([draft], onAnswer));
+    fireEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Sign off' }));
+    const error = await screen.findByRole('group', { name: 'Error ' + message });
+    expect(within(error).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
+    const details = await openDetails(/^Error /);
+    expect(details.getByRole('alert').textContent).toBe(message);
+    expect(onAnswer).toHaveBeenCalledOnce();
+    fireEvent.click(details.getByRole('button', { name: 'Sign off' }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer).toHaveBeenLastCalledWith('draft', { decision: 'sign_off', opened_seq: 16 });
+    await waitFor(() => expect(details.queryByRole('alert')).toBeNull());
+  });
+
   it("puts the notification's ask first among the asks", () => {
     const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
     const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });

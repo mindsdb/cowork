@@ -71,13 +71,16 @@
    lines around the text and a wrapped row of buttons take. It is the
    containing block of what its Markdown positions, such as a link's words
    for a screen reader, so those scroll with the text. Its padding, which
-   its margin takes back, leaves a link's focus ring its room at the box's
-   edges. */
+   its margin takes back at the top and the sides, leaves a link's focus
+   ring its room at the box's edges. Its bottom margin takes nothing back,
+   so the body's own gap between its blocks (.factory-ask__body) stands
+   between the box's bottom edge and the next block, and a line the edge
+   cuts reads as cut. */
 .factory-ask__summary {
   position: relative;
   min-width: 0;
   max-height: max(6rem, 48vh - 8rem);
-  margin: -2px -4px;
+  margin: -2px -4px 0;
   padding: 2px 4px;
   overflow-y: auto;
   overscroll-behavior: contain;

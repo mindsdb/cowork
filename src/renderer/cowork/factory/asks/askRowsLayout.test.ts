@@ -5,7 +5,8 @@
    card above the rows keeps the board's line height, scrolls a long body in
    its own box and keeps its buttons on the bottom edge of the box that
    scrolls it. A hand-off's text on its card keeps the card's width and
-   scrolls in its own box, so the card's buttons stay in view with no fill. */
+   scrolls in its own box, so the card's buttons stay in view with no fill,
+   with the card's own gap under the box. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -181,8 +182,8 @@ describe("a hand-off's text on its card", () => {
     expect(text.get('overscroll-behavior')).toBe('contain');
     /* What the Markdown positions, such as a link's words for a screen reader, scrolls with the text. */
     expect(text.get('position')).toBe('relative');
-    /* The margin takes the padding back, so the text keeps its place and a focus ring its room. */
-    expect([text.get('margin'), text.get('padding')]).toEqual(['-2px -4px', '2px 4px']);
+    /* The margin takes the padding back at the top and the sides, so the text keeps its place and a focus ring its room. */
+    expect([text.get('margin'), text.get('padding')]).toEqual(['-2px -4px 0', '2px 4px']);
     /* Only that box scrolls: the tray drops the Code tray's cap, which would scroll the buttons away. */
     const tray = declarations(asks, '.factory-ask:has(.factory-ask__summary) > .code-decision-tray');
     expect(tray.get('max-height')).toBe('none');
@@ -191,5 +192,19 @@ describe("a hand-off's text on its card", () => {
     const buttons = declarations(asks, '.factory-ask .code-decision-tray__actions:last-child');
     expect([buttons.get('position'), buttons.get('background')]).toEqual(['static', 'none']);
     expect(asks).not.toContain('.factory-ask__summary) .code-decision-tray__actions');
+  });
+
+  /* A line the box's bottom edge cuts reads as cut only with the card's own
+     gap under it. A bottom margin of -2px left 4px between the cut line and
+     the next block, such as "No report written", at 372 px. */
+  it("leaves the body's 6px gap between the box's bottom edge and the next block", () => {
+    const [top, sides, bottom] = declarations(asks, '.factory-ask__summary').get('margin')!.split(' ');
+    expect([top, sides, bottom]).toEqual(['-2px', '-4px', '0']);
+    expect(declarations(asks, '.factory-ask__body').get('gap')).toBe('6px');
+    /* The box is also Details' text, whose rules set no margin that could win over the box's own. */
+    expect(declarations(asks, '.factory-ask-details__text').has('margin')).toBe(false);
+    expect(asks).not.toMatch(/(?:^|\n)\.factory-ask-details__text \{[^}]*margin/);
+    /* The next block starts at its own top: the rest takes no margin. */
+    expect(declarations(asks, '.factory-ask__rest').has('margin')).toBe(false);
   });
 });

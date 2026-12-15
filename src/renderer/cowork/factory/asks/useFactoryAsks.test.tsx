@@ -1988,3 +1988,66 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(lineEvents()).toEqual([]);
   });
 });
+
+/* Start work's Sign off adds the draft to the work item's description in the
+   sidecar's own write, which refuses it with 409 and the Library's code when
+   the description can't take the draft. Nothing of the answer stays, and the
+   same Sign off goes through once the user fixes the description. */
+describe("a refused Sign off of Start work's draft", () => {
+  const draft: FactoryAsk = {
+    ...open, ask_id: 'draft-1', agent_name: 'Start work', kind: 'sign_off', grant: null, opened_seq: 16,
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+  };
+  function View() {
+    const { asks, answer } = useFactoryAsks('account-1');
+    return <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />;
+  }
+  /* Shows `ask` in the Inbox's card. The sidecar refuses its first answer
+     with `reason`, and takes the next one, which closes the ask. Returns the
+     answers posted. */
+  async function showRefused(ask: FactoryAsk, reason: string) {
+    let current = snapshot([ask]);
+    const posts: unknown[] = [];
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+      if (options?.method !== 'POST') return json(current);
+      posts.push(JSON.parse(String(options.body)));
+      if (posts.length === 1) return json({ reason }, 409);
+      current = snapshot([], 13);
+      return json({ ask_id: ask.ask_id, state: 'answered' } satisfies AnswerReceipt);
+    });
+    render(<View />);
+    await openStream();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
+    return posts;
+  }
+
+  it.each([
+    ['page_file_not_text', 'The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.'],
+    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
+    ['page_file_too_large', 'The work item’s description file is over 2 MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.'],
+    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
+    ['page_file_unreadable', 'Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.'],
+    ['not_found', 'This work item has no description page, so Sign off can’t add the draft to it.'],
+  ])('says what %s means and what to do, keeps the card open with Sign off on, and closes it once Sign off goes through', async (reason, sentence) => {
+    const posts = await showRefused(draft, reason);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(sentence));
+    expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
+    /* The user fixed the description, and the same Sign off goes through and closes the card. */
+    fireEvent.click(screen.getByRole('button', { name: 'Sign off' }));
+    await waitFor(() => expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'answered'));
+    expect(screen.getByRole('button', { name: 'Start work · Answered' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(posts).toEqual([{ decision: 'sign_off', opened_seq: 16 }, { decision: 'sign_off', opened_seq: 16 }]);
+  });
+
+  /* Only Start work's Sign off writes the description: another agent's
+     sign-off refused with the same code keeps the card's general line. */
+  it("reads the same code on Build's Sign off as an answer Cowork couldn't send", async () => {
+    await showRefused({ ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'page_file_not_text');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Cowork could not send your answer.'));
+  });
+});

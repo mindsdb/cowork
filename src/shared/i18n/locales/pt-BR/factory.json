@@ -439,6 +439,14 @@
       "closed": "Esta pergunta já está fechada.",
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
     },
+    "draftRefusals": {
+      "page_file_not_text": "O arquivo da descrição deste item de trabalho não é um texto UTF-8 válido, então Aprovar não consegue adicionar o rascunho a ela. Corrija ou substitua o arquivo e aprove novamente.",
+      "page_file_link": "O arquivo da descrição deste item de trabalho é um link simbólico, então Aprovar não consegue adicionar o rascunho a ela. Substitua o link pelo arquivo e aprove novamente.",
+      "page_file_too_large": "O arquivo da descrição deste item de trabalho tem mais de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente.",
+      "invalid_argument": "Com o rascunho, a descrição deste item de trabalho passaria de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente, ou devolva o rascunho para receber uma versão mais curta.",
+      "page_file_unreadable": "O Cowork não consegue ler o arquivo da descrição deste item de trabalho, então Aprovar não consegue adicionar o rascunho a ela. Corrija as permissões do arquivo ou substitua-o e aprove novamente.",
+      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho."
+    },
     "anton": {
       "asks": "Anton pergunta: {question}",
       "asked": "Anton perguntou: {question}",

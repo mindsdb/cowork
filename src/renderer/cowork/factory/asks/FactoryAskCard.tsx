@@ -15,7 +15,7 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
+import { LIBRARY_MAX_BODY_BYTES, PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer, type PlanRestart,
@@ -23,6 +23,7 @@ import {
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { formatMegabytes } from '../library/sourcePages';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
@@ -180,7 +181,12 @@ const withdrawalLabels = new Map([
    a page question's answer with `ask_closed` once the item is no longer open,
    and with a `page_file_*` reason when the page's file holds what Cowork can't
    write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py).
-   An Anton ask's More time that the sidecar didn't take has its own message. */
+   An Anton ask's More time that the sidecar didn't take has its own message.
+   Start work's Sign off adds the draft to the work item's description in the
+   answer's own write, and the sidecar refuses it with the Library's code when
+   the description can't take the draft (`_add_signed_draft` in
+   cowork-server's cowork/factory/handoff_answers.py). Each such code has its
+   own message, under the code's name (DRAFT_REFUSALS). */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -188,13 +194,33 @@ const failureMessages = {
   pageFile: 'asks.pageQuestion.fileRefused',
   moreTime: 'asks.anton.moreTimeFailed',
   planPicks: 'asks.plan.picksUnavailable',
+  page_file_not_text: 'asks.draftRefusals.page_file_not_text',
+  page_file_link: 'asks.draftRefusals.page_file_link',
+  page_file_too_large: 'asks.draftRefusals.page_file_too_large',
+  invalid_argument: 'asks.draftRefusals.invalid_argument',
+  page_file_unreadable: 'asks.draftRefusals.page_file_unreadable',
+  not_found: 'asks.draftRefusals.not_found',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
 /* The failures the same answer can get past when sent again. The others are
    refusals that stand: a row's Details shows them, with what the user can
-   do instead. */
+   do instead. A refused Sign off of Start work's draft stands until the user
+   fixes the description, and its Sign off stays on for that try. */
 const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
+/* The reasons of a 409 to Start work's Sign off: the work item's description
+   file isn't text, became a link, is past the Library's limit or can't be
+   read, the description would pass that limit with the draft added, or the
+   work item has no description page. */
+const DRAFT_REFUSALS = [
+  'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+] as const satisfies readonly AnswerFailure[];
+
+/* The message of a failed answer. Two of Start work's refused Sign offs name
+   the Library's limit on a page's text. */
+function failureText(failure: AnswerFailure, t: Translate): string {
+  return t(failureMessages[failure], { limit: formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale()) });
+}
 
 function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
   if ('more_time' in body) return 'moreTime';
@@ -204,6 +230,10 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
   if (cause.status === 409 && cause.bodyReason === PLAN_RESTART_UNAVAILABLE) return 'planPicks';
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
+  }
+  if (cause.status === 409 && 'decision' in body && body.decision === 'sign_off' && ask.handoff?.flow_agent === 'start_work') {
+    const refusal = DRAFT_REFUSALS.find(code => code === cause.bodyReason);
+    if (refusal) return refusal;
   }
   if (!isPageQuestion(ask) || cause.status !== 409) return 'notSent';
   if (cause.bodyReason === 'ask_closed') return 'closed';
@@ -830,7 +860,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* A row shows an answer that failed to send, or a kept Start's failure, as
      an error, which the list puts first. */
   const failedAnswer = keptError === null && open && !ask.sent_at ? failure : null;
-  const errorMessage = keptError ?? (failedAnswer ? t(failureMessages[failedAnswer]) : null)
+  const errorMessage = keptError ?? (failedAnswer ? failureText(failedAnswer, t) : null)
     ?? (startState?.failed ? t('startBox.answerFailed') : null);
   const reportError = useEffectEvent((error: boolean) => onErrorChange?.(error));
   const hasError = row && errorMessage !== null;
@@ -935,7 +965,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
             : <span id={queuedLineId}>{earlierAskFirst}</span>) : planInputState}
           {untypedAlert}
-          {failure && <p role="alert">{t(failureMessages[failure])}</p>}
+          {failure && <p role="alert">{failureText(failure, t)}</p>}
         </div>
         <ActionBar className="factory-ask__plan-actions" menuSide="top"
           secondary={{ label: t('asks.plan.openPlan'), outlined: true, onClick: openPlan }} primary={actions.primary} />
@@ -1112,7 +1142,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {queued && (onShowEarlierAsk && !row
               ? <p id={queuedLineId}><button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button></p>
               : <p id={queuedLineId}>{earlierAskFirst}</p>)}
-            {open && !ask.sent_at && failure && <p role="alert">{t(failureMessages[failure])}</p>}
+            {open && !ask.sent_at && failure && <p role="alert">{failureText(failure, t)}</p>}
 </>;
 
   if (history) {
