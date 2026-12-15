@@ -135,6 +135,17 @@
     "addInstructions": "添加说明"
   },
   "skillModal": {
+    "factory": {
+      "title": "加载的技能",
+      "agents": "各智能体的技能",
+      "agentsHelp": "每个智能体都会加载此技能及其名称旁指定的技能。将某行留空，该智能体就会加载其内置技能。",
+      "requires": "同时加载",
+      "requiresHelp": "加载此技能的所有智能体也会加载以下技能。请用英文逗号分隔名称。",
+      "none": "无",
+      "invalidName": "最多可使用 64 个小写英文字母、数字或连字符，且须以字母或数字开头。",
+      "invalidAgents": "请检查为各智能体指定的技能名称。",
+      "invalidRequires": "请用英文逗号分隔有效的技能名称。每个名称须以小写英文字母或数字开头，最多可包含 64 个小写英文字母、数字或连字符。"
+    },
     "noEditPermission": "你无权编辑此共享技能。",
     "unknownError": "未知错误",
     "shareUpdateFailed": "技能已保存，但无法更新分享设置：{reason}。",

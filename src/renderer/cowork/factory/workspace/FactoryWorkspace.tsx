@@ -283,7 +283,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   const inboxMenuItems = (): MenuItem[] => [
     ...(onStartWork ? [{ key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('workspace.startWork'),
       hint: START_WORK_SHORTCUT, onClick: onStartWork }] : []),
-    { key: 'split', icon: <Icon of={Columns2} size={16} />, label: t('workspace.splitRight'), hint: shortcut('\\'),
+    { key: 'split', icon: <Icon of={Columns2} size={16} />, label: t('workspace.splitView'), hint: shortcut('\\'),
       disabled: split, onClick: panes.split },
   ];
 
@@ -327,7 +327,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
     return <FactoryStartColumn title={t('workspace.welcomeTitle')}>{startBox}</FactoryStartColumn>;
   };
-  const splitLabel = t('workspace.splitRight');
+  const splitLabel = t('workspace.splitView');
   const closeLabel = t('workspace.closeSplit');
   return (
     <div className="factory-workspace">

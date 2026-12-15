@@ -806,6 +806,8 @@ async function display(user: User, choice: 'Unread first' | 'Show: unread only' 
 }
 
 it('shows an answer\'s question as its gray second line, dates the row by the latest edit, and files it under its work item', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
   const monday = new Date(2026, 10, 30, 12).toISOString();
   const tuesday = new Date(2026, 11, 1, 12).toISOString();
   fixture([
@@ -819,6 +821,8 @@ it('shows an answer\'s question as its gray second line, dates the row by the la
   const row = rowOf(summary.title);
   expect(row).toHaveClass('factory-library-row--two');
   expect(row.querySelector('time')).toHaveAttribute('datetime', tuesday);
+  expect(row.querySelector('time')).toHaveTextContent(/^Tue, Dec 1$/);
+  expect(row.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/));
   /* As R8-List-Linear-v3 draws an answer: the question alone, with no writer or answer day. */
   expect(screen.queryByText(/answered on/)).toBeNull();
   /* The answer with a work item sits under that work item's bar; the one with none under the project's. */
@@ -1588,6 +1592,8 @@ it('archives the open page from its actions and returns to the list', async () =
 });
 
 it('counts the archived pages, groups them as the list does, restores a page, and opens none', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
   const user = userEvent.setup();
   const state = fixture([
     summary,
@@ -1611,6 +1617,8 @@ it('counts the archived pages, groups them as the list does, restores a page, an
   expect(archived.queryByRole('img', { name: 'Unread' })).toBeNull();
   expect(screen.queryByText(/days? left/)).toBeNull();
   expect(rowById('old').querySelector('time')).toHaveAttribute('datetime', state.pages[1].trashed_at);
+  expect(rowById('old').querySelector('time')).toHaveTextContent(/^Tue, Dec 1$/);
+  expect(rowById('old').querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 10:41\sPM$/));
   /* Restore and Delete sit before the chip column. */
   const buttons = rowById('old').querySelector('.factory-library-row__actions')!;
   expect(buttons.parentElement!.nextElementSibling).toHaveClass('factory-row__chips');

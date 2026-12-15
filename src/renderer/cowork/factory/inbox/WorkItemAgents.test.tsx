@@ -88,7 +88,7 @@ describe("the work item page's agents", () => {
   it.each([
     [{ kind: 'waiting' }, 'Waiting on you'],
     [{ kind: 'working' }, 'Working'],
-    [{ kind: 'signed_off', at: minutesAgo(25) }, 'Signed off ' + new Date(Date.parse(minutesAgo(25))).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })],
+    [{ kind: 'signed_off', at: minutesAgo(25) }, 'Signed off today, ' + new Date(Date.parse(minutesAgo(25))).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })],
     [{ kind: 'idle' }, 'Idle'],
     [{ kind: 'done' }, 'Done'],
     [{ kind: 'stopped' }, 'Stopped'],
@@ -116,6 +116,18 @@ describe("the work item page's agents", () => {
     };
     expect(rule('.factory-wi-agent__state')).toContain('width: 132px;');
     expect(rule('.factory-wi-agent__state[data-state="waiting"]')).toContain('color: var(--warning-text);');
+  });
+
+  /* NOW is Friday 4 December 2026 at noon. */
+  it("shows an ended agent's day as dayLabel writes it, and every row's full date and time on hover", () => {
+    const start = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', state_since: minutesAgo(26 * 60) });
+    const ended: AgentGroupView = { group: 'ended', dot: 'done', rows: [row(start, { dot: 'done', state: { kind: 'done' }, time: 'done' })] };
+    renderAgents(vi.fn(), [...GROUPS, ended]);
+    const buildTime = screen.getByRole('button', { name: /^Build · / }).querySelector('.factory-time');
+    expect(buildTime?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
+    const startTime = screen.getByRole('button', { name: /^Start work · / }).querySelector('.factory-time');
+    expect(startTime?.querySelector(':scope > span[aria-hidden="true"]')).toHaveTextContent(/^Thu, Dec 3$/);
+    expect(startTime?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
   });
 
   /* Under 660px of list the chips take a line of their own, under the name. */

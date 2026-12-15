@@ -59,6 +59,33 @@ function codes(checks: readonly LaunchCheck[]): string[] {
   return checks.map((check) => check.code);
 }
 
+describe('skill delivery previews', () => {
+  it.each([['build', 'refusal'], ['answer', 'warning']] as const)('reports a missing repository for %s', async (flowAgent, level) => {
+    const context = { harness: 'codex_tab', flowAgent, projectId: 'p', checkouts: [], skillDependencies: true } as const;
+    expect(await projectLaunchChecks({}, context)).toEqual([{ code: 'codex_skills_no_repository', level }]);
+    const plain = { ...context, checkouts: [{ path: '/plain', baseRef: null, includeCopy: false }], hasSkillRepository: false };
+    expect(await projectLaunchChecks({}, plain)).toEqual([{ code: 'codex_skills_no_repository', level }]);
+    const repo = { ...context, checkouts: [{ path: '/repo', baseRef: null, includeCopy: false }], hasSkillRepository: true };
+    expect(await projectLaunchChecks({}, repo)).toEqual([]);
+  });
+
+  it.each([false, true])('honors the server-managed plugin setting %s ahead of local settings', async enabled => {
+    const context = { harness: 'claude_code', projectId: 'p', flowAgent: 'build', skillDependencies: true } as const;
+    const pluginDisabled = vi.fn(async () => enabled);
+    const sideload = async () => ({ sideload_locked: false, project_folder: false, factory_plugin_enabled: enabled });
+    expect(await projectLaunchChecks({ sideload, pluginDisabled }, context))
+      .toEqual(enabled ? [] : [{ code: 'factory_plugin_disabled', level: 'warning' }]);
+    expect(pluginDisabled).not.toHaveBeenCalled();
+  });
+
+  it('warns on a disabled inline plugin and rereads it before the next go', async () => {
+    const context = { harness: 'claude_code', projectId: 'p', flowAgent: 'build', skillDependencies: true } as const;
+    const pluginDisabled = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await projectLaunchChecks({ pluginDisabled }, context)).toEqual([{ code: 'factory_plugin_disabled', level: 'warning' }]);
+    expect(await projectLaunchChecks({ pluginDisabled }, context)).toEqual([]);
+  });
+});
+
 describe('runLaunchPreflight', () => {
   it('passes with no line on a current Claude Code, a healthy sidecar and both helpers, and keeps the version for harness_version', async () => {
     const { deps, readVersion } = harness();

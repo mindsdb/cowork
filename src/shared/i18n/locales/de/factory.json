@@ -318,8 +318,8 @@
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
     "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",
     "openAgent": "Agenten öffnen",
-    "expiredAt": "Um {time} abgelaufen",
-    "engineDenied": "Um {time} abgelaufen · die Engine hat sie selbst abgelehnt",
+    "expiredAt": "Abgelaufen {time}",
+    "engineDenied": "Abgelaufen {time} · die Engine hat sie selbst abgelehnt",
     "engineAskedToRun": "Codex wollte {command} ausführen",
     "hunksUnavailable": "Keine Konfliktabschnitte verfügbar.",
     "hunksIncomplete": "Die Konfliktvorschau ist unvollständig.",
@@ -440,8 +440,8 @@
       "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
       "moreTime": "Mehr Zeit",
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
-      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
-      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+      "expiredQuestion": "Abgelaufen {time} · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Abgelaufen {time} · Anton hat ohne die Änderung weitergemacht"
     },
     "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
     "plan": {
@@ -462,6 +462,7 @@
       "restart": "{agent} läuft mit {running} {runningUltracode, select, on {und mit Ultracode} other {und ohne Ultracode}}. Genehmigen startet ihn in derselben Unterhaltung mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu.",
       "restartNote": "Genehmigen startet {agent} mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu",
       "picksUnavailable": "Die Auswahl für den Build ließ sich nicht anwenden, daher ist der Plan nicht genehmigt. Versuchen Sie es erneut.",
+      "estimate": "Schätzung: {text}",
       "input": "Ihre Ergänzung (optional)",
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
       "openPlan": "Plan öffnen",
@@ -741,7 +742,7 @@
     },
     "continue": {
       "label": "{agent} fortsetzen",
-      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
       "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
@@ -879,6 +880,10 @@
     "showError": "Fehler anzeigen",
     "hideError": "Fehler ausblenden",
     "checks": {
+      "factory_plugin_disabled": "Die Projektfähigkeiten sind deaktiviert. {agent} startet nur mit den Fähigkeiten von Claude Code.",
+      "codexSkillsNeedRepository": "Fügen Sie diesem Projekt ein Repository hinzu",
+      "codexSkillsNeedRepositoryBody": "{agent} benötigt ein Repository für die Codex-Fähigkeiten.",
+      "codexSkillsNoRepository": "{agent} startet ohne die Projektfähigkeiten, weil dieses Projekt kein Repository hat.",
       "cli_missing": "Claude Code ist auf diesem Computer nicht installiert",
       "cliMissingBody": "Installieren Sie Claude Code und versuchen Sie es dann erneut. „Starten“ bleibt aus, bis Cowork es im PATH Ihrer Shell findet.",
       "codex_missing": "Die Codex-CLI ist auf diesem Computer nicht installiert",
@@ -944,7 +949,9 @@
       "go_not_found": "Cowork hat für diese Frage keinen Start gespeichert.",
       "go_used": "Dieser Start hat {agent} bereits gestartet.",
       "go_auto_skips_asks": "Auto kann Claude über MindsHub erst starten, wenn Cowork bestätigen kann, dass die Projekteinstellungen Rückfragen im Posteingang erlauben.",
+      "goAutoSkipsAsksAnton": "Auto kann {agent} über Anton erst starten, wenn die Schreibfreigabe von Anton jeden Schreibvorgang für eine Karte im Posteingang zurückhält.",
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
+      "goAutoOwnLoginAnton": "Auto startet keinen Agenten auf Anton mit Ihrem eigenen Anbieterschlüssel. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
       "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
@@ -978,13 +985,14 @@
       "branch_missing": "Cowork hat den Branch des Arbeitselements vor diesem Start nicht angelegt",
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
+      "own_login_changed": "seine Laufzeitumgebung läuft jetzt mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel, und dort startet Auto keinen Agenten. Starten Sie ihn selbst",
       "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Starten Sie erneut, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
     },
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitRight": "Nach rechts teilen",
+    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -1082,7 +1090,7 @@
       "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
       "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
       "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
-      "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
+      "stopped_wrote_note": "Gestoppt {time} · hat seine Notiz geschrieben",
       "stopped_no_note": "Gestoppt, keine Notiz"
     },
     "wrapUpCauses": {
@@ -1291,7 +1299,7 @@
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "waitsOnYou": "Koordinator wartet auf Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
-    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "restartBody": "Er hat angehalten ({time}) und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
@@ -1595,6 +1603,9 @@
     "codexFullAccess": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm. Seine Linear- und GitHub-Tools laufen ohne Anfrage, und Codex verweigert {push} und Schreibvorgänge von {gh}.",
     "engineSkipsAsks": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm. Seine Befehle {gh} und {push} laufen ohne Anfrage.",
     "engineReviewer": "Stattdessen erlaubt oder verweigert der Prüfagent von Codex jede Anfrage.",
+    "antonApprovalOff": "Die Schreibfreigabe von Anton ({approval}) ist aus, daher laufen die Schreibvorgänge dieses Agenten ohne Karte im Posteingang, und Auto startet ihn nicht.",
+    "antonApprovalUnchecked": "Die Schreibfreigabe von Anton lässt einige Schreibvorgänge, die sie nicht prüfen kann, ohne Karte laufen ({unchecked} ist nicht {all}), daher startet Auto diesen Agenten nicht.",
+    "antonApprovalUnread": "Cowork kann die Schreibfreigabe von Anton nicht lesen, daher startet Auto diesen Agenten nicht.",
     "untrusted": "Codex unterstützt {setting} nicht mehr und startet damit nicht. Entfernen Sie es aus {file}.",
     "untrustedSystem": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Legen Sie {key} in {userFile} fest, das Vorrang vor dieser Datei hat.",
     "untrustedManaged": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Nur ein Administrator kann diese Datei ändern.",
@@ -1615,8 +1626,6 @@
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",
     "details": "Details",
-    "showDetails": "Details einblenden",
-    "hideDetails": "Details ausblenden",
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",

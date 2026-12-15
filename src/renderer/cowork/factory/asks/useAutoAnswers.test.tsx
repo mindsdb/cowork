@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTO_DECLINED, type FactorySkillPreview } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
@@ -8,8 +9,8 @@ import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
 import { askProjectionKey, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
-import { AUTO_LOCAL_TRIES, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
-import { AnswerNotSent, AskAnswerRefused } from './useFactoryAsks';
+import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
+import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
 const host = vi.hoisted(() => ({ previewWorktree: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn() }));
 const { previewWorktree } = host;
@@ -18,13 +19,41 @@ vi.mock('../../../platform/host', async importActual => ({
   factoryLaunch: host,
 }));
 vi.mock('../../../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
+/* The Project the card's repository check reads (HostedStartComposer). */
+const fetchProject = vi.hoisted(() => vi.fn());
+vi.mock('../../code/api', async importActual => ({
+  ...await importActual<typeof import('../../code/api')>(),
+  codingApi: { project: fetchProject },
+  projectResources: (project: { resources: unknown[] }) => project.resources,
+}));
 
-/* The checks the card's Start reads are clear unless a test says otherwise. */
+/* Whether the sidecar serves skill dependencies, and the skill preview the
+   card's Start reads where it does (skillDependencies). */
+const skills = vi.hoisted(() => ({ served: vi.fn(), preview: vi.fn() }));
+vi.mock('../skills/skillDependencies', async importActual => ({
+  ...await importActual<typeof import('../skills/skillDependencies')>(),
+  skillDependenciesServed: skills.served,
+  readSkillPreview: skills.preview,
+}));
+
+/* A Project whose one repository has a checkout here, and one whose
+   repository needs a clone. */
+const CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', local_path: '/work/app', default_branch: 'main' }] };
+const NOT_CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', local_path: null, default_branch: 'main' }] };
+
+/* A skill preview with nothing to hold a Start. */
+const CLEAR_SKILLS: FactorySkillPreview = { roots: ['feature'], skills: [], warnings: [], refusal: null };
+
+/* The repositories and the checks the card's Start reads are ready and clear,
+   and the sidecar serves no skill dependencies, unless a test says otherwise. */
 beforeEach(() => {
+  fetchProject.mockResolvedValue(CLONED);
   host.preflight.mockResolvedValue([]);
   host.projectChecks.mockResolvedValue([]);
+  skills.served.mockResolvedValue(false);
+  skills.preview.mockResolvedValue(CLEAR_SKILLS);
 });
-afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); });
+afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); vi.useRealTimers(); });
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const HOLDER = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -153,6 +182,35 @@ describe("Auto's answers, through the click path", () => {
     expect(previewWorktree).not.toHaveBeenCalled();
   });
 
+  /* The card's Start stays off until the user clones the repository
+     (CloneRepositoryNotice), so Auto's waits on the user's own Start. A
+     Project read that failed is this window's own, which a later try may
+     read. */
+  it.each([
+    ['ready', async () => CLONED, 'sent'],
+    ['in need of a clone', async () => NOT_CLONED, 'waits'],
+    ["a Project that can't be read", async () => { throw new Error('Project read failed'); }, 'unsendable'],
+  ] as const)("reads the repositories the card's Start reads, and sends a Start only while they are ready: %s", async (_case, read, outcome) => {
+    fetchProject.mockImplementation(read);
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe(outcome);
+    expect(fetchProject).toHaveBeenCalledExactlyOnceWith('p1');
+    expect(send.answer).toHaveBeenCalledTimes(outcome === 'sent' ? 1 : 0);
+    expect(host.preflight).toHaveBeenCalledTimes(outcome === 'sent' ? 1 : 0);
+  });
+
+  it("reads only the repositories the opening selected, and none for an opening that selected none", async () => {
+    fetchProject.mockResolvedValue({ resources: [...CLONED.resources, { ...NOT_CLONED.resources[0], id: 'r2' }] });
+    previewWorktree.mockResolvedValue(preview(null));
+    const selected = (repositories: { resource_id: string; base_branch: string | null }[]) => nextAgent({ proposal: { ...proposal, repositories } });
+    await expect(sendAutoAnswer(selected([{ resource_id: 'r1', base_branch: null }]), { decision: 'start' }, deps())).resolves.toBe('sent');
+    await expect(sendAutoAnswer(selected([{ resource_id: 'r2', base_branch: null }]), { decision: 'start' }, deps())).resolves.toBe('waits');
+    fetchProject.mockClear();
+    await expect(sendAutoAnswer(selected([]), { decision: 'start' }, deps())).resolves.toBe('sent');
+    expect(fetchProject).not.toHaveBeenCalled();
+  });
+
   it("sends no Start whose checks can't be read", async () => {
     host.preflight.mockRejectedValue(new Error('no handler'));
     const send = deps();
@@ -224,6 +282,69 @@ describe("Auto's answers, through the click path", () => {
   });
 });
 
+describe("Auto's Start on a sidecar that serves skill dependencies, as the card's Start reads them", () => {
+  beforeEach(() => { skills.served.mockResolvedValue(true); });
+
+  /* The card's checks read the harness, the checkouts and the launch mode
+     of the start (startCheckContext), and its Start reads the skill preview. */
+  const SKILL_CONTEXT = {
+    projectId: 'p1', flowAgent: 'build', harness: 'claude_code', checkouts: [{ path: '/work/app', baseRef: null, includeCopy: false }],
+    hasSkillRepository: false, launchMode: 'mindshub', skillDependencies: true,
+  } as const;
+
+  it("reads the skill preview and runs the project checks with the card's skill context", async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(skills.preview).toHaveBeenCalledExactlyOnceWith('p1', 'feature', 'build', 'claude_code');
+    expect(host.projectChecks.mock.calls).toEqual([[SKILL_CONTEXT]]);
+    expect(sent(vi.mocked(send.answer))[0].shownChecks).toEqual({ checkContext: SKILL_CONTEXT, hostedProjectId: 'p1' });
+  });
+
+  it("runs a Codex tab's project checks too, with its harness and a selected repository's remote identity", async () => {
+    fetchProject.mockResolvedValue({ resources: [{ ...CLONED.resources[0], repository: 'acme/app' }] });
+    const tab = nextAgent({
+      proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'medium', ultracode: false },
+    });
+    previewWorktree.mockResolvedValue(preview(null));
+    await expect(sendAutoAnswer(tab, { decision: 'start' }, deps())).resolves.toBe('sent');
+    expect(skills.preview).toHaveBeenCalledExactlyOnceWith('p1', 'pr_review', 'review', 'codex_tab');
+    expect(host.projectChecks.mock.calls).toEqual([[{ projectId: 'p1', flowAgent: 'review', harness: 'codex_tab',
+      checkouts: [{ path: '/work/app', baseRef: 'main', includeCopy: true }], hasSkillRepository: true, skillDependencies: true }]]);
+  });
+
+  it.each([
+    ['a missing skill', { ...CLEAR_SKILLS, refusal: { code: 'skill_missing', name: 'helper', chain: ['feature', 'helper'] } }],
+    ['a skill that requires itself', { ...CLEAR_SKILLS, refusal: { code: 'skill_cycle', name: 'feature', chain: ['feature', 'helper', 'feature'] } }],
+    ['a warning the user starts past', { ...CLEAR_SKILLS, warnings: [{ code: 'skill_depth', name: 'helper', parent: 'feature' }] }],
+  ] as const)('sends no Start while the skill preview holds %s, on every harness', async (_case, held) => {
+    skills.preview.mockResolvedValue(held);
+    const anton = nextAgent({
+      proposal: { ...proposal, flow_agent: 'answer', work_kind: 'general', harness: 'anton', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+    for (const row of [nextAgent(), anton]) {
+      const send = deps();
+      await expect(sendAutoAnswer(row, { decision: 'start' }, send)).resolves.toBe('unsendable');
+      expect(send.answer).not.toHaveBeenCalled();
+    }
+    expect(skills.preview.mock.calls.map(([, , , harness]) => harness)).toEqual(['claude_code', 'anton']);
+    expect(previewWorktree).not.toHaveBeenCalled();
+  });
+
+  it('starts past a disabled skill, which the card shows but starts past too', async () => {
+    skills.preview.mockResolvedValue({ ...CLEAR_SKILLS, warnings: [{ code: 'skill_disabled', name: 'helper', parent: null }] });
+    previewWorktree.mockResolvedValue(preview(null));
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, deps())).resolves.toBe('sent');
+  });
+
+  it("sends no Start whose skill preview can't be read", async () => {
+    skills.preview.mockRejectedValue(new Error('404'));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('unsendable');
+    expect(send.answer).not.toHaveBeenCalled();
+  });
+});
+
 describe("what Auto does with its Start's launch, as the card's own Start does", () => {
   const started: LaunchResult = { ok: true, agent: { sessionId: 's1', name: 'build-1', workItemId: WORK_ITEM, flowAgent: 'build', cliVersion: '2.1.340',
     model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null } };
@@ -263,6 +384,28 @@ describe("what Auto does with its Start's launch, as the card's own Start does",
     const { outcome, row, kept } = await start(cause);
     expect(outcome).toBe(expected);
     expect(kept).toEqual({ ask: row, failed: true });
+  });
+
+  /* The sidecar recorded no go of Auto's Start, so the ask waits on the
+     user's own Start, as in Manual, and no saved go's card shows for it. */
+  it.each([
+    ['refused its answer with 409 auto_declined', new StartAnswerRefused(409, AUTO_DECLINED)],
+    ["refused its answer with 409 ask_closed, as after the user's own Start", new StartAnswerRefused(409, 'ask_closed')],
+    ['refused with 409 go_changed, as a go that no longer held', new StartGoChanged()],
+  ] as const)('keeps nothing for a Start whose answer the sidecar %s, and sends it no more', async (_case, cause) => {
+    const starts = keeper();
+    const { outcome, kept } = await start(cause, starts);
+    expect(outcome).toBe('refused');
+    expect(kept).toBeUndefined();
+    expect(starts.kept().size).toBe(0);
+  });
+
+  it.each(['auto_declined', 'ask_changed'] as const)("keeps nothing for a Start whose answer the branch route refused with %s", async (reason) => {
+    const starts = keeper();
+    const { outcome, kept } = await start({ ok: false, refusal: { code: 'start_answer_refused', reason } }, starts);
+    expect(outcome).toBe('refused');
+    expect(kept).toBeUndefined();
+    expect(starts.kept().size).toBe(0);
   });
 
   it("shows the checks a Codex tab's spawn refused on the ask's cards", async () => {
@@ -331,54 +474,138 @@ describe("the window's Auto sender", () => {
     expect(answer).toHaveBeenCalledOnce();
   });
 
+  /* Under fake timers: lets the hook's promises, renders and effects run,
+     with `ms` passing first. */
+  const pass = async (ms = 0) => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  };
+  const rerenders = async (view: { rerender: (props: { asks: FactoryAsk[] }) => void }, row: FactoryAsk) => {
+    for (let render = 0; render < 5; render += 1) {
+      view.rerender({ asks: [{ ...row }] });
+      await pass();
+    }
+  };
+
   it.each([
     ['the store changed', new AnswerNotSent('Factory store changed')],
     ['the window is reconnecting', new AnswerNotSent('Factory is reconnecting')],
     ['a Start of the ask already runs', new AnswerNotSent('Launch already in progress')],
-  ])('tries again at a later live render when %s, and sends once the path takes it', async (_case, cause) => {
+  ])('tries again on its timer when %s, with no render, and sends once the path takes it', async (_case, cause) => {
+    vi.useFakeTimers();
     const answer = vi.fn<AnswerPath>().mockRejectedValueOnce(cause).mockResolvedValue(undefined);
-    const view = renderHook(({ asks, live }) => useAutoAnswers(asks, answer, live), { initialProps: { asks: [signOff], live: true } });
-    await settle();
+    const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [signOff] } });
+    await pass();
     expect(answer).toHaveBeenCalledOnce();
-    /* No render that isn't live tries. */
-    view.rerender({ asks: [{ ...signOff }], live: false });
-    await settle();
+    /* Renders before the timer send nothing. */
+    await rerenders(view, signOff);
+    await pass(AUTO_LOCAL_RETRY_MS[0] - 1);
     expect(answer).toHaveBeenCalledOnce();
-    view.rerender({ asks: [{ ...signOff }], live: true });
-    await settle();
+    /* The timer sends with no render from outside. */
+    await pass(1);
     expect(answer).toHaveBeenCalledTimes(2);
-    view.rerender({ asks: [{ ...signOff }], live: true });
-    await settle();
+    /* The path took it, so neither a timer nor a render sends again. */
+    await pass(AUTO_LOCAL_RETRY_MS[1] + AUTO_LOCAL_RETRY_MS[2]);
+    await rerenders(view, signOff);
     expect(answer).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up on an opening the window never got to send, after a fixed number of tries, and starts over for a new opening', async () => {
+  it('holds a try whose timer fired while the view was not live until the view is live again', async () => {
+    vi.useFakeTimers();
+    const answer = vi.fn<AnswerPath>().mockRejectedValueOnce(new AnswerNotSent('Factory is reconnecting')).mockResolvedValue(undefined);
+    const view = renderHook(({ live }) => useAutoAnswers([signOff], answer, live), { initialProps: { live: true } });
+    await pass();
+    view.rerender({ live: false });
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(answer).toHaveBeenCalledOnce();
+    view.rerender({ live: true });
+    await pass();
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries an opening it never got to send three times again, at about 5, 15 and 45 seconds, then leaves it to the user, and starts over for a new opening', async () => {
+    vi.useFakeTimers();
+    expect(AUTO_LOCAL_RETRY_MS).toEqual([5_000, 15_000, 45_000]);
     const answer = vi.fn<AnswerPath>(async () => { throw new AnswerNotSent('Factory is reconnecting'); });
     const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [signOff] } });
-    for (let render = 0; render < AUTO_LOCAL_TRIES + 2; render += 1) {
-      await settle();
-      view.rerender({ asks: [{ ...signOff }] });
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+    for (const [index, delay] of AUTO_LOCAL_RETRY_MS.entries()) {
+      await rerenders(view, signOff);
+      await pass(delay - 1);
+      expect(answer).toHaveBeenCalledTimes(1 + index);
+      await pass(1);
+      expect(answer).toHaveBeenCalledTimes(2 + index);
     }
-    await settle();
-    expect(answer).toHaveBeenCalledTimes(AUTO_LOCAL_TRIES);
+    /* The cap holds, across time and renders. */
+    await pass(10 * 60_000);
+    await rerenders(view, signOff);
+    expect(answer).toHaveBeenCalledTimes(1 + AUTO_LOCAL_RETRY_MS.length);
+    /* A newer opening of the ask has its own tries. */
     view.rerender({ asks: [{ ...signOff, opened_seq: 5 }] });
-    await settle();
-    expect(answer).toHaveBeenCalledTimes(AUTO_LOCAL_TRIES + 1);
+    await pass();
+    expect(answer).toHaveBeenCalledTimes(2 + AUTO_LOCAL_RETRY_MS.length);
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(answer).toHaveBeenCalledTimes(3 + AUTO_LOCAL_RETRY_MS.length);
+    expect(answer.mock.calls.at(-1)?.[1]).toEqual({ decision: 'sign_off', opened_seq: 5, by_auto: true });
   });
 
-  it("reads a Start's folder again at a later render after the preview couldn't read it, at most the same number of times", async () => {
+  it("reads a Start's folder again on its timer after the preview couldn't read it, at most the same number of times", async () => {
+    vi.useFakeTimers();
     previewWorktree.mockResolvedValue({ kind: 'unreachable' });
     const answer = vi.fn<AnswerPath>(async () => undefined);
-    const start = ask('next', { kind: 'next_agent', work_item_id: WORK_ITEM, opened_seq: 12, proposal, auto: { decision: 'start' },
-      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } });
+    const start = nextAgent();
     const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [start] } });
-    for (let render = 0; render < AUTO_LOCAL_TRIES + 2; render += 1) {
-      await settle();
-      view.rerender({ asks: [{ ...start }] });
-    }
-    await settle();
-    expect(previewWorktree).toHaveBeenCalledTimes(AUTO_LOCAL_TRIES);
+    await pass();
+    expect(previewWorktree).toHaveBeenCalledOnce();
+    await rerenders(view, start);
+    expect(previewWorktree).toHaveBeenCalledOnce();
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    await pass(10 * 60_000);
+    await rerenders(view, start);
+    expect(previewWorktree).toHaveBeenCalledTimes(1 + AUTO_LOCAL_RETRY_MS.length);
     expect(answer).not.toHaveBeenCalled();
+  });
+
+  /* Only the user's clone readies a repository, which the card's Start waits
+     on, so Auto spends no try on it and its timer reads nothing. A Project
+     read that failed may answer later, so the timer reads it again, within
+     the same tries as any other Start this window couldn't make. */
+  it.each([
+    ['needs a clone, and waits on the user with no try again', async () => NOT_CLONED, 1],
+    ["can't be read, and reads it again on its timer, at most the same number of times",
+      async () => { throw new Error('Project read failed'); }, 1 + AUTO_LOCAL_RETRY_MS.length],
+  ] as const)('leaves a Start whose Project %s', async (_case, read, reads) => {
+    vi.useFakeTimers();
+    fetchProject.mockImplementation(read);
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    const start = nextAgent();
+    const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [start] } });
+    await pass();
+    expect(fetchProject).toHaveBeenCalledOnce();
+    /* No render reads it again. */
+    await rerenders(view, start);
+    expect(fetchProject).toHaveBeenCalledOnce();
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    await pass(10 * 60_000);
+    await rerenders(view, start);
+    expect(fetchProject).toHaveBeenCalledTimes(reads);
+    expect(previewWorktree).not.toHaveBeenCalled();
+    expect(answer).not.toHaveBeenCalled();
+    expect(view.result.current.kept.size).toBe(0);
+  });
+
+  it('sends the Start once a later read of its Project answers', async () => {
+    vi.useFakeTimers();
+    fetchProject.mockRejectedValueOnce(new Error('Project read failed'));
+    previewWorktree.mockResolvedValue(preview(null));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([nextAgent()], answer, true));
+    await pass();
+    expect(answer).not.toHaveBeenCalled();
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(fetchProject).toHaveBeenCalledTimes(2);
+    expect(answer).toHaveBeenCalledOnce();
   });
 
   it('sends one try at a time for an opening', async () => {

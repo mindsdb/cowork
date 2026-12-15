@@ -1,8 +1,9 @@
 import { useId, useRef, useState, type RefObject } from 'react';
-import { useTranslation } from '../../../lib/i18n';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
+import { dateTitle } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { StaleBar } from '../StaleBar';
 import { refusedFileState, restoreVersion, type PageFileState } from './pages';
@@ -110,7 +111,7 @@ export function VersionHistory({
             const row = <>
               <span className="flex items-baseline justify-between gap-2 text-[13px] text-ink">
                 <span>{t('history.version', { version: version.version })}</span>
-                <time dateTime={version.created_at} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
+                <time dateTime={version.created_at} title={dateTitle(version.created_at, currentLocale())} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
               </span>
               <span className="break-words text-xs text-ink-3">{labels.byline(version)}</span>
             </>;

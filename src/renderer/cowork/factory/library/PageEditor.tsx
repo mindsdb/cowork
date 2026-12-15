@@ -1,24 +1,25 @@
 import {
   Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
-  type Ref,
+  type Ref, type RefObject,
 } from 'react';
 import type { Extension } from '@codemirror/state';
 import { currentLocale, sharedTranslator, useTranslation } from '../../../lib/i18n';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
-import type { MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
+import type { MarkdownEditorHandle, ReadingBand } from '../../components/markdown/MarkdownEditor';
 import type { SpecialCharacterName } from '../../components/markdown/markdownEditorSpecialChars';
 import {
-  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, type EditorText,
+  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, type EditorText, type LineSeparator,
 } from '../../components/markdown/markdownEditorText';
-import { dayLabel } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { DraftDiff } from './DraftDiff';
 import { EditNotice } from './EditNotice';
 import { mergeBase, wholeTextClash } from './mergeBase';
 import { NewerVersionBar } from './NewerVersionBar';
 import { reportClosingSaveFailure } from './closingSaveFailures';
+import { currentHeading, markdownHeadings, sameHeadings, type MarkdownHeading } from './markdownHeadings';
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
 import { setViewEditMark, type PageEditMark } from './pageEditMarks';
 import { setViewEditSave } from './pageEditSaves';
@@ -55,6 +56,23 @@ export interface PageEditView {
   baseVersion: number;
   /* Saves the draft, and answers what the save left. */
   save: () => Promise<SaveOutcome>;
+  /* The outline of the editor's text, for the page's "On this page" beside
+     the editor. Null while a draft the window holds is checked, and while a
+     diff or the clash view shows in the editor's place. */
+  outline: PageEditOutline | null;
+}
+
+/* The outline of the text in the editor. */
+export interface PageEditOutline {
+  /* The headings of the editor's text as it stands, top to bottom. */
+  headings: readonly MarkdownHeading[];
+  /* The line of the heading the editor's reading band is in, or null for a
+     text with no heading. */
+  current: number | null;
+  /* Puts the editor's caret at the start of a heading's line, scrolls that
+     line to the editor's top and focuses the editor. The heading stays
+     current until the reading band moves. */
+  reveal: (line: number) => void;
 }
 
 /* What the page asks of its edit session. */
@@ -345,6 +363,92 @@ function usePageImagePaste(
   return extensions;
 }
 
+/* The outline of one of the editor's documents, which its Opening's docKey names. */
+interface DocumentOutline {
+  docKey: number;
+  headings: readonly MarkdownHeading[];
+  /* The current heading's line, or null for a text with no heading. */
+  current: number | null;
+}
+
+/* A heading the outline revealed. It stays current while the editor's
+   reading band stays where the reveal left it, `band`, which is null until
+   the editor reports it. */
+interface RevealedHeading {
+  line: number;
+  band: ReadingBand | null;
+}
+
+/* A band of one line: a document's band at its opening line, until its editor reports one. */
+function lineBand(line: number): ReadingBand {
+  return { top: line, end: line };
+}
+
+function sameBand(one: ReadingBand, other: ReadingBand): boolean {
+  return one.top === other.top && one.end === other.end;
+}
+
+function outlineOf(docKey: number, file: EditorText, band: ReadingBand): DocumentOutline {
+  const headings = markdownHeadings(file.text, file.separator);
+  return { docKey, headings, current: currentHeading(headings, band)?.line ?? null };
+}
+
+function withCurrent(outline: DocumentOutline, current: number | null): DocumentOutline {
+  return current === outline.current ? outline : { ...outline, current };
+}
+
+/*
+ * The outline of the editor's document. A new document starts over from its
+ * own text, at the line it opens at. Each change of the text reads the
+ * headings again, and the reading band the editor reports picks the current
+ * heading by Read's rule (currentHeading). A heading the outline revealed
+ * stays current until the band moves from where the reveal left it, as Read
+ * keeps a heading it jumped to current: a page's last sections can't scroll
+ * up to the editor's top, so the band alone would name an earlier heading.
+ * A change that moves no heading, and a band that keeps the current heading,
+ * leave the state as it was, so typing in a paragraph or scrolling inside a
+ * section draws nothing new.
+ */
+function useDocumentOutline(
+  docKey: number, file: EditorText, initialLine: number | undefined, editor: RefObject<MarkdownEditorHandle | null>,
+) {
+  const band = useRef(lineBand(initialLine ?? 1));
+  const revealed = useRef<RevealedHeading | null>(null);
+  const [outline, setOutline] = useState(() => outlineOf(docKey, file, lineBand(initialLine ?? 1)));
+  if (outline.docKey !== docKey) setOutline(outlineOf(docKey, file, lineBand(1)));
+
+  /* Reads the headings of the editor's text after a change. A revealed
+     heading that the change moved off its line is no longer kept current. */
+  const readText = useCallback((text: string, separator: LineSeparator) => {
+    const headings = markdownHeadings(text, separator);
+    const kept = revealed.current;
+    if (kept && !headings.some(heading => heading.line === kept.line)) revealed.current = null;
+    const current = revealed.current?.line ?? currentHeading(headings, band.current)?.line ?? null;
+    setOutline(shown => (sameHeadings(shown.headings, headings) ? shown : { ...shown, headings, current }));
+  }, []);
+
+  const readBand = useCallback((next: ReadingBand) => {
+    band.current = next;
+    const kept = revealed.current;
+    if (kept) {
+      if (kept.band === null || sameBand(kept.band, next)) {
+        revealed.current = { line: kept.line, band: next };
+        return;
+      }
+      revealed.current = null;
+    }
+    setOutline(shown => withCurrent(shown, currentHeading(shown.headings, next)?.line ?? null));
+  }, []);
+
+  const reveal = useCallback((line: number) => {
+    revealed.current = { line, band: null };
+    setOutline(shown => withCurrent(shown, line));
+    editor.current?.revealLine(line);
+  }, [editor]);
+
+  return { headings: outline.headings, current: outline.current, readText, readBand, reveal };
+}
+
 /*
  * One edit of one page. It opens the page's draft when the window holds one,
  * else the page's text, saves the draft as usePageSave does, and offers the
@@ -383,6 +487,7 @@ export function PageEditSession({
      merge read as its base. */
   const baseBody = useRef<StoredBody | null>({ version: opened.version, body: opened.body_markdown });
   const editor = useRef<MarkdownEditorHandle>(null);
+  const documentOutline = useDocumentOutline(opening.docKey, file, initialLine, editor);
   const showDiffButton = useRef<HTMLButtonElement>(null);
   const raceDiffButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -630,6 +735,7 @@ export function PageEditSession({
 
   function changed(text: string) {
     textRef.current = text;
+    documentOutline.readText(text, file.separator);
     /* The raced line names the last save, so the next change ends it. */
     if (race) clearRace();
     if (!keepRestored()) noteChange();
@@ -824,9 +930,12 @@ export function PageEditSession({
      line once, when it first shows. */
   const notices: StatusLine[] = [];
   if (isOpen && opening.restoredAt !== null) {
+    const restoredAt = new Date(opening.restoredAt).toISOString();
     notices.push({ key: 'restored', line: <EditNotice tone="neutral"
       actions={<Button size="sm" onClick={discard}>{t('edit.discard')}</Button>}>
-      {t('edit.restored', { time: dayLabel(new Date(opening.restoredAt).toISOString(), now, currentLocale()) })}
+      <span title={dateTitle(restoredAt, currentLocale())}>
+        {t('edit.restored', { time: dayLabel(restoredAt, now, currentLocale()) })}
+      </span>
     </EditNotice> });
   }
   if (isOpen && newer) {
@@ -856,7 +965,7 @@ export function PageEditSession({
         {/* Only the first document opens at the reader's line. A version or
             a merge that opens a new one starts at its top. */}
         <MarkdownEditor ref={editor} docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
-          initialLine={opening.docKey === 0 ? initialLine : undefined}
+          initialLine={opening.docKey === 0 ? initialLine : undefined} onReadingBand={documentOutline.readBand}
           separator={opening.file.separator} onChange={changed} onSave={() => save()}
           ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
           focusOnOpen={focusOnOpen} extensions={pasteExtensions} className="min-h-0 flex-1" />
@@ -872,5 +981,11 @@ export function PageEditSession({
     </div>}
   </>;
 
-  return children({ statusText, notices, body: editorBody, afterBody, baseVersion, save });
+  /* The outline reads the document's own text, so it shows while the
+     editor's code still loads, and the editor's box keeps its width from the
+     first paint. A heading pressed before the editor shows reveals nothing. */
+  const outline: PageEditOutline | null = isOpen && body.kind === 'editor'
+    ? { headings: documentOutline.headings, current: documentOutline.current, reveal: documentOutline.reveal } : null;
+
+  return children({ statusText, notices, body: editorBody, afterBody, baseVersion, save, outline });
 }

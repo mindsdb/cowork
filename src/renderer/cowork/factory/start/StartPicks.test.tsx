@@ -555,7 +555,7 @@ describe('the Suggested tag', () => {
     expect(effortPill()).toHaveTextContent(/^High$/);
   });
 
-  it('draws its look from the accent token', () => {
+  it('draws its border from the accent token and its text in the Ultracode ink', () => {
     render(<StartPicks {...composerProps} pick={start} suggested={suggested} models={claudeModels} modelMeta={claudeMeta} />);
     const css = readFileSync(join(__dirname, 'start-box.css'), 'utf8');
     const style = document.createElement('style');
@@ -568,10 +568,11 @@ describe('the Suggested tag', () => {
     expect(computed.padding).toBe('0px 5px');
     style.remove();
     /* jsdom drops a color-mix() value, so the colors are read from the one
-       rule that styles the tag. */
+       rule that styles the tag. Its text is the Ultracode ink, the boards'
+       #67E8F9 in Normal Dark (nextAgentLook.test.tsx). */
     const rules = css.match(/[^}]*\.factory-start__suggested[^{]*\{[^}]*\}/g) ?? [];
     expect(rules).toHaveLength(1);
-    expect(rules[0]).toContain('color: color-mix(in srgb, var(--accent) 68%, #fff);');
+    expect(rules[0]).toContain('color: var(--factory-ultracode-ink);');
     expect(rules[0]).toContain('border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);');
   });
 

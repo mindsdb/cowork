@@ -40,6 +40,40 @@ const agentPage = (ask: FactoryAsk = plan, props: Partial<FactoryAskCardsProps> 
 
 afterEach(() => { vi.clearAllMocks(); });
 
+describe('the estimate on a plan ask', () => {
+  const initial = '2 to 4 h of build after the go';
+  const revised = '3 to 6 h of build after the go';
+
+  it('refreshes the full and folded Claude plan and removes its line when the estimate is absent', () => {
+    const view = agentPage({ ...plan, estimate_text: initial });
+    expect(screen.getByText('Estimate: ' + initial)).toBeVisible();
+    view.rerender(cards([{ ...plan, estimate_text: revised }], { inAgentView: true }));
+    expect(screen.queryByText('Estimate: ' + initial)).toBeNull();
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
+    expect(screen.getByText('Estimate: ' + revised)).toBeVisible();
+    view.rerender(cards([plan], { inAgentView: true }));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+  });
+
+  it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)('shows the estimate on the %s row and in Details', async harness => {
+    const card: FactoryAsk = harness === 'claude_code' ? plan : { ...plan, source: 'sidecar', harness,
+      summary: 'Retry the sync job', handoff: { kind: 'plan', flow_agent: 'build', report_written: true } };
+    render(cards([{ ...card, estimate_text: revised }], { layout: 'rows' }));
+    const estimate = 'Estimate: ' + revised;
+    expect(within(askRow(/^Plan /)).getByText(estimate)).toBeVisible();
+    expect((await openDetails()).getByText(estimate)).toBeVisible();
+  });
+
+  it('keeps the plan estimate when only the tab can answer, and hides it on secret and unrelated asks', () => {
+    const view = agentPage({ ...plan, answerable_in: ['tab'], estimate_text: revised });
+    expect(screen.getByText('Estimate: ' + revised)).toBeVisible();
+    view.rerender(cards([{ ...plan, secret: true, estimate_text: revised }]));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+    view.rerender(cards([{ ...question, estimate_text: revised }]));
+    expect(screen.queryByText(/^Estimate:/)).toBeNull();
+  });
+});
+
 describe("a Claude Code agent's own plan", () => {
   it('names its buttons and heading by the agent that asks, with Review asking for a fix plan at its Fix plan step', () => {
     const view = agentPage();
@@ -622,6 +656,35 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByText(RESTART_HIGH)).toBeVisible();
     /* The rows take the place of the one line. */
     expect(screen.queryByText(/^Effort for the build:/)).toBeNull();
+  });
+
+  /* Debug's plan and Review's Fix plan carry plan_picks as Build's does: the
+     card shows the same two rows, under each agent's own heading and Approve
+     button, and sends them as the restart. */
+  const FIXERS = [
+    ["Debug's plan", row('debug'), 'Approve Debug’s plan?', 'Debug'],
+    ["Review's Fix plan", row('review', 'xhigh', 'fix_plan'), 'Approve Review’s fix plan?', 'Review'],
+  ] as const;
+  it.each(FIXERS)('shows the rows on %s, under its own Approve button, and sends them as the restart', async (_plan, agent, heading, name) => {
+    agentPage(suggestsHigh, { agentRow: () => agent });
+    expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    expect(ultracodeSwitch()).not.toBeChecked();
+    expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
+    expect(screen.getByText(`${name} runs at Xhigh with Ultracode on. Approve restarts it at High with Ultracode off, in the same conversation.`))
+      .toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Approve build plan' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
+  });
+
+  it.each(FIXERS)('shows no rows on %s that carries no plan_picks, and Approve sends no restart', async (_plan, agent) => {
+    agentPage(plan, { agentRow: () => agent });
+    expect(screen.queryByRole('button', { name: 'Effort for the build' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Ultracode for the build' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
   });
 
   it('opens on what the agent runs at where the plan suggests nothing, with no tag and no restart line', () => {

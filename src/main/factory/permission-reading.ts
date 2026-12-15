@@ -235,26 +235,28 @@ function sharedSettingsSource(workingFolder: string, baseRef: string, sources: P
   };
 }
 
-async function readClaudePermissionReading(request: PermissionReadRequest, sources: PermissionReadingSources): Promise<ClaudePermissionReading> {
+export async function readAskClaudeKeys(request: Pick<PermissionReadRequest, 'workingFolder' | 'baseRef'>, sources: PermissionReadingSources) {
   const { workingFolder, baseRef } = request;
   const locations = claudeConfigLocations(sources.env, sources.homeDir);
   const mainCheckoutRoot = workingFolder === null ? null : await sources.mainCheckoutRoot(workingFolder, sources.env);
   const sharedSettings = workingFolder !== null && typeof baseRef === 'string'
     ? sharedSettingsSource(workingFolder, baseRef, sources)
     : undefined;
-  const [keys, claudeVersion] = await Promise.all([
-    readClaudeSettingsKeys({
-      home: locations.home,
-      configDir: locations.configDir,
-      workingFolder,
-      mainCheckoutRoot,
-      managedDir: sources.managedDir,
-      sharedSettings,
-      files: sources.files,
-    }),
-    sources.claudeVersion(sources.env),
-  ]);
-  return claudePermissionReading(keys, locations.configDir, claudeConfigDirFromEnv(sources.env) !== null, claudeVersion, sharedSettings?.label);
+  const keys = await readClaudeSettingsKeys({
+    home: locations.home,
+    configDir: locations.configDir,
+    workingFolder,
+    mainCheckoutRoot,
+    managedDir: sources.managedDir,
+    sharedSettings,
+    files: sources.files,
+  });
+  return { keys, configDir: locations.configDir, sharedLabel: sharedSettings?.label };
+}
+
+async function readClaudePermissionReading(request: PermissionReadRequest, sources: PermissionReadingSources): Promise<ClaudePermissionReading> {
+  const [read, claudeVersion] = await Promise.all([readAskClaudeKeys(request, sources), sources.claudeVersion(sources.env)]);
+  return claudePermissionReading(read.keys, read.configDir, claudeConfigDirFromEnv(sources.env) !== null, claudeVersion, read.sharedLabel);
 }
 
 export interface CodexLocations {

@@ -7,6 +7,7 @@ import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -14,11 +15,14 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
-   Build, as the D-NextMore board draws it, and Build hands off to Review, as
+   Build and suggests its picks, Opus 5.5 at Xhigh, as the D-NextMore board
+   draws it, and Build hands off to Review, as
    R7-Asks draws it. Open with `npm run dev:renderer` at
    /factory-next-agent-fixture.html; ?case=review shows Build to Review,
    ?case=launch Start work to Build on the sync job, R13-Launch's build side,
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
+   ?case=card draws the hand-off as the Inbox's card, the way D-NextMore
+   draws it, rather than as the work item page's row.
    ?case=rows gives the hand-off a Markdown summary, and ?case=five opens five
    permission asks on an agent, as the agent page lists them, so the rows
    scroll. ?layers puts the ask in the project auth on a Feature work item,
@@ -88,6 +92,7 @@ const ask = openAsk('handoff', {
     effort: review ? 'high' : 'xhigh', ultracode: false, proposed_by_session_id: null, proposed_by_name: null,
     start_line: review ? 'Review the retry change on the sync job, then save your findings with library_write.'
       : launch ? LAUNCH_LINE : BUILD_LINE,
+    ...(!review && !launch && { suggestion: { by: 'start_work' as const, pick: { harness: 'claude_code' as const, model: OPUS, effort: 'xhigh', ultracode: false } } }),
   },
 });
 
@@ -127,6 +132,7 @@ function Fixture() {
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
+    rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
     <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
@@ -134,4 +140,9 @@ function Fixture() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Fixture /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={MODELS} modelMeta={MODEL_META}
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+    <Fixture />
+  </FactoryProjectSettingsProvider>
+</StrictMode>);

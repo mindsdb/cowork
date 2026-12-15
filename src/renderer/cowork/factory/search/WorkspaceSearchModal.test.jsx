@@ -93,6 +93,8 @@ it('keeps dated, running, closed, combined, and snoozed work items identifiable'
     ['Running', 'Review · Fix plan · running'], ['To-do', 'To-do · added'], ['Done', 'Small fix · Done'],
     ['Combined', 'Small fix · Combined'], ['Dropped', 'Small fix · Dropped'], ['Reminded', 'Reminded later'],
   ]) expect(await screen.findByRole('option', { name: new RegExp(title + ' item') })).toHaveTextContent(subtitle);
+  expect(screen.getByRole('option', { name: /To-do item/ }))
+    .toHaveAttribute('title', expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/));
 });
 
 it.each(['¿Qué cambió?', '哪个测试？', 'أي اختبار؟'])('preserves question punctuation in %s', async title => {

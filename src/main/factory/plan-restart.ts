@@ -1,6 +1,6 @@
 import { diagnostic } from '../../shared/diagnostics';
 import type { HeldPlanGo } from '../../shared/factory-contract';
-import type { PlanRestartOutcome, PlanRestartRequest, ResumeResult } from '../../shared/factory-launch';
+import { planRestartEnded, type PlanRestartOutcome, type PlanRestartRequest, type ResumeResult } from '../../shared/factory-launch';
 
 /*
  * The start again of a Claude Code writer whose own plan was approved with
@@ -10,7 +10,7 @@ import type { PlanRestartOutcome, PlanRestartRequest, ResumeResult } from '../..
  * ask closed as answered with that held approval, the agent's row says
  * `plan_go_held` (cowork-server's cowork/factory/plan_picks.py). The sidecar
  * alone decides which agent starts again: the window reads the row and asks
- * here, once for each agent and launch (`request`), and desktop main:
+ * here for each agent and launch (`request`), and desktop main:
  *
  * 1. ends that launch's process with no ended card and resumes the agent's
  *    conversation (the launcher's restartAgent, the kill-then-resume path
@@ -35,6 +35,15 @@ export const HELD_GO_HOOK_WAIT_MS = 60_000;
 
 const LOGGER = 'main.factory.plan-restart';
 
+/* What the launcher's restart of an agent's launch did. `ended`: it ended
+   the launch's process before the relaunch, so no later restart of that
+   launch ends it again. False when it found no running process of that
+   launch, or Cowork was stopping its agents, and ended nothing. */
+export interface AgentRestart {
+  readonly ended: boolean;
+  readonly result: ResumeResult;
+}
+
 /* A relaunch whose answer carries a held approval of the agent's plan. */
 export interface HeldGoStart {
   readonly sessionId: string;
@@ -45,8 +54,9 @@ export interface HeldGoStart {
 export interface PlanRestartDeps {
   /* Ends the process of the agent's launch `launchSeq` with no ended card
      and resumes its conversation. It ends nothing and answers not_found
-     when this store runs no process of that launch. */
-  readonly restart: (sessionId: string, launchSeq: number) => Promise<ResumeResult>;
+     when this store runs no process of that launch. It throws only once it
+     began to end the process. */
+  readonly restart: (sessionId: string, launchSeq: number) => Promise<AgentRestart>;
   /* Types `text` as the user's prompt once the launch's hooks report ready,
      within HELD_GO_HOOK_WAIT_MS; true once Enter landed (agent-resume.ts). */
   readonly typeWhenReady: (sessionId: string, launchSeq: number, text: string) => Promise<boolean>;
@@ -69,35 +79,52 @@ function launchKey(sessionId: string, launchSeq: number): string {
 }
 
 export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
-  /* Each start again this run began, by agent and launch, with its outcome. */
+  /* Each start again this run began, by agent and launch, with its outcome:
+     while it runs, and after it once it ended the launch's process. */
   const restarts = new Map<string, Promise<PlanRestartOutcome>>();
   /* Each launch whose go's line this run typed, by agent and launch. */
   const typed = new Set<string>();
+  /* Each launch this run logged as not_found, by agent and launch. Every
+     window asks again for such a launch at each change of its row, and each
+     answer ends nothing, so the launch logs once. */
+  const loggedNotFound = new Set<string>();
 
   /* A restart that threw answers `unavailable`, so the outcome a second
-     request reads is never a rejection. */
+     request reads is never a rejection. The launcher throws only once it
+     began to end the process, so that outcome ended it. */
   async function restart({ sessionId, launchSeq }: PlanRestartRequest): Promise<PlanRestartOutcome> {
-    let result: ResumeResult;
+    let restarted: AgentRestart;
     try {
-      result = await deps.restart(sessionId, launchSeq);
+      restarted = await deps.restart(sessionId, launchSeq);
     } catch (error) {
       diagnostic(LOGGER, 'ERROR', 'factory_plan_restart_threw', { session_id: sessionId }, error);
-      return { kind: 'not_restarted', reason: 'unavailable' };
+      return { kind: 'not_restarted', reason: 'unavailable', ended: true };
     }
+    const { ended, result } = restarted;
     if (result.ok) return { kind: 'restarted' };
-    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason });
-    return { kind: 'not_restarted', reason: result.reason };
+    const key = launchKey(sessionId, launchSeq);
+    if (result.reason !== 'not_found' || !loggedNotFound.has(key)) {
+      if (result.reason === 'not_found') loggedNotFound.add(key);
+      diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason, ended });
+    }
+    return { kind: 'not_restarted', reason: result.reason, ended };
   }
 
   return {
     /* Every view of the store asks for the same agent and launch, so a
-       second request answers the first one's outcome and ends nothing. */
+       request while one runs, or after one that ended the process, answers
+       that one's outcome and ends nothing. A restart that ended nothing, as
+       before the launch's tab was ready, leaves no outcome, so a later
+       request tries again. */
     request(request) {
       const key = launchKey(request.sessionId, request.launchSeq);
       const begun = restarts.get(key);
       if (begun) return begun;
       const outcome = restart(request);
       restarts.set(key, outcome);
+      void outcome.then((answer) => {
+        if (!planRestartEnded(answer) && restarts.get(key) === outcome) restarts.delete(key);
+      });
       return outcome;
     },
     async heldGoStarted({ sessionId, launchSeq, go }) {

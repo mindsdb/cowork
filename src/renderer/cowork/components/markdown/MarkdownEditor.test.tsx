@@ -486,6 +486,71 @@ describe('MarkdownEditor opens at initialLine', () => {
   });
 });
 
+describe('MarkdownEditor reveals a line and reports its reading band', () => {
+  const PAGE = '# Findings\n\nFinding 1.\n\n## Detail\n\nFinding 2.\n';
+
+  /* Waits for the next frame. happy-dom runs a frame's callbacks in the
+     order they were asked for, so a report the editor asked for first runs
+     before this one resolves. */
+  const nextFrame = () => new Promise<void>(resolve => { requestAnimationFrame(() => resolve()); });
+
+  it('puts the caret at a line\'s start, scrolls the line to the top and focuses the editor', () => {
+    const { editor } = renderEditor({ initialText: PAGE });
+    const view = editorView();
+    expect(view.hasFocus).toBe(false);
+    /* happy-dom lays nothing out, so the test checks the scroll request, as
+       the initialLine tests do. */
+    const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
+    editor().revealLine(5);
+    const calls = [...scrollIntoView.mock.calls];
+    scrollIntoView.mockRestore();
+    expect(view.state.selection.main.head).toBe(view.state.doc.line(5).from);
+    expect(calls).toEqual([[view.state.doc.line(5).from, { y: 'start' }]]);
+    expect(view.hasFocus).toBe(true);
+  });
+
+  it('reports its reading band once the document opens, and once a frame after scrolls', async () => {
+    const onReadingBand = vi.fn();
+    renderEditor({ initialText: PAGE, onReadingBand });
+    /* The report waits for the frame in which the view has laid out. */
+    expect(onReadingBand).not.toHaveBeenCalled();
+    await nextFrame();
+    /* happy-dom lays nothing out, so the band sits on the first line. */
+    expect(onReadingBand).toHaveBeenCalledTimes(1);
+    expect(onReadingBand).toHaveBeenCalledWith({ top: 1, end: 1 });
+    await nextFrame();
+    const reported = onReadingBand.mock.calls.length;
+    const scroller = editorView().scrollDOM;
+    fireEvent.scroll(scroller);
+    fireEvent.scroll(scroller);
+    fireEvent.scroll(scroller);
+    expect(onReadingBand).toHaveBeenCalledTimes(reported);
+    await nextFrame();
+    expect(onReadingBand).toHaveBeenCalledTimes(reported + 1);
+  });
+
+  it('reports to the newest callback with the same view, and stops once it closes', async () => {
+    const first = vi.fn();
+    const { rerenderWith, unmount } = renderEditor({ initialText: PAGE, onReadingBand: first });
+    const dom = document.querySelector('.cm-editor');
+    await nextFrame();
+    const newest = vi.fn();
+    rerenderWith({ onReadingBand: newest });
+    expect(document.querySelector('.cm-editor')).toBe(dom);
+    const reported = first.mock.calls.length;
+    fireEvent.scroll(editorView().scrollDOM);
+    await nextFrame();
+    expect(newest).toHaveBeenCalledWith({ top: 1, end: 1 });
+    expect(first).toHaveBeenCalledTimes(reported);
+    const scroller = editorView().scrollDOM;
+    fireEvent.scroll(scroller);
+    unmount();
+    fireEvent.scroll(scroller);
+    await nextFrame();
+    expect(newest).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('MarkdownEditor keeps a CRLF pair whole in a file that breaks lines with LF', () => {
   /* Two line feeds and one CRLF, so the editor splits on \n and line 2 ends with its \r. */
   const FILE = 'one\ntwo\r\nthree\n';
