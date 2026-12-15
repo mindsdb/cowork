@@ -298,6 +298,24 @@ body[data-skin="normal"][data-theme="dark"] {
   color: var(--ink-3);
   font-size: 12px;
 }
+/* A status in the count's place, such as a work item's "In progress": the
+   count's size in the second ink, and the warning ink for one that waits on
+   the user. */
+.factory-group-bar__status {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.factory-group-bar__status--attention {
+  color: var(--warning-text);
+}
+/* What a status draws at the bar's right end. */
+.factory-group-bar__end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
 .factory-group-bar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

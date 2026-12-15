@@ -62,11 +62,13 @@
     "idle": "대기 중",
     "stopped": "중지됨",
     "ended": "종료됨",
-    "coordinator": "코디네이터"
+    "coordinator": "코디네이터",
+    "none": "작업 항목 없음",
+    "openWorkItem": "작업 항목 {title} 열기",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "코디네이터 열기: {details}",
-    "open": "{time} 동안 열려 있음",
     "project": "{name} 프로젝트"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "기록 삭제…",
     "deleteRecordsOnceStopped": "기록 삭제…(중지된 후)",
     "stop": "중지",
-    "stopHint": "현재 진행 상황을 메모로 남긴 후 중지합니다. 언제든지 다시 시작할 수 있습니다."
+    "stopHint": "현재 진행 상황을 메모로 남긴 후 중지합니다. 언제든지 다시 시작할 수 있습니다.",
+    "signedOff": "승인됨"
   },
   "time": {
-    "waiting": "{time} 대기 중",
-    "running": "{time} 실행 중",
-    "idle": "{time} 유휴",
-    "stopped": "중지됨({day})",
-    "ended": "종료됨({day})",
     "noNewsSince": "마지막 소식({day})",
     "recordsDeleted": "기록 삭제됨"
+  },
+  "state": {
+    "needs_you": "내 응답 대기 중",
+    "working": "작업 중",
+    "waiting": "대기 중",
+    "idle": "유휴",
+    "stopped": "중지됨",
+    "ended": "종료됨",
+    "failed": "실패"
   },
   "line": {
     "codexMayRetry": "모델 요청에 실패했지만 Codex가 다시 시도할 수 있습니다",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, other {대화 #개}}",
     "servedBy": "응답 모델: {models}",
     "unpriced": "{count, plural, other {요청 #개에 가격이 없음}}",
     "unavailable": "비용을 사용할 수 없음"
+  },
+  "attempts": {
+    "button": "{count, plural, other {이전 시도 #개}}",
+    "name": "시도 {number}",
+    "open": "열기",
+    "openLabel": "{agent}의 시도 {number} 열기, 읽기 전용",
+    "reasons": {
+      "sent_back": "메모와 함께 반려됨",
+      "no_handoff": "인계 없음",
+      "run_again": "다시 실행됨"
+    },
+    "note": "“{note}”",
+    "loadFailed": "이 시도들이 종료된 이유를 불러올 수 없습니다."
   },
   "end": {
     "title": "{name}을(를) 종료할까요?",

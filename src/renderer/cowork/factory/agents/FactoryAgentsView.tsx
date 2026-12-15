@@ -3,21 +3,32 @@
  * Open, Ended and All views and their counts, then Stop all, the filter
  * button and the display options at its right end. With a filter set, the
  * filter bar sits under it, and with Show cost on, the day's total. Under
- * them, the coordinators' group, then a group bar per state, each over its
- * agents as dense rows. Every bar folds, and a fold lasts until the list
- * closes. A group with no rows under the filters shows no bar.
+ * them, the coordinators' group, then one group per work item that has an
+ * agent in the view, in the side bar's order, then the agents with no work
+ * item. A work item's bar shows its state dot, its title, which opens the
+ * work item, and where it stands in words ("Needs you"). Under it, its
+ * agents are dense rows in the order of its kind's steps, one row per step,
+ * and a step that ran more than once lists its earlier attempts under its
+ * row once the user opens them (workItemGroups). Every bar folds, and a fold
+ * lasts until the list closes. A group with no rows in the view shows no
+ * bar.
+ *
+ * Up and Down move the focus from one row to the next across the groups,
+ * and Enter on a row's name opens the agent.
  *
  * The view reads the window's one snapshot, the InboxLoad that
  * useFactoryInbox builds from the ask stream (useFactoryAsks), and never
  * opens a stream of its own. Its filters and Show cost are the user's saved
  * view. For its Anton agents' artifact links, it reads the artifact list of
- * each project an Anton agent works in (useProjectArtifacts). The load of
- * the machine, which the line under the title showed, is on the
+ * each project an Anton agent works in (useProjectArtifacts). Why an earlier
+ * attempt was replaced comes from its work item's closed asks, which the
+ * view reads once the user opens the attempts (useAnswerHistory). The load
+ * of the machine, which the line under the title showed, is on the
  * coordinator's page now (LoadCard). A row's Delete records… that
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -30,12 +41,17 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { AGENT_HARNESSES, isAgentHarness, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import type { FactoryAsk } from '../asks/types';
+import { useAnswerHistory } from '../asks/useAnswerHistory';
+import {
+  AGENT_HARNESSES, buildEntries, isAgentHarness, type EntryStanding, type InboxAgent, type InboxEntry, type SessionCost,
+} from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { ProgressLine, showsProgress } from '../inbox/ProgressLine';
 import { staleLine } from '../inbox/InboxLoadState';
 import type { InboxLoad } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
-import { GroupBar, PillsRow, useGroupFolds, ViewPill, type DotState } from '../parts';
+import { GroupBar, PillsRow, standingDot, useGroupFolds, ViewPill, type GroupBarProps } from '../parts';
 import { FilterBar } from '../parts/FilterBar';
 import { anyFilterSet, FilterMenu, useFilterMenu, type FilterSet } from '../parts/FilterMenu';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -44,11 +60,13 @@ import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
-import { AgentRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, GROUP_DOTS } from './AgentRow';
+import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
 import {
   agentsList, AGENTS_VIEWS, costsBySession, isCoordinator, openAsksBySession, totalsAreToday, viewCounts, viewShowsCoordinators,
-  VIEW_GROUPS, workItemOptions, workItemTitles, type AgentsPreferences, type AgentsView,
+  workItemGroups, workItemOptions, workItemTitles, type AgentsAttempt, type AgentsPreferences, type AgentsRow, type AgentsView,
+  type WorkItemGroup,
 } from './agentsModel';
+import { attemptEnd, reasonsNeedMore } from './attemptReasons';
 import { agentTitle, dollars, harnessLabel, workItemLabel } from './agentsLabels';
 import { DeleteRecordsConfirm, deleteRecordsFailureLine, useRecordsDeletes, type RecordsDeletes } from './DeleteRecordsConfirm';
 import { EndAgentConfirm } from './EndAgentConfirm';
@@ -72,6 +90,8 @@ export interface FactoryAgentsViewProps {
   onOpenPage: OpenLibraryTab;
   /* Opens an artifact in Cowork's Artifacts view, from an Anton row's link. */
   onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
+  /* Shows a work item's page, from its group's bar; without it the bar's title is no link. */
+  onOpenWorkItem?: (workItemId: string) => void;
   /* Shows the coordinator's page when its project is available. */
   onOpenCoordinator?: (sessionId: string) => void;
   /* Whether a coordinator's project can show its page. A row it refuses offers no Open. */
@@ -104,6 +124,8 @@ export function todayTotal(t: (key: string, vars?: Record<string, unknown>) => s
 }
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+const NO_ASKS: readonly FactoryAsk[] = [];
 
 /*
  * The list's filters, Work item and Harness, as the filter menu and the
@@ -141,8 +163,49 @@ function agentsFilterSet(t: Translate, rows: readonly InboxAgent[], titles: Map<
   };
 }
 
-/* The coordinators' group's key beside the state groups, for the folds. */
-type GroupKey = AgentGroup | 'coordinator';
+/* A group's key for the folds: the coordinators', a work item's, or the
+   one for the agents with no work item. */
+const COORDINATOR_GROUP = 'coordinator';
+function groupKey(group: WorkItemGroup): string {
+  return group.workItemId === null ? 'none' : 'item:' + group.workItemId;
+}
+
+/* Where a work item stands, in the words its own page shows, from the
+   `factoryInbox` catalog. */
+const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
+  needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'workItemPage.standing.todo',
+  done: 'state.done', dropped: 'state.dropped', combined: 'state.combined',
+};
+
+/* The step whose earlier attempts show, by its work item and its agent. */
+function attemptsKey(row: AgentsRow): string {
+  return row.agent.work_item_id + ':' + row.agent.flow_agent;
+}
+
+function holdsAgent(group: WorkItemGroup, sessionId: string | undefined): boolean {
+  return sessionId !== undefined && group.rows.some(row => row.agent.session_id === sessionId
+    || row.attempts.some(attempt => attempt.agent.session_id === sessionId));
+}
+
+const SKIPS_ROW_KEYS = 'input, textarea, select, [contenteditable="true"], [aria-haspopup]';
+
+/* Up and Down move the focus to the row after or before the one that holds
+   it, across the groups, onto that row's name. A control that uses the
+   arrows itself, such as a text field or a menu's button, keeps them, and a
+   key pressed with a modifier keeps its own meaning. A key from a menu or a
+   dialog comes from no row, so it moves nothing. */
+function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
+  if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.closest(SKIPS_ROW_KEYS)) return;
+  const from = target.closest<HTMLElement>('.factory-agents__row');
+  if (!from) return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.factory-agents__row')];
+  const next = rows[rows.indexOf(from) + (event.key === 'ArrowDown' ? 1 : -1)];
+  if (!next) return;
+  event.preventDefault();
+  (next.querySelector<HTMLElement>('[data-item-activator]') ?? next).focus();
+}
 
 interface DeleteFailuresProps {
   deletes: RecordsDeletes;
@@ -171,27 +234,67 @@ function DeleteFailures({ deletes, rows, open, onTryAgain }: DeleteFailuresProps
   });
 }
 
-interface AgentsGroupProps {
+interface AgentsGroupProps extends Pick<GroupBarProps, 'state' | 'name' | 'shown' | 'total' | 'folded' | 'onToggle' | 'link' | 'status'> {
   id: string;
-  state: DotState;
-  name: string;
-  shown: number;
-  total: number;
-  folded: boolean;
-  onToggle: () => void;
+  /* The list's name for a screen reader, where the bar's name alone doesn't say it. */
+  label?: string;
   children: ReactNode;
 }
 
-function AgentsGroup({ id, state, name, shown, total, folded, onToggle, children }: AgentsGroupProps) {
+/* A bar with no state dot keeps the dot's room, so its name lines up with
+   the names of the bars around it (agents-list.css). */
+function AgentsGroup({ id, label, children, ...bar }: AgentsGroupProps) {
   return <>
-    <GroupBar state={state} name={name} shown={shown} total={total} folded={folded} onToggle={onToggle} controls={id} />
-    <div id={id} role="list" aria-label={name} hidden={folded}>{!folded && children}</div>
+    <GroupBar {...bar} controls={id} />
+    <div id={id} role="list" aria-label={label ?? bar.name} hidden={bar.folded}
+      className={cn('factory-agents__list', !bar.state && 'factory-agents__list--no-dot')}>{!bar.folded && children}</div>
+  </>;
+}
+
+interface AttemptRowsProps {
+  workItemId: string;
+  /* The step's earlier attempts, newest first. */
+  attempts: readonly AgentsAttempt[];
+  stepTitle: string;
+  listId: string;
+  /* The work item's open asks, which the history lays over what it read. */
+  openAsks: readonly FactoryAsk[];
+  costs: ReadonlyMap<string, SessionCost>;
+  showCost: boolean;
+  now: number;
+  revealId: string | undefined;
+  focusRow: ((node: HTMLElement | null) => void) | undefined;
+  onOpenAgent?: (id: string) => void;
+}
+
+/* A step's earlier attempts, shown once the user opens them. Why each was
+   replaced comes from the work item's closed asks, read page by page until
+   every attempt has its reason or the history ends. A read that fails says
+   so under the attempts, with Try again. */
+function AttemptRows({ workItemId, attempts, stepTitle, listId, openAsks, costs, showCost, now, revealId, focusRow, onOpenAgent }: AttemptRowsProps) {
+  const { t } = useTranslation('factoryAgents');
+  const history = useAnswerHistory({ workItemId }, openAsks);
+  const ready = history.status === 'ready';
+  const needsMore = ready && history.more && !history.loadingMore && !history.moreFailed
+    && reasonsNeedMore(attempts.map(attempt => attempt.agent.session_id), history.answers);
+  const { showMore } = history;
+  useEffect(() => { if (needsMore) showMore(); }, [needsMore, showMore]);
+  const failed = history.status === 'failed' || history.moreFailed;
+  return <>
+    {attempts.map(attempt => <AttemptRow key={attempt.agent.session_id} attempt={attempt} stepTitle={stepTitle} listId={listId}
+      rowRef={attempt.agent.session_id === revealId ? focusRow : undefined}
+      end={ready ? attemptEnd(attempt.agent.session_id, history.answers, !history.more) : null}
+      cost={costs.get(attempt.agent.session_id)} showCost={showCost} now={now} onOpenAgent={onOpenAgent} />)}
+    {failed && <div role="listitem" className="factory-agents__attempts-failed">
+      <span role="alert">{t('attempts.loadFailed')}</span>
+      <Button size="xs" onClick={history.status === 'failed' ? history.retry : showMore}>{t('load.retry')}</Button>
+    </div>}
   </>;
 }
 
 export function FactoryAgentsView({
-  load, storeKey, serverOnline, onOpenAgent, onOpenPage, onOpenArtifact, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent,
-  harnessFilter, models,
+  load, storeKey, serverOnline, onOpenAgent, onOpenPage, onOpenArtifact, onOpenWorkItem, onOpenCoordinator, canOpenCoordinator, projectName,
+  revealAgent, harnessFilter, models,
 }: FactoryAgentsViewProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -226,7 +329,9 @@ export function FactoryAgentsView({
   }, [harnessFilter, prefs, harness]);
   const [picked, setPicked] = useState<AgentsView>('open');
   const menu = useFilterMenu();
-  const folds = useGroupFolds<GroupKey>();
+  const folds = useGroupFolds<string>();
+  /* The steps whose earlier attempts show (attemptsKey). */
+  const [openAttempts, setOpenAttempts] = useState<ReadonlySet<string>>(new Set());
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
   const [stoppingAll, setStoppingAll] = useState(false);
@@ -248,8 +353,8 @@ export function FactoryAgentsView({
   const sessions = snapshot?.sessions ?? [];
   const rows = offlineSnapshot ? sessions.map(disconnectedWatch) : sessions;
   const list = agentsList(rows, { work_item_id: workItem, harness }, reveal?.id);
-  const everyone = agentsList(rows, { work_item_id: null, harness: null });
   const counts = viewCounts(list);
+  const entries: InboxEntry[] = useMemo(() => (snapshot ? buildEntries(snapshot, now) : []), [snapshot, now]);
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
   const asks = openAsksBySession(snapshot?.open_asks ?? []);
@@ -268,14 +373,63 @@ export function FactoryAgentsView({
       today.unpriced_requests > 0 ? t('cost.unpriced', { count: today.unpriced_requests }) : null]
     : null;
 
-  function row(agent: InboxAgent) {
-    const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
-    const cost: SessionCost | undefined = costs.get(agent.session_id);
-    return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
-      mindsHubAccess={mindsHubAccess.get(agent.session_id)}
-      workItemTitle={title} cost={cost} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
-      artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}
-      onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />;
+  const groups = workItemGroups(rows, entries, { work_item_id: workItem, harness }, view, reveal?.id);
+  /* Each group's rows under no filter, for the count of a bar that shows one. */
+  const unfiltered = new Map(workItemGroups(rows, entries, { work_item_id: null, harness: null }, view)
+    .map(group => [groupKey(group), group.rows.length]));
+  const shared = sharedTitles(groups.flatMap(group => group.entry?.item.title ?? []));
+
+  function toggleAttempts(key: string) {
+    setOpenAttempts(previous => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function groupRows(group: WorkItemGroup, listId: string) {
+    return group.rows.map(row => {
+      const { agent, attempts } = row;
+      const key = attemptsKey(row);
+      /* A search visit to an earlier attempt opens its step's attempts. */
+      const attemptsOpen = openAttempts.has(key) || attempts.some(attempt => attempt.agent.session_id === reveal?.id);
+      return [
+        <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
+          mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} attemptsOpen={attemptsOpen}
+          onToggleAttempts={() => { setDismissed(revealAgent); toggleAttempts(key); }} listId={listId}
+          cost={costs.get(agent.session_id)} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
+          artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}
+          onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} />,
+        attemptsOpen && group.workItemId !== null && attempts.length > 0 && <AttemptRows
+          key={[agent.session_id, ...attempts.map(attempt => attempt.agent.session_id)].join(' ')}
+          workItemId={group.workItemId} attempts={attempts} stepTitle={agentTitle(t, agent)} listId={listId}
+          openAsks={group.entry?.asks ?? NO_ASKS} costs={costs} showCost={showCost} now={now} revealId={reveal?.id} focusRow={focusRow}
+          onOpenAgent={onOpenAgent} />,
+      ];
+    });
+  }
+
+  /* A work item's bar: its state dot, its title as the link to its page and
+     where it stands, in words. A work item the snapshot doesn't list, and the
+     agents with no work item, keep a count instead. */
+  function groupBar(group: WorkItemGroup): Pick<AgentsGroupProps, 'state' | 'name' | 'link' | 'status' | 'label' | 'shown' | 'total'> {
+    const count = { shown: group.rows.length, total: unfiltered.get(groupKey(group)) ?? group.rows.length };
+    if (group.workItemId === null) return { name: t('groups.none'), ...count };
+    const title = group.entry?.item.title ?? null;
+    const name = workItemLabel(t, { id: group.workItemId, title }, snapshot !== null, title !== null && shared.has(title));
+    if (!group.entry) return { name, ...count };
+    const { standing } = group.entry;
+    const words = inbox(STANDING_WORDS[standing]);
+    const id = group.workItemId;
+    /* The bar's right end says where the work item stands, as its side bar row does: a mark per step, then the
+       current step in words. */
+    const end = showsProgress(inbox, group.entry) ? <ProgressLine entry={group.entry} /> : undefined;
+    return {
+      name, ...count, state: standingDot(standing), status: { text: words, attention: standing === 'needs_you', end },
+      label: t('groups.barLabel', { title: name, state: words }),
+      link: onOpenWorkItem && { onOpen: () => onOpenWorkItem(id), label: t('groups.openWorkItem', { title: name }) },
+    };
   }
 
   function pick(next: AgentsView) {
@@ -294,7 +448,7 @@ export function FactoryAgentsView({
 
   const coordinators = viewShowsCoordinators(view) ? list.coordinators : [];
   const changeWaits = changeCardCoordinators(sessions, snapshot?.open_asks ?? []);
-  const coordinatorsFolded = folds.isFolded('coordinator');
+  const coordinatorsFolded = folds.isFolded(COORDINATOR_GROUP);
 
   return <section aria-label={t('title')} className="factory-agents w-full min-w-0 overflow-y-auto pb-9">
     <BaseTabs.Root value={view} onValueChange={value => pick(value as AgentsView)}>
@@ -327,10 +481,10 @@ export function FactoryAgentsView({
       {load.failed && !load.snapshot && <Alert variant="danger" role="alert"
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>}
     </div>
-    {!(load.failed && !load.snapshot) && <>
+    {!(load.failed && !load.snapshot) && <div role="presentation" onKeyDown={moveBetweenRows}>
       {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators, changeWaits)}
         name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
-        onToggle={() => folds.toggle('coordinator')}>
+        onToggle={() => folds.toggle(COORDINATOR_GROUP)}>
         {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}
           agent={agent} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
           projectName={projectName} now={now} models={models}
@@ -342,14 +496,17 @@ export function FactoryAgentsView({
         onClear={disableFilters ? undefined : () => prefs.change({ work_item_id: null, harness: null })}
         empty={{ icon: Ico.robot(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
         {counts[view] === 0 && <p className="factory-agents__none">{t('views.none.' + view)}</p>}
-        {VIEW_GROUPS[view].map(group => list.groups[group].length > 0 && <AgentsGroup key={group} id={`${groupsId}-${group}`}
-          state={GROUP_DOTS[group]} name={t('groups.' + group)} shown={list.groups[group].length} total={everyone.groups[group].length}
-          folded={folds.isFolded(group) && !list.groups[group].some(agent => agent.session_id === reveal?.id)}
-          onToggle={() => { setDismissed(revealAgent); folds.toggle(group); }}>
-          {list.groups[group].map(row)}
-        </AgentsGroup>)}
+        {groups.map(group => {
+          const key = groupKey(group);
+          const listId = `${groupsId}-${key}`;
+          return <AgentsGroup key={key} id={listId} {...groupBar(group)}
+            folded={folds.isFolded(key) && !holdsAgent(group, reveal?.id)}
+            onToggle={() => { setDismissed(revealAgent); folds.toggle(key); }}>
+            {groupRows(group, listId)}
+          </AgentsGroup>;
+        })}
       </CollectionState>
-    </>}
+    </div>}
     {stoppingAll && <StopAllDialog onClose={() => setStoppingAll(false)} />}
     {ending && <EndAgentConfirm key={ending.session_id} sessionId={ending.session_id} name={agentTitle(t, ending)}
       handle={ending.name} onClose={() => setEnding(null)} />}

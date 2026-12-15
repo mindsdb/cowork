@@ -62,11 +62,13 @@
     "idle": "Inattivi",
     "stopped": "Arrestati",
     "ended": "Terminati",
-    "coordinator": "Coordinatore"
+    "coordinator": "Coordinatore",
+    "none": "Nessun elemento di lavoro",
+    "openWorkItem": "Apri l’elemento di lavoro {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Apri il coordinamento: {details}",
-    "open": "aperto da {time}",
     "project": "Il progetto {name}"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "Elimina record…",
     "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
     "stop": "Interrompi",
-    "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento."
+    "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento.",
+    "signedOff": "Approvato"
   },
   "time": {
-    "waiting": "in attesa da {time}",
-    "running": "in esecuzione da {time}",
-    "idle": "inattivo da {time}",
-    "stopped": "arrestato {day}",
-    "ended": "terminato {day}",
     "noNewsSince": "nessuna novità da {day}",
     "recordsDeleted": "record eliminati"
+  },
+  "state": {
+    "needs_you": "In attesa di te",
+    "working": "Al lavoro",
+    "waiting": "In attesa",
+    "idle": "Inattivo",
+    "stopped": "Arrestato",
+    "ended": "Terminato",
+    "failed": "Non riuscito"
   },
   "line": {
     "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversazione} other {# conversazioni}}",
     "servedBy": "servito da {models}",
     "unpriced": "{count, plural, one {# richiesta non ha un prezzo} other {# richieste non hanno un prezzo}}",
     "unavailable": "costo non disponibile"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# tentativo precedente} other {# tentativi precedenti}}",
+    "name": "Tentativo {number}",
+    "open": "Apri",
+    "openLabel": "Apri il tentativo {number} di {agent}, sola lettura",
+    "reasons": {
+      "sent_back": "Rimandato indietro con una nota",
+      "no_handoff": "Nessun passaggio di consegne",
+      "run_again": "Eseguito di nuovo"
+    },
+    "note": "«{note}»",
+    "loadFailed": "Impossibile caricare il motivo per cui questi tentativi sono terminati."
   },
   "end": {
     "title": "Terminare {name}?",
