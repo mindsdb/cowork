@@ -559,11 +559,16 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
-  /* Start names its tooltip's text as its description, for a screen reader. */
+  /* Start names its tooltip's text as its description, for a screen reader,
+     and the agent's picks name where they came from. With a tooltip, a
+     turned-off Start stays focusable and hoverable (aria-disabled), so the
+     keyboard and the pointer both open it. */
   const tipId = useId();
+  const runsOnId = useId();
+  const sourceId = useId();
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
-      aria-describedby={startTip ? tipId : undefined} onClick={() => { void submit(); }}>
+      focusableWhenDisabled={Boolean(startTip)} aria-describedby={startTip ? tipId : undefined} onClick={() => { void submit(); }}>
       {busy ? t('startBox.preparing') : gate === 'warned' ? t('launch.startAnyway') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
     </Button>
@@ -632,14 +637,14 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           </fieldset>
         </div>
         <div className="factory-start__foot">
-          {withTip(pickSource, <div className="factory-start__agent-picks factory-start__pick-group">
-            <span className="factory-start__runs-on">{t('startBox.runsOn')}</span>
+          {withTip(pickSource, <div role="group" aria-labelledby={runsOnId} aria-describedby={pickSource ? sourceId : undefined}
+            className="factory-start__agent-picks factory-start__pick-group">
+            <span id={runsOnId} className="factory-start__runs-on">{t('startBox.runsOn')}</span>
             {startPicks}
           </div>)}
-          {/* A turned-off button takes no hover, so the tooltip sits on a
-              wrapper around Start. It opens above Start, flush with its right
-              edge, as the board draws it. */}
-          {startTip ? <Tooltip content={startTip} side="top" align="end" sideOffset={START_TIP_GAP} alignOffset={START_TIP_SHIFT}><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
+          {pickSource && <span id={sourceId} hidden>{pickSource}</span>}
+          {/* Start's tooltip opens above Start, flush with its right edge, as the board draws it. */}
+          {startTip ? <Tooltip content={startTip} side="top" align="end" sideOffset={START_TIP_GAP} alignOffset={START_TIP_SHIFT}>{startButton}</Tooltip> : startButton}
           {startTip && <span id={tipId} hidden>{startTip}</span>}
         </div>
       </> : <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>

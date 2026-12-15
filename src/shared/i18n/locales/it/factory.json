@@ -722,6 +722,7 @@
       "waits": "L’esportazione attende che Cowork si riconnetta.",
       "failed": "Impossibile esportare il riepilogo di utilizzo. Riprova.",
       "missing": "Questo servizio Cowork non può ancora esportare un riepilogo di utilizzo.",
+      "signedOut": "Accedi per esportare un riepilogo di utilizzo.",
       "unavailable": "Questa app non può salvare file. Esporta da Cowork sul tuo computer."
     },
     "states": {

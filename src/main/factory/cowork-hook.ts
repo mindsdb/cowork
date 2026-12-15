@@ -82,7 +82,8 @@ interface HookInput {
 /* What desktop main's relay hands its hook tap: the hook's event, a
    Notification's type, an Interrupt's source, reason and via (Claude Code
    2.1.337 sends `user`, `session` or `system`; `stop`, `permission_denied`,
-   `rewind` or `other`; and `terminal` or `client`, or leaves via out), the
+   `rewind` or `other`; and `terminal` or `client`, or leaves via out), a
+   SessionStart's source (`startup`, `resume`, `clear` or `compact`), the
    tool a PreToolUse or PermissionRequest names, the tool_use_id a
    PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure or
    PermissionDenied names (Claude Code 2.1.337's PermissionRequest names
@@ -193,7 +194,7 @@ function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt:
     const wait = observe({
       event,
       notificationType: stringOrNull(input.notification_type),
-      source: interrupt ? stringOrNull(input.source) : null,
+      source: interrupt || event === 'SessionStart' ? stringOrNull(input.source) : null,
       reason: interrupt ? stringOrNull(input.reason) : null,
       via: interrupt ? stringOrNull(input.via) : null,
       toolName: TOOL_NAME_HOOKS.has(event) ? stringOrNull(input.tool_name) : null,

@@ -722,6 +722,7 @@
       "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
       "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
       "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "signedOut": "Melden Sie sich an, um eine Nutzungsübersicht zu exportieren.",
       "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
     },
     "states": {
