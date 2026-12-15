@@ -225,6 +225,35 @@ describe("a row's Details", () => {
   });
 });
 
+/* The Inbox list draws a hand-off as a card. One that proposes its next
+   agent asks its summary's one line alone, so a summary of any length leaves
+   the Start box right under the question. The row's Details holds the whole
+   summary (a row's Details, above). */
+describe("a next-agent hand-off's card", () => {
+  const card = (fields: Partial<FactoryAsk>) => {
+    render(<FactoryAskCards asks={[handoff(fields)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
+    return screen.getByRole('article');
+  };
+  const DRAFT = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n## Acceptance\n\n- The job retries three times.';
+
+  it.each([
+    ['Start work hands off to Answer, named by its TLDR line', {}, 'Start Answer?', /^The parser keeps line breaks in summary\.$/, ['What changed', 'Tests pass']],
+    ['Build hands off to Review, named by its heading', { summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+      proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } },
+    'Start Review?', /^Add retry to the sync job$/, ['The sync job fails', 'Acceptance', 'retries three times']],
+  ] as const)('asks the one line alone when %s, and puts Start under it', async (_who, fields, next, line, rest) => {
+    const article = card(fields as Partial<FactoryAsk>);
+    expect([...article.querySelectorAll('h3')].map(heading => heading.textContent)).toEqual([next, expect.stringMatching(line)]);
+    const question = article.querySelector<HTMLElement>('h3[id$="-summary"]')!;
+    expect(question).toHaveTextContent(line);
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+    /* Start follows the question, and no other text of the summary is in the card to come before it. */
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    expect(question.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const words of rest) expect(article).not.toHaveTextContent(words);
+  });
+});
+
 describe("a row's chord", () => {
   it.each([
     [true, { metaKey: true }, true],

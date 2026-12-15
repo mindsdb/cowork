@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf, REPORT_WRITTEN_KIND,
   type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
@@ -448,7 +448,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let lastDeadline = 0;
     let writeVersion = 0;
     /* A reconnect or a state-only frame can change a Library note at the same
-       event cursor. Coalesce these with the Inbox snapshot that follows them. */
+       event cursor, and a `report.written` frame names a version a session
+       saved to a Library page. Coalesce these with the Inbox snapshot that
+       follows them, which then counts as a file read (`fileRead`). */
     let filesChanged = true;
     let reading = false;
     let dirty = false;
@@ -635,6 +637,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
              and at most once per INBOX_USAGE_READ_MS. */
           if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
+          /* A version a session saved to a Library page, such as an agent's
+             append to a work item's description, changes a file that no
+             Inbox row holds. The snapshot read this frame brings moves
+             `fileRead`, so the pages that show Library files read them
+             again. */
+          if (frame.kind === REPORT_WRITTEN_KIND) filesChanged = true;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);

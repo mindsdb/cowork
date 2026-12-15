@@ -654,6 +654,57 @@ it('reads the Inbox again for an answered tray send', async () => {
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
 });
 
+/* An agent's append to a work item's description comes as `report.written`
+   with no state change, so the frame itself counts as a Library file change:
+   the snapshot read it brings moves `fileRead`, which the description reads
+   again on. */
+it('moves fileRead once the snapshot a report.written frame brings lands, and for a frame of no other kind', async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  await waitFor(() => expect(view.result.current.live).toBe(true));
+  const stream = Stream.instances[0];
+  vi.useFakeTimers();
+  const opened = view.result.current.fileRead;
+  let reads = fetch.mock.calls.length;
+  /* Frames of other kinds read the snapshot and move nothing. */
+  for (const [seq, kind] of [[13, 'session.changed'], [14, 'work_item.changed']] as const) {
+    await act(async () => {
+      stream.frame(kind, { session_id: 's1' }, seq, { work_item_id: open.work_item_id });
+      await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+    });
+    expect(fetch).toHaveBeenCalledTimes(++reads);
+    expect(view.result.current.fileRead).toBe(opened);
+  }
+  /* The append's frame moves nothing until its snapshot lands. */
+  let finishRead!: (value: Response) => void;
+  fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  await act(async () => {
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 3 }, 15, { work_item_id: open.work_item_id, session_id: 's1' });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(view.result.current.fileRead).toBe(opened);
+  await act(async () => { finishRead(json(snapshot([open], 15))); });
+  expect(view.result.current.fileRead).toBe(opened + 1);
+  /* Two saves inside one frame window, a findings page's and another
+     append, share one read and move it once. */
+  await act(async () => {
+    stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: open.work_item_id });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: open.work_item_id });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(view.result.current.fileRead).toBe(opened + 2);
+  /* The read a later frame of another kind brings moves it no further. */
+  await act(async () => {
+    stream.frame('session.changed', { session_id: 's1' }, 18);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(reads + 1);
+  expect(view.result.current.fileRead).toBe(opened + 2);
+});
+
 it('publishes a waiting Inbox permission while newer tool events keep arriving', async () => {
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([])));
   const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));

@@ -132,6 +132,7 @@ import {
   FACTORY_NEWER_REFUSAL,
   LIBRARY_MAX_BODY_BYTES,
   LIBRARY_MAX_FILE_BYTES,
+  REPORT_WRITTEN_KIND,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   PLAN_NOTE_MAX_CHARS,
@@ -426,6 +427,22 @@ describe('the factory contract with the sidecar', () => {
     expect(LIBRARY_MAX_TITLE_CHARS).toBe(512);
     expect(FACTORY_LIBRARY_PAGES_PATH).toBe('/api/v1/factory/library/pages');
   });
+
+  /* The Inbox counts a frame of this kind as a Library file change
+     (useFactoryAsks), so a kind renamed on one side leaves an open
+     description as it was after an agent appends to it. */
+  it('names the event of a version a session saves to a Library page', () => {
+    expect(REPORT_WRITTEN_KIND).toBe('report.written');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten',
+      'print(json.dumps(ReportWritten.model_fields["kind"].default))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toBe(REPORT_WRITTEN_KIND);
+  }, 30_000);
 
   it("keeps a Start's page only while its text holds the page's library: address", () => {
     const id = 'pg_0123456789abcdef0123456789abcdef';

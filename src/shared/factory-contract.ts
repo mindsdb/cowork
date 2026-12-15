@@ -1616,6 +1616,14 @@ export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;
 
+/* The kind of the event the sidecar appends for each version a session saves
+   to a Library page: a report an agent writes, and an agent's append to a
+   work item's note, whose `report_kind` is `note`. Mirrored as the `kind` of
+   ReportWritten in cowork-server's cowork/factory/events.py, which keeps no
+   constant of its own for it. The event's data names the page and the
+   version (WrittenVersion in src/renderer/cowork/factory/library/pages.ts). */
+export const REPORT_WRITTEN_KIND = 'report.written';
+
 /** The same window and store bound the attachment and its page. */
 export const FACTORY_LIBRARY_ATTACHMENT_PATH = FACTORY_LIBRARY_PAGES_PATH + '/attachment';
 

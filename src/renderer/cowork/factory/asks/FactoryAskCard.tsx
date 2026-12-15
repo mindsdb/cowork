@@ -405,6 +405,13 @@ function overLimit(text: string, max: number): boolean {
   return text.length > max && Array.from(text).length > max;
 }
 
+/* A hand-off's or a plan's text as Markdown, with its line breaks as
+   written: in a row's Details, in History's, and on the card under a
+   hand-off's one line. */
+function AskText({ text }: { text: string }) {
+  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />;
+}
+
 /* The input added to a Claude Code plan as Approve plan and Keep planning
    send it, and whether it runs past the sidecar's bound. */
 interface PlanInput {
@@ -1145,7 +1152,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
-              <MarkdownContent text={shownText} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />
+              <AskText text={shownText} />
             </div> : headings.question && <h3 className="code-decision-tray__question">{headings.question}</h3>}
             <div className="factory-ask__rest">{restContent}</div>
             {startLine && <div className="code-decision-tray__detail">
@@ -1173,7 +1180,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
     const tab = tabs.includes(detailsTab) ? detailsTab : tabs[0];
     const textPanel = <div className="factory-ask-details__text">
-      {detailsText && <MarkdownContent text={detailsText} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />}
+      {detailsText && <AskText text={detailsText} />}
       {planParts}
       {noReport}
     </div>;
@@ -1320,6 +1327,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {/* The text of a hand-off's summary of more than one line, under
+              the one line that names it. A folded card keeps the line. */}
+          {headings.handoffText && !folded && <div className="factory-ask__summary factory-ask-details__text">
+            <AskText text={headings.handoffText} />
+          </div>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
           {untypedAlert}

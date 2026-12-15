@@ -37,7 +37,9 @@ export interface InboxLoad {
   live: boolean;
   /* When the lists last matched the store, in ms since the epoch. */
   syncedAt: number | null;
-  /* Last read that may have changed a Library note without a new event. */
+  /* Counts the reads after which a Library file may differ: one that follows
+     a change with no event, or a `report.written` event, such as an agent's
+     append to a work item's description (useFactoryAsks). */
   fileRead?: number;
   retry: () => void;
   /* Makes each `usage.request` frame read the snapshot again, for a view that

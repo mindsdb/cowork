@@ -3,7 +3,8 @@
  * Library pages on the work item, which nest under their writers, and the
  * description's versions that agents saved, with the first line of each
  * block each added, for Activity and the description's labels. Each reads again when the Inbox reports a Library file
- * change (`fileRead`), so a finding an agent saves shows with no reload.
+ * change (`fileRead`), so a finding an agent saves, or a note it appends to
+ * the description, shows with no reload.
  * A saved version never changes, so the page reads each version's body once
  * and then reads only the version list. A failed read keeps the last answer
  * it had, says it failed only when it has none, and reads again on `retry`.

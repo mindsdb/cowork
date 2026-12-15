@@ -191,6 +191,25 @@ describe("a to-do's page", () => {
     expect((await screen.findByText('S', { selector: 'kbd' })).parentElement).toHaveTextContent(/^Start workS$/);
   });
 
+  /* The Inbox moves `fileRead` when a session saves a version of a Library
+     page, as an append to the to-do's note does (useFactoryAsks). */
+  it('reads its note again when the Inbox reports a Library change, so an append to it shows with no reload', async () => {
+    const note = originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' });
+    const state = sidecar({ pages: [note] });
+    const todo = withTodo({ notes_page_id: 'note1' });
+    const noteReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/library/pages/note1')).length;
+    const view = render(<Page state={todo} load={{ fileRead: 1 }} />);
+    expect(await within(page()).findByText('Login fails.')).toBeVisible();
+    expect(noteReads()).toBe(1);
+
+    state.pages = [{ ...note, head_version: 2, version: 2, body_markdown: 'Login fails.\n\nIt fails on the second sign-in.' }];
+    view.rerender(<Page state={todo} load={{ fileRead: 1 }} />);
+    expect(noteReads()).toBe(1);
+    view.rerender(<Page state={todo} load={{ fileRead: 2 }} />);
+    expect(await within(page()).findByText(/It fails on the second sign-in\.$/)).toBeVisible();
+    expect(noteReads()).toBe(2);
+  });
+
   it("opens the month calendar from its Due pill, as the work item page's Due does, and saves a pick at once", async () => {
     sidecar();
     render(<Page state={withTodo()} />);

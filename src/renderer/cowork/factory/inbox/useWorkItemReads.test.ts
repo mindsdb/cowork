@@ -76,6 +76,26 @@ describe('the description read', () => {
     expect(many.result.current.value[0].version.version).toBe(DESCRIPTION_VERSIONS + 2);
   });
 
+  /* The Inbox moves `fileRead` after an agent's append (`report.written`),
+     so the list read again holds the append's version with its actor. */
+  it("reads the versions again when the Inbox reports a Library change, so an agent's append shows with its writer and no reload", async () => {
+    const appended: PageVersion = {
+      ...version(3, 'session'), actor: { kind: 'session', id: 'coordinator-1' },
+      actor_name: 'coordinator-general', actor_flow_agent: 'coordinator',
+    };
+    vi.mocked(listVersions).mockResolvedValueOnce([version(2, 'session'), version(1, 'user')])
+      .mockResolvedValueOnce([appended, version(2, 'session'), version(1, 'user')]);
+    const { result, rerender } = renderHook(({ fileRead }) => useDescriptionChanges('note', fileRead), { initialProps: { fileRead: 1 } });
+    await waitFor(() => expect(result.current.value).toHaveLength(1));
+    expect(result.current.value.map(change => [change.version.version, change.blocks])).toEqual([[2, ['- Keep the timeout.']]]);
+    rerender({ fileRead: 2 });
+    await waitFor(() => expect(result.current.value).toHaveLength(2));
+    expect(listVersions).toHaveBeenCalledTimes(2);
+    expect(result.current.value[0]).toEqual({ version: appended, blocks: ['- Log each wait.'] });
+    /* The append's body is the only one the second read gets. */
+    expect(vi.mocked(readVersion).mock.calls.map(([, n]) => n)).toEqual([2, 1, 3]);
+  });
+
   it('reads each saved body once, so a Library change reads only the version list', async () => {
     vi.mocked(listVersions).mockResolvedValue([version(3, 'session'), version(2, 'user'), version(1, 'session')]);
     const { result, rerender } = renderHook(({ fileRead }) => useDescriptionChanges('note', fileRead), { initialProps: { fileRead: 1 } });

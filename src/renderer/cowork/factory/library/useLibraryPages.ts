@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BASE } from '../../api';
+import { REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
 import {
   LibraryHttpError,
   listPagesWithTrash,
@@ -163,12 +164,12 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
             if (frame.seq <= after.as_of_seq) return;
             after.as_of_seq = frame.seq;
             if (frame.project_id !== id && (!linkedProject.current || frame.project_id !== linkedProject.current)) return;
-            const saved = frame.kind === 'report.written' ? writtenVersion(frame.data) : null;
+            const saved = frame.kind === REPORT_WRITTEN_KIND ? writtenVersion(frame.data) : null;
             if (saved) {
               setWritten(rows => (rows[saved.pageId]?.version ?? 0) >= saved.written.version
                 ? rows : { ...rows, [saved.pageId]: saved.written });
             }
-            if (frame.kind === 'report.written' || frame.kind === 'work_item.changed' || frame.kind === 'library.watcher_stopped') {
+            if (frame.kind === REPORT_WRITTEN_KIND || frame.kind === 'work_item.changed' || frame.kind === 'library.watcher_stopped') {
               void refresh(after.epoch);
             }
             const trayPageId = frame.kind === 'tray_send.changed' ? trayPage(frame.data) : null;
