@@ -149,6 +149,7 @@
     "conversations": "{count, plural, other {대화 #개}}",
     "servedBy": "응답 모델: {models}",
     "unpriced": "{count, plural, other {요청 #개에 가격이 없음}}",
+    "noCost": "{count, plural, other {에이전트 #개에 비용이 없음}}",
     "unavailable": "비용을 사용할 수 없음"
   },
   "attempts": {

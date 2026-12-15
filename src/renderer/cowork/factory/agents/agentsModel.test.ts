@@ -132,7 +132,7 @@ describe('the snapshot parts the Agents list reads', () => {
       session_id: 's1', usd_priced: 3_100_000, unpriced_requests: 0, usd_list: 3_400_000, working_seconds: 2520,
       served_by: ['claude-opus-5-5'], cost_unavailable: false,
     }],
-    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 },
+    today: { since: minutesAgo(600), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 },
   };
 
   it('reads every session field, the costs and today', () => {
@@ -209,7 +209,7 @@ describe('the snapshot parts the Agents list reads', () => {
 });
 
 describe('totalsAreToday', () => {
-  const totals = (since: Date): TodayTotals => ({ since: since.toISOString(), usd_priced: 0, unpriced_requests: 0, working_seconds: 0 });
+  const totals = (since: Date): TodayTotals => ({ since: since.toISOString(), usd_priced: 0, unpriced_requests: 0, working_seconds: 0, agents_without_cost: 0 });
   const midnight = new Date(NOW);
   midnight.setHours(0, 0, 0, 0);
 

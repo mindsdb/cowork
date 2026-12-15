@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
 import { HOSTED_HARNESSES, isOneOf, type WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -36,6 +35,8 @@ import { useKeptTerminal } from './keptTerminals';
 import { useRelaunch, type Relaunch } from './useRelaunch';
 import { AgentMessages } from './AgentMessages';
 import { AntonAgentChat } from './AntonAgentChat';
+import { AgentSteps, useAgentSignOff } from './AgentSteps';
+import { ContinueCard } from './ContinueCard';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
@@ -232,6 +233,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const currentAgent = (accepted?.harness === 'anton' ? accepted : null) ?? engine ?? hosted;
   const workId = row?.work_item_id ?? currentAgent?.workItemId;
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
+  const signOff = useAgentSignOff({ sessionId, item: terminalAlone ? undefined : item, load, asks: inbox.asks });
+  /* The ask the Sign-off step opened: its card comes first. */
+  const [openedAsk, setOpenedAsk] = useState<string | null>(null);
   const onLaunchOutcome = useLaunchOutcome(next => {
     if (workId && next.workItemId === workId) onStarted?.(workId, next);
   });
@@ -286,7 +290,6 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const sessions = load.snapshot?.sessions ?? [];
   const currentStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
     sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
-  const currentStepIndex = currentStep ? agentSteps.indexOf(currentStep) : -1;
   const ends = hosted && !hosted.running;
   /* A Codex tab's trust step opened Codex with no start line, so its
      Terminal offers Start again, running or exited, and never Resume. */
@@ -307,7 +310,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const live = (!ends || exitedAlone) && row?.group !== 'ended';
   const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
-    : row?.state ? translateInbox('agentStates.' + row.state)
+    : row?.state === 'needs_you' ? t('agent.waitingOnYou') : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */
   const view = terminalAlone ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
@@ -321,6 +324,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     showsPrompts: !engine && isOneOf(HOSTED_HARNESSES, harness), hostedClaude,
   }) : { prompts: [], cards: [] };
   const cards = !engine && hasTerminal && pageCards;
+  const stepAsk = openedAsk ? (cards || []).find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
     ? (cards || []).find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)) : undefined;
   /* With no notification, the newest open terminal prompt comes first: it is
@@ -360,13 +364,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     </header>
     {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
     {accessNotice}
-    {agentSteps.length > 0 && <ol className="factory-agent-tab__steps">{agentSteps.map((step, index) =>
-      <li key={step} aria-current={step === currentStep ? 'step' : undefined}>
-        {index > 0 && <ArrowRight aria-hidden size={12} />}
-        <span className="factory-agent-tab__step" data-complete={index < currentStepIndex || undefined}>
-          {index < currentStepIndex && <Check aria-hidden size={12} />}{translateInbox('steps.' + step)}
-        </span>
-      </li>)}</ol>}
+    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
+      setOpenedAsk(ask.ask_id);
+      if (engine) setSelected('chat');
+    }} />}
     {!terminalAlone && (row || accepted) && !row?.records_deleted && <PinnedAgentSkills sessionId={sessionId} ended={row?.group === 'ended'} launchSeq={hosted?.launchSeq} />}
     {(terminalAlone || selected === 'terminal') && !hasTerminal && <p role="status">{t('agent.terminalUnavailable')}</p>}
     <Tabs value={view} onValueChange={value => {
@@ -381,11 +382,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {hosted && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
-        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
+        <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
+      {row && <ContinueCard agent={row} name={title} step={currentStep} signOff={signOff} running={Boolean(engine) || running} />}
       {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />

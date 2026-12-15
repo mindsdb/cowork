@@ -7,9 +7,9 @@
  * out, its entry and its card, since its agent's end entry already says the
  * agent ended without a hand-off. The Activity view shows the timeline
  * whole, with its filter chips, draws each comment's thread in the Library's
- * thread card (SendThreadCard) and a to-do comment's words under its line,
- * and draws the cards it is given, the open asks' but an ended card's, under
- * the newest open ask. The right panel's Activity card shows its newest
+ * thread card (SendThreadCard) and a to-do comment's words under its line.
+ * The open asks' cards sit in the page's right half on every view. The
+ * right half's Activity card shows its newest
  * entries with "See all", a comment as its heading alone. A comment's mark
  * is the signed-in user's initials in both.
  */
@@ -173,9 +173,6 @@ export interface ActivityListProps {
   entries: ActivityEntry[];
   models: readonly ModelPickerSource[] | undefined;
   onOpenFinding: OpenFinding;
-  /* The open asks' cards, drawn under the newest open ask. The page leaves
-     an ended card out of them, as the entries leave it out. */
-  asks?: ReactNode;
   /* Draws the day headings and the launches' chips: the Activity view. */
   full?: boolean;
   /* The signed-in user's initials, a comment's mark (accountInitials), or
@@ -183,12 +180,11 @@ export interface ActivityListProps {
   userInitials: string;
 }
 
-export function ActivityList({ entries, models, onOpenFinding, asks, full = false, userInitials }: ActivityListProps) {
+export function ActivityList({ entries, models, onOpenFinding, full = false, userInitials }: ActivityListProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: agentsT } = useTranslation('factoryAgents');
   const now = useNow();
   const locale = i18n.language;
-  const firstAsk = entries.find(entry => entry.type === 'ask');
   const row = (entry: ActivityEntry) => {
     const picks = full && entry.type === 'launch'
       ? launchPicks(harnessModel(agentsT, entry.launched, models), entry.launched.pick?.effort, entry.launched.harness === 'anton') : null;
@@ -207,12 +203,11 @@ export function ActivityList({ entries, models, onOpenFinding, asks, full = fals
           onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
       {full && <span className="factory-wi-event__time">{time}</span>}
-      {((entry.type === 'description' && entry.added) || thread || body || (full && entry === firstAsk && asks))
+      {((entry.type === 'description' && entry.added) || thread || body)
         && <div className="factory-wi-event__more">
         {entry.type === 'description' && entry.added && <q className="factory-wi-event__quote">{plainLine(entry.added)}</q>}
         {thread && entry.type === 'comment' && <CommentThread send={entry.send} writer={agentName(t, entry.agent, null)} />}
         {body && <p className="factory-wi-event__body">{body}</p>}
-        {full && entry === firstAsk && asks}
       </div>}
     </li>;
   };

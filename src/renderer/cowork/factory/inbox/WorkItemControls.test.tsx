@@ -125,7 +125,8 @@ function page(scene: Scene = {}) {
   return { ...view, again: (next: Scene) => view.rerender(element(next)) };
 }
 
-const overview = () => screen.getByRole('tabpanel');
+/* What waits on the user, which leads the page's right half on every view. */
+const overview = () => screen.getByRole('complementary', { name: /What waits on you/ }).querySelector('.factory-wi__waits') as HTMLElement;
 
 describe('the Start card', () => {
   const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };

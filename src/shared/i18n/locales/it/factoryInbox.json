@@ -451,9 +451,8 @@
     "agentCount": "{count, plural, one {# agente} other {# agenti}}",
     "views": "Viste dell’elemento di lavoro",
     "overview": "Panoramica",
-    "panel": "Pannello dell’elemento di lavoro",
-    "panelToggle": "Pannello laterale",
-    "today": "oggi",
+    "rightHalf": "Ciò che attende te, gli agenti, i risultati e i dettagli",
+    "cardsToggle": "Dettagli",
     "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
     "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
     "loadError": "Impossibile caricare questo elemento di lavoro.",
@@ -463,11 +462,27 @@
       "todo": "Da fare"
     },
     "groupDone": "Fatto",
+    "rowState": {
+      "waiting": "In attesa di te",
+      "working": "Al lavoro",
+      "signed_off": "Approvato {time}",
+      "idle": "Inattivo",
+      "done": "Completato",
+      "stopped": "Arrestato",
+      "failed": "Non riuscito"
+    },
     "cards": {
       "description": "Descrizione",
+      "findings": "Risultati",
       "properties": "Proprietà",
       "steps": "Passaggi",
       "cost": "Tempo e costo"
+    },
+    "findings": {
+      "list": "Note dei risultati, dalla più recente",
+      "today": "oggi, {time}",
+      "rowBy": "{title}, una nota dei risultati di {agent}, {date}",
+      "row": "{title}, una nota dei risultati, {date}"
     },
     "properties": {
       "due": "Scadenza",

@@ -149,6 +149,7 @@
     "conversations": "{count, plural, one {# conversa} other {# conversas}}",
     "servedBy": "atendido por {models}",
     "unpriced": "{count, plural, one {# solicitação não tem preço} other {# solicitações não têm preço}}",
+    "noCost": "{count, plural, one {# agente não tem custo} other {# agentes não têm custo}}",
     "unavailable": "custo indisponível"
   },
   "attempts": {
