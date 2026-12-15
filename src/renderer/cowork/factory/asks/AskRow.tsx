@@ -213,6 +213,9 @@ export interface AskDetailsProps {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
+  /* Words beside the title on its baseline, such as who suggested a
+     hand-off's picks. */
+  aside?: ReactNode;
   subtitle?: ReactNode;
   /* The kept node from useKeptContent, and what renders into it. */
   content: HTMLDivElement;
@@ -224,7 +227,7 @@ export interface AskDetailsProps {
  * closes it too (Modal). While closed, the body waits in a hidden holder
  * beside the row.
  */
-export function AskDetails({ open, onClose, title, subtitle, content, children }: AskDetailsProps) {
+export function AskDetails({ open, onClose, title, aside, subtitle, content, children }: AskDetailsProps) {
   const holder = useRef<HTMLDivElement>(null);
   const titleId = useId();
   /* Closing moves the body back before the popup unmounts, so nothing in it
@@ -236,7 +239,9 @@ export function AskDetails({ open, onClose, title, subtitle, content, children }
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {createPortal(children, content)}
     <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}>
-      <ModalHeader id={titleId} title={<h2 className="factory-ask-details__title">{title}</h2>} subtitle={subtitle} onClose={onClose} />
+      <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
+        <h2 className="factory-ask-details__title">{title}</h2>{aside}
+      </div>} subtitle={subtitle} onClose={onClose} />
       <div className="factory-ask-details" ref={slot => { if (slot && open && content.parentElement !== slot) slot.appendChild(content); }} />
     </Modal>
   </>;

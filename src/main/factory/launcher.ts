@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent, type ServiceHarness,
+  AUTO_DECLINED, CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent, type ServiceHarness,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -68,6 +68,7 @@ import {
   type SessionFolderWrite,
 } from './session-files';
 import { buildRelaunchArgs } from './resume-args';
+import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
@@ -311,6 +312,10 @@ export interface CodexLaunchDeps {
 
 export interface FactoryLauncherDeps {
   readonly recovery?: { load(): LaunchRecovery[]; save(records: LaunchRecovery[]): boolean | void };
+  /* A Claude Code relaunch whose answer carries a held approval of the
+     agent's plan started its process: the go's line types once its hooks
+     are ready (plan-restart.ts). */
+  readonly heldPlanGo?: (start: HeldGoStart) => void;
   readonly client: LaunchClient;
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
@@ -519,6 +524,19 @@ export interface FactoryLauncher {
   revokeInferenceAccess(): Promise<void>;
   mindsHubNotices(): MindsHubNotice[];
   resumeMindsHub(sessionId: string, mode: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  /* Ends the running Claude Code process of this store's agent with no
+     ended card, as the MindsHub resume does, and resumes its conversation,
+     with no page opened. A held approval of the agent's plan starts it again
+     this way (plan-restart.ts). Only while the agent's tab runs the launch
+     `launchSeq`: any other answers not_found and ends nothing. A relaunch
+     that starts no process leaves the tab as one whose process exited
+     alone, so its page offers Resume. The answer says whether it ended the
+     process, and it throws only once it began to end it. */
+  restartAgent(sessionId: string, launchSeq: number): Promise<AgentRestart>;
+  /* Shows `text` on the agent's page as the plan's go that Cowork didn't
+     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), while
+     that launch runs. */
+  planGoUntyped(sessionId: string, launchSeq: number, text: string): void;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
@@ -2412,7 +2430,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         : await deps.branch.create(branch, askId, active, approval);
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       if (made.ok) return null;
-      if (made.refusal.error === 'ask_changed') return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      /* The branch route refused the Start's answer, so nothing holds a go
+         for it: the card says the go changed, and Auto keeps nothing. */
+      if (made.refusal.error === 'ask_changed' || made.refusal.error === AUTO_DECLINED) {
+        return { ok: false, refusal: { code: 'start_answer_refused', reason: made.refusal.error } };
+      }
       if (made.refusal.error === 'code_worktree_unavailable') return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
       /* The sidecar refused the hand-off's Codex start line before the go,
          as the window refuses it first. */
@@ -2946,7 +2968,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode, cwd: answer.cwd, commit, ...(pluginDisabled && { projectSkillsOff: true }),
+          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: null, ...(pluginDisabled && { projectSkillsOff: true }),
         },
         row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools,
@@ -2961,6 +2983,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (spawned.tab.exit) return no('exited');
       extraFolderNotices.delete(sessionId);
       mindsHubNotices.delete(sessionId);
+      if (answer.held_plan_go) {
+        deps.heldPlanGo?.({ sessionId, launchSeq: answer.launch_seq, go: answer.held_plan_go });
+      }
       return { ok: true };
     } catch (error) {
       pendingHost?.stop();
@@ -3006,6 +3031,26 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       relaunches.delete(sessionId);
       if (preparing.get(sessionId) === abort) preparing.delete(sessionId);
     }
+  }
+
+  /* Ends a running tab's process for a relaunch: no ended card, and the
+     worktrees stay. False when the store changed under the end. */
+  async function endForRelaunch(tab: HostedTab, scope: string): Promise<boolean> {
+    if (tab.host && !tab.exit) await ended(tab, null, 'relaunch');
+    return deps.currentScope() === scope;
+  }
+
+  /* Leaves a tab that endForRelaunch ended, and whose relaunch started no
+     process, as one whose process exited alone: its page offers Resume, and
+     its queued sends wait for it (agentEnded). The sidecar takes that Resume,
+     since the ended launch left its exit receipt. Not for a tab a newer
+     launch replaced, an agent the user ended, or a quit. */
+  function offerResume(tab: HostedTab): void {
+    const { sessionId } = tab.info;
+    if (tabs.get(sessionId) !== tab || tab.rowState !== 'confirmed' || !tab.exit || endedSessions.has(sessionId) || stopping || deps.quitting()) return;
+    tab.info = { ...tab.info, resumable: true };
+    if (deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode: tab.info.exitCode, resumable: true });
+    deps.agentEnded?.(sessionId, true, true);
   }
 
   function currentTab(sessionId: string): HostedTab | undefined {
@@ -3341,14 +3386,38 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const currentNotice = notice?.scope === scope ? notice : undefined;
       const seq = currentNotice?.launchSeq ?? (tab?.info.mindsHubAccessEnded ? tab.launchSeq : undefined);
       if (!seq) return { ok: false, reason: 'not_resumable' };
-      if (tab?.host && !tab.exit && tab.info.mindsHubAccessEnded) {
-        await ended(tab, null, 'relaunch');
-        if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
-      }
+      if (tab?.info.mindsHubAccessEnded && !await endForRelaunch(tab, scope)) return { ok: false, reason: 'unavailable' };
       return relaunch(sessionId, {
         intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode,
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
       });
+    },
+    async restartAgent(sessionId, launchSeq) {
+      const scope = deps.currentScope();
+      if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
+      const tab = currentTab(sessionId);
+      /* The check and the end run in one turn, so a second call for the
+         same launch finds its process ended and ends nothing. */
+      if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
+        return { ended: false, result: { ok: false, reason: 'not_found' } };
+      }
+      let result: ResumeResult;
+      try {
+        result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
+          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
+        }) : { ok: false, reason: 'unavailable' };
+      } catch (error) {
+        offerResume(tab);
+        throw error;
+      }
+      if (!result.ok) offerResume(tab);
+      return { ended: true, result };
+    },
+    planGoUntyped(sessionId, launchSeq, text) {
+      const tab = currentTab(sessionId);
+      if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit) return;
+      tab.info = { ...tab.info, untypedPlanGo: text };
+      deps.emit({ type: 'relaunched', sessionId });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {
       awaitingCredentialHandoff = beforeCredentialHandoff;

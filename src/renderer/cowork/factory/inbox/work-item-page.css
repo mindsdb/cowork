@@ -89,6 +89,23 @@
 .factory-wi-title__state[data-standing="needs_you"] {
   color: var(--warning-text);
 }
+/* The line under the title row: Auto's note at the row's end, under the
+   Manual / Auto switch, in 12px --ink-3, and a failed switch's line. */
+.factory-wi-mode-line {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0 22px;
+}
+.factory-wi-mode-line:not(:empty) {
+  padding-bottom: 6px;
+}
+.factory-wi-mode-line__note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
 .factory-wi-title__hint {
   margin: 0;
   color: var(--ink-3);

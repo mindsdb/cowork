@@ -11,7 +11,9 @@
  * answers below are theirs, field for field.
  */
 
-import { CODE_FIRST_FLOW_AGENTS, type CODEX_START_LINE_SHELL, type FlowAgent, type WorkKind } from './factory-contract';
+import {
+  CODE_FIRST_FLOW_AGENTS, type AUTO_DECLINED, type CODEX_START_LINE_SHELL, type FlowAgent, type WorkKind,
+} from './factory-contract';
 
 /* Whether this agent's first start takes the work item's branch: Build's and
    Debug's new one, or the PR's head branch for a Fix my PR Review. Mirrored as
@@ -119,13 +121,16 @@ export type BranchCheckAnswer =
    NoRepositoryReason codes and invalid_branch_name keep Start off until the
    name, the Project or the checkout changes. git_failed and unavailable leave Start on, since Start
    tries again. ask_changed: the ask no longer proposes this agent for this
-   work item, so the launch reads as a changed go. codex_start_line_shell:
+   work item, so the launch reads as a changed go. auto_declined: Auto's
+   start of an ask its rules don't cover, which reads the same and waits on
+   the user's Start. codex_start_line_shell:
    the hand-off's Codex tab start line opens with `!`, which Codex would run
    as a shell command (CODEX_START_LINE_SHELL), so the launch reads as a
    refused start line. */
 export type BranchRefusal =
   | { readonly error: BranchBlockedError; readonly repositories: readonly BranchRepository[] }
   | { readonly error: 'ask_changed' }
+  | { readonly error: typeof AUTO_DECLINED }
   | { readonly error: 'code_worktree_unavailable' }
   | { readonly error: typeof CODEX_START_LINE_SHELL }
   | { readonly error: NoRepositoryReason }

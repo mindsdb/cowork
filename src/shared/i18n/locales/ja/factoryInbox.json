@@ -235,7 +235,6 @@
     "coordinator": "コーディネーター"
   },
   "steps": {
-    "picks": "選択",
     "draft": "下書き",
     "ticket_draft": "チケットの下書き",
     "sign_off": "あなたの承認",
@@ -585,6 +584,9 @@
     "account": {
       "line": "{repo}にはGitHub接続がありません。",
       "pick": "プロジェクト設定で選択"
+    },
+    "mode": {
+      "autoNote": "自動が回答するのは、今後開かれるものだけです。自分の Claude または ChatGPT のサインインでは、引き続きあなたを待ちます。"
     }
   },
   "todoPage": {

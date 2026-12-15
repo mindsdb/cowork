@@ -49,6 +49,53 @@ interface PendingReceipt {
   retry?: ReturnType<typeof setTimeout>;
 }
 
+/* One call to the sidecar's session resume routes for `id`, or null when
+   the connection stopped being current, the id is out of shape, or the call
+   failed. */
+async function sessionCall(fetcher: typeof fetch, connection: StopConnection, id: string, path: string, body?: unknown): Promise<Response | null> {
+  if (!connection.current() || !validStopSessionId(id)) return null;
+  try {
+    const response = await fetcher(connection.origin + path.replace('{session_id}', encodeURIComponent(id)), {
+      method: body === undefined ? 'GET' : 'POST', headers: { ...connection.headers, [FACTORY_SIGNED_IN_HEADER]: '1', 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
+    return connection.current() ? response : null;
+  } catch { return null; }
+}
+
+/* The launch whose hooks a wait watches, and the turn it started at, when
+   a turn since means the wait no longer holds. */
+export interface HookReadyPoint {
+  readonly sessionId: string;
+  readonly launchSeq: number;
+  readonly turnSeq?: number;
+}
+
+export interface HookReadyDeps {
+  readonly fetch: typeof fetch;
+  readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+}
+
+/* Polls the sidecar's resume signal until the hooks of `point`'s launch
+   report ready, and answers that signal. Null when another launch or turn
+   took over, the connection stopped being current, the signal can't be
+   read, or `waitMs` passed first. */
+export async function waitForHookReady(deps: HookReadyDeps, connection: StopConnection, point: HookReadyPoint,
+  waitMs = SIGNAL_WAIT_MS): Promise<ResumeSignal | null> {
+  const deadline = deps.now() + waitMs;
+  do {
+    const response = await sessionCall(deps.fetch, connection, point.sessionId, SESSION_RESUME_SIGNAL_PATH);
+    if (!response?.ok) return null;
+    const seen: unknown = await response.json();
+    if (!connection.current() || !isResumeSignal(seen)) return null;
+    if (seen.launch_seq !== point.launchSeq || (point.turnSeq !== undefined && seen.turn_seq !== point.turnSeq)) return null;
+    if (seen.hook_ready) return seen;
+    await deps.sleep(SIGNAL_POLL_MS);
+  } while (connection.current() && deps.now() < deadline);
+  return null;
+}
+
 export function createAgentResume(deps: ResumeDependencies) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? TYPING_CLOCK.sleep;
@@ -63,15 +110,8 @@ export function createAgentResume(deps: ResumeDependencies) {
   // but before that turn was receipted. That preview still owes the receipt.
   const pendingCoordinators = new Map<string, { key: string; pending: PendingReceipt }>();
 
-  async function request(connection: StopConnection, id: string, path: string, body?: unknown): Promise<Response | null> {
-    if (!connection.current() || !validStopSessionId(id)) return null;
-    try {
-      const response = await deps.fetch(connection.origin + path.replace('{session_id}', encodeURIComponent(id)), {
-        method: body === undefined ? 'GET' : 'POST', headers: { ...connection.headers, [FACTORY_SIGNED_IN_HEADER]: '1', 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-      });
-      return connection.current() ? response : null;
-    } catch { return null; }
+  function request(connection: StopConnection, id: string, path: string, body?: unknown): Promise<Response | null> {
+    return sessionCall(deps.fetch, connection, id, path, body);
   }
 
   async function readPreview(connection: StopConnection, id: string, query = '', lookForEnded = false) {
@@ -121,15 +161,39 @@ export function createAgentResume(deps: ResumeDependencies) {
     return prompts && { ...result, prompt: { askedSincePrompt: result.asked_since_prompt, recentPrompts: recentPromptsOf(prompts) } };
   }
 
-  async function waitForReady(connection: StopConnection, point: Submission): Promise<ResumeSignal | null> {
-    const deadline = now() + SIGNAL_WAIT_MS;
-    do {
-      const seen = await signal(connection, point.sessionId);
-      if (!seen || seen.launch_seq !== point.launchSeq || seen.turn_seq !== point.turnSeq) return null;
-      if (seen.hook_ready) return seen;
-      await sleep(SIGNAL_POLL_MS);
-    } while (connection.current() && now() < deadline);
-    return null;
+  function waitForReady(connection: StopConnection, point: Submission): Promise<ResumeSignal | null> {
+    return waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, point);
+  }
+
+  /* Types `text` as the user's prompt into launch `launchSeq` of the agent
+     `id` once that launch's hooks report ready, within `waitMs`, as Continue
+     types into an agent it resumed: under the terminal's turn lock, only into
+     a prompt that holds nothing of the user's, and not after a key of the
+     user's in the terminal. True once Enter landed. A held approval of the
+     agent's plan types its go this way after the start again
+     (plan-restart.ts). */
+  async function typeWhenReady(id: string, launchSeq: number, text: string, waitMs: number): Promise<boolean> {
+    const connection = deps.connect();
+    const terminal = connection && deps.launcher.typingTerminal(id, connection.current);
+    if (!connection || !terminal) return false;
+    const mark = terminal.inputMark();
+    const ready = await waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, { sessionId: id, launchSeq }, waitMs);
+    if (!ready || terminal.typedSince(mark)) return false;
+    const slot = { afterEnter: false, entered: false };
+    const result = await deps.turns.take(id, slot, async () => {
+      const seen = await signal(connection, id, true);
+      if (slot.afterEnter || !seen?.prompt || !seen.hook_ready || seen.launch_seq !== launchSeq || !connection.current()
+        || terminal.typedSince(mark)) return null;
+      const guarded = {
+        ...terminal, running: () => connection.current() && terminal.running(),
+        typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
+        write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
+      };
+      const typed = await typeStopPrompt(guarded, terminal.harness, text, TYPING_CLOCK, seen.prompt);
+      slot.entered = typed.kind === 'entered';
+      return typed;
+    });
+    return result?.kind === 'entered';
   }
 
   const manual = (id: string): ContinueResult => ({ ok: false, reason: 'open_terminal', session_id: id });
@@ -392,5 +456,5 @@ export function createAgentResume(deps: ResumeDependencies) {
     } catch { return null; }
   }
 
-  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, reopenTarget };
+  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget };
 }
