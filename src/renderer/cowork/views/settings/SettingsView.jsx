@@ -6,7 +6,7 @@ import { validateSettings, revealSettingKey, testProviders, fetchRecommendedMode
 import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, isRouterModel, withoutRouterModels, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
 import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, zdrUnknown, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
-import { trackBillingOpened } from '../../lib/analytics';
+import { trackBillingOpened, trackSettingsOpened, trackSettingsSectionViewed, trackSettingsChanged } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
@@ -869,6 +869,8 @@ export default function SettingsView({
   // from the section list (the top-bar back control drills out to it first).
   mobile = false,
   onClose,
+  // Where Settings was opened from, for settings_opened.
+  openedFrom = null,
   updateState = null,
   onUpdateAction,
   // Company branding: the org-branding read (lib/orgBranding.ts),
@@ -916,6 +918,37 @@ export default function SettingsView({
   // Branding is for org admins; anyone else sent there (a deep link, a
   // stale section) lands on Appearance, where their own look is.
   const shownSection = section === 'branding' && !canEditBranding ? 'appearance' : section;
+  // The section on screen, as both layouts resolve it: mobile's list is null,
+  // and desktop falls back to the first section this host offers.
+  const viewedSection = mobile
+    ? (shownSection || null)
+    : (visibleNav.some((i) => i.id === shownSection) ? shownSection : visibleNav[0]?.id) || null;
+  const openTrackedRef = useRef(false);
+  const lastViewedRef = useRef(null);
+  useEffect(() => {
+    if (!openTrackedRef.current) {
+      openTrackedRef.current = true;
+      lastViewedRef.current = viewedSection;
+      trackSettingsOpened({ section: viewedSection, from: openedFrom });
+      return;
+    }
+    if (viewedSection && viewedSection !== lastViewedRef.current) trackSettingsSectionViewed(viewedSection);
+    lastViewedRef.current = viewedSection;
+  }, [viewedSection, openedFrom]);
+  // Appearance changes save as the person drags or picks: count each one once
+  // per opening of Settings, not once per step of a colour picker.
+  const appearanceTrackedRef = useRef(new Set());
+  const trackAppearanceChange = (setting) => {
+    if (appearanceTrackedRef.current.has(setting)) return;
+    appearanceTrackedRef.current.add(setting);
+    trackSettingsChanged('appearance', [setting]);
+  };
+  const changeCustomTheme = (next) => {
+    for (const key of Object.keys(next || {})) {
+      if (next[key] !== customTheme?.[key]) trackAppearanceChange(`customTheme.${key}`);
+    }
+    onCustomThemeChange?.(next);
+  };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
@@ -1367,6 +1400,7 @@ export default function SettingsView({
     let result;
     try {
       result = await onSave(patch);
+      trackSettingsChanged(viewedSection, Object.keys(submitted.patch));
       if (!mountedRef.current) return;
       draft.acknowledge(submitted.entries);
       setSaved(true);
@@ -2321,6 +2355,7 @@ export default function SettingsView({
       }
       try {
         await onSave({ [key]: value });
+        trackSettingsChanged(viewedSection, [key]);
         if (!mountedRef.current) return;
         const cleared = draft.acknowledge({ [key]: submitted });
         if (!cleared.includes(key)) return;
@@ -2524,7 +2559,7 @@ export default function SettingsView({
           <Section title={t('appearance.style.title')} subtitle={orgLocks.style ? t('appearance.setByOrg') : t('appearance.style.subtitle')}>
             <ToggleGroup
               value={normalizeSkin(skin)}
-              onValueChange={(v) => onSkinChange?.(v)}
+              onValueChange={(v) => { trackAppearanceChange('skin'); onSkinChange?.(v); }}
               disabled={orgLocks.style}
               aria-label={t('appearance.style.ariaLabel')}
               options={SKINS.map((s) => {
@@ -2548,7 +2583,7 @@ export default function SettingsView({
         <Section title={t('appearance.theme.title')} subtitle={orgLocks.theme ? t('appearance.setByOrg') : t('appearance.theme.subtitle')}>
           <ToggleGroup
             value={theme || 'dark'}
-            onValueChange={(v) => onThemeChange?.(v)}
+            onValueChange={(v) => { trackAppearanceChange('theme'); onThemeChange?.(v); }}
             disabled={orgLocks.theme}
             aria-label={t('appearance.theme.ariaLabel')}
             options={[
@@ -2574,7 +2609,7 @@ export default function SettingsView({
               <input
                 type="color"
                 value={customTheme.accent}
-                onChange={(e) => onCustomThemeChange?.({ ...customTheme, accent: e.target.value })}
+                onChange={(e) => changeCustomTheme({ ...customTheme, accent: e.target.value })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.accent.ariaLabel')}
                 className={COLOR_SWATCH_INPUT}
@@ -2585,7 +2620,7 @@ export default function SettingsView({
                 <input
                   type="color"
                   value={customTheme.bgLight || stockBackground('light')}
-                  onChange={(e) => onCustomThemeChange?.({ ...customTheme, bgLight: e.target.value })}
+                  onChange={(e) => changeCustomTheme({ ...customTheme, bgLight: e.target.value })}
                   disabled={orgLocks.style || customTheme.bgLight === null}
                   aria-label={t('appearance.background.lightAriaLabel')}
                   className={COLOR_SWATCH_INPUT}
@@ -2594,7 +2629,7 @@ export default function SettingsView({
                 <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
                   <Checkbox
                     checked={customTheme.bgLight === null}
-                    onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, bgLight: v ? null : stockBackground('light') })}
+                    onCheckedChange={(v) => changeCustomTheme({ ...customTheme, bgLight: v ? null : stockBackground('light') })}
                     disabled={orgLocks.style}
                     aria-label={t('appearance.background.lightDefaultAriaLabel')}
                   />
@@ -2607,7 +2642,7 @@ export default function SettingsView({
                 <input
                   type="color"
                   value={customTheme.bgDark || stockBackground('dark')}
-                  onChange={(e) => onCustomThemeChange?.({ ...customTheme, bgDark: e.target.value })}
+                  onChange={(e) => changeCustomTheme({ ...customTheme, bgDark: e.target.value })}
                   disabled={orgLocks.style || customTheme.bgDark === null}
                   aria-label={t('appearance.background.darkAriaLabel')}
                   className={COLOR_SWATCH_INPUT}
@@ -2616,7 +2651,7 @@ export default function SettingsView({
                 <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
                   <Checkbox
                     checked={customTheme.bgDark === null}
-                    onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, bgDark: v ? null : stockBackground('dark') })}
+                    onCheckedChange={(v) => changeCustomTheme({ ...customTheme, bgDark: v ? null : stockBackground('dark') })}
                     disabled={orgLocks.style}
                     aria-label={t('appearance.background.darkDefaultAriaLabel')}
                   />
@@ -2627,7 +2662,7 @@ export default function SettingsView({
             <Section title={t('appearance.corners.title')} subtitle={t('appearance.corners.subtitle')}>
               <ToggleGroup
                 value={String(customTheme.radius)}
-                onValueChange={(v) => onCustomThemeChange?.({ ...customTheme, radius: Number(v) })}
+                onValueChange={(v) => changeCustomTheme({ ...customTheme, radius: Number(v) })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.corners.ariaLabel')}
                 options={[
@@ -2640,7 +2675,7 @@ export default function SettingsView({
             <Section title={t('appearance.typeface.title')} subtitle={t('appearance.typeface.subtitle')}>
               <ToggleGroup
                 value={customTheme.font}
-                onValueChange={(v) => onCustomThemeChange?.({ ...customTheme, font: v })}
+                onValueChange={(v) => changeCustomTheme({ ...customTheme, font: v })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.typeface.ariaLabel')}
                 options={[
@@ -2652,7 +2687,7 @@ export default function SettingsView({
             <Section title={t('appearance.scanlines.title')} subtitle={t('appearance.scanlines.subtitle')}>
               <Switch
                 checked={customTheme.scanlines}
-                onCheckedChange={(v) => onCustomThemeChange?.({ ...customTheme, scanlines: v })}
+                onCheckedChange={(v) => changeCustomTheme({ ...customTheme, scanlines: v })}
                 disabled={orgLocks.style}
                 aria-label={t('appearance.scanlines.ariaLabel')}
               />

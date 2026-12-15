@@ -102,6 +102,8 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),

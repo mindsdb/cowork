@@ -324,6 +324,7 @@ export default function ProjectPicker({
         wrapper's transform. */}
     {newProjectOpen && (
       <NewProjectModal
+        from="composer"
         open={newProjectOpen}
         onClose={() => setNewProjectOpen(false)}
         onCreated={async (result) => {

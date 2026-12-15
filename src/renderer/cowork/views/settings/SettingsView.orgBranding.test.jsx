@@ -29,7 +29,7 @@ vi.mock('../../../platform/host', () => ({
   isElectron: false,
   getAccessToken: vi.fn(async () => null),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 
 import SettingsView, { APPEARANCE_ANCHORS } from './SettingsView';
 import { appearanceToSave } from './OrgBrandingFields';

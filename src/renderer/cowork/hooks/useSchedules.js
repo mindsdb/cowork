@@ -7,6 +7,7 @@ import {
   pauseSchedule,
   resumeSchedule,
 } from '../api';
+import { trackScheduleCreated } from '../lib/analytics';
 
 // Scheduled-task data and its CRUD lifecycle: the schedule list, a refresh
 // that writes it, and the create/update/delete/pause/resume handlers (each refreshes so the list
@@ -44,8 +45,10 @@ export function useSchedules() {
   }, []);
 
   // Returns the created schedule, so a caller can run it once at once.
-  const handleCreateSchedule = async (payload) => {
+  // `from` names the place it was created from, for schedule_created.
+  const handleCreateSchedule = async (payload, from) => {
     const created = await createSchedule(payload);
+    trackScheduleCreated({ from, cadence: payload?.cadence });
     await refreshSchedules();
     return created;
   };
