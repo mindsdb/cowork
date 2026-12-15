@@ -2,6 +2,7 @@ import { FACTORY_SEARCH_TYPES, type FactorySearchHit, type FactoryWorkItemHit } 
 import { effortLabel } from '../../code/reasoning';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { harnessLabel } from '../agents/agentsLabels';
+import { shownStep } from '../agentSteps';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
 import { progressAgent } from '../inbox/progress';
@@ -34,7 +35,8 @@ function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale
   }
   const role = progressAgent(hit);
   const agent = role && t('factoryInbox:agents.' + role);
-  const step = hit.agent_step && t('factoryInbox:steps.' + hit.agent_step, { defaultValue: hit.agent_step.replaceAll('_', ' ') });
+  const stored = shownStep(role, hit.work_kind, hit.agent_step);
+  const step = stored && t('factoryInbox:steps.' + stored, { defaultValue: stored.replaceAll('_', ' ') });
   let activity: string | undefined;
   if (standing === 'idle') activity = t('factoryInbox:groups.idle');
   if (standing === 'in_progress') activity = t('agent.running').toLocaleLowerCase(locale);

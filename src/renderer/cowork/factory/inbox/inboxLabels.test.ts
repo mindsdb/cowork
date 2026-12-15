@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, remindedWhen, stateLabel, stepLabel, type Translate,
+  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
 } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
@@ -284,5 +284,16 @@ describe('stepLabel', () => {
     expect(label({ state: 'done', flow_step: 'build', agent_step: null, closed_reason: 'done' })).toBe('Build');
     /* Start work is a kindless work item's only step until it picks the kind. */
     expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Start work');
+  });
+});
+
+describe('progressLabel', () => {
+  const inbox = sharedTranslator('factoryInbox');
+  const label = (fields: Partial<InboxWorkItem>) => progressLabel(inbox, buildEntries(snapshot({ work_items: [workItem(12, fields)] }))[0]);
+
+  it("never reads Picks: a stored picks step reads as the agent's first step", () => {
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Plan');
+    expect(label({ work_kind: 'debug', flow_step: 'review', agent_step: 'picks' })).toBe('Review · Verify');
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
   });
 });

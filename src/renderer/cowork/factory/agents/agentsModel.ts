@@ -10,6 +10,7 @@
  * share one source of each rule.
  */
 import { agentStep } from '../../../../shared/factory-worktree';
+import { shownStep } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import {
@@ -206,9 +207,10 @@ function flowOf(entry: InboxEntry): readonly string[] {
    behind, or of any step once the work item is done, and "Sent back" for an
    agent of a step after the current one. Only a Send back moves a work item
    back past a step that has an agent, as Review's does when it sends Build
-   back, and that agent keeps its row until its step runs again. */
+   back, and that agent keeps its row until its step runs again. A stored
+   step that no agent runs any more reads as shownStep says. */
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
-  const step = agentStep(entry.item, entry.agents, agent);
+  const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
   if (step !== null) return { kind: 'step', step };
   const at = flow.indexOf(agent.flow_agent);
   if (at < 0) return null;
