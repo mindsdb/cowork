@@ -6,6 +6,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { FactoryStartBox } from './FactoryStartBox';
 import { readFirstStart } from './firstStart';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
+import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(),
@@ -90,7 +91,7 @@ describe('Try it', () => {
     expect(t('trySample.task')).toBe('Fix slugify in sample.py so that python3 -m unittest passes.');
     expect(kind()).toHaveTextContent('Small fix');
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled());
+    await waitFor(() => expectTurnedOn(screen.getByRole('button', { name: /^Start/ })));
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
   });
@@ -187,7 +188,7 @@ describe('Try it', () => {
     await userEvent.click(kind());
     await userEvent.click(screen.getByRole('option', { name: /^Docs/i }));
     const start = screen.getByRole('button', { name: /^Start/ });
-    await waitFor(() => expect(start).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start));
     await userEvent.click(start);
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     expect(screen.queryByRole('region', { name: t('trySample.title') })).toBeNull();

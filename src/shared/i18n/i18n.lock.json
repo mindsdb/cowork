@@ -130219,6 +130219,40 @@
       "text": "a654407dd8fc"
     }
   },
+  "factory:health.export.signedOut": {
+    "de": {
+      "from": "2563a6fe567f",
+      "text": "314ca8eaa071"
+    },
+    "es": {
+      "from": "2563a6fe567f",
+      "text": "809128213aa9"
+    },
+    "fr": {
+      "from": "2563a6fe567f",
+      "text": "71685741be07"
+    },
+    "it": {
+      "from": "2563a6fe567f",
+      "text": "113fbbd9a3ae"
+    },
+    "ja": {
+      "from": "2563a6fe567f",
+      "text": "d3fd2039e968"
+    },
+    "ko": {
+      "from": "2563a6fe567f",
+      "text": "aca3f796cb16"
+    },
+    "pt-BR": {
+      "from": "2563a6fe567f",
+      "text": "d38720d9b8d2"
+    },
+    "zh-CN": {
+      "from": "2563a6fe567f",
+      "text": "69a325e5d706"
+    }
+  },
   "factory:health.export.title": {
     "de": {
       "from": "811987a22eaa",
@@ -130298,7 +130332,7 @@
     },
     "fr": {
       "from": "13a1757f53dd",
-      "text": "12a18c25b0a8"
+      "text": "e9c242d1bcbf"
     },
     "it": {
       "from": "13a1757f53dd",
@@ -163944,7 +163978,7 @@
     },
     "zh-CN": {
       "from": "172653ca0b1b",
-      "text": "fe51f2d31832"
+      "text": "c82b2fc6d255"
     }
   },
   "factoryAgents:cost.servedBy": {

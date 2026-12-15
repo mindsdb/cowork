@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
+import { FactoryReadFailed, isSignedOutRefusal, readFactoryRoute, type FactoryRead } from '../factoryRead';
 import { FACTORY_COVERAGE_PATH, parseFactoryCoverage, type FactoryCoverage } from './coverage';
 import { FACTORY_STATE_PATH, parseHealthSnapshot, type HealthSnapshot } from './snapshot';
 
@@ -17,7 +17,8 @@ export const HEALTH_REFRESH_MS = 30_000;
 
 export interface HealthReading {
   snapshot: HealthSnapshot;
-  /* null when the sidecar has no coverage route (a 404). */
+  /* null when the sidecar has no coverage route (a 404), or refuses it
+     while the window is signed out (a 401 signed_in_account_required). */
   coverage: FactoryCoverage | null;
   /* When this answer was read. */
   asOf: Date;
@@ -30,13 +31,25 @@ export type HealthLoad =
      loaded, and the pane says how old it is. */
   | { kind: 'ready'; reading: HealthReading; stale: boolean };
 
+/* The coverage route's read. Its 401 while the window is signed out reads
+   as no coverage, as its 404 does, since only signing in would change it;
+   the snapshot still shows. */
+async function readCoverage(signal: AbortSignal): Promise<FactoryRead> {
+  try {
+    return await readFactoryRoute(FACTORY_COVERAGE_PATH, signal);
+  } catch (error) {
+    if (isSignedOutRefusal(error)) return { kind: 'missing' };
+    throw error;
+  }
+}
+
 /** One reading, or a thrown error when either read fails or doesn't match
  * its contract. A 404 from the coverage route is no failure: that route comes
- * with a later build. */
+ * with a later build. Nor is its 401 while the window is signed out. */
 export async function readFactoryHealth(signal: AbortSignal): Promise<HealthReading> {
   const [state, coverage] = await Promise.all([
     readFactoryRoute(FACTORY_STATE_PATH, signal),
-    readFactoryRoute(FACTORY_COVERAGE_PATH, signal),
+    readCoverage(signal),
   ]);
   if (state.kind !== 'body') throw new FactoryReadFailed('state route missing');
   const snapshot = parseHealthSnapshot(state.body);

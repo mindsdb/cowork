@@ -711,9 +711,10 @@
       "line": "Un .zip de vos enregistrements Factory pour chaque jour jusqu’ici : temps, coût, demandes et réponses. Aucune transcription et aucun code.",
       "button": "Exporter…",
       "exporting": "Exportation…",
-      "waits": "L’export attend que Cowork se reconnecte.",
+      "waits": "L’exportation attend que Cowork se reconnecte.",
       "failed": "Impossible d’exporter le résumé d’utilisation. Réessayez.",
       "missing": "Ce service Cowork ne peut pas encore exporter de résumé d’utilisation.",
+      "signedOut": "Connectez-vous pour exporter un résumé d’utilisation.",
       "unavailable": "Cette app ne peut pas enregistrer de fichiers. Exportez depuis Cowork sur votre ordinateur."
     },
     "states": {

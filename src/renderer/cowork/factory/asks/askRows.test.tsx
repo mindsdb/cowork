@@ -200,7 +200,7 @@ describe("a row's Details", () => {
     expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
     await waitFor(() => expect(notNow).toBeEnabled());
     await userEvent.click(notNow);
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7, memory_level: null });
     expect(details.getByRole('tab', { name: 'Hand-off' })).toBeVisible();
   });
 

@@ -178,7 +178,7 @@ export default function Composer({
   /** Words for a labeled primary button in Send's place, on a surface whose
       box starts something before it can send (Factory's coordinator panel
       with no coordinator). The button follows `canSend` and runs `onSend`,
-      as Send does, and so does Enter. Null keeps Send. */
+      as Send does, and so does Enter once the box holds text. Null keeps Send. */
   sendLabel = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
@@ -1051,6 +1051,10 @@ export default function Composer({
     onValueChange?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // A labeled button in Send's place starts something even from an empty
+  // box, but only on a click: Enter in an empty box does nothing, as it does
+  // under Send.
+  const keySends = () => !sendLabel || Boolean(value.trim());
   const handleSend = async () => {
     if (sendsInFlightRef.current.has(surface)) return;
     // What is sent is what is in the box: dictation stops with it.
@@ -1268,6 +1272,7 @@ export default function Composer({
                 // inside a fence and even with Shift held.
                 if (e.metaKey || e.ctrlKey) {
                   e.preventDefault();
+                  if (!keySends()) return;
                   handleSend();
                   return;
                 }
@@ -1329,6 +1334,7 @@ export default function Composer({
 
                 // Default: send.
                 e.preventDefault();
+                if (!keySends()) return;
                 handleSend();
                 return;
               }
