@@ -1,5 +1,5 @@
-/* MindsHub's smart router `auto` suits the planning and coding roles: Settings offers
-   it there, first, and hides it from the summarization role. */
+/* MindsHub's smart router `auto` suits every chat role: Settings offers it first in each
+   role's picker, but never as a derived default. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -96,12 +96,14 @@ describe('SettingsView: the Auto router model', () => {
     expect(screen.getByTitle(/Pick the model used for coding/)).not.toHaveTextContent(/^Auto$/);
   });
 
-  it('leaves Auto out of the routing and summarization picker', async () => {
+  it('saves Auto as the routing and summarization model', async () => {
     const user = userEvent.setup();
     render(<Harness initialSettings={settingsWith({ modelMode: 'custom' })} />);
     await user.click(screen.getByTitle(/Pick the model used for router/));
-    await screen.findByRole('option', { name: /GPT-5\.6 Sol/ });
-    expect(screen.queryByRole('option', { name: /^Auto/ })).toBeNull();
+    const options = await screen.findAllByRole('option');
+    expect(options[0]).toHaveTextContent(/^Auto/);
+    await user.click(options[0]);
+    expect(screen.getByTitle(/Pick the model used for router/)).toHaveTextContent('Auto');
   });
 
   it('never shows Auto as the planning default when nothing is picked', () => {

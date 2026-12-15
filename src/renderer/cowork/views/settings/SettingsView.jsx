@@ -1898,11 +1898,9 @@ export default function SettingsView({
                   const fallbackPair = recommendedPair[curType] || ['', '', ''];
                   const fallbackModel = fallbackPair[roleIdx] || fallbackPair[1] || '';
                   const provider = visibleProviders.find((p) => p.type === curType);
-                  // The summarization role never takes a router model (MindsHub's `auto`).
+                  // Every chat role may take a router model (MindsHub's `auto`).
                   const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
-                  const roleModels = (type) => (role !== 'router'
-                    ? (recommendedModels[type] || [])
-                    : withoutRouterModels(recommendedModels[type] || [], routerMeta));
+                  const roleModels = (type) => recommendedModels[type] || [];
                   const modelList = roleModels(curType);
                   // minds-cloud has no free-text mode (unlike a BYOK provider,
                   // where an unlisted id is just a user-typed custom model) —
