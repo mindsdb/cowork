@@ -337,6 +337,7 @@ function harness(options: HarnessOptions = {}): Harness {
     rewriteFolder: vi.fn<FactoryLauncherDeps['rewriteFolder']>(async () => { order.push('rewriteFolder'); return { ok: true }; }),
     removeFolder: vi.fn(async () => { order.push('removeFolder'); }),
     sideload: {
+      codexSkills: vi.fn(async () => true),
       deliver: vi.fn<SideloadDelivery['deliver']>(async () => { order.push('sideloadDeliver'); return 'local_entry'; }),
       clear: vi.fn<SideloadDelivery['clear']>(async () => {}),
       reclaim: vi.fn<SideloadDelivery['reclaim']>(async () => {}),
@@ -673,7 +674,7 @@ describe('Claude Code on MindsHub', () => {
     });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: true });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([{ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false }]);
     expect(agentEnded).not.toHaveBeenCalled();
@@ -692,12 +693,12 @@ describe('Claude Code on MindsHub', () => {
 
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
     const none = harness({});
-    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(none.client.relaunch).not.toHaveBeenCalled();
     const h = harness({});
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq)).toEqual({ ok: false, reason: 'not_found' });
+    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
@@ -717,14 +718,14 @@ describe('Claude Code on MindsHub', () => {
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
     const [first, second] = await Promise.all([launcher.restartAgent(SESSION, 41), launcher.restartAgent(SESSION, 41)]);
-    expect([first, second]).toEqual([{ ok: true }, { ok: false, reason: 'not_found' }]);
+    expect([first, second]).toEqual([{ ended: true, result: { ok: true } }, { ended: false, result: { ok: false, reason: 'not_found' } }]);
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.client.relaunch).toHaveBeenCalledOnce();
     /* The new launch runs, and the old launch's key ends nothing of it. */
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[1].hangUps).toBe(0);
     const exited = await exitedTab();
-    expect(await exited.launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await exited.launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(exited.h.client.relaunch).not.toHaveBeenCalled();
   });
 
@@ -741,7 +742,7 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ ...options, overrides: { ...options.overrides, agentEnded } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual(refusal);
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: refusal });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([
       { type: 'exit', sessionId: SESSION, exitCode: null, resumable: false },
@@ -770,7 +771,7 @@ describe('Claude Code on MindsHub', () => {
     h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect((await launcher.restartAgent(SESSION, 41)).ok).toBe(false);
+    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
     const stopped = launcher.agents()[0];
     expect(stopped).toMatchObject({ launchSeq: 41, running: false, resumable: true });
     h.client.relaunch.mockResolvedValueOnce({ ok: true, answer: relaunched({ launch_seq: 42, permission_mode: 'plan', held_plan_go: go }) });
@@ -794,7 +795,7 @@ describe('Claude Code on MindsHub', () => {
     const launcher = createFactoryLauncher(h.deps);
     made.launcher = launcher;
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect((await launcher.restartAgent(SESSION, 41)).ok).toBe(false);
+    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
     expect(h.events.filter(event => event.type === 'exit' && event.resumable)).toEqual([]);
     expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, true);
   });
@@ -803,7 +804,7 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }) });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: true });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, untypedPlanGo: null });
     h.events.length = 0;
     launcher.planGoUntyped(SESSION, 41, 'A go for the launch before.');
@@ -943,7 +944,7 @@ describe('a launch on a yes', () => {
       'from cowork.factory.launches import resolve_plugin_skills',
       'with tempfile.TemporaryDirectory() as root:',
       '    runtime = SkillRuntimeResolver(SkillLibraryService(Path(root), CodeProjectStore(Path(root))))',
-      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind=sys.argv[1], flow_agent=sys.argv[2], layers=SkillLayers())',
+      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind=sys.argv[1], flow_agent=sys.argv[2], layers=SkillLayers(), namespace_requires=True)',
       'print(json.dumps([skill.model_dump() for skill in skills]))',
     ].join('\n'), kind, agent], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({
@@ -962,8 +963,9 @@ describe('a launch on a yes', () => {
       expect(JSON.parse(await readFile(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'))).toEqual({ name: 'cowork-factory' });
       expect((await readdir(join(plugin, 'skills'))).sort()).toEqual(skills);
       for (const slug of skills) {
-        const source = await readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
-        expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'))).toEqual(source);
+        const source = await readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'), 'utf8');
+        const expected = source.replace('cowork.requires: "findings-format"', 'cowork.requires: "cowork-factory:findings-format"');
+        expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'), 'utf8')).toEqual(expected);
       }
     } finally {
       await rm(home, { recursive: true, force: true });
@@ -1561,6 +1563,26 @@ describe('a launch that gets no yes', () => {
     expect(h.hosts).toHaveLength(1);
   });
 
+  it.each(['local', 'managed'] as const)('requires Start anyway for a disabled %s plugin and keeps the MCP config when it starts', async layer => {
+    const keys: ClaudePermissionKeys = { ...NO_KEYS, settings: [{
+      scope: 'user', path: '/home/dev/.claude/settings.json', enabledPlugins: { 'cowork-factory@inline': false },
+      disablesAutoMode: false, permissions: { defaultMode: null, allow: [], ask: [], deny: [] },
+    }] };
+    const warning = { code: 'factory_plugin_disabled', level: 'warning' } as const;
+    const options = layer === 'local' ? { keys } : { answer: { factory_plugin_enabled: false } };
+    const denied = harness(options);
+    expect(await createFactoryLauncher(denied.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'spawn_checks', checks: [warning] } });
+    expect(denied.hosts).toHaveLength(0);
+    const h = harness(options);
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, { acknowledgedWarnings: [warning] });
+    expect(result).toMatchObject({ ok: true, agent: { projectSkillsOff: true } });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ project_skills_off: true }), 41);
+    const [start] = h.hosts[0].started;
+    expect(start.args).toContain('--mcp-config');
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(h.deps.writeFolder).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ pluginSkills: [] }));
+  });
+
   it('passes the go refusal on and forks nothing', async () => {
     const h = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'go_used' } }) });
     expect(await createFactoryLauncher(h.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'go_refused', go: 'go_used' } });
@@ -1774,10 +1796,12 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
 
-  it.each(['ask_changed', 'auto_declined'] as const)('reads a start refused with %s as a changed go, and uses no go', async (error) => {
+  /* The branch route refused the Start's answer, so it recorded no go: the
+     launch says why, and Auto's sender keeps nothing for it. */
+  it.each(['ask_changed', 'auto_declined'] as const)("answers a start whose answer the branch route refused with %s as that refusal, and uses no go", async (error) => {
     const h = harness({ made: () => ({ ok: false, refusal: { error } }), overrides: LAUNCHES });
     const launcher = createFactoryLauncher(h.deps);
-    expect(await launcher.launch('ask_1', undefined, { branch: BUILD })).toEqual({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+    expect(await launcher.launch('ask_1', undefined, { branch: BUILD })).toEqual({ ok: false, refusal: { code: 'start_answer_refused', reason: error } });
     expect(h.client.goCheck).not.toHaveBeenCalled();
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
@@ -5566,6 +5590,63 @@ describe('a Codex tab', () => {
     };
   }
 
+  it('delivers the complete bundle before opening the trust step and rewrites it from the resume receipt', async () => {
+    const skills = [{ name: 'build', markdown: '# Build', files: [] }, { name: 'helper', markdown: '# Helper', files: [] }];
+    const updated = [{ ...skills[0], markdown: '# Updated Build' }, skills[1]];
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      answer: { plugin_skills: skills },
+      relaunch: () => ({ ok: true, answer: codexRelaunched({ plugin_skills: updated, trust_step: true }) }),
+    });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.deps.sideload.codexSkills).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, worktree: WORKTREE, skills }));
+    expect(h.deps.sideload.codexSkills).toHaveBeenCalledBefore(vi.mocked(h.deps.writeFolder));
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    expect(h.deps.sideload.codexSkills).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: SESSION, worktree: WORKTREE, skills: updated }));
+  });
+
+  it('records a nonwriter’s no-repository launch and resume without skills', async () => {
+    const { h, launcher } = codexHarness({
+      answer: { plugin_skills: [] },
+      relaunch: () => ({ ok: true, answer: codexRelaunched({ plugin_skills: [], worktree: null }) }),
+    });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ project_skills_off: true }), 41);
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(await launcher.relaunch(SESSION, { harness: 'codex_tab', intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
+    expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ project_skills_off: true }), 42);
+    expect(h.deps.sideload.codexSkills).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('cleans a cold End before retaining its worktree (retry %s)', async retry => {
+    let records: LaunchRecovery[] = [];
+    const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
+    const { h, launcher } = codexHarness({ overrides: { recovery } });
+    if (retry) vi.mocked(h.deps.sideload.end).mockRejectedValueOnce(new Error('Git unavailable'));
+    h.client.restorableTabs.mockResolvedValue({ ok: true, tabs: [{
+      session_id: SESSION, launch_seq: 41, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
+      work_item_title: 'Start', project_label: null, state: 'stopped', tab_open: false, pid: null,
+      harness: 'codex_tab', harness_session_id: null, worktree: 'wt_1', cwd: WORKTREE,
+    }] });
+    expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
+    expect(h.client.restorableTabs).toHaveBeenCalledExactlyOnceWith(true);
+    expect(h.deps.sideload.end).toHaveBeenCalledExactlyOnceWith(SESSION, WORKTREE);
+    if (retry) {
+      expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+      expect(records).toContainEqual({ scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', codexWorktree: WORKTREE } });
+      const recovered = codexHarness({ overrides: { recovery } });
+      await recovered.launcher.reregisterTokens();
+      expect(recovered.h.deps.sideload.end).toHaveBeenCalledExactlyOnceWith(SESSION, WORKTREE);
+      expect(recovered.h.deps.sideload.end).toHaveBeenCalledBefore(vi.mocked(recovered.h.deps.releaseWorktrees));
+      expect(records).toEqual([]);
+    } else {
+      expect(h.deps.sideload.end).toHaveBeenCalledBefore(vi.mocked(h.deps.releaseWorktrees));
+    }
+  });
+
   it('opens the trust step on the first Codex go: hook definitions, no start line, no tokens', async () => {
     const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     const preflight = vi.spyOn(h.deps, 'preflight');
@@ -5606,7 +5687,7 @@ describe('a Codex tab', () => {
   it("refuses to restart a Codex tab for a plan's go, and ends nothing", async () => {
     const { h, launcher } = codexHarness();
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });

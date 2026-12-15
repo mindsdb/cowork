@@ -182,7 +182,9 @@ describe("a to-do's page", () => {
     expect(within(page()).getByRole('heading', { name: TITLE })).toBeVisible();
     expect(within(page()).getByRole('button', { name: 'Priority: High' })).toBeVisible();
     expect(within(page()).getByRole('button', { name: 'Due Tue' })).toBeVisible();
-    expect(within(page()).getByText('To-do · general · added Tue')).toBeVisible();
+    const meta = within(page()).getByText('To-do · general · added Tue, Dec 1');
+    expect(meta).toBeVisible();
+    expect(meta.getAttribute('title')).toMatch(/^Tuesday, December 1, 2026(?:,| at) 10:00\sAM$/);
     expect(within(page()).getByText(/^A to-do runs no agents\. Start work opens the Start box/)).toBeVisible();
     expect(within(page()).queryByRole('button', { name: /Remind/ })).toBeNull();
     expect(await within(page()).findByText('You keep it up to date ·')).toBeVisible();
@@ -324,7 +326,10 @@ describe("a to-do's page", () => {
     await within(comments()).findByText('Seen twice on CI.');
     /* A time may hold a narrow space before AM, so the words compare with their spaces made plain. */
     expect(within(comments()).getAllByRole('listitem').map(item => item.textContent?.replace(/\s+/g, ' ')))
-      .toEqual(['Seen twice on CI.Tue', 'Fails on Linux only.11:30 AM']);
+      .toEqual(['Seen twice on CI.Tue, Dec 1', 'Fails on Linux only.today, 11:30 AM']);
+    expect(Array.from(comments().querySelectorAll('time'), time => time.getAttribute('title'))).toEqual([
+      expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 10:00\sAM$/), expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 11:30\sAM$/),
+    ]);
     expect(within(comments()).getByRole('heading')).toHaveTextContent(/^Comments\s*2$/);
 
     /* Enter in an empty field, or one holding only spaces, adds nothing. */
@@ -336,7 +341,7 @@ describe("a to-do's page", () => {
     expect(commentField()).toHaveValue('');
     await userEvent.type(commentField(), 'Pinned the seed.{Enter}');
     expect(await within(comments()).findByText('Pinned the seed.')).toBeVisible();
-    expect(within(comments()).getAllByRole('listitem').at(-1)).toHaveTextContent('Pinned the seed.12:00 PM');
+    expect(within(comments()).getAllByRole('listitem').at(-1)).toHaveTextContent('Pinned the seed.today, 12:00 PM');
     expect(within(comments()).getByRole('heading')).toHaveTextContent(/^Comments\s*4$/);
     expect(state.posts.map(post => post.body)).toEqual([{ body: 'Retry with --runInBand' }, { body: 'Pinned the seed.' }]);
   });
@@ -460,7 +465,7 @@ describe("a to-do's page", () => {
     const view = render(<Page state={withTodo()} load={{ stale: true, live: false, syncedAt: Date.parse('2026-12-04T11:41:00Z') }} />);
     expect(screen.getByText('Reconnecting… as of 11:41 AM')).toBeVisible();
     expect(within(page()).getByRole('heading', { name: TITLE })).toBeVisible();
-    expect(within(page()).getByText('To-do · general · added Tue')).toBeVisible();
+    expect(within(page()).getByText('To-do · general · added Tue, Dec 1')).toBeVisible();
     view.rerender(<Page state={withTodo()} load={{ stale: true, live: false, syncedAt: null }} />);
     expect(screen.getByText('Reconnecting… showing the to-do as last loaded')).toBeVisible();
     view.rerender(<Page state={withTodo()} />);
@@ -524,20 +529,21 @@ describe("a to-do's source line", () => {
   it('says Captured with C for a to-do with no origin', () => {
     sidecar();
     render(<Page state={withTodo()} />);
-    expect(source()).toHaveTextContent('Captured with C, Tue');
+    expect(source()).toHaveTextContent('Captured with C, Tue, Dec 1');
+    expect(source().getAttribute('title')).toMatch(/^Tuesday, December 1, 2026(?:,| at) 10:00\sAM$/);
   });
 
   it('names the Library page and line a to-do came from, and opens the page at that line', async () => {
     sidecar({ pages: [originPage()] });
     const onOpenPage = vi.fn();
     const view = render(<Page state={withTodo({ origin: { page_id: 'pg1', session_id: null, url: null, line: 42 } })} onOpenPage={onOpenPage} />);
-    expect(source()).toHaveTextContent('Captured from a Library page, line 42, Tue');
+    expect(source()).toHaveTextContent('Captured from a Library page, line 42, Tue, Dec 1');
     await userEvent.click(await within(page()).findByRole('button', { name: 'Login flake' }));
-    expect(source()).toHaveTextContent('Captured from Login flake, line 42, Tue');
+    expect(source()).toHaveTextContent('Captured from Login flake, line 42, Tue, Dec 1');
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg1', title: 'Login flake', projectId: 'p1', line: 42 }, false,
       expect.objectContaining({ page_id: 'pg1' }));
     view.rerender(<Page state={withTodo({ origin: { page_id: 'pg1', session_id: null, url: null, line: null } })} onOpenPage={onOpenPage} />);
-    expect(source()).toHaveTextContent('Captured from Login flake, Tue');
+    expect(source()).toHaveTextContent('Captured from Login flake, Tue, Dec 1');
   });
 
   it("names the agent whose chat a to-do came from, and opens the agent's tab", async () => {
@@ -545,7 +551,7 @@ describe("a to-do's source line", () => {
     const onOpenAgent = vi.fn();
     render(<Page onOpenAgent={onOpenAgent} state={withTodo({ origin: { page_id: null, session_id: 'build-9', url: null, line: null } },
       { sessions: [agent('build-9', null, { name: 'build-9', flow_agent: 'build' })] })} />);
-    expect(source()).toHaveTextContent('Captured from Build’s chat, Tue');
+    expect(source()).toHaveTextContent('Captured from Build’s chat, Tue, Dec 1');
     await userEvent.click(within(source()).getByRole('button', { name: 'Build' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-9', { terminal: false, otherPane: false });
   });
@@ -553,14 +559,14 @@ describe("a to-do's source line", () => {
   it("names an agent no longer in the Inbox without a link", () => {
     sidecar();
     render(<Page state={withTodo({ origin: { page_id: null, session_id: 'gone-1', url: null, line: null } })} />);
-    expect(source()).toHaveTextContent('Captured from an agent’s chat, Tue');
+    expect(source()).toHaveTextContent('Captured from an agent’s chat, Tue, Dec 1');
     expect(within(source()).queryByRole('button')).toBeNull();
   });
 
   it("names a web address by its host, linked to the address", () => {
     sidecar();
     render(<Page state={withTodo({ origin: { page_id: null, session_id: null, url: 'https://github.com/o/r/issues/7', line: null } })} />);
-    expect(source()).toHaveTextContent('Captured from github.com, Tue');
+    expect(source()).toHaveTextContent('Captured from github.com, Tue, Dec 1');
     expect(within(source()).getByRole('link', { name: 'github.com' })).toHaveAttribute('href', 'https://github.com/o/r/issues/7');
   });
 });

@@ -1,0 +1,1 @@
+Plan asks carry `estimate_text`, and Close exposes `took_hours` and the first upper bound in `first_estimate_high_hours` when available. Review and PR Review report `findings` counts at handoff, including zeros.

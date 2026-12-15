@@ -12,12 +12,56 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld,
+  ERROR_SKILL_HEADER, ERROR_SKILL_CHAIN_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER, PLUGIN_SKILL_NAME_PATTERN,
+  REFUSED_SKILL_LAYERS, isOneOf,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
+
+/* A refusal header's value, which the sidecar percent-encodes with
+   quote(value, safe=""). null when the header is absent or isn't valid
+   percent-encoding. */
+export function decodedHeader(headers: Headers, name: string): string | null {
+  const encoded = headers.get(name);
+  if (encoded === null) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/* The skill a 409 skill_unavailable names in ERROR_SKILL_HEADER and
+   ERROR_SKILL_LAYER_HEADER, with a team skill's source in
+   ERROR_SKILL_SOURCE_HEADER. null, so the card names every place a skill can
+   come from, when a sidecar from before the headers sends none, or when one
+   can't be read: a name that is no plugin skill name, a layer outside
+   REFUSED_SKILL_LAYERS, or a team skill without a source name. */
+export function refusedSkill(headers: Headers): RefusedSkill | null {
+  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
+  const layer = decodedHeader(headers, ERROR_SKILL_LAYER_HEADER);
+  if (name === null || !PLUGIN_SKILL_NAME_PATTERN.test(name) || !isOneOf(REFUSED_SKILL_LAYERS, layer)) return null;
+  if (layer !== 'team') return { name, layer };
+  const source = decodedHeader(headers, ERROR_SKILL_SOURCE_HEADER);
+  return source !== null && source.trim() !== '' && !source.includes('\0') ? { name, layer, source } : null;
+}
+
+export function refusedSkillDependency(code: 'skill_missing' | 'skill_cycle', headers: Headers) {
+  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
+  const slug = name !== null && PLUGIN_SKILL_NAME_PATTERN.test(name) ? name : null;
+  let chain: string[] = [];
+  const encoded = decodedHeader(headers, ERROR_SKILL_CHAIN_HEADER);
+  if (encoded !== null) {
+    try {
+      const parsed: unknown = JSON.parse(encoded);
+      if (Array.isArray(parsed) && parsed.every(item => typeof item === 'string' && PLUGIN_SKILL_NAME_PATTERN.test(item))) chain = parsed;
+    } catch { /* An unreadable header leaves the refusal in effect. */ }
+  }
+  return { kind: 'refused' as const, code, slug, chain };
+}
 
 /* Why a launch started nothing. */
 export type SetupAction = 'retry' | 'start_anyway';
@@ -104,8 +148,15 @@ export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string
    otherwise Start tries again. */
 export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal };
 
+/* The branch route refused the Start's answer, so the sidecar made no branch
+   and recorded no go: `ask_changed`, the ask no longer proposes this agent
+   for this work item, or `auto_declined`, Auto's Start of an ask its rules
+   don't cover (AUTO_DECLINED). A card shows either as a changed go. */
+export type StartAnswerRefusal = { readonly code: 'start_answer_refused'; readonly reason: Extract<BranchRefusal['error'], 'ask_changed' | typeof AUTO_DECLINED> };
+
 export type LaunchRefusal =
   | HeldSetup
+  | StartAnswerRefusal
   | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
   | AntonTooOld
@@ -121,7 +172,7 @@ export type LaunchRefusal =
   /* The sidecar answered no for this go. Desktop main reads anton_too_old
      with its versions as AntonTooOld; a window names it by this code only for
      a reopened ask after a reload (useAntonRefusal). */
-  | { readonly code: 'go_refused'; readonly go: GoRefusal }
+  | { readonly code: 'go_refused'; readonly go: GoRefusal; readonly slug?: string | null; readonly chain?: readonly string[] }
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
@@ -208,6 +259,7 @@ export interface ServiceAgentInfo<Harness extends ServiceHarness> {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
+  readonly projectSkillsOff?: true;
   readonly mindsHubAccessEnded?: boolean;
   /* Absent from an older shell's receipts, which ran only Claude Code. */
   readonly harness?: HostedHarness;
@@ -368,7 +420,8 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
    named none desktop main could read. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable'> }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'> }
+  | { readonly ok: false; readonly reason: 'skill_missing' | 'skill_cycle'; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
@@ -383,14 +436,22 @@ export interface PlanRestartRequest {
   readonly launchSeq: number;
 }
 
-/* `not_restarted`: main ended the process, or found none of that launch to
-   end, and the relaunch refused for `reason`. `refused`: the request was
+/* `not_restarted`: nothing started again, for `reason`. `ended` says whether
+   main ended the launch's process first, so the relaunch refused, or found
+   none of that launch to end and ended nothing. `refused`: the request was
    out of shape or came from another frame, and nothing ended. A second
-   request for the same agent and launch answers the first one's outcome. */
+   request for the same agent and launch answers the first one's outcome once
+   that one ended the process, and tries again after one that ended nothing. */
 export type PlanRestartOutcome =
   | { readonly kind: 'restarted' }
-  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure }
+  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure; readonly ended: boolean }
   | { readonly kind: 'refused' };
+
+/* Whether a plan restart's outcome ended the launch's process, which no
+   later request for that launch ends again. */
+export function planRestartEnded(outcome: PlanRestartOutcome): boolean {
+  return outcome.kind === 'restarted' || (outcome.kind === 'not_restarted' && outcome.ended);
+}
 
 export interface MindsHubNotice {
   readonly launchMode: 'own_login' | 'mindshub';

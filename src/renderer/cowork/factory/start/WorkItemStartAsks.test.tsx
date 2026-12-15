@@ -1716,9 +1716,11 @@ interface AskFirstCell {
 
 /* Each card setting, by harness and setting: what the settings read answers,
    and the ask's own fields. The engine reads no setting: its ask carries the
-   Code Project's mode, Ask for approval unless the fields say Full access. */
+   Code Project's mode, Ask for approval unless the fields say Full access.
+   Anton reads none either, and its Build card's ask carries a write approval
+   that holds every write, so the card draws no line on it. */
 const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
-  'anton/none': { reading: null },
+  'anton/none': { reading: null, fields: { anton_write_approval: { on: true, unchecked: 'all' } } },
   'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
   'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
   'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },

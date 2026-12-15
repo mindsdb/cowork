@@ -492,7 +492,9 @@
 
 /* The Suggested tag, inside the effort pill between the level and the
    chevron, while the pick holds the picks a hand-off suggested (StartPicks).
-   Its colors come from the accent token, so each look keeps its own. */
+   Its border comes from the accent token and its text from the Ultracode
+   ink, the boards' #67E8F9 in Normal Dark (parts.css), so each look keeps
+   its own. Its line height is the pill's 1.5, as the boards draw it. */
 .factory-start__suggested {
   display: inline-flex;
   align-items: center;
@@ -500,8 +502,8 @@
   padding: 0 5px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 4px;
-  color: color-mix(in srgb, var(--accent) 68%, #fff);
+  color: var(--factory-ultracode-ink);
   font-size: 10.5px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 1.5;
 }

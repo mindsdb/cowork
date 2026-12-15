@@ -184,11 +184,12 @@ describe("the coordinator's page", () => {
   it('hides and shows its right panel from the pills row', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
-    const toggle = screen.getByRole('button', { name: 'Hide details' });
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('title', 'Details');
     await user.click(toggle);
     expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
 

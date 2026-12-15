@@ -82,8 +82,8 @@ import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
-import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
-import { parsePermissionReadRequest, readPermissionReading } from './permission-reading';
+import { claudeConfigLocations, factoryPluginDisabled, readClaudePermissionKeys } from './permission-keys';
+import { parsePermissionReadRequest, readAskClaudeKeys, readPermissionReading } from './permission-reading';
 import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
@@ -203,21 +203,26 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
+  const sources = await askPermissionSources(request.launchMode === 'mindshub' ? request.projectId : undefined);
+  return sources ? readPermissionReading(request, sources) : null;
+}
+
+async function askPermissionSources(projectId?: string) {
   let env = buildTabEnv(await readLoginShellEnv()).env;
-  if (request.launchMode === 'mindshub') {
+  if (projectId !== undefined) {
     const home = activeAccountDataRoot();
     try {
-      const dir = home && hostedClaudeConfigDir(home, request.projectId);
+      const dir = home && hostedClaudeConfigDir(home, projectId);
       if (!dir) return null;
       env = { ...env, CLAUDE_CONFIG_DIR: dir };
     } catch {
       return null;
     }
   }
-  return readPermissionReading(request, {
+  return {
     env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
-    claudeVersion: (tabEnv) => claudeVersions.get(tabEnv),
-  });
+    claudeVersion: (tabEnv: Readonly<Record<string, string>>) => claudeVersions.get(tabEnv),
+  };
 }
 
 /* The answer a pty host gives a terminal tab's close check. */
@@ -455,6 +460,14 @@ export function forkFactoryPtyHost(): PtyHost {
   };
 }
 
+async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean> {
+  const sources = await askPermissionSources(context.launchMode === 'mindshub' ? context.projectId : undefined);
+  if (!sources) return false;
+  const [checkout] = expandCheckouts(context.checkouts ?? [], homedir());
+  const { keys } = await readAskClaudeKeys({ workingFolder: checkout?.path ?? null, baseRef: checkout?.baseRef ?? null }, sources);
+  return factoryPluginDisabled(keys.settings);
+}
+
 function preflight(
   repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
   context?: LaunchCheckContext,
@@ -462,7 +475,7 @@ function preflight(
   const accountHome = activeAccountDataRoot();
   if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
   return runLaunchPreflight({
-    coworkHome: accountHome, repairMcpShim, sideload,
+    coworkHome: accountHome, repairMcpShim, sideload, pluginDisabled: checkFactoryPlugin,
     sidecarHealthy: () => launchSidecarTarget() !== null,
     reinstallHookShim: (home) => {
       if (app.isPackaged && !factoryRunEnabled()) return;
@@ -562,7 +575,19 @@ function expandCheckouts(checkouts: readonly CodexCheckout[], home: string): Cod
 export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
   if (!record(value) || !validProjectId(value.projectId)) return null;
   if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
-  return { projectId: value.projectId, flowAgent: value.flowAgent };
+  if (value.harness !== undefined && !isOneOf(HOSTED_HARNESSES, value.harness)) return null;
+  if (value.checkouts !== undefined && !validCheckouts(value.checkouts)) return null;
+  if (value.skillDependencies !== undefined && value.skillDependencies !== true) return null;
+  if (value.hasSkillRepository !== undefined && typeof value.hasSkillRepository !== 'boolean') return null;
+  if (value.launchMode !== undefined && value.launchMode !== 'mindshub' && value.launchMode !== 'own_login') return null;
+  return {
+    projectId: value.projectId, flowAgent: value.flowAgent,
+    ...(isOneOf(HOSTED_HARNESSES, value.harness) && { harness: value.harness }),
+    ...(validCheckouts(value.checkouts) && { checkouts: value.checkouts }),
+    ...(value.skillDependencies === true && { skillDependencies: true }),
+    ...(typeof value.hasSkillRepository === 'boolean' && { hasSkillRepository: value.hasSkillRepository }),
+    ...((value.launchMode === 'mindshub' || value.launchMode === 'own_login') && { launchMode: value.launchMode }),
+  };
 }
 
 function isLaunchOptions(value: unknown): value is LaunchOptions {
@@ -623,7 +648,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
   const nullableText = (s: unknown) => s === null || typeof s === 'string';
   switch (op.kind) {
     case 'unconfirmed': return isAskId(op.askId) && positive(op.openedSeq) && (op.seq === undefined || positive(op.seq));
-    case 'release': return op.seq === undefined || positive(op.seq);
+    case 'release': return (op.seq === undefined || positive(op.seq)) && isConfigDir(op.codexWorktree);
     case 'revoke': return positive(op.seq);
     case 'failure': return (LAUNCH_FAILED_REASONS as readonly unknown[]).includes(op.reason) &&
       (op.expectedOpenedSeq === undefined || positive(op.expectedOpenedSeq)) &&
@@ -644,6 +669,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
+          (spawn.project_skills_off === undefined || spawn.project_skills_off === true) &&
           isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isConfigDir(spawn.codex_home) && isConfigDir(spawn.claude_config_dir ?? undefined) &&
           (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
@@ -782,7 +808,7 @@ export function createAppFactoryLauncher(
       installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined),
       writeRules: writeCodexRules,
     },
-    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
+    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()), pluginDisabled: checkFactoryPlugin }, context),
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
     branch: createFactoryBranch({ sidecar: launchSidecarTarget, send: (post) => postToSidecar(post), agentEnv: () => factoryAgentEnv() }),

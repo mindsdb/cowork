@@ -47,7 +47,7 @@ When the server advertises no local run limit (`max_concurrent_runs: null`), you
 
 After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
 
-In the Factory, each hosted Claude agent gets a session plugin with the skills for its kind of work and its role. You can see the loaded skills with `/skills` in the agent’s Terminal. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
+Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
 To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
 
@@ -467,7 +467,7 @@ assets/
 
 ### Factory workspace
 
-In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked in the side bar. A work item's row has no rows under it: its agents and its findings are on its page. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. On the Inbox, the breadcrumb shows the Inbox icon and an **Inbox options** menu with Start work and Split to the right. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
+In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked in the side bar. A work item's row has no rows under it: its agents and its findings are on its page. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. On the Inbox, the breadcrumb shows the Inbox icon and an **Inbox options** menu with Start work and Split view. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
 
 Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
 
@@ -479,7 +479,7 @@ Choose **Claude · MindsHub** in the Factory harness menu to use the active orga
 
 For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
 
-Use **Split to the right** in the bar to work side by side, and drag the divider to resize the panes. Command-click a side bar row or a Library link, or right-click a row and choose **Open in split view**, to open it in the other pane. A view moved there keeps its state, and the first pane steps back to the view before it. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores each pane's history, the split and the active pane. A temporary load failure offers Retry or Back. A confirmed deletion drops the missing item, and its pane shows the step before it.
+Use **Split view** in the bar to work side by side, and drag the divider to resize the panes. Command-click a side bar row or a Library link, or right-click a row and choose **Open in split view**, to open it in the other pane. A view moved there keeps its state, and the first pane steps back to the view before it. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores each pane's history, the split and the active pane. A temporary load failure offers Retry or Back. A confirmed deletion drops the missing item, and its pane shows the step before it.
 
 On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar, ⌘\ splits the workspace and ⌘W closes the split view. Use ⌘[ and ⌘] for the active pane's history. On Windows and Linux use Ctrl for these shortcuts.
 
@@ -494,6 +494,8 @@ When the side bar is folded to its rail, the magnifier sits right after Start wo
 Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field. In the Library list, **/** opens Cmd+K search.
 
 ### Factory Inbox rows
+
+Build and Debug can give a plan an estimate. For a native Claude Code plan, open the work item from Inbox or view the agent tab to read the latest estimate. A plan submitted at handoff also shows its estimate directly in the Inbox list. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
 
 From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
 

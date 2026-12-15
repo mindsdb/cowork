@@ -2,20 +2,21 @@
  * The window's plan restarts. The sidecar decides which Claude Code agent
  * starts again for an approval of its plan that it holds, and says so on the
  * agent's row (InboxAgent.plan_go_held). For each such row the window asks
- * desktop main once per agent and launch to start that agent again, and main
+ * desktop main to start that agent again, one request at a time for each
+ * agent and launch, until an answer ended the launch's process, and main
  * ends the launch's process and resumes the agent
  * (src/main/factory/plan-restart.ts). Nothing here decides whether to
  * restart: a row without the flag starts nothing.
  */
 import { useEffect, useRef } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
-import type { PlanRestartRequest } from '../../../../shared/factory-launch';
+import { planRestartEnded, type PlanRestartRequest } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import type { InboxAgent } from './inboxModel';
 
 const LOGGER = 'renderer.factory.plan-restarts';
 
-/* The key the window asks once for: the agent and the launch its row names. */
+/* The key the window asks for: the agent and the launch its row names. */
 export function planRestartKey(request: PlanRestartRequest): string {
   return `${request.sessionId}:${request.launchSeq}`;
 }
@@ -26,31 +27,48 @@ export function planRestartRequest(agent: Pick<InboxAgent, 'session_id' | 'launc
   return agent.plan_go_held && agent.launch_seq !== null ? { sessionId: agent.session_id, launchSeq: agent.launch_seq } : null;
 }
 
-/* Asks desktop main for one restart. A restart that started nothing, and a
-   call that failed, are logged and not sent again. */
-async function restart(request: PlanRestartRequest): Promise<void> {
+/* Asks desktop main for one restart, and answers whether its answer ended
+   the launch's process. A restart that ended the process and started
+   nothing, a refused request, and a call that failed, are logged. Main logs
+   a restart that ended nothing itself, a launch's not_found once
+   (plan-restart.ts), so this window's asks again at each change of the row
+   log nothing more. A call that failed ended nothing: main's own outcome for
+   the launch stops a later request from ending it twice. */
+async function restart(request: PlanRestartRequest): Promise<boolean> {
   try {
     const outcome = await factoryLaunch.restartForPlan?.(request);
-    if (outcome && outcome.kind !== 'restarted') diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_not_done', { outcome: outcome.kind });
+    if (outcome?.kind === 'refused' || (outcome?.kind === 'not_restarted' && outcome.ended)) {
+      diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_not_done', { outcome: outcome.kind });
+    }
+    return outcome !== undefined && planRestartEnded(outcome);
   } catch (cause) {
     diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_call_failed', cause);
+    return false;
   }
 }
 
 /* Mounted once for the window, beside the Auto sender. While the window's
-   view of the store is live, asks desktop main once per agent and launch to
-   start again each agent whose row says `plan_go_held`. */
+   view of the store is live, asks desktop main to start again each agent
+   whose row says `plan_go_held`, one request at a time for each agent and
+   launch. A launch whose answer ended its process is not asked for again;
+   one whose answer ended nothing, as before its tab was ready, is asked for
+   again at a later render. */
 export function usePlanRestarts(agents: readonly InboxAgent[], live: boolean): void {
-  const asked = useRef(new Set<string>());
+  /* The launches whose answer ended their process, and those a request is out for. */
+  const ended = useRef(new Set<string>());
+  const asking = useRef(new Set<string>());
   useEffect(() => {
     if (!live) return;
     for (const agent of agents) {
       const request = planRestartRequest(agent);
       if (!request) continue;
       const key = planRestartKey(request);
-      if (asked.current.has(key)) continue;
-      asked.current.add(key);
-      void restart(request);
+      if (ended.current.has(key) || asking.current.has(key)) continue;
+      asking.current.add(key);
+      void restart(request).then((done) => {
+        asking.current.delete(key);
+        if (done) ended.current.add(key);
+      });
     }
   }, [agents, live]);
 }

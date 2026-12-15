@@ -1,7 +1,7 @@
 /*
  * A to-do's page, which FactoryInboxMain opens in place of the work item page
  * for an item whose item_type is `todo`. Under the title, one row holds the
- * Priority and Due pills and "To-do · general · added Mon", then, at its
+ * Priority and Due pills and "To-do · general · added Dec 5", then, at its
  * right, Mark done (E), Start work (S) and More, which holds Drop. Between
  * the title and that row, the project's coordinator's suggestion, when it
  * stored one, names the picks it suggested and its reason. A to-do
@@ -38,7 +38,7 @@ import { readPage, type PageDetail } from '../library/pages';
 import { StateDot, standingDot } from '../parts';
 import { StaleBar } from '../StaleBar';
 import { addWorkItemComment, retryable, workItemComments, type WorkItem } from '../workItems';
-import { dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
+import { dateTitle, dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
@@ -116,7 +116,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
           <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load.fileRead} onOpenPage={onOpenPage}
             navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
         </div>}
-        <p className="factory-todo__source">
+        <p className="factory-todo__source" title={dateTitle(item.created_at, locale)}>
           <TodoSource item={item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />
         </p>
       </section>
@@ -152,8 +152,9 @@ function TodoSuggestion({ suggestion }: { suggestion: WorkItemSuggestion }) {
 const PILL_CHEVRON = <Icon of={ChevronDown} size={12} className="factory-todo__chevron" />;
 
 /* The Priority and Due pills, which edit the to-do with the work item
-   page's Properties editors, the "To-do · general · added Mon" line, and
-   `actions` at the row's right. P and D open the pills from the keyboard. */
+   page's Properties editors, the "To-do · general · added Sat, Dec 12"
+   line, with the full date and time on its hover, and `actions` at the
+   row's right. P and D open the pills from the keyboard. */
 function TodoProperties({ item, meta, navigationActive, actions }: {
   item: WorkItem; meta: string; navigationActive?: boolean; actions: ReactNode;
 }) {
@@ -167,7 +168,7 @@ function TodoProperties({ item, meta, navigationActive, actions }: {
     <div className="factory-todo__line">
       <PriorityEditor editor={editor} className="factory-todo__pill" trailing={PILL_CHEVRON} />
       <DueEditor editor={editor} className="factory-todo__pill" label={due} trailing={PILL_CHEVRON} />
-      <span className="factory-todo__meta">{meta}</span>
+      <span className="factory-todo__meta" title={dateTitle(item.created_at, i18n.language)}>{meta}</span>
       {actions}
     </div>
     <PropertyEditorFailure editor={editor} />
@@ -241,10 +242,10 @@ function useOriginPage(pageId: string | null): PageDetail | null {
 }
 
 /* Where the to-do came from, and the day it was added: "Captured with C,
-   Mon" with no origin; "Captured from Login flake, line 42, Mon", which
-   opens the page at that line; "Captured from build-12's chat, Mon", which
-   opens the agent's tab; or "Captured from github.com, Mon", which opens the
-   address in the browser. */
+   Sat, Dec 12" with no origin; "Captured from Login flake, line 42, Dec 5",
+   which opens the page at that line; "Captured from build-12's chat, today,
+   9:02 PM", which opens the agent's tab; or "Captured from github.com, Dec
+   5", which opens the address in the browser. */
 function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   item: WorkItem;
   agents: readonly InboxAgent[];
@@ -360,7 +361,9 @@ function TodoComments({ id }: { id: string }) {
     {comments && comments.length > 0 && <ol className="factory-todo-comments">
       {comments.map(comment => <li key={comment.id} className="factory-todo-comment">
         <p className="factory-todo-comment__body">{comment.body}</p>
-        <time className="factory-todo-comment__time" dateTime={comment.created_at}>{dayLabel(comment.created_at, now, i18n.language)}</time>
+        <time className="factory-todo-comment__time" dateTime={comment.created_at} title={dateTitle(comment.created_at, i18n.language)}>
+          {dayLabel(comment.created_at, now, i18n.language)}
+        </time>
       </li>)}
     </ol>}
     <form className="factory-todo-comment-form" onSubmit={event => {

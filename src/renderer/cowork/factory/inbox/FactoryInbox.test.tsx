@@ -258,6 +258,83 @@ describe('the side bar', () => {
       expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
     });
 
+    /* The sidecar declined Auto's Start and recorded no go: the ask waits on
+       the user's own Start, as in Manual. The user's Start elsewhere then
+       closes it with a go the sidecar holds, which no card of Auto's shows. */
+    /* A kept Start's failure, under its card (startBox.answerFailed). */
+    const ANSWER_FAILED = 'Couldn’t start this agent. Try again.';
+    async function userStartsElsewhere(launches: number) {
+      await waitFor(() => expect(factoryLaunch.launch).toHaveBeenCalledTimes(launches));
+      await frame({ ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', { ask_id: 'offer', opened_seq: 39, decision: 'start' });
+      await act(async () => { await new Promise(resolve => { setTimeout(resolve, 50); }); });
+    }
+
+    it('keeps nothing of a Start whose answer the sidecar declined with 409 auto_declined, and shows no alert', async () => {
+      state.open_asks = [offer];
+      const posted: unknown[] = [];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          return json({ reason: 'auto_declined' }, 409);
+        }
+        /* No go of Auto's: its read finds the opening still open, and after the user's Start, the user's go. */
+        if (String(url).includes('/launch-opening?ask_id=offer')) return json(posted.length && !state.open_asks.length ? savedGo : { ...savedGo, state: 'open' });
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: setupFailed });
+      render(<Window storeKey="test" />);
+      await openStream();
+      await waitFor(() => expect(posted).toEqual([{ decision: 'start', opened_seq: 39, pick, memory_level: null, by_auto: true }]));
+      await userStartsElsewhere(0);
+      expect(screen.queryByText(ANSWER_FAILED)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    it("keeps nothing of a Start whose answer the branch route declined with auto_declined, and shows no alert", async () => {
+      const build = { ...offer, proposal: { ...offer.proposal!, flow_agent: 'build' as const, work_kind: 'feature' as const } };
+      state.open_asks = [build];
+      vi.mocked(authFetch).mockImplementation(async (url) => {
+        const path = String(url);
+        if (path.endsWith('/factory/state')) return json(state);
+        if (path.includes('/launch-opening?ask_id=offer')) return json({ ...savedGo, flow_agent: 'build', work_kind: 'feature' });
+        return json({ detail: 'not_found' }, 404);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'previewWorktree').mockResolvedValue({ kind: 'ok', value: {
+        held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
+      } });
+      const launch = vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: { code: 'start_answer_refused', reason: 'auto_declined' } });
+      render(<Window storeKey="test" />);
+      await openStream();
+      await userStartsElsewhere(1);
+      expect(launch.mock.calls[0][2]).toMatchObject({ branchApproval: { decision: 'start', opened_seq: 39, by_auto: true },
+        branch: { workItemId: workItemUuid(1), flowAgent: 'build', workKind: 'feature', name: null } });
+      expect(screen.queryByText('The launch request changed. Check the picks and click Start to try again.')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    /* The sidecar took Auto's Start, and the launch call after it failed: the
+       go stands, so its card stays with the failure and a Start that launches it. */
+    it('keeps a Start that failed after the sidecar took its answer, with the alert and a Start for its go', async () => {
+      sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockRejectedValueOnce(new Error('launch IPC failed'));
+      render(<Window storeKey="test" />);
+      await openStream();
+      expect(await screen.findByText(ANSWER_FAILED)).toHaveAttribute('role', 'alert');
+      expect(screen.getByRole('button', { name: 'Open work item' })).toBeVisible();
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+    });
+
     /* No composer ran Auto's launch, so the kept Start's note names a held
        refusal that only a launching composer holds. */
     it.each([
@@ -1520,7 +1597,7 @@ describe('Work items and the work item page', () => {
     });
     const view = render(<Window />);
     const main = within(screen.getByRole('main'));
-    const header = await main.findByText(/^Cowork closed unexpectedly at .+\. 1 agent was open\.$/);
+    const header = await main.findByText(/^Cowork closed unexpectedly today, .+\. 1 agent was open\.$/);
     expect(header.compareDocumentPosition(await main.findByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(read).toHaveBeenCalledOnce();
     view.rerender(<Window storeKey="account-2" />);

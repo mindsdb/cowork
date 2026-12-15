@@ -320,8 +320,8 @@
     "refused": "Une réponse est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée.",
     "planRefused": "Une approbation de ce plan est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée et le plan attend toujours votre décision.",
     "openAgent": "Ouvrir l’agent",
-    "expiredAt": "Expirée à {time}",
-    "engineDenied": "Expirée à {time} · le moteur l’a refusée de lui-même",
+    "expiredAt": "Expirée ({time})",
+    "engineDenied": "Expirée ({time}) · le moteur l’a refusée de lui-même",
     "engineAskedToRun": "Codex a demandé à exécuter {command}",
     "hunksUnavailable": "Aucun bloc en conflit disponible.",
     "hunksIncomplete": "L’aperçu du conflit est incomplet.",
@@ -442,8 +442,8 @@
       "waitsApproval": "Anton attend encore {minutes, plural, one {# min} other {# min}}, puis continue sans la modification · Plus de temps ajoute 5 minutes",
       "moreTime": "Plus de temps",
       "moreTimeFailed": "Cowork n’a pas pu ajouter plus de temps.",
-      "expiredQuestion": "Expirée à {time} · Anton a été informé de l’absence de réponse",
-      "expiredApproval": "Expirée à {time} · Anton a continué sans la modification"
+      "expiredQuestion": "Expirée ({time}) · Anton a été informé de l’absence de réponse",
+      "expiredApproval": "Expirée ({time}) · Anton a continué sans la modification"
     },
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
@@ -464,6 +464,7 @@
       "restart": "{agent} s’exécute à {running} avec Ultracode {runningUltracode, select, on {activé} other {désactivé}}. Approuver le redémarre à {effort} avec Ultracode {ultracode, select, on {activé} other {désactivé}}, dans la même conversation.",
       "restartNote": "Approuver redémarre {agent} à {effort}, Ultracode {ultracode, select, on {activé} other {désactivé}}",
       "picksUnavailable": "Impossible d’appliquer les choix pour le build : le plan n’est donc pas approuvé. Réessayez.",
+      "estimate": "Estimation : {text}",
       "input": "Ajoutez votre remarque (facultatif)",
       "keys": "Tab passe d’un bouton à l’autre · Échap le ferme sans répondre",
       "openPlan": "Ouvrir le plan",
@@ -743,7 +744,7 @@
     },
     "continue": {
       "label": "Continuer {agent}",
-      "head": "Vous avez validé à {time}, et {agent} n’a pas encore commencé son tour suivant.",
+      "head": "Vous avez validé ({time}), et {agent} n’a pas encore commencé son tour suivant.",
       "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
       "button": "Continuer",
       "failed": "Continuer n’a pas atteint {agent}. Réessayez."
@@ -881,6 +882,10 @@
     "showError": "Afficher l’erreur",
     "hideError": "Masquer l’erreur",
     "checks": {
+      "factory_plugin_disabled": "Les compétences du projet sont désactivées. {agent} démarre uniquement avec celles de Claude Code.",
+      "codexSkillsNeedRepository": "Ajoutez un dépôt à ce projet",
+      "codexSkillsNeedRepositoryBody": "{agent} a besoin d’un dépôt pour ses compétences Codex.",
+      "codexSkillsNoRepository": "{agent} démarre sans les compétences du projet car celui-ci n’a pas de dépôt.",
       "cli_missing": "Claude Code n’est pas installé sur cet ordinateur",
       "cliMissingBody": "Installez Claude Code, puis réessayez. Démarrer reste désactivé tant que Cowork ne le trouve pas dans le PATH de votre shell.",
       "codex_missing": "La CLI Codex n’est pas installée sur cet ordinateur",
@@ -946,7 +951,9 @@
       "go_not_found": "Cowork n’a aucun démarrage enregistré pour cette demande.",
       "go_used": "Ce démarrage a déjà lancé {agent}.",
       "go_auto_skips_asks": "Le mode Auto pourra lancer Claude sur MindsHub lorsque Cowork aura vérifié que les paramètres du projet autorisent les demandes dans la boîte de réception.",
+      "goAutoSkipsAsksAnton": "Le mode Auto pourra lancer {agent} sur Anton lorsque l’approbation des écritures d’Anton retiendra chaque écriture pour une carte dans la boîte de réception.",
       "go_auto_own_login": "Auto ne démarre pas d’agent avec votre propre connexion Claude. Cliquez sur Démarrer pour lancer {agent}.",
+      "goAutoOwnLoginAnton": "Auto ne démarre pas d’agent sur Anton avec votre propre clé de fournisseur. Cliquez sur Démarrer pour lancer {agent}.",
       "go_unsupported": "Cette version ne lance que Claude avec votre propre connexion dans un onglet Cowork.",
       "go_unanswered": "Le service de Cowork n’a pas répondu, donc {agent} n’a pas démarré.",
       "sidecar_outdated": "Le service de Cowork est plus ancien que cette application. Quittez Cowork et rouvrez-le pour le mettre à jour, puis redémarrez l’agent.",
@@ -980,13 +987,14 @@
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
       "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
+      "own_login_changed": "son environnement d’exécution utilise désormais votre propre connexion ou clé, et Auto n’y lance pas d’agent. Lancez-le vous-même",
       "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement",
       "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
     },
     "projectSettings": "Paramètres du projet"
   },
   "workspace": {
-    "splitRight": "Scinder à droite",
+    "splitView": "Vue scindée",
     "inboxOptions": "Options de la boîte de réception",
     "closeSplit": "Fermer la vue scindée",
     "resizePanes": "Redimensionner les volets",
@@ -1084,7 +1092,7 @@
       "stop_wrap_up_waits_draft": "La clôture attend votre texte non envoyé dans son terminal",
       "stop_wrap_up_typed_not_sent": "Clôture saisie, non envoyée. Appuyez sur Entrée dans son terminal ou utilisez Arrêter maintenant.",
       "stop_wrap_up_waits_outside": "Rédige sa note et s’arrête à la fin de son attente",
-      "stopped_wrote_note": "Arrêté à {time} · a écrit sa note",
+      "stopped_wrote_note": "Arrêté ({time}) · a écrit sa note",
       "stopped_no_note": "Arrêté, sans note"
     },
     "wrapUpCauses": {
@@ -1293,7 +1301,7 @@
     "contextFull": "Lorsqu’il est bloqué ou que son contexte est plein",
     "waitsOnYou": "Coordinateur, en attente de votre réponse",
     "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
-    "restartBody": "Il s’est arrêté à {time} et a noté où il en était. Il redémarrera à partir de cette note.",
+    "restartBody": "Il s’est arrêté ({time}) et a noté où il en était. Il redémarrera à partir de cette note.",
     "replaceTitle": "Remplacer le coordinateur ?",
     "replaceBody": "Le nouveau coordinateur démarre à partir de la note de l’ancien, qui prend fin. Vos éléments de travail restent inchangés.",
     "replace": "Remplacer",
@@ -1596,6 +1604,9 @@
     "codexFullAccess": "Cet agent s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Ses outils Linear et GitHub s’exécutent sans demande, et Codex refuse {push} et les écritures de {gh}.",
     "engineSkipsAsks": "Cet agent s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Ses commandes {gh} et {push} s’exécutent sans demande.",
     "engineReviewer": "À la place, l’agent de revue de Codex autorise ou refuse chaque demande.",
+    "antonApprovalOff": "L’approbation des écritures d’Anton ({approval}) est désactivée, donc les écritures de cet agent s’exécutent sans carte dans la boîte de réception, et Auto ne le lancera pas.",
+    "antonApprovalUnchecked": "L’approbation des écritures d’Anton laisse certaines écritures qu’elle ne peut pas vérifier s’exécuter sans carte ({unchecked} ne vaut pas {all}), donc Auto ne lancera pas cet agent.",
+    "antonApprovalUnread": "Cowork ne peut pas lire l’approbation des écritures d’Anton, donc Auto ne lancera pas cet agent.",
     "untrusted": "Codex ne prend plus en charge {setting} et ne démarre pas avec. Supprimez-le de {file}.",
     "untrustedSystem": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Définissez {key} dans {userFile}, qui a priorité sur ce fichier.",
     "untrustedManaged": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Seul un administrateur peut modifier ce fichier.",
@@ -1616,8 +1627,6 @@
   "coordinatorPage": {
     "views": "Vues du coordinateur",
     "details": "Détails",
-    "showDetails": "Afficher les détails",
-    "hideDetails": "Masquer les détails",
     "load": {
       "title": "Charge",
       "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",

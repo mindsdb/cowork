@@ -58,3 +58,10 @@
 .work-picks-review .code-diff-patch { border: 1px solid var(--line); border-radius: 8px; }
 .work-picks-review .code-diff-line { font-size: 12px; }
 .work-picks-review-current { max-height: 320px; margin: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font: 12px/1.5 var(--font-mono, monospace); white-space: pre-wrap; }
+
+.factory-kind-skills > ul { margin: 10px 0 16px; }
+.factory-kind-skills ul { list-style: none; }
+.factory-kind-skills > ul { padding-inline-start: 0; }
+.factory-kind-skills ul ul { padding-inline-start: 18px; }
+.factory-kind-skills li { font-size: 13px; line-height: 1.6; }
+.factory-kind-skills li span { color: var(--ink-3); font-size: 12px; }

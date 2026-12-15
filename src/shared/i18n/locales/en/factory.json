@@ -320,8 +320,8 @@
     "refused": "An answer came from outside this window. Cowork refused it.",
     "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",
     "openAgent": "Open the agent",
-    "expiredAt": "Expired at {time}",
-    "engineDenied": "Expired at {time} · the engine denied it on its own",
+    "expiredAt": "Expired {time}",
+    "engineDenied": "Expired {time} · the engine denied it on its own",
     "engineAskedToRun": "Codex asked to run {command}",
     "hunksUnavailable": "No conflict hunks available.",
     "hunksIncomplete": "The conflict preview is incomplete.",
@@ -442,8 +442,8 @@
       "waitsApproval": "Anton waits {minutes, plural, one {# more min} other {# more min}}, then goes on without the change · More time adds 5 minutes",
       "moreTime": "More time",
       "moreTimeFailed": "Cowork could not add more time.",
-      "expiredQuestion": "Expired at {time} · Anton was told no answer came",
-      "expiredApproval": "Expired at {time} · Anton went on without the change"
+      "expiredQuestion": "Expired {time} · Anton was told no answer came",
+      "expiredApproval": "Expired {time} · Anton went on without the change"
     },
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
@@ -464,6 +464,7 @@
       "restart": "{agent} runs at {running} with Ultracode {runningUltracode, select, on {on} other {off}}. Approve restarts it at {effort} with Ultracode {ultracode, select, on {on} other {off}}, in the same conversation.",
       "restartNote": "Approve restarts {agent} at {effort}, Ultracode {ultracode, select, on {on} other {off}}",
       "picksUnavailable": "Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.",
+      "estimate": "Estimate: {text}",
       "input": "Add your input (optional)",
       "keys": "Tab moves between the buttons · Esc closes it without answering",
       "openPlan": "Open the plan",
@@ -743,7 +744,7 @@
     },
     "continue": {
       "label": "Continue {agent}",
-      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "head": "You signed off {time}, and {agent} has not started its next turn.",
       "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
       "button": "Continue",
       "failed": "Continue didn’t reach {agent}. Try again."
@@ -881,6 +882,10 @@
     "showError": "Show the error",
     "hideError": "Hide the error",
     "checks": {
+      "factory_plugin_disabled": "This project’s skills are off. {agent} starts with Claude Code’s own skills only.",
+      "codexSkillsNeedRepository": "Add a repository to this project",
+      "codexSkillsNeedRepositoryBody": "{agent} needs a repository for its Codex skills.",
+      "codexSkillsNoRepository": "{agent} starts without its project skills because this project has no repository.",
       "cli_missing": "Claude Code isn't installed on this computer",
       "cliMissingBody": "Install Claude Code, then retry. Start stays off until Cowork finds it on your shell's PATH.",
       "codex_missing": "The Codex CLI isn't installed on this computer",
@@ -946,7 +951,9 @@
       "go_not_found": "Cowork has no Start recorded for this ask.",
       "go_used": "This Start already launched {agent}.",
       "go_auto_skips_asks": "Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.",
+      "goAutoSkipsAsksAnton": "Auto can’t start {agent} on Anton until Anton’s write approval holds every write for a card in the Inbox.",
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
+      "goAutoOwnLoginAnton": "Auto doesn't start an agent on Anton with your own provider key. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
       "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
@@ -980,13 +987,14 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "own_login_changed": "its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Start again to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
     },
     "projectSettings": "Project settings"
   },
   "workspace": {
-    "splitRight": "Split to the right",
+    "splitView": "Split view",
     "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
@@ -1084,7 +1092,7 @@
       "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
       "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
       "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
-      "stopped_wrote_note": "Stopped at {time} · wrote its note",
+      "stopped_wrote_note": "Stopped {time} · wrote its note",
       "stopped_no_note": "Stopped, no note"
     },
     "wrapUpCauses": {
@@ -1293,7 +1301,7 @@
     "contextFull": "When it’s stuck or its context is full",
     "waitsOnYou": "Coordinator, waits on you",
     "restartTitle": "Restart the coordinator from its note?",
-    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "restartBody": "It stopped {time} and wrote where it was. A restart starts it again from that note.",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
@@ -1596,6 +1604,9 @@
     "codexFullAccess": "This agent runs without Codex’s asks, so the Inbox gets none from it. Its Linear and GitHub tools run with no ask, and Codex refuses {push} and {gh}’s writes.",
     "engineSkipsAsks": "This agent runs without Codex’s asks, so the Inbox gets none from it. Its {gh} and {push} run with no ask.",
     "engineReviewer": "Codex’s reviewer agent allows or denies each request instead.",
+    "antonApprovalOff": "Anton’s write approval ({approval}) is off, so this agent’s writes run with no card in the Inbox, and Auto won’t start it.",
+    "antonApprovalUnchecked": "Anton’s write approval lets some writes it can’t check run with no card ({unchecked} isn’t {all}), so Auto won’t start this agent.",
+    "antonApprovalUnread": "Cowork can’t read Anton’s write approval, so Auto won’t start this agent.",
     "untrusted": "Codex no longer supports {setting} and won’t start with it. Remove it from {file}.",
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
@@ -1616,8 +1627,6 @@
   "coordinatorPage": {
     "views": "Coordinator views",
     "details": "Details",
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
     "load": {
       "title": "Load",
       "headline": "{count, plural, one {# agent running} other {# agents running}}",

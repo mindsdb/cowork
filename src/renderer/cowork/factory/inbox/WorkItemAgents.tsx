@@ -22,10 +22,9 @@ import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PageSummary } from '../library/pages';
 import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { ANTON_NAME, dayLabel, duration, type Translate } from './inboxLabels';
+import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import type { AgentGroup, InboxAgent } from './inboxModel';
 import type { AgentGroupView, AgentRowState, AgentRowView } from './workItemView';
-import { fullDateTime } from './WorkItemFindings';
 import { useNow } from './useNow';
 
 /* Done is green and Failed red; every other state takes its group's tone,
@@ -130,8 +129,8 @@ function AgentRow({ row, models, onOpenAgent }: {
      same place on every row. */
   return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
-      title={row.state.kind === 'signed_off' ? fullDateTime(row.state.at, locale) : undefined}>{state}</span>}
-    time={<PartTime kind={row.time} value={time} />}
+      title={row.state.kind === 'signed_off' ? dateTitle(row.state.at, locale) : undefined}>{state}</span>}
+    time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
 

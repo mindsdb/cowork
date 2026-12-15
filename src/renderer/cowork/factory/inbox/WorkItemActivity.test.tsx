@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
-import { clockTime, dayLabel } from './inboxLabels';
 import { buildEntries, type InboxAgent, type InboxEntry } from './inboxModel';
 import { ActivityList, ActivityView } from './WorkItemActivity';
 import { activityEntries, workItemFindings, type ActivityHistory, type DescriptionChange } from './workItemView';
@@ -252,12 +251,31 @@ describe("a description note in the panel's card", () => {
 });
 
 describe("Activity's times and filters", () => {
-  it("shows an earlier day's clock time under its day's heading in the view, and the day in the card", () => {
-    const at = minutesAgo(26 * 60);
+  /* NOW is Friday 4 December 2026 at noon, so 26 h back is Thursday at 10:00 AM. */
+  it("shows an earlier day's clock time under its day's heading in the view, and the day in the card, each with the full date on hover", () => {
     const rows = entries({ events: [stopped(1, 'build', 26 * 60, 'window')] });
-    const stop = view(rows).querySelector('[data-type="stop"] .factory-wi-event__time');
-    expect(stop?.textContent).toBe(clockTime(at, 'en'));
-    expect(card(rows).querySelector('[data-type="stop"] .factory-wi-event__ago')?.textContent).toBe('· ' + dayLabel(at, NOW, 'en'));
+    const stop = view(rows).querySelector('[data-type="stop"]')!;
+    const heading = stop.closest('section')?.querySelector('.factory-wi-day');
+    expect(heading).toHaveTextContent(/^Thu, Dec 3$/);
+    expect(heading).toHaveAttribute('title', 'Thursday, December 3, 2026');
+    const time = stop.querySelector('.factory-wi-event__time');
+    expect(time).toHaveTextContent(/^10:00\sAM$/);
+    expect(time?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
+    const ago = card(rows).querySelector('[data-type="stop"] .factory-wi-event__ago');
+    expect(ago).toHaveTextContent(/^· Thu, Dec 3$/);
+    expect(ago?.getAttribute('title')).toMatch(/^Thursday, December 3, 2026(?:,| at) 10:00\sAM$/);
+  });
+
+  it('reads an entry from earlier today as "today" and its clock time in the card, and its clock time under Today in the view', () => {
+    const rows = entries({ events: [stopped(1, 'build', 3 * 60, 'window')] });
+    const stop = view(rows).querySelector('[data-type="stop"]')!;
+    const heading = stop.closest('section')?.querySelector('.factory-wi-day');
+    expect(heading).toHaveTextContent(/^Today$/);
+    expect(heading).toHaveAttribute('title', 'Friday, December 4, 2026');
+    expect(stop.querySelector('.factory-wi-event__time')).toHaveTextContent(/^9:00\sAM$/);
+    const ago = card(rows).querySelector('[data-type="stop"] .factory-wi-event__ago');
+    expect(ago).toHaveTextContent(/^· today, 9:00\sAM$/);
+    expect(ago?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 9:00\sAM$/);
   });
 
   it('offers the filter chips with Description before Comments', () => {

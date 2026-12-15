@@ -15,6 +15,7 @@ import Modal, { ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import Select from '../../components/ui/Select';
 import { useToastManager } from '../../components/ui/Toast';
 import { cn } from '../../lib/cn';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxEntries } from '../inbox/inboxSnapshot';
 import { useWorkItemOpener } from '../inbox/workItemOpener';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
@@ -143,16 +144,6 @@ interface ProjectLibraryProps {
   projectSelector: ReactNode;
   requests: LibraryRequests;
   addToLibrary: ReactNode;
-}
-
-function dayLabel(timestamp: string): string {
-  const date = new Date(timestamp);
-  if (!Number.isFinite(date.getTime())) return '';
-  const locale = currentLocale();
-  if (date.toDateString() === new Date().toDateString()) {
-    return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'day');
-  }
-  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
 /** A list update may remove a target or replace its reminder while the picker is open. */
@@ -888,7 +879,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       time={waitingView && page.remind_later
         ? <time dateTime={page.remind_later.until}>{t('reminders.until', { time: new Date(page.remind_later.until)
             .toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</time>
-        : <time dateTime={page.updated_at}>{dayLabel(page.updated_at)}</time>} />;
+        : <time dateTime={page.updated_at} title={dateTitle(page.updated_at, currentLocale())}>{dayLabel(page.updated_at, Date.now(), currentLocale())}</time>} />;
   }
 
   /* An archived row doesn't open its page, since the sidecar answers 404 for
@@ -914,7 +905,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
           onClick={() => setConfirmDelete(page)}>{t('archived.delete')}</Button>
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}
-      time={<time dateTime={archivedAt}>{dayLabel(archivedAt)}</time>} />;
+      time={<time dateTime={archivedAt} title={dateTitle(archivedAt, currentLocale())}>{dayLabel(archivedAt, Date.now(), currentLocale())}</time>} />;
   }
 
   const emptyState = trashOpen ? { title: t('archived.emptyTitle'), description: t('archived.emptyDescription'), icon: <Icon of={Archive} size={20} /> }
