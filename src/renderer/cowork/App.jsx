@@ -7934,7 +7934,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
-      onOpen={workspacePanes.open} online={serverOnline} />,
+      onOpen={workspacePanes.open} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
@@ -8668,7 +8668,7 @@ function AppCore() {
           />
         )}
 
-        {route === 'skills' && <SkillsView onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill} />}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill} />}
         {/* A link to Compare where it isn't offered: the operator picks every
             question's model (known from the build), or, once settings are in,
             offers none to choose from. */}

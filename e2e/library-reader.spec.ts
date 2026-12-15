@@ -258,14 +258,16 @@ test('a highlight marks its passage without changing the page text, and the mark
   const docked = (await panel.boundingBox())!;
   const shell = (await page.getByTestId('main').boundingBox())!;
   expect(docked).toEqual({ x: shell.width - 360, y: shell.y, width: 360, height: shell.height });
-  const toggle = page.getByRole('button', { name: 'Right panel' });
+  const toggle = page.getByRole('button', { name: 'Details', exact: true });
   const button = (await toggle.boundingBox())!;
   expect(button.x + button.width).toBeLessThanOrEqual(docked.x);
 
-  /* Closing the panel widens the text column from 560 to 640 px, so the
-     page's lines wrap anew and the number follows the mark's new end. */
+  /* Closing the panel widens the text column from 698 to 988 px, and a
+     740 px window then narrows it to 518 px, so the page's lines wrap anew
+     and the number follows the mark's new end. */
   await toggle.click();
   await expect(panel).toHaveCount(0);
+  await page.setViewportSize({ width: 740, height: 720 });
   await expect.poll(async () => { const place = await numberPlace(page); return Math.abs(place.left - place.lineEnd); })
     .toBeLessThanOrEqual(2);
   const after = await numberPlace(page);
@@ -836,7 +838,7 @@ test('the writer thread fits beside its passage in a 600 pixel pane with the rig
   await page.goto(threadFixture);
   /* The panel would leave the text half the pane, so a pane under 720 px
      opens the page with it closed. */
-  const toggle = page.getByRole('button', { name: 'Right panel' });
+  const toggle = page.getByRole('button', { name: 'Details', exact: true });
   await expect(page.locator('.library-reader')).toBeVisible();
   const pane = await page.locator('.library-page').evaluate(element => element.clientWidth);
   expect(pane).toBeLessThan(720);

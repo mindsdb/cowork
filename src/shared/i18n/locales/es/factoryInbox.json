@@ -52,7 +52,7 @@
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
     "note": "Anotar el texto seleccionado",
-    "togglePanel": "Abrir o cerrar el panel derecho",
+    "togglePanel": "Mostrar u ocultar los detalles",
     "sendTray": "Enviar las notas de la bandeja",
     "oldestAsk": "Abrir la solicitud más antigua",
     "hideSidebar": "Ocultar la barra lateral",
@@ -73,7 +73,7 @@
     "back": "Atrás",
     "forward": "Adelante",
     "closePane": "Cerrar la vista dividida",
-    "split": "Dividir hacia la derecha",
+    "split": "Vista dividida",
     "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
@@ -109,10 +109,6 @@
   },
   "inbox": "Bandeja de entrada",
   "sidebar": {
-    "agentsOn": "Agentes de {title}",
-    "findings": "Hallazgos",
-    "findingsFrom": "Hallazgos de {title}",
-    "showAll": "Mostrar todo",
     "openInSplit": "Abrir en vista dividida"
   },
   "workItems": "Elementos de trabajo",
@@ -136,6 +132,8 @@
     "many": "{count} actualizaciones · mostrarlas"
   },
   "row": {
+    "took": "Hecho · tardó {took}",
+    "tookWithEstimate": "Hecho · tardó {took}, estimación de {estimate}",
     "waitsOnYou": "Te espera",
     "waiting": "esperando {time}",
     "running": "en ejecución {time}",
@@ -160,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "menos de {count, number} h",
     "days": "{count} d",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "hoy, {time}"
   },
   "load": {
     "loading": "Cargando la bandeja de entrada…",
@@ -188,7 +188,7 @@
     "whyText": "Cowork define los interruptores de seguridad de su servidor local cuando inicia el servidor, así que un interruptor de seguridad escrito en .env no los cambia. Cowork se inició como de costumbre. Elimina la línea de .env."
   },
   "restoreCard": {
-    "header": "Cowork se cerró inesperadamente. Hora del cierre: {time}. {count, plural, one {# agente estaba abierto.} other {# agentes estaban abiertos.}}",
+    "header": "Cowork se cerró inesperadamente ({time}). {count, plural, one {# agente estaba abierto.} other {# agentes estaban abiertos.}}",
     "dismiss": "Descartar",
     "back": "De vuelta",
     "backIdle": "De vuelta, inactivo",
@@ -302,21 +302,6 @@
     "interrupted": "Interrumpido",
     "failed": "Fallido",
     "done": "Hecho"
-  },
-  "sideBarAgentStates": {
-    "starting": "iniciando",
-    "waiting_on_trust": "esperando confianza",
-    "waiting_on_approval": "esperando aprobación",
-    "working": "trabajando",
-    "needs_you": "te necesita",
-    "waiting_outside": "esperando algo externo",
-    "limit_reached": "límite de uso",
-    "idle": "inactivo",
-    "stopping": "deteniéndose",
-    "stopped": "detenido",
-    "interrupted": "interrumpido",
-    "failed": "fallido",
-    "done": "hecho"
   },
   "partStates": {
     "proposed": "Propuesta",
@@ -480,7 +465,6 @@
     },
     "findings": {
       "list": "Notas de hallazgos, las más recientes primero",
-      "today": "hoy, {time}",
       "rowBy": "{title}, una nota de hallazgos de {agent}, {date}",
       "row": "{title}, una nota de hallazgos, {date}"
     },

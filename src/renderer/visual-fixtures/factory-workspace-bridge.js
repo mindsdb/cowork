@@ -11,7 +11,7 @@
    answers the sidecar as running, so Team sources' check for updates on
    open, a write, reaches the fixture's routes. */
 const params = new URLSearchParams(window.location.search);
-const hosted = params.has('hosted');
+const hosted = params.has('hosted') || params.has('startbox');
 const restore = params.has('restore');
 const quit = params.has('quit');
 const stopped = params.has('stopped');

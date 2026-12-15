@@ -10,8 +10,8 @@
  * Factory API would. All data is synthetic.
  */
 import {
-  FACTORY_SKILL_LAYERS_PATH, skillSourceUpdatePath,
-  type FactorySkillLayers, type SkillLayerAnswer, type SkillLayerState, type SkillLayerWinner, type SkillSourceUpdate,
+  FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_DEPENDENCIES_PATH, skillSourceUpdatePath,
+  type FactorySkillLayers, type FactorySkillPreview, type FlowAgent, type WorkKind, type SkillLayerAnswer, type SkillLayerState, type SkillLayerWinner, type SkillSourceUpdate,
 } from '../../shared/factory-contract';
 import type { SkillLibraryDocument, SkillLibraryItem, SkillLibraryPage, SkillLibrarySource } from '../cowork/code/api';
 import { FACTORY_API_MARKERS, FACTORY_VERSION_PATH } from '../cowork/factory/factoryVersion';
@@ -116,6 +116,18 @@ const SOURCE_UPDATE: SkillSourceUpdate = {
    so the update stays available. */
 export function skillLayerRoute(url: URL): unknown {
   const path = url.pathname;
+  if (path === FACTORY_SKILL_DEPENDENCIES_PATH) {
+    const projectId = url.searchParams.get('project_id');
+    const scope = SCENARIO_LAYERS.projects.find(project => project.project_id === projectId) ?? SCENARIO_LAYERS.default;
+    const kind = url.searchParams.get('work_kind') as WorkKind | null;
+    const agent = url.searchParams.get('flow_agent') as FlowAgent;
+    const roots = [...new Set([...(kind ? [KIND_SKILLS[kind]] : []), AGENT_SKILLS[agent]])];
+    return { roots, skills: roots.flatMap(name => {
+      const winner = scope.skills[name];
+      return winner?.state === 'resolved'
+        ? [{ name, layer: winner.layer, source_name: winner.source_name ?? '', version: winner.version, replaced: winner.replaced, requires: [] }] : [];
+    }), warnings: [], refusal: null } satisfies FactorySkillPreview;
+  }
   if (path.endsWith(FACTORY_VERSION_PATH)) return { factory_api_version: '0123456789ab', factory_api_markers: FACTORY_API_MARKERS };
   if (path.endsWith(FACTORY_SKILL_LAYERS_PATH)) return layersFor(url.searchParams.get('project_id'));
   if (path.endsWith(skillSourceUpdatePath(FACTORY_SKILLS_SOURCE.id))) return SOURCE_UPDATE;

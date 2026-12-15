@@ -9,6 +9,7 @@ import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
+import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
 import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
 import { useRepositoryAccounts } from '../factory/projectSettings/useRepositoryAccounts';
 import { Field, FieldSet } from '../components/ui/Field';
@@ -494,6 +495,8 @@ export function ProjectSettingsModal({
 
           {project && <>
             <FieldSet legend={t('projectSettings.skills')}>
+              {teamSources?.onOpenSkill && <FactoryProjectSkillList key={JSON.stringify([accountScope, project.id])} projectName={project.name}
+                onOpen={slug => teamSources.onOpenSkill?.(slug, project.id)} openLibrary={onOpenSkills} />}
               {teamSources ? (
                 <FactoryTeamSources
                   key={JSON.stringify([accountScope, project.id])}

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LAYERS } from '../factory/skills/skillLayerFixtures';
+import { resetFactoryVersionStoreForTests } from '../factory/useFactoryVersion';
 
 const mocks = vi.hoisted(() => ({
+  authFetch: vi.fn(),
   reload: vi.fn(),
   saveSkillAndSync: vi.fn(),
   deleteSkillAndSync: vi.fn(),
@@ -21,6 +23,9 @@ const hostState = vi.hoisted(() => ({ isWeb: false }));
 const layerRead = vi.hoisted(() => ({ load: { status: 'unavailable' } }));
 
 vi.mock('../api', () => ({
+  BASE: 'http://localhost/api/v1',
+  SHORT_REQUEST_TIMEOUT_MS: 5_000,
+  authFetch: mocks.authFetch,
   fetchProjects: vi.fn(async () => []),
   uploadSkillFile: vi.fn(),
   fetchSkillSharingCapabilities: vi.fn(async () => ({ enabled: false })),
@@ -126,12 +131,105 @@ async function openLibrary(user) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetFactoryVersionStoreForTests();
+  mocks.authFetch.mockImplementation(async () => Response.json({
+    factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'skill-dependencies'],
+  }));
   requestSkillsLibrarySkill(null);
   hostState.isWeb = false;
   layerRead.load = { status: 'ready', layers: LAYERS };
   skillState.skills = SKILLS;
   mocks.reload.mockResolvedValue({ ok: true, skills: skillState.skills });
   localStorage.removeItem('anton:skills-builtin-open');
+});
+
+describe('Editing Factory skill references in the Skills library', () => {
+  async function editFeature(user, options = {}) {
+    skillState.skills = [{ ...yourFeature, factoryAgents: 'start-work: start-work, build: kickoff-ticket, review: review-own-pr',
+      factoryRequires: 'findings-format' }];
+    requestSkillsLibrarySkill('feature');
+    render(<SkillsView factoryEnabled {...options} />);
+    await user.click(await screen.findByRole('button', { name: 'Edit feature' }));
+    return within(await screen.findByRole('dialog', { name: 'Edit Skill' }));
+  }
+
+  it('saves an agent mapping, a blank row for the built-in role, and an explicitly empty helper list', async () => {
+    const ui = await editFeature(userEvent.setup());
+    const build = await ui.findByRole('textbox', { name: 'Build' });
+    expect(build).toHaveValue('kickoff-ticket');
+    expect(ui.getByRole('textbox', { name: 'Start work' })).toHaveValue('start-work');
+    const save = ui.getByRole('button', { name: 'Save' });
+    fireEvent.change(build, { target: { value: '../bad' } });
+    expect(build).toHaveAttribute('aria-invalid', 'true');
+    expect(save).toBeDisabled();
+    fireEvent.change(build, { target: { value: 'build-lite' } });
+    fireEvent.change(ui.getByRole('textbox', { name: 'Review' }), { target: { value: '' } });
+    fireEvent.change(ui.getByRole('textbox', { name: 'Loads with it' }), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledWith(expect.objectContaining({
+      factoryAgents: 'start-work: start-work, build: build-lite', factoryRequires: '',
+    }), true));
+  });
+
+  it('keeps metadata untouched when the user changes the instructions alone', async () => {
+    const ui = await editFeature(userEvent.setup());
+    await ui.findByRole('textbox', { name: 'Loads with it' });
+    fireEvent.change(ui.getByRole('textbox', { name: 'Instructions' }), { target: { value: HEADER + '\n\n- Updated body.' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledOnce());
+    const [payload] = mocks.saveSkillAndSync.mock.calls[0];
+    expect(payload).not.toHaveProperty('factoryAgents');
+    expect(payload).not.toHaveProperty('factoryRequires');
+  });
+
+  it('creates a helper with comma-separated requirements and reports a refused field on that input', async () => {
+    const user = userEvent.setup();
+    render(<SkillsView factoryEnabled />);
+    await user.click(screen.getByRole('button', { name: /Create skill/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /Write Skill Instructions/i }));
+    const ui = within(await screen.findByRole('dialog'));
+    fireEvent.change(ui.getByRole('textbox', { name: 'Label' }), { target: { value: 'build-lite' } });
+    fireEvent.change(ui.getByRole('textbox', { name: 'Instructions' }), { target: { value: 'Build the change.' } });
+    expect(ui.queryByRole('textbox', { name: 'Build' })).toBeNull();
+    const requires = await ui.findByRole('textbox', { name: 'Loads with it' });
+    const create = ui.getByRole('button', { name: 'Create' });
+    fireEvent.change(requires, { target: { value: 'git-hygiene,,test-first' } });
+    expect(requires).toHaveAttribute('aria-invalid', 'true');
+    expect(create).toBeDisabled();
+    fireEvent.change(requires, { target: { value: 'git-hygiene, test-first' } });
+    mocks.saveSkillAndSync.mockRejectedValueOnce(Object.assign(new Error('Invalid input'), {
+      status: 422, body: { detail: [{ loc: ['body', 'factoryRequires'] }] },
+    }));
+    fireEvent.click(create);
+    await waitFor(() => expect(requires).toHaveAttribute('aria-invalid', 'true'));
+    expect(create).toBeDisabled();
+    expect(mocks.saveSkillAndSync).toHaveBeenCalledWith({ label: 'build-lite', description: '', declarative: 'Build the change.',
+      projects: [], factoryRequires: 'git-hygiene, test-first' }, false);
+    fireEvent.change(requires, { target: { value: 'git-hygiene' } });
+    expect(create).toBeEnabled();
+  });
+
+  it.each(['ordinary', 'older sidecar', 'web'])('keeps the %s editor free of Factory controls', async environment => {
+    if (environment === 'older sidecar') mocks.authFetch.mockImplementation(async () => Response.json({ factory_api_version: 110 }));
+    hostState.isWeb = environment === 'web';
+    const ui = await editFeature(userEvent.setup(), { factoryEnabled: environment !== 'ordinary' });
+    expect(ui.queryByRole('textbox', { name: 'Loads with it' })).toBeNull();
+  });
+
+  it('adapts a built-in through its body alone even when the sidecar supports references', async () => {
+    const user = userEvent.setup();
+    skillState.skills = [seeded('feature', 'Plan and build a feature.')];
+    requestSkillsLibrarySkill('feature');
+    render(<SkillsView factoryEnabled />);
+    await user.click(await screen.findByRole('button', { name: 'Adapt feature' }));
+    const choice = within(await screen.findByRole('dialog'));
+    await user.click(choice.getByRole('radio', { name: /Full copy/ }));
+    await user.click(choice.getByRole('button', { name: 'Continue' }));
+    const editor = within(await screen.findByRole('dialog', { name: 'Adapt feature' }));
+    expect(editor.queryByRole('textbox', { name: 'Loads with it' })).toBeNull();
+    fireEvent.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.adaptSkillAndSync).toHaveBeenCalledWith('feature', { form: 'copy', declarative: 'Shipped.' }));
+  });
 });
 
 describe('The Skills library labels each Factory skill with its layer', () => {

@@ -142,8 +142,8 @@
     "noKindName": "Art: „Arbeit starten“ wählt",
     "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "offReasons": {
-      "project": "Wählen Sie ein Projekt",
-      "text": "Beschreiben Sie die Arbeit"
+      "project": "Wählen Sie ein Projekt, um zu starten.",
+      "text": "Beschreiben Sie die Arbeit, um zu starten."
     },
     "model": "Modell",
     "effort": "Aufwand",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
-    "flows": {
-      "feature": "Drei Agenten für eine Funktion",
-      "small_fix": "Drei Agenten für eine kleine Korrektur",
-      "debug": "Drei Agenten für die Fehlersuche",
-      "pr_review": "Ein Agent für ein PR-Review",
-      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
-      "refactor": "Drei Agenten für ein Refactoring",
-      "tests": "Drei Agenten für Tests",
-      "docs": "Drei Agenten für Dokumentation",
-      "dependency_update": "Drei Agenten für eine Abhängigkeitsaktualisierung",
-      "security": "Drei Agenten für Sicherheitsarbeit",
-      "ops": "Drei Agenten für Betriebsarbeit",
-      "architecture": "Drei Agenten für Architekturarbeit",
-      "general": "Zwei Agenten für eine allgemeine Frage"
-    },
     "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "kindLabels": {
@@ -330,8 +316,8 @@
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
     "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",
     "openAgent": "Agenten öffnen",
-    "expiredAt": "Um {time} abgelaufen",
-    "engineDenied": "Um {time} abgelaufen · die Engine hat sie selbst abgelehnt",
+    "expiredAt": "Abgelaufen {time}",
+    "engineDenied": "Abgelaufen {time} · die Engine hat sie selbst abgelehnt",
     "engineAskedToRun": "Codex wollte {command} ausführen",
     "hunksUnavailable": "Keine Konfliktabschnitte verfügbar.",
     "hunksIncomplete": "Die Konfliktvorschau ist unvollständig.",
@@ -443,8 +429,8 @@
       "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
       "moreTime": "Mehr Zeit",
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
-      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
-      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+      "expiredQuestion": "Abgelaufen {time} · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Abgelaufen {time} · Anton hat ohne die Änderung weitergemacht"
     },
     "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
     "plan": {
@@ -456,6 +442,7 @@
       "fixReady": "Der Korrekturplan von {agent} ist fertig",
       "readyNoAgent": "Ein Plan ist fertig",
       "effort": "Aufwand für den Build: {effort}",
+      "estimate": "Schätzung: {text}",
       "input": "Ihre Ergänzung (optional)",
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
       "openPlan": "Plan öffnen",
@@ -736,7 +723,7 @@
     },
     "continue": {
       "label": "{agent} fortsetzen",
-      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
       "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
@@ -873,6 +860,10 @@
     "showError": "Fehler anzeigen",
     "hideError": "Fehler ausblenden",
     "checks": {
+      "factory_plugin_disabled": "Die Projektfähigkeiten sind deaktiviert. {agent} startet nur mit den Fähigkeiten von Claude Code.",
+      "codexSkillsNeedRepository": "Fügen Sie diesem Projekt ein Repository hinzu",
+      "codexSkillsNeedRepositoryBody": "{agent} benötigt ein Repository für die Codex-Fähigkeiten.",
+      "codexSkillsNoRepository": "{agent} startet ohne die Projektfähigkeiten, weil dieses Projekt kein Repository hat.",
       "cli_missing": "Claude Code ist auf diesem Computer nicht installiert",
       "cliMissingBody": "Installieren Sie Claude Code und versuchen Sie es dann erneut. „Starten“ bleibt aus, bis Cowork es im PATH Ihrer Shell findet.",
       "codex_missing": "Die Codex-CLI ist auf diesem Computer nicht installiert",
@@ -978,7 +969,7 @@
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitRight": "Nach rechts teilen",
+    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -1008,8 +999,7 @@
     "history": "Verlauf",
     "whereYouAre": "Aktueller Ort",
     "welcome": "Willkommen",
-    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
-    "welcomeLead": "Sagen Sie, was erledigt werden soll. Factory plant es, lässt Agenten daran arbeiten und fragt Sie, wenn eine Entscheidung nötig ist."
+    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement"
   },
   "parts": {
     "asks": "{count, plural, one {# Frage} other {# Fragen}}",
@@ -1077,7 +1067,7 @@
       "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
       "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
       "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
-      "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
+      "stopped_wrote_note": "Gestoppt {time} · hat seine Notiz geschrieben",
       "stopped_no_note": "Gestoppt, keine Notiz"
     },
     "wrapUpCauses": {
@@ -1286,7 +1276,7 @@
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "waitsOnYou": "Koordinator wartet auf Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
-    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "restartBody": "Er hat angehalten ({time}) und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
@@ -1307,6 +1297,7 @@
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
     "noMessages": "Noch keine Nachrichten.",
+    "terminalWaits": "Das Terminal des Koordinators erscheint hier, sobald er startet.",
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
@@ -1609,8 +1600,6 @@
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",
     "details": "Details",
-    "showDetails": "Details einblenden",
-    "hideDetails": "Details ausblenden",
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",

@@ -38,6 +38,14 @@ describe('PartTime', () => {
     expect(container.querySelector('svg')).toHaveClass('lucide-git-merge');
   });
 
+  it('shows the full date on hover when the caller passes one, and no title otherwise', () => {
+    const full = 'Saturday, December 12, 2026 at 9:02 PM';
+    const { container, rerender } = render(<PartTime kind="idle" value="Sat, Dec 12" title={full} />);
+    expect(container.firstElementChild).toHaveAttribute('title', full);
+    rerender(<PartTime kind="idle" value="Sat, Dec 12" />);
+    expect(container.firstElementChild).not.toHaveAttribute('title');
+  });
+
   it('draws a due date of today in amber', () => {
     const { container, rerender } = render(<PartTime kind="dueToday" value="Today" />);
     expect(container.firstElementChild).toHaveClass('factory-time', 'factory-time--due-today');

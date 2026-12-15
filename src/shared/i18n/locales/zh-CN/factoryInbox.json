@@ -52,7 +52,7 @@
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
     "note": "为选中的文本添加笔记",
-    "togglePanel": "打开或关闭右侧面板",
+    "togglePanel": "显示或隐藏详细信息",
     "sendTray": "发送托盘中的笔记",
     "oldestAsk": "打开最早的请求",
     "hideSidebar": "隐藏侧栏",
@@ -73,7 +73,7 @@
     "back": "后退",
     "forward": "前进",
     "closePane": "关闭拆分视图",
-    "split": "向右拆分",
+    "split": "拆分视图",
     "otherPane": "在另一窗格中打开链接",
     "toggleTerminal": "显示或隐藏终端",
     "newTerminal": "新建终端标签页",
@@ -109,10 +109,6 @@
   },
   "inbox": "收件箱",
   "sidebar": {
-    "agentsOn": "{title} 的智能体",
-    "findings": "调查结果",
-    "findingsFrom": "{title} 的调查结果",
-    "showAll": "全部显示",
     "openInSplit": "在拆分视图中打开"
   },
   "workItems": "工作项",
@@ -136,6 +132,8 @@
     "many": "{count} 条更新 · 显示"
   },
   "row": {
+    "took": "已完成 · 耗时 {took}",
+    "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
     "waitsOnYou": "等待你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",
@@ -160,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} 分钟",
-    "hours": "{count} 小时",
+    "hours": "{count, number} 小时",
+    "lessThanHours": "少于 {count, number} 小时",
     "days": "{count} 天",
-    "hoursMinutes": "{hours} 小时 {minutes} 分钟"
+    "hoursMinutes": "{hours} 小时 {minutes} 分钟",
+    "todayAt": "今天 {time}"
   },
   "load": {
     "loading": "正在加载收件箱…",
@@ -289,21 +289,6 @@
     "auto": "自动"
   },
   "agentStates": {
-    "starting": "正在启动",
-    "waiting_on_trust": "等待信任",
-    "waiting_on_approval": "等待批准",
-    "working": "工作中",
-    "needs_you": "需要你处理",
-    "waiting_outside": "在外部等待",
-    "limit_reached": "使用限额",
-    "idle": "空闲",
-    "stopping": "正在停止",
-    "stopped": "已停止",
-    "interrupted": "已中断",
-    "failed": "失败",
-    "done": "已完成"
-  },
-  "sideBarAgentStates": {
     "starting": "正在启动",
     "waiting_on_trust": "等待信任",
     "waiting_on_approval": "等待批准",
@@ -480,7 +465,6 @@
     },
     "findings": {
       "list": "调查结果笔记，最新的在前",
-      "today": "今天 {time}",
       "rowBy": "{title}，{agent} 写的调查结果笔记，{date}",
       "row": "{title}，调查结果笔记，{date}"
     },

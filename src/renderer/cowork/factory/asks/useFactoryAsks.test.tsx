@@ -228,7 +228,7 @@ it('closes an engine approval that expired before this view opened to one row, a
   await openStream();
   expect(await screen.findByRole('heading', { name: 'Codex asked to run git status' })).toBeVisible();
   expect(document.querySelector('time[datetime="' + expired.closed_at + '"]')?.textContent)
-    .toMatch(/^Expired at .+ · the engine denied it on its own$/);
+    .toMatch(/^Expired .+ · the engine denied it on its own$/);
   expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
   expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith(expired.session_id, expired.project_id);

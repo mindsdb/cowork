@@ -142,8 +142,8 @@
     "noKindName": "类型：由开始工作选择",
     "noKindLead": "未选择类型时，开始工作会在交接时提议一个类型，你可以在工作项页面上更改。",
     "offReasons": {
-      "project": "选择一个项目",
-      "text": "描述工作内容"
+      "project": "选择一个项目以开始。",
+      "text": "描述工作内容以开始。"
     },
     "model": "模型",
     "effort": "推理强度",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "在 Cowork 读取这些仓库之前，开始按钮保持关闭。",
     "preparing": "正在准备",
     "start": "开始",
+    "runsOn": "运行于",
     "retry": "重试",
-    "flows": {
-      "feature": "功能开发由三个智能体完成",
-      "small_fix": "小修复由三个智能体完成",
-      "debug": "调试由三个智能体完成",
-      "pr_review": "一个智能体负责 PR 审查",
-      "pr_fix": "一个智能体负责修复你的 PR",
-      "refactor": "重构由三个智能体完成",
-      "tests": "测试由三个智能体完成",
-      "docs": "文档由三个智能体完成",
-      "dependency_update": "依赖更新由三个智能体完成",
-      "security": "安全工作由三个智能体完成",
-      "ops": "运维工作由三个智能体完成",
-      "architecture": "架构工作由三个智能体完成",
-      "general": "一般问题由两个智能体完成"
-    },
     "createFailed": "无法开始此工作项。请重试。",
     "answerFailed": "无法启动此智能体。请重试。",
     "kindLabels": {
@@ -456,6 +442,7 @@
       "fixReady": "{agent}的修复计划已就绪",
       "readyNoAgent": "有计划已就绪",
       "effort": "构建的推理强度：{effort}",
+      "estimate": "预计用时：{text}",
       "input": "添加补充说明（可选）",
       "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
       "openPlan": "打开计划",
@@ -873,6 +860,10 @@
     "showError": "显示错误",
     "hideError": "隐藏错误",
     "checks": {
+      "factory_plugin_disabled": "项目技能已关闭。{agent} 将仅使用 Claude Code 自带的技能启动。",
+      "codexSkillsNeedRepository": "请为此项目添加仓库",
+      "codexSkillsNeedRepositoryBody": "{agent} 需要仓库才能加载 Codex 技能。",
+      "codexSkillsNoRepository": "此项目没有仓库，{agent} 将不加载项目技能直接启动。",
       "cli_missing": "这台电脑没有安装 Claude Code",
       "cliMissingBody": "请安装 Claude Code，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
       "codex_missing": "这台电脑没有安装 Codex CLI",
@@ -978,7 +969,7 @@
     "projectSettings": "项目设置"
   },
   "workspace": {
-    "splitRight": "向右拆分",
+    "splitView": "拆分视图",
     "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
@@ -1008,8 +999,7 @@
     "history": "历史记录",
     "whereYouAre": "当前位置",
     "welcome": "欢迎",
-    "welcomeTitle": "开始你的第一个工作项",
-    "welcomeLead": "说出你想完成的事。Factory 会制定计划、让智能体去做，并在需要决定时询问你。"
+    "welcomeTitle": "开始你的第一个工作项"
   },
   "parts": {
     "asks": "{count, plural, other {# 个问题}}",
@@ -1307,6 +1297,7 @@
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
     "noMessages": "还没有消息。",
+    "terminalWaits": "协调者启动后，其终端会显示在这里。",
     "started": "经你同意，已在 {title} 上启动 {agent}",
     "messages": "消息",
     "replyFrom": "{sender} · {time}",
@@ -1609,8 +1600,6 @@
   "coordinatorPage": {
     "views": "协调者视图",
     "details": "详细信息",
-    "showDetails": "显示详细信息",
-    "hideDetails": "隐藏详细信息",
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",

@@ -59,6 +59,7 @@ import {
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
+import { useSkillDependenciesSupported } from '../factory/skills/skillDependencies';
 import { replacedByManagedLabel, replacedByYoursLabels } from '../factory/skills/skillLayerLabels';
 import { skillRowLayer, skillRowTitle } from './skillRowLayer';
 import { productName } from '../../lib/deploymentBrand';
@@ -481,7 +482,7 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   return <Menu trigger={trigger} items={items} align="end" width={220} />;
 }
 
-export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
+export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEnabled = false }) {
   const { t } = useTranslation('library');
   const sortOptions = [
     { id: 'name',   label: t('skills.sort.name') },
@@ -495,6 +496,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
      answers `unavailable` on a sidecar without this build's Factory API.
      Until it is ready, `layers` is null and every row looks as before. */
   const { load: layersLoad, reload: reloadLayers } = useSkillLayers({ projectId: null, enabled: !host.isWeb });
+  const factoryReferences = useSkillDependenciesSupported(factoryEnabled && !host.isWeb);
   const layers = layersLoad.status === 'ready' ? layersLoad.layers : null;
   const [projects, setProjects]       = useState([]);
   const [selected, setSelected]       = useState(null);
@@ -1166,6 +1168,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
         onPartialSave={() => { reloadLayers(); return reload({ afterCurrent: true }); }}
         initial={modalSkill ?? null}
         adapt={adaptForm}
+        factoryReferences={factoryReferences}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}
         projects={projects}
