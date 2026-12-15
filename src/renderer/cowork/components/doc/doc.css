@@ -491,7 +491,13 @@ body[data-theme="dark"] .doc-root {
 .doc-chart__title { font-size: var(--text-base); font-weight: 620; color: var(--ink); outline: none; }
 .doc-chart__sub { font-size: var(--text-xs); color: var(--ink-3); }
 .doc-chart__tools { display: flex; gap: 2px; opacity: 0; transition: opacity 80ms; }
-.doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within { opacity: 1; }
+.doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within, .doc-chart__tools[data-shown="true"] { opacity: 1; }
+/* The rows' options handles stay inside the chart's border, and a long table
+   scrolls under its header instead of stretching the chart. */
+.doc-chart__data .doc-table-wrap { margin: 8px 0 8px -14px; max-height: 360px; overflow: auto; }
+.doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; vertical-align: middle; }
+.doc-chart__link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.doc-chart__link:hover { color: var(--ink); }
 .doc-chart__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-xs); color: var(--ink-2); margin: 2px 0 6px; }
 .doc-chart__key { display: inline-flex; align-items: center; gap: 6px; }
 .doc-chart__swatch { width: 10px; height: 10px; border-radius: 3px; }

@@ -145,6 +145,15 @@ const EditableText = forwardRef(function EditableText(
     onInput?.(e, { read, el: el.current });
   };
 
+  // Select-all in a field of its own stays in it. Left to the browser, it takes
+  // the whole doc around a table's cell, and the next key typed replaces that.
+  const selectAllHere = (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a') return false;
+    e.preventDefault();
+    placeCaret(el.current, 'all');
+    return true;
+  };
+
   const handlePaste = (e) => {
     const images = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
     if (images.length && onPasteImages) {
@@ -193,7 +202,7 @@ const EditableText = forwardRef(function EditableText(
       data-doc-leaf={leaf}
       {...(inRoot ? {} : {
         onInput: editable ? own.input : undefined,
-        onKeyDown: editable ? own.keyDown : undefined,
+        onKeyDown: editable ? (e) => { if (!selectAllHere(e)) own.keyDown(e); } : undefined,
         onPaste: editable ? own.paste : undefined,
         onFocus: own.focus,
         onBlur: own.blur,

@@ -500,7 +500,7 @@ export function sourceForTable(table) {
   return { table: table.id, x: x.name, y: y.length ? y : table.columns.filter((c) => c !== x).slice(0, 1).map((c) => c.name) };
 }
 
-/** A chart's labels and series, from its own data or live from its source table. */
+/** A chart's labels and series, from its own data or live from its source table (`columns`: the ones it draws). */
 export function chartData(block, tab) {
   const src = block.source;
   if (!src) return { labels: block.x || [], series: block.series || [], table: null };
@@ -510,11 +510,9 @@ export function chartData(block, tab) {
   const xcol = byName.get(normName(src.x));
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
   const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
-  const series = (src.y || [])
-    .map((name) => byName.get(normName(name)))
-    .filter(Boolean)
-    .map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
-  return { labels, series, table };
+  const ycols = (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean);
+  const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
+  return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
 }
 
 // ─── Local ops (optimistic) ─────────────────────────────────────────────

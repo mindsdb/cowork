@@ -445,3 +445,40 @@ test.describe('blocks the agent was asked to edit', () => {
     await expect(leaf(page, 'b_2')).toHaveText('Tighter heading!');
   });
 });
+
+test.describe('a chart\'s data', () => {
+  const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
+  const openData = async (page: Page, id: string) => {
+    await page.goto('/?doc=charts');
+    await block(page, id).hover();
+    await block(page, id).getByRole('button', { name: 'Data' }).click();
+  };
+  const retype = async (page: Page, cell: Locator, text: string) => {
+    await cell.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+  };
+
+  test('a number typed with a pause keeps its digits, and the chart draws it', async ({ page }) => {
+    await openData(page, 'own');
+    const own = block(page, 'own');
+    const cell = own.getByRole('textbox', { name: 'Value, row 4' });
+    await retype(page, cell, '1.0');
+    await expect.poll(async () => (await ops(page)).length).toBe(1);
+    await page.keyboard.type('5');
+    await expect(cell).toHaveText('1.05');
+    await own.getByRole('button', { name: 'Chart', exact: true }).click();
+    expect((await ops(page)).at(-1)).toEqual([{ op: 'update', id: 'own', set: { x: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Value', values: [12, 18, 15, 1.05] }] } }]);
+    await expect(own.getByRole('img', { name: 'New chart' })).toBeVisible();
+  });
+
+  test('a chart drawn from a table edits that table; select-all stays in the cell', async ({ page }) => {
+    await openData(page, 'linked');
+    const cell = (id: string) => block(page, id).getByRole('textbox', { name: 'Revenue, row 2' });
+    await retype(page, cell('linked'), '400');
+    await page.keyboard.press('Enter');
+    await expect(cell('tbl')).toHaveText('400');
+    await expect(leaf(page, 'b_1')).toHaveText('Sales by month');
+    await expect(block(page, 'linked').getByRole('textbox', { name: 'Owner, row 1' })).toHaveCount(0);
+  });
+});

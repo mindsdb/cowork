@@ -458,7 +458,7 @@ export default function DocCanvas({
     switch (b.type) {
       case 'table': return <TableBlock block={b} editable={canEdit} onOps={run} />;
       case 'chart': return (
-        <ChartBlock block={b} tab={tab} editable={canEdit} onOps={run}
+        <ChartBlock block={b} tab={tab} editable={canEdit} locked={locked} onOps={run}
           onShowTable={(id) => blockEl(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
       );
       case 'metrics': return <MetricsBlock block={b} editable={canEdit} onOps={run} />;

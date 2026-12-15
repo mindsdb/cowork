@@ -60,8 +60,31 @@ const initial = {
   }],
 };
 
+// ?doc=charts: a chart drawn from a table, and one with its own numbers.
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const charts = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      { id: 'b_1', type: 'paragraph', text: 'Sales by month' },
+      {
+        id: 'tbl', type: 'table',
+        columns: [
+          { id: 'c_o', name: 'Owner', kind: 'text' }, { id: 'c_m', name: 'Month', kind: 'text' },
+          { id: 'c_r', name: 'Revenue', kind: 'number' }, { id: 'c_c', name: 'Cost', kind: 'number' },
+        ],
+        rows: months.map((m, i) => ({ id: `r_${i}`, cells: { c_o: 'Ann', c_m: m, c_r: String(100 + i * 10), c_c: String(80 + i * 5) } })),
+      },
+      { id: 'linked', type: 'chart', chart: 'line', title: 'Revenue and cost', unit: '$', source: { table: 'tbl', x: 'Month', y: ['Revenue', 'Cost'] } },
+      { id: 'own', type: 'chart', chart: 'bar', title: 'New chart', x: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Value', values: [12, 18, 15, 24] }] },
+      { id: 'b_2', type: 'paragraph', text: 'Tail paragraph' },
+    ],
+  }],
+};
+const start = new URLSearchParams(window.location.search).get('doc') === 'charts' ? charts : initial;
+
 function Live() {
-  const [doc, setDoc] = useState(initial);
+  const [doc, setDoc] = useState<typeof initial | typeof charts>(start);
   const locked = useLockedBlocks(initial.id);
   const apply = (ops: unknown[], opts: unknown) => {
     window.docOps.push(ops);

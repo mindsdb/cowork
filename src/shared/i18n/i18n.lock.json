@@ -103971,6 +103971,40 @@
       "text": "5eb0f0ffd722"
     }
   },
+  "docs:chart.editsTable": {
+    "de": {
+      "from": "b787b73e9280",
+      "text": "938b2fdaf5ff"
+    },
+    "es": {
+      "from": "b787b73e9280",
+      "text": "df4d39bbf70e"
+    },
+    "fr": {
+      "from": "b787b73e9280",
+      "text": "a758a9406473"
+    },
+    "it": {
+      "from": "b787b73e9280",
+      "text": "c9abfcdcdeb2"
+    },
+    "ja": {
+      "from": "b787b73e9280",
+      "text": "ad7eb2d48ff7"
+    },
+    "ko": {
+      "from": "b787b73e9280",
+      "text": "2016b15e5786"
+    },
+    "pt-BR": {
+      "from": "b787b73e9280",
+      "text": "23887d6f7ce0"
+    },
+    "zh-CN": {
+      "from": "b787b73e9280",
+      "text": "5dfdb2c6759b"
+    }
+  },
   "docs:chart.followsTable": {
     "de": {
       "from": "6d0130f3a2a5",
@@ -104277,38 +104311,38 @@
       "text": "8cb443ab8379"
     }
   },
-  "docs:chart.makeTable": {
+  "docs:chart.labelColumn": {
     "de": {
-      "from": "140a1046d1b3",
-      "text": "d4e1a77c6c2f"
+      "from": "0e66373f45dc",
+      "text": "30988b745948"
     },
     "es": {
-      "from": "140a1046d1b3",
-      "text": "e128137d0c86"
+      "from": "0e66373f45dc",
+      "text": "14fa6745ea2b"
     },
     "fr": {
-      "from": "140a1046d1b3",
-      "text": "7de1332ab3e9"
+      "from": "0e66373f45dc",
+      "text": "cd5b832ac5cb"
     },
     "it": {
-      "from": "140a1046d1b3",
-      "text": "46b1c9ba0016"
+      "from": "0e66373f45dc",
+      "text": "9fe5b72aa900"
     },
     "ja": {
-      "from": "140a1046d1b3",
-      "text": "e2d90bac2c08"
+      "from": "0e66373f45dc",
+      "text": "1a27dd1558ac"
     },
     "ko": {
-      "from": "140a1046d1b3",
-      "text": "f547bc5ee631"
+      "from": "0e66373f45dc",
+      "text": "2774413b4c5c"
     },
     "pt-BR": {
-      "from": "140a1046d1b3",
-      "text": "58cf542e50f2"
+      "from": "0e66373f45dc",
+      "text": "0e4e4e5d1e1a"
     },
     "zh-CN": {
-      "from": "140a1046d1b3",
-      "text": "ff9a118b5094"
+      "from": "0e66373f45dc",
+      "text": "1d0fd5f9336d"
     }
   },
   "docs:chart.noColumn": {
@@ -104615,6 +104649,108 @@
     "zh-CN": {
       "from": "4f9bf668b2fa",
       "text": "625211562f68"
+    }
+  },
+  "docs:chart.view.chart": {
+    "de": {
+      "from": "3e5b90ae053f",
+      "text": "8d5cfd2bad10"
+    },
+    "es": {
+      "from": "3e5b90ae053f",
+      "text": "36d2a3672e4b"
+    },
+    "fr": {
+      "from": "3e5b90ae053f",
+      "text": "ef006991fd7c"
+    },
+    "it": {
+      "from": "3e5b90ae053f",
+      "text": "29139b733abd"
+    },
+    "ja": {
+      "from": "3e5b90ae053f",
+      "text": "90bcb9268221"
+    },
+    "ko": {
+      "from": "3e5b90ae053f",
+      "text": "c8084b4d279d"
+    },
+    "pt-BR": {
+      "from": "3e5b90ae053f",
+      "text": "36d2a3672e4b"
+    },
+    "zh-CN": {
+      "from": "3e5b90ae053f",
+      "text": "8cb443ab8379"
+    }
+  },
+  "docs:chart.view.data": {
+    "de": {
+      "from": "cec3a9b89b2e",
+      "text": "43bf4ac31f53"
+    },
+    "es": {
+      "from": "cec3a9b89b2e",
+      "text": "84707d1c269a"
+    },
+    "fr": {
+      "from": "cec3a9b89b2e",
+      "text": "6ef4db3c1dca"
+    },
+    "it": {
+      "from": "cec3a9b89b2e",
+      "text": "ecb295480f74"
+    },
+    "ja": {
+      "from": "cec3a9b89b2e",
+      "text": "16773842656e"
+    },
+    "ko": {
+      "from": "cec3a9b89b2e",
+      "text": "e921be8e69cd"
+    },
+    "pt-BR": {
+      "from": "cec3a9b89b2e",
+      "text": "24b44a311335"
+    },
+    "zh-CN": {
+      "from": "cec3a9b89b2e",
+      "text": "5440f7424f28"
+    }
+  },
+  "docs:chart.view.label": {
+    "de": {
+      "from": "dcc839a4015c",
+      "text": "a6d6105cf99c"
+    },
+    "es": {
+      "from": "dcc839a4015c",
+      "text": "05df1c8dbf75"
+    },
+    "fr": {
+      "from": "dcc839a4015c",
+      "text": "18b23488e966"
+    },
+    "it": {
+      "from": "dcc839a4015c",
+      "text": "05df1c8dbf75"
+    },
+    "ja": {
+      "from": "dcc839a4015c",
+      "text": "17efc6654ed2"
+    },
+    "ko": {
+      "from": "dcc839a4015c",
+      "text": "ac5b575fff0f"
+    },
+    "pt-BR": {
+      "from": "dcc839a4015c",
+      "text": "a691db0557a4"
+    },
+    "zh-CN": {
+      "from": "dcc839a4015c",
+      "text": "1c5c06713870"
     }
   },
   "docs:chip.me": {

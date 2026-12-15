@@ -142,27 +142,40 @@ function DateCell({ value, editable, onChange }) {
   );
 }
 
-function ColumnHeader({ table, column, index, editable, onOps }) {
+// What a column's header offers; a chart's data view leaves out what its chart can't take.
+const COLUMN_TOOLS = ['rename', 'kind', 'sort', 'insert', 'delete'];
+const allTools = () => COLUMN_TOOLS;
+
+/** Menu groups as one list, a divider between each two; empty groups leave none behind. */
+const joinGroups = (groups) => groups.filter((g) => g.length).flatMap((g, i) => (i ? [{ divider: true }, ...g] : g));
+
+function ColumnHeader({ table, column, index, editable, tools, onOps }) {
   const { t } = useTranslation('docs');
   const [open, setOpen] = useState(false);
   const set = (patch) => onOps([{ op: 'update_column', table: table.id, col: column.id, ...patch }]);
-  const items = [
-    { heading: t('table.type') },
-    ...Object.entries(COLUMN_KINDS).map(([k, icon]) => ({
-      key: `kind-${k}`,
-      icon: <Icon of={icon} size={14} />,
-      label: t(`table.kind.${k}`),
-      onClick: () => set({ kind: k }),
-      aria: { role: 'menuitemradio', 'aria-checked': column.kind === k },
-    })),
-    { divider: true },
-    { key: 'asc', icon: <Icon of={ArrowUp} size={14} />, label: t('table.sortAsc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id }]) },
-    { key: 'desc', icon: <Icon of={ArrowDown} size={14} />, label: t('table.sortDesc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id, descending: true }]) },
-    { divider: true },
-    { key: 'left', label: t('table.insertLeft'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index) }]) },
-    { key: 'right', label: t('table.insertRight'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index + 1) }]) },
-    ...(table.columns.length > 1 ? [{ divider: true }, { key: 'del', danger: true, label: t('table.deleteColumn'), onClick: () => onOps([{ op: 'delete_column', table: table.id, col: column.id }]) }] : []),
-  ];
+  const items = joinGroups([
+    tools.includes('kind') ? [
+      { heading: t('table.type') },
+      ...Object.entries(COLUMN_KINDS).map(([k, icon]) => ({
+        key: `kind-${k}`,
+        icon: <Icon of={icon} size={14} />,
+        label: t(`table.kind.${k}`),
+        onClick: () => set({ kind: k }),
+        aria: { role: 'menuitemradio', 'aria-checked': column.kind === k },
+      })),
+    ] : [],
+    tools.includes('sort') ? [
+      { key: 'asc', icon: <Icon of={ArrowUp} size={14} />, label: t('table.sortAsc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id }]) },
+      { key: 'desc', icon: <Icon of={ArrowDown} size={14} />, label: t('table.sortDesc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id, descending: true }]) },
+    ] : [],
+    tools.includes('insert') ? [
+      { key: 'left', label: t('table.insertLeft'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index) }]) },
+      { key: 'right', label: t('table.insertRight'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index + 1) }]) },
+    ] : [],
+    tools.includes('delete') && table.columns.length > 1
+      ? [{ key: 'del', danger: true, label: t('table.deleteColumn'), onClick: () => onOps([{ op: 'delete_column', table: table.id, col: column.id }]) }]
+      : [],
+  ]);
   return (
     <th scope="col" className={column.kind === 'number' ? 'doc-td--number' : ''}>
       <div className="doc-th">
@@ -172,7 +185,7 @@ function ColumnHeader({ table, column, index, editable, onOps }) {
           value={column.name}
           plain
           singleLine
-          editable={editable}
+          editable={editable && tools.includes('rename')}
           ariaLabel={t('table.columnName')}
           onCommit={(name) => {
             if (!name.trim()) return false; // a column keeps a name: the old one comes back
@@ -180,7 +193,7 @@ function ColumnHeader({ table, column, index, editable, onOps }) {
           }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
         />
-        {editable && (
+        {editable && items.length > 0 && (
           <span className="doc-th__menu" data-open={open}>
             <Menu
               open={open}
@@ -217,7 +230,12 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
   );
 }
 
-export default function TableBlock({ block, editable, onOps }) {
+/**
+ * `columnTools(column)` names what each column's header offers (COLUMN_TOOLS);
+ * `canAddColumn` shows the button that adds one at the end. `onOps` may
+ * return false to refuse a cell's text: the cell goes back to its last value.
+ */
+export default function TableBlock({ block, editable, onOps, columnTools = allTools, canAddColumn = true }) {
   const { t } = useTranslation('docs');
   const wrap = useRef(null);
   const blankRow = () => ({ id: newId('r_'), cells: Object.fromEntries(block.columns.map((c) => [c.id, ''])) });
@@ -263,14 +281,16 @@ export default function TableBlock({ block, editable, onOps }) {
           <thead>
             <tr>
               {block.columns.map((col, ci) => (
-                <ColumnHeader key={col.id} table={block} column={col} index={ci} editable={editable} onOps={onOps} />
+                <ColumnHeader key={col.id} table={block} column={col} index={ci} editable={editable} tools={columnTools(col)} onOps={onOps} />
               ))}
               {editable && (
                 <th className="doc-table__addcol">
-                  <button type="button" className="doc-gutter__btn" style={{ margin: '6px auto', display: 'grid' }} aria-label={t('table.addColumn')}
-                    onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
-                    <Icon of={Plus} size={14} />
-                  </button>
+                  {canAddColumn && (
+                    <button type="button" className="doc-gutter__btn" style={{ margin: '6px auto', display: 'grid' }} aria-label={t('table.addColumn')}
+                      onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
+                      <Icon of={Plus} size={14} />
+                    </button>
+                  )}
                 </th>
               )}
             </tr>
@@ -292,6 +312,7 @@ export default function TableBlock({ block, editable, onOps }) {
                         <EditableText
                           className={`doc-td ${col.kind === 'number' ? 'doc-td--number' : ''}`}
                           value={value}
+                          plain={!!col.plain}
                           editable={editable}
                           singleLine
                           ariaLabel={t('table.cell', { column: col.name, number: ri + 1 })}
