@@ -268,5 +268,16 @@
     "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
     "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
     "loading": "Notiz zum Fortsetzen wird gelesen…"
+  },
+  "add": {
+    "label": "Einen Agenten für {title} starten",
+    "title": "Einen Agenten für dieses Arbeitselement starten",
+    "next": "{agent} starten",
+    "after": "Nach der Freigabe von {agent}",
+    "checking": "Wird geprüft…",
+    "again": "{agent} erneut ausführen",
+    "replaces": "Ersetzt die Zeile von {agent}",
+    "reconnecting": "{agent} startet, sobald Cowork wieder verbunden ist. Versuche es dann erneut.",
+    "endAndRunAgain": "Beenden und erneut ausführen"
   }
 }

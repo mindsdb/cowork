@@ -268,5 +268,16 @@
     "wrongWriter": "This page’s writer can no longer receive these notes.",
     "replacement": "The transcript is gone. Start a new agent on this work item and step.",
     "loading": "Reading the resume note…"
+  },
+  "add": {
+    "label": "Start an agent on {title}",
+    "title": "Start an agent on this work item",
+    "next": "Start {agent}",
+    "after": "After {agent}’s sign-off",
+    "checking": "Checking…",
+    "again": "Run {agent} again",
+    "replaces": "Replaces {agent}’s row",
+    "reconnecting": "{agent} starts once Cowork reconnects. Try again then.",
+    "endAndRunAgain": "End and run again"
   }
 }

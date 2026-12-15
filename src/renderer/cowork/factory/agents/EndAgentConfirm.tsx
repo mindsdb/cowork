@@ -151,10 +151,13 @@ export interface EndAgentConfirmProps {
   onClose: () => void;
   /* A successful end, before the confirm closes. */
   onEnded?: () => void;
+  /* The confirm button's words where the end leads on to more, as the
+     Agents list's "Run Build again" does; End agent otherwise. */
+  confirmLabel?: string;
 }
 
 /* Shown while mounted. Cancel calls nothing but onClose. */
-export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded }: EndAgentConfirmProps) {
+export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded, confirmLabel }: EndAgentConfirmProps) {
   const { t } = useTranslation('factoryAgents');
   const check = useCloseCheck(sessionId);
   const ending = useEndAgent(sessionId, name, check, () => {
@@ -163,7 +166,7 @@ export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose,
   });
   return <ConfirmModal open title={t('end.title', { name })}
     message={<EndAgentBody name={name} handle={handle} check={check} changed={ending.changed} coordinator={coordinator} />}
-    confirmLabel={t('end.confirm')} busyLabel={t('end.ending')} destructive busy={ending.busy}
+    confirmLabel={confirmLabel ?? t('end.confirm')} busyLabel={t('end.ending')} destructive busy={ending.busy}
     confirmDisabled={check.load.state === 'loading' || ending.gone} error={ending.error ?? undefined}
     onClose={onClose} onConfirm={ending.end} />;
 }

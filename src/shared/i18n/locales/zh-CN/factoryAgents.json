@@ -268,5 +268,16 @@
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "loading": "正在读取恢复笔记…"
+  },
+  "add": {
+    "label": "在 {title} 上启动代理",
+    "title": "在此工作项上启动代理",
+    "next": "启动 {agent}",
+    "after": "在 {agent} 签核之后",
+    "checking": "正在检查…",
+    "again": "再次运行 {agent}",
+    "replaces": "替换 {agent} 的行",
+    "reconnecting": "Cowork 重新连接后才能启动 {agent}。请届时再试。",
+    "endAndRunAgain": "结束并再次运行"
   }
 }

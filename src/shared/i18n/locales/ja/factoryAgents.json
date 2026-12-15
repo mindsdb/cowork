@@ -268,5 +268,16 @@
     "wrongWriter": "このページを書いたエージェントは、これらのメモを受け取れなくなりました。",
     "replacement": "会話記録が見つかりません。この作業項目の同じステップで新しいエージェントを開始してください。",
     "loading": "再開用のメモを読み込み中…"
+  },
+  "add": {
+    "label": "{title} でエージェントを開始",
+    "title": "この作業項目でエージェントを開始",
+    "next": "{agent} を開始",
+    "after": "{agent} の承認後",
+    "checking": "確認中…",
+    "again": "{agent} をもう一度実行",
+    "replaces": "{agent} の行を置き換えます",
+    "reconnecting": "Cowork が再接続すると {agent} を開始できます。そのときにもう一度お試しください。",
+    "endAndRunAgain": "終了してもう一度実行"
   }
 }

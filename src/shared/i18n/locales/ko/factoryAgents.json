@@ -268,5 +268,16 @@
     "wrongWriter": "이 페이지를 작성한 에이전트가 더 이상 이 메모를 받을 수 없습니다.",
     "replacement": "대화 기록을 찾을 수 없습니다. 이 작업 항목의 같은 단계에서 새 에이전트를 시작하세요.",
     "loading": "재개 메모를 읽는 중…"
+  },
+  "add": {
+    "label": "{title}에서 에이전트 시작",
+    "title": "이 작업 항목에서 에이전트 시작",
+    "next": "{agent} 시작",
+    "after": "{agent} 승인 후",
+    "checking": "확인 중…",
+    "again": "{agent} 다시 실행",
+    "replaces": "{agent}의 행을 대체합니다",
+    "reconnecting": "Cowork가 다시 연결되면 {agent}을(를) 시작할 수 있습니다. 그때 다시 시도하세요.",
+    "endAndRunAgain": "종료하고 다시 실행"
   }
 }

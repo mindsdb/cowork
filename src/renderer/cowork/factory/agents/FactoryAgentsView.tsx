@@ -10,9 +10,12 @@
  * mark per step of its kind with its current step in words. Under it, its
  * agents are dense rows in the order of its kind's steps, one row per step,
  * and a step that ran more than once lists its earlier attempts under its
- * row once the user opens them (workItemGroups). Every bar folds, and a fold
- * lasts until the list closes. A group with no rows in the view shows no
- * bar.
+ * row once the user opens them (workItemGroups). In All, an ended agent is a
+ * quiet row in its step's place, and a finished work item is a group of its
+ * own after the open ones. An open work item's bar ends in a "+" whose menu
+ * starts the next step or runs the current one again (AddMenu); a finished
+ * one's has none. Every bar folds, and a fold lasts until the list closes. A
+ * group with no rows in the view shows no bar.
  *
  * Up and Down move the focus from one row to the next across the groups,
  * and Enter on a row's name opens the agent.
@@ -71,6 +74,8 @@ import { attemptEnd, reasonsNeedMore } from './attemptReasons';
 import { agentTitle, dollars, harnessLabel, workItemLabel } from './agentsLabels';
 import { DeleteRecordsConfirm, deleteRecordsFailureLine, useRecordsDeletes, type RecordsDeletes } from './DeleteRecordsConfirm';
 import { EndAgentConfirm } from './EndAgentConfirm';
+import { AddMenu, useAgentStarts } from './AddMenu';
+import { offersAdd } from './addMenuModel';
 import { StopAllDialog } from './StopAllDialog';
 import { useAgentsPreferences } from './useAgentsPreferences';
 import './agents-list.css';
@@ -91,8 +96,10 @@ export interface FactoryAgentsViewProps {
   onOpenPage: OpenLibraryTab;
   /* Opens an artifact in Cowork's Artifacts view, from an Anton row's link. */
   onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
-  /* Shows a work item's page, from its group's bar; without it the bar's title is no link. */
-  onOpenWorkItem?: (workItemId: string) => void;
+  /* Shows a work item's page, from its group's bar, or with an ask in view
+     after the bar's "+" opened it; without it the bar's title is no link and
+     the bar has no "+". */
+  onOpenWorkItem?: (workItemId: string, askId?: string) => void;
   /* Shows the coordinator's page when its project is available. */
   onOpenCoordinator?: (sessionId: string) => void;
   /* Whether a coordinator's project can show its page. A row it refuses offers no Open. */
@@ -228,7 +235,7 @@ function DeleteFailures({ deletes, rows, open, onTryAgain }: DeleteFailuresProps
   });
 }
 
-interface AgentsGroupProps extends Pick<GroupBarProps, 'state' | 'name' | 'shown' | 'total' | 'folded' | 'onToggle' | 'link' | 'status'> {
+interface AgentsGroupProps extends Pick<GroupBarProps, 'state' | 'name' | 'shown' | 'total' | 'folded' | 'onToggle' | 'link' | 'status' | 'action'> {
   id: string;
   /* The list's name for a screen reader, where the bar's name alone doesn't say it. */
   label?: string;
@@ -329,6 +336,7 @@ export function FactoryAgentsView({
   const [ending, setEnding] = useState<InboxAgent | null>(null);
   const [deleting, setDeleting] = useState<InboxAgent | null>(null);
   const [stoppingAll, setStoppingAll] = useState(false);
+  const starts = useAgentStarts(load.live, onOpenWorkItem);
   /* The sidecar asks every stream to read the snapshot again after a delete.
      The list also reads it at once, so the row reads "records deleted"
      without waiting for the stream's coalesced read. The confirm can close
@@ -391,7 +399,7 @@ export function FactoryAgentsView({
       const attemptsOpen = openAttempts.has(key) || attempts.some(attempt => attempt.agent.session_id === reveal?.id);
       return [
         <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent}
-          mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} attemptsOpen={attemptsOpen}
+          mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} quiet={row.quiet} attemptsOpen={attemptsOpen}
           onToggleAttempts={() => { setDismissed(revealAgent); toggleAttempts(key); }} listId={listId}
           cost={costs.get(agent.session_id)} showCost={showCost} asks={asks.get(agent.session_id) ?? 0} now={now} models={models}
           artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}
@@ -408,7 +416,7 @@ export function FactoryAgentsView({
   /* A work item's bar: its state dot, its title as the link to its page,
      where it stands in words, and its step marks. A work item the snapshot
      doesn't list, and the agents with no work item, keep a count instead. */
-  function groupBar(group: WorkItemGroup): Pick<AgentsGroupProps, 'state' | 'name' | 'link' | 'status' | 'label' | 'shown' | 'total'> {
+  function groupBar(group: WorkItemGroup): Pick<AgentsGroupProps, 'state' | 'name' | 'link' | 'status' | 'label' | 'shown' | 'total' | 'action'> {
     const count = { shown: group.rows.length, total: unfiltered.get(groupKey(group)) ?? group.rows.length };
     if (group.workItemId === null) return { name: t('groups.none'), ...count };
     const title = group.entry?.item.title ?? null;
@@ -420,10 +428,14 @@ export function FactoryAgentsView({
     /* The bar's right end says where the work item stands, as its side bar row does: a mark per step, then the
        current step in words. */
     const end = showsProgress(inbox, group.entry) ? <ProgressLine entry={group.entry} /> : undefined;
+    const action = onOpenWorkItem && offersAdd(group.entry)
+      ? <AddMenu entry={group.entry} title={name} epoch={snapshot?.epoch} starts={starts} />
+      : undefined;
     return {
       name, ...count, state: standingDot(standing), status: { text: words, attention: standing === 'needs_you', end },
       label: t('groups.barLabel', { title: name, state: words }),
       link: onOpenWorkItem && { onOpen: () => onOpenWorkItem(id), label: t('groups.openWorkItem', { title: name }) },
+      action,
     };
   }
 
@@ -469,6 +481,11 @@ export function FactoryAgentsView({
         {t('preferences.error')}
       </Alert>}
       <DeleteFailures deletes={deletes} rows={rows} open={deleting} onTryAgain={setDeleting} />
+      {starts.notice && <Alert variant="danger" role="alert" actions={<>
+        {starts.notice.retry && <Button size="sm" variant="subtle" onClick={starts.notice.retry}>{t('deleteRecords.tryAgain')}</Button>}
+        <Button size="sm" variant="subtle" onClick={starts.dismiss}>{t('deleteRecords.dismiss')}</Button>
+      </>}>{starts.notice.text}</Alert>}
+      {starts.confirm}
       {load.stale && <div className="grid gap-1.5">
         <StaleBar>{staleLine(t, load, i18n.language)}</StaleBar>
         <p className="m-0 font-body text-[12px] text-ink-3">{t('load.staleRows')}</p>

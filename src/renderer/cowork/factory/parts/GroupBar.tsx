@@ -19,6 +19,10 @@
  * after the group's name. A status can also give the bar's right end
  * something to draw, such as a work item's step marks.
  *
+ * A linked bar can end in an action a person presses, such as the Agents
+ * list's "+" on a work item. A bar with no link is one button, which can
+ * hold no other, so it takes no action.
+ *
  * useGroupFolds keeps which groups are folded in the list's own state, so a
  * fold lasts until the list unmounts, or until its scope changes, such as
  * the Library's shown pill. Every group can fold.
@@ -62,6 +66,8 @@ export interface GroupBarProps {
   link?: GroupBarLink;
   /* Shown in the count's place. */
   status?: GroupBarStatus;
+  /* Drawn at the right end of a linked bar, after the status. */
+  action?: ReactNode;
 }
 
 function GroupCount({ shown, total }: { shown: number; total: number }) {
@@ -72,7 +78,7 @@ function GroupCount({ shown, total }: { shown: number; total: number }) {
       <span className="sr-only">{t('parts.group.countLabel', { shown, total })}</span></>;
 }
 
-export function GroupBar({ state, icon, name, shown, total, folded, onToggle, controls, link, status }: GroupBarProps) {
+export function GroupBar({ state, icon, name, shown, total, folded, onToggle, controls, link, status, action }: GroupBarProps) {
   const { t } = useTranslation('factory');
   /* The count as a screen reader hears it, "3" or "1 of 3 shown", or the
      status in its place. */
@@ -109,6 +115,7 @@ export function GroupBar({ state, icon, name, shown, total, folded, onToggle, co
         <Icon of={ArrowUpRight} size={12} className="factory-group-bar__arrow" />
       </button>{' '}
       {tail}
+      {action && <span className="factory-group-bar__action">{action}</span>}
     </div>
   );
 }

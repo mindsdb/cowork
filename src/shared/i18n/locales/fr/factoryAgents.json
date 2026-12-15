@@ -268,5 +268,16 @@
     "wrongWriter": "L’agent qui a écrit cette page ne peut plus recevoir ces notes.",
     "replacement": "La transcription est introuvable. Démarrez un nouvel agent à cette étape de l’élément de travail.",
     "loading": "Lecture de la note de reprise…"
+  },
+  "add": {
+    "label": "Démarrer un agent sur {title}",
+    "title": "Démarrer un agent sur cet élément de travail",
+    "next": "Démarrer {agent}",
+    "after": "Après la validation de {agent}",
+    "checking": "Vérification…",
+    "again": "Relancer {agent}",
+    "replaces": "Remplace la ligne de {agent}",
+    "reconnecting": "{agent} démarrera quand Cowork sera reconnecté. Réessayez à ce moment-là.",
+    "endAndRunAgain": "Terminer et relancer"
   }
 }

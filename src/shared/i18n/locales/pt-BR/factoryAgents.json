@@ -268,5 +268,16 @@
     "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
     "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
     "loading": "Lendo a nota de retomada…"
+  },
+  "add": {
+    "label": "Iniciar um agente em {title}",
+    "title": "Iniciar um agente neste item de trabalho",
+    "next": "Iniciar {agent}",
+    "after": "Após a aprovação de {agent}",
+    "checking": "Verificando…",
+    "again": "Executar {agent} novamente",
+    "replaces": "Substitui a linha de {agent}",
+    "reconnecting": "{agent} inicia quando o Cowork reconectar. Tente novamente depois.",
+    "endAndRunAgain": "Encerrar e executar novamente"
   }
 }

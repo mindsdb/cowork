@@ -316,6 +316,17 @@ body[data-skin="normal"][data-theme="dark"] {
   align-items: center;
   margin-left: auto;
 }
+/* A linked bar's action, at its right end: after the status's end where
+   there is one, else pushed there itself. */
+.factory-group-bar__action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+.factory-group-bar__end + .factory-group-bar__action {
+  margin-left: 0;
+}
 .factory-group-bar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

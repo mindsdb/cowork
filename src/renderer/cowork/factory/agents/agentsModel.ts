@@ -181,6 +181,9 @@ export interface AgentsRow {
   /* The step's ended sessions other than this row's, newest first. Empty for
      a row that is not a step's head. */
   attempts: AgentsAttempt[];
+  /* An ended agent in the All view, which the row draws quiet: its name and
+     state in the muted ink, with no chips and no buttons. */
+  quiet: boolean;
 }
 
 export interface WorkItemGroup {
@@ -235,7 +238,7 @@ function firstLaunched(a: InboxAgent, b: InboxAgent): number {
    they joined in. The agents outside the flow follow, in the order they
    joined. */
 function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (agent: InboxAgent) => boolean,
-  inView: (agent: InboxAgent) => boolean): AgentsRow[] {
+  inView: (agent: InboxAgent) => boolean, quiet: (agent: InboxAgent) => boolean): AgentsRow[] {
   const place = new Map(entry.agents.map((agent, index) => [agent.session_id, index]));
   const joined = [...agents].sort((a, b) =>
     (place.get(a.session_id) ?? Number.POSITIVE_INFINITY) - (place.get(b.session_id) ?? Number.POSITIVE_INFINITY) || firstLaunched(a, b));
@@ -248,19 +251,19 @@ function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (ag
     const head = sessions.filter(inView).at(-1);
     const stepRows: AgentsRow[] = joined
       .filter(agent => agent.flow_agent === flowAgent && parts.has(agent.session_id) && passes(agent) && inView(agent))
-      .map(agent => ({ agent, step: rowStep(entry, flow, agent), attempts: [] }));
+      .map(agent => ({ agent, step: rowStep(entry, flow, agent), attempts: [], quiet: quiet(agent) }));
     if (head) {
       for (const agent of sessions) {
-        if (agent !== head && agent.group !== 'ended' && inView(agent)) stepRows.push({ agent, step: rowStep(entry, flow, agent), attempts: [] });
+        if (agent !== head && agent.group !== 'ended' && inView(agent)) stepRows.push({ agent, step: rowStep(entry, flow, agent), attempts: [], quiet: quiet(agent) });
       }
       const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended')
         .map((agent): AgentsAttempt => ({ agent, number: every.indexOf(agent) + 1 })).reverse();
-      stepRows.push({ agent: head, step: rowStep(entry, flow, head), attempts });
+      stepRows.push({ agent: head, step: rowStep(entry, flow, head), attempts, quiet: quiet(head) });
     }
     rows.push(...stepRows.sort((a, b) => joined.indexOf(a.agent) - joined.indexOf(b.agent)));
   }
   for (const agent of joined) {
-    if (!flow.includes(agent.flow_agent) && passes(agent) && inView(agent)) rows.push({ agent, step: null, attempts: [] });
+    if (!flow.includes(agent.flow_agent) && passes(agent) && inView(agent)) rows.push({ agent, step: null, attempts: [], quiet: quiet(agent) });
   }
   return rows;
 }
@@ -284,6 +287,7 @@ export function workItemGroups(rows: readonly InboxAgent[], entries: readonly In
   revealId?: string): WorkItemGroup[] {
   const groupsInView: readonly AgentGroup[] = VIEW_GROUPS[view];
   const inView = (agent: InboxAgent) => groupsInView.includes(agent.group);
+  const quiet = (agent: InboxAgent) => view === 'all' && agent.group === 'ended';
   const passes = (agent: InboxAgent) => matches(agent, filters) || agent.session_id === revealId;
   const byItem = new Map<string | null, InboxAgent[]>();
   for (const row of rows) {
@@ -297,11 +301,11 @@ export function workItemGroups(rows: readonly InboxAgent[], entries: readonly In
   const inSideBar = new Set(listed);
   const ordered = [...listed, ...entries.filter(entry => !inSideBar.has(entry)).sort(compareChanged)];
   const groups: WorkItemGroup[] = ordered.map(entry => ({
-    workItemId: entry.item.id, entry, rows: entryRows(entry, byItem.get(entry.item.id) ?? [], passes, inView),
+    workItemId: entry.item.id, entry, rows: entryRows(entry, byItem.get(entry.item.id) ?? [], passes, inView, quiet),
   }));
   const known = new Set(entries.map(entry => entry.item.id));
   const plainRows = (agents: readonly InboxAgent[]): AgentsRow[] => agents.filter(agent => passes(agent) && inView(agent))
-    .sort(firstLaunched).map(agent => ({ agent, step: null, attempts: [] }));
+    .sort(firstLaunched).map(agent => ({ agent, step: null, attempts: [], quiet: quiet(agent) }));
   const unlisted = [...byItem.keys()].filter((id): id is string => id !== null && !known.has(id)).sort();
   for (const id of unlisted) groups.push({ workItemId: id, entry: null, rows: plainRows(byItem.get(id) ?? []) });
   groups.push({ workItemId: null, entry: null, rows: plainRows(byItem.get(null) ?? []) });
