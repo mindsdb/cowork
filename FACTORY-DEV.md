@@ -18,7 +18,17 @@ This guide, `scripts/factory-dev.sh` and `scripts/test-factory-dev.sh` live on t
 
 Settings, Updates shows a "Factory" row. It shows the Factory API digest that the sidecar answers at `GET /api/v1/factory/version`, and Settings › Factory › Health names any contract marker that the sidecar or this app lacks. A change to the Factory API adds one `<marker>.md` file to `src/renderer/cowork/factory/api-markers/` here and the same name to cowork-server's `cowork/factory/api_markers/`, so two pull requests that change the API never edit the same line. The paired `factory-contract` job fails when the two folders differ. A dash there means the sidecar is a cowork-server without Factory routes. "Unavailable" there means the read failed, and reopening Settings reads it again.
 
-A factory run is still build kind `dev`, so it shares three things with every other dev run of Cowork on the Mac: the Electron data folder "MindsHub Cowork (Dev)", the Keychain service `cowork-oauth-dev` and port 26866. Run one dev run at a time: quit any other `npm run dev` of Cowork before `make dev`, and the other way round.
+A factory run is still build kind `dev`. A plain `make dev` shares four things with every other dev run of Cowork on the Mac: the Electron data folder "MindsHub Cowork (Dev)", which also holds the single-instance lock, the Keychain services that end in `-dev` (`cowork-oauth-dev`, `cowork-mcp-access-mode-dev` and `cowork-custom-mcp-dev`), port 26866 and the home `~/.cowork-factory`. So it runs alone: quit any other `npm run dev` of Cowork before `make dev`, and the other way round.
+
+`make dev RUN=<name>` starts a named run, which shares none of those with the plain run or with another named run. Its data folder is "MindsHub Cowork (Dev <name>)", its Keychain services end in `-dev-<name>`, and its home is `~/.cowork-factory-<name>`. Its sidecar port is the lowest port from 26867 to 26899 that no other named run's home records and nothing listens on. The run records that port in its home's `dev-run-port` file and takes it again on every start, and the script prints it. The renderer and desktop main both read that port. A name is 1 to 20 lowercase letters, digits and inner hyphens, such as `RUN=eng5500`. To run a second run beside a running one, start it from its own `cowork` checkout, since each start rebuilds the checkout's `dist/` folder, which a running app loads from:
+
+```sh
+git worktree add ../cowork-eng5500 origin/factory-m0
+cd ../cowork-eng5500
+make dev RUN=eng5500
+```
+
+A named run signs in on its own: its sign-in, connections and Keychain entries stay with that name. Two runs can't hold a connector sign-in open at the same moment, since each connector's browser sign-in waits on one fixed loopback port (47289 for Linear, 47290 for GitHub). The second run's sign-in says the port is in use, and it works once the first one finishes. To remove a named run, quit it, then delete its home `~/.cowork-factory-<name>`, which frees its port, its data folder `~/Library/Application Support/MindsHub Cowork (Dev <name>)`, and its Keychain items: the services that end in `-dev-<name>` and "MindsHub Cowork (Dev <name>) Safe Storage".
 
 ## Choosing an agent in the Start box
 
@@ -78,7 +88,10 @@ A factory run confines agent cells the way every other non-prod macOS build does
 
 `make dev` refuses, says why, and starts nothing when:
 
-- your shell sets `COWORK_BUILD_KIND` or `COWORK_SERVER_PORT`;
+- your shell sets `COWORK_BUILD_KIND`, `COWORK_SERVER_PORT` or `COWORK_DEV_RUN`;
+- `RUN` isn't 1 to 20 lowercase letters, digits and inner hyphens;
+- a named run's `dev-run-port` file holds anything but a port from 26867 to 26899, or a port another named run's home also records. Remove the file to take a new port;
+- every port from 26867 to 26899 is recorded by another named run or in use. Remove the home of a named run you no longer need;
 - the `cowork-server` checkout, by default the one beside this checkout, has no `pyproject.toml`;
 - a staged credentials file exists at `~/.cowork-provision/server-credentials.json` or `/Library/Application Support/MindsHub Cowork/.provision/server-credentials.json`. Open the Cowork app that staged it, which moves the file into its Keychain, then run `make dev` again;
 - `~/.cowork-dev/.env` is missing, or its mode isn't 600;
