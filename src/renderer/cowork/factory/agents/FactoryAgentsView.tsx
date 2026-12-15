@@ -45,14 +45,14 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryAsk } from '../asks/types';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
 import {
-  AGENT_HARNESSES, buildEntries, isAgentHarness, type EntryStanding, type InboxAgent, type InboxEntry, type SessionCost,
+  AGENT_HARNESSES, buildEntries, isAgentHarness, type InboxAgent, type InboxEntry, type SessionCost,
 } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { ProgressLine, showsProgress } from '../inbox/ProgressLine';
 import { staleLine } from '../inbox/InboxLoadState';
 import type { InboxLoad } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
-import { GroupBar, PillsRow, standingDot, useGroupFolds, ViewPill, type GroupBarProps } from '../parts';
+import { GroupBar, PillsRow, standingDot, standingWordsKey, useGroupFolds, ViewPill, type GroupBarProps } from '../parts';
 import { FilterBar } from '../parts/FilterBar';
 import { anyFilterSet, FilterMenu, useFilterMenu, type FilterSet } from '../parts/FilterMenu';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -170,13 +170,6 @@ const COORDINATOR_GROUP = 'coordinator';
 function groupKey(group: WorkItemGroup): string {
   return group.workItemId === null ? 'none' : 'item:' + group.workItemId;
 }
-
-/* Where a work item stands, in the words its own page shows, from the
-   `factoryInbox` catalog. */
-const STANDING_WORDS: Readonly<Record<EntryStanding, string>> = {
-  needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'workItemPage.standing.todo',
-  done: 'state.done', dropped: 'state.dropped', combined: 'state.combined',
-};
 
 /* The step whose earlier attempts show, by its work item and its agent. */
 function attemptsKey(row: AgentsRow): string {
@@ -421,7 +414,7 @@ export function FactoryAgentsView({
     const name = workItemLabel(t, { id: group.workItemId, title }, snapshot !== null, title !== null && shared.has(title));
     if (!group.entry) return { name, ...count };
     const { standing } = group.entry;
-    const words = inbox(STANDING_WORDS[standing]);
+    const words = inbox(standingWordsKey(standing));
     const id = group.workItemId;
     /* The bar's right end says where the work item stands, as its side bar row does: a mark per step, then the
        current step in words. */

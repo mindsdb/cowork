@@ -164,8 +164,9 @@ export function viewCounts(list: AgentsList): Record<AgentsView, number> {
 }
 
 /* What a row's step column says: the agent's own step, "Signed off" for a
-   step before the work item's current one, or nothing. */
-export type RowStep = { kind: 'step'; step: string } | { kind: 'signed_off' } | null;
+   step before the work item's current one, "Sent back" for a step after it,
+   or nothing. */
+export type RowStep = { kind: 'step'; step: string } | { kind: 'signed_off' } | { kind: 'sent_back' } | null;
 
 /* An ended session of a step whose row shows another session of it. */
 export interface AgentsAttempt {
@@ -198,15 +199,20 @@ function flowOf(entry: InboxEntry): readonly string[] {
 }
 
 /* The step column of `agent` on its work item: its own step where agentStep
-   names one, and "Signed off" for an agent of a step the work item has left
-   behind, or of any step once the work item is done. */
+   names one, "Signed off" for an agent of a step the work item has left
+   behind, or of any step once the work item is done, and "Sent back" for an
+   agent of a step after the current one. Only a Send back moves a work item
+   back past a step that has an agent, as Review's does when it sends Build
+   back, and that agent keeps its row until its step runs again. */
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = agentStep(entry.item, entry.agents, agent);
   if (step !== null) return { kind: 'step', step };
   const at = flow.indexOf(agent.flow_agent);
   if (at < 0) return null;
+  if (entry.item.state === 'done') return { kind: 'signed_off' };
   const current = entry.item.flow_step ? flow.indexOf(entry.item.flow_step) : -1;
-  return entry.item.state === 'done' || at < current ? { kind: 'signed_off' } : null;
+  if (at < current) return { kind: 'signed_off' };
+  return current >= 0 && at > current ? { kind: 'sent_back' } : null;
 }
 
 function firstLaunched(a: InboxAgent, b: InboxAgent): number {
@@ -222,26 +228,36 @@ function firstLaunched(a: InboxAgent, b: InboxAgent): number {
    ended keeps a full row above the head, so an agent that runs or waits on
    the user never sits under the head's attempts. Every ended session of the
    step but the head is one of the head's attempts, in every view. A step with
-   no session in the view gives no row. The agents outside the flow follow,
-   in the order they joined. */
+   no session in the view gives no row. A session the work item lists as one
+   of a step's parts, such as Build's part a, is a row of its own in the view
+   and is never an attempt, nor the head that holds them: parts run side by
+   side, so a finished part replaced nothing. A step's rows keep the order
+   they joined in. The agents outside the flow follow, in the order they
+   joined. */
 function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (agent: InboxAgent) => boolean,
   inView: (agent: InboxAgent) => boolean): AgentsRow[] {
   const place = new Map(entry.agents.map((agent, index) => [agent.session_id, index]));
   const joined = [...agents].sort((a, b) =>
     (place.get(a.session_id) ?? Number.POSITIVE_INFINITY) - (place.get(b.session_id) ?? Number.POSITIVE_INFINITY) || firstLaunched(a, b));
+  const parts = new Set(entry.item.parts.flatMap(part => part.session_id ?? []));
   const flow = flowOf(entry);
   const rows: AgentsRow[] = [];
   for (const flowAgent of flow) {
-    const every = joined.filter(agent => agent.flow_agent === flowAgent);
+    const every = joined.filter(agent => agent.flow_agent === flowAgent && !parts.has(agent.session_id));
     const sessions = every.filter(passes);
     const head = sessions.filter(inView).at(-1);
-    if (!head) continue;
-    for (const agent of sessions) {
-      if (agent !== head && agent.group !== 'ended' && inView(agent)) rows.push({ agent, step: rowStep(entry, flow, agent), attempts: [] });
+    const stepRows: AgentsRow[] = joined
+      .filter(agent => agent.flow_agent === flowAgent && parts.has(agent.session_id) && passes(agent) && inView(agent))
+      .map(agent => ({ agent, step: rowStep(entry, flow, agent), attempts: [] }));
+    if (head) {
+      for (const agent of sessions) {
+        if (agent !== head && agent.group !== 'ended' && inView(agent)) stepRows.push({ agent, step: rowStep(entry, flow, agent), attempts: [] });
+      }
+      const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended')
+        .map((agent): AgentsAttempt => ({ agent, number: every.indexOf(agent) + 1 })).reverse();
+      stepRows.push({ agent: head, step: rowStep(entry, flow, head), attempts });
     }
-    const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended')
-      .map((agent): AgentsAttempt => ({ agent, number: every.indexOf(agent) + 1 })).reverse();
-    rows.push({ agent: head, step: rowStep(entry, flow, head), attempts });
+    rows.push(...stepRows.sort((a, b) => joined.indexOf(a.agent) - joined.indexOf(b.agent)));
   }
   for (const agent of joined) {
     if (!flow.includes(agent.flow_agent) && passes(agent) && inView(agent)) rows.push({ agent, step: null, attempts: [] });

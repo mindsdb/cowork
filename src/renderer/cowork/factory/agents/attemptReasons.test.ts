@@ -34,11 +34,19 @@ describe('attemptEnd', () => {
     expect(attemptEnd('build-0', history, true)).toEqual({ reason: 'sent_back', note: 'An older note.' });
   });
 
-  it('reads Sent back for an agent whose own sign-off was sent back', () => {
-    expect(attemptEnd('review-1', history, true)).toEqual({ reason: 'sent_back', note: 'Keep the slow tests in their own job.' });
+  it('reads Sent back for an agent whose own sign-off was sent back, which redid that agent', () => {
     const startWork = [handoff('sw-sign', 'start-1', 1, 'sign_off', { decision: 'send_back' }, { note: 'Smaller scope.' }),
       handoff('sw-next', 'start-1', 2, 'next', { decision: 'start' }, { redo_of: 'start-1' })];
     expect(attemptEnd('start-1', startWork, true)).toEqual({ reason: 'sent_back', note: 'Smaller scope.' });
+    const build = [handoff('b-sign', 'build-7', 1, 'sign_off', { decision: 'send_back' }, { note: 'Split the migration.' }),
+      handoff('b-next', 'build-7', 2, 'next', { decision: 'start' }, { redo_of: 'build-7' })];
+    expect(attemptEnd('build-7', build, true)).toEqual({ reason: 'sent_back', note: 'Split the migration.' });
+  });
+
+  it('reads Run again, not Sent back, for a Review whose own Send back redid Build', () => {
+    /* The sidecar keeps the send_back on Review's own sign-off, and the redo's redo_of names Build. */
+    expect(attemptEnd('review-1', history, true)).toEqual({ reason: 'run_again', note: null });
+    expect(attemptEnd('review-1', history, false)).toEqual({ reason: 'run_again', note: null });
   });
 
   it('reads No hand-off for an attempt whose ended card the user ran again', () => {

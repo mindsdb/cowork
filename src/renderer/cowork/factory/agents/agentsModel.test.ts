@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
+import type { WorkItemPart } from '../workItems';
 import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type InboxWorkItem, type TodayTotals } from '../inbox/inboxModel';
 import {
   AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, canDeleteRecords, countActiveAgents, openAsksBySession, totalsAreToday,
@@ -439,6 +440,56 @@ describe('workItemGroups', () => {
     };
     expect(steps({})).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'step', step: 'answer' }]]);
     expect(steps({ state: 'done', agent_step: null })).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'signed_off' }]]);
+  });
+
+  it('reads Sent back for a Review that sent Build back, until Review runs again', () => {
+    const rows = [
+      agent('sw-6', workItemUuid(6), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
+      ended('build-6a', 6),
+      agent('build-6', workItemUuid(6)),
+      agent('review-6', workItemUuid(6), { ...review, group: 'idle', state: 'idle', line_code: 'idle' }),
+    ];
+    const steps = (fields: Partial<InboxWorkItem>) => {
+      const item = workItem(6, { flow_step: 'build', agent_step: 'code', session_ids: ['sw-6', 'build-6a', 'build-6', 'review-6'], ...fields });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW), ALL, 'open');
+      return only.rows.map(row => [row.agent.session_id, row.step]);
+    };
+    expect(steps({})).toEqual([
+      ['sw-6', { kind: 'signed_off' }], ['build-6', { kind: 'step', step: 'code' }], ['review-6', { kind: 'sent_back' }],
+    ]);
+    /* Once the work item reaches Review again, the earlier Review is at the current step and names none. */
+    expect(steps({ flow_step: 'review', agent_step: 'fix_plan' }).at(-1)).toEqual(['review-6', { kind: 'step', step: 'fix_plan' }]);
+    expect(steps({ state: 'done', flow_step: 'build', agent_step: null }).at(-1)).toEqual(['review-6', { kind: 'signed_off' }]);
+  });
+
+  it('gives each part of a split Build its own row: a finished part is never an earlier attempt, and attempts count without the parts', () => {
+    const part = (label: string, sessionId: string, state: WorkItemPart['state'], agentStep: string | null): WorkItemPart => ({
+      label, behavior: '', repository_ids: [], low_hours: 1, high_hours: 2, session_id: sessionId, branch: null, ticket_ref: null, state,
+      agent_step: agentStep,
+    });
+    const rows = [
+      ended('build-7x', 7),
+      agent('build-7', workItemUuid(7), { group: 'idle', state: 'idle', line_code: 'idle' }),
+      ended('part-a', 7),
+      agent('part-b', workItemUuid(7)),
+    ];
+    const item = workItem(7, {
+      flow_step: 'build', agent_step: 'code', session_ids: ['build-7x', 'build-7', 'part-a', 'part-b'],
+      parts: [part('a', 'part-a', 'done', null), part('b', 'part-b', 'running', 'code')],
+    });
+    const items = buildEntries(snapshot({ sessions: rows, work_items: [item] }), NOW);
+    const shapeIn = (view: AgentsView) => workItemGroups(rows, items, ALL, view)[0].rows
+      .map(row => [row.agent.session_id, row.attempts.map(attempt => [attempt.agent.session_id, attempt.number])]);
+    expect(shapeIn('open')).toEqual([['build-7', [['build-7x', 1]]], ['part-b', []]]);
+    expect(shapeIn('all')).toEqual([['build-7', [['build-7x', 1]]], ['part-a', []], ['part-b', []]]);
+    expect(shapeIn('ended')).toEqual([['build-7x', []], ['part-a', []]]);
+    /* Each view still holds as many agents as its pill counts. */
+    const counts = viewCounts(agentsList(rows, ALL));
+    for (const view of AGENTS_VIEWS) {
+      const held = workItemGroups(rows, items, ALL, view).flatMap(group => group.rows)
+        .flatMap(row => [row.agent, ...row.attempts.map(attempt => attempt.agent)]).filter(row => VIEW_GROUPS[view].includes(row.group));
+      expect([view, held.length]).toEqual([view, counts[view]]);
+    }
   });
 });
 
