@@ -174,6 +174,9 @@ export default function MobileShell({
   // The signed-in account (useAccountUser): the drawer's footer shows it and
   // logs out. null when nobody is signed in to MindsHub.
   accountUser = null,
+  // Asks for a background refresh of `tasks`: opening the menu calls it, so
+  // its chats include work done elsewhere (ENG-5491).
+  onPeekTasks = null,
   children,
 }) {
   const { t } = useTranslation('shell');
@@ -218,6 +221,12 @@ export default function MobileShell({
   const tasksList = useMemo(() => tasks || [], [tasks]);
   const schedulesList = useMemo(() => scheduled || [], [scheduled]);
   const artifactCount = artifacts?.length ?? 0;
+
+  // Opening the menu refreshes the chats it lists, in the background: the
+  // ones loaded show at once and the fresh list swaps in (ENG-5491).
+  useEffect(() => {
+    if (drawerOpen) onPeekTasks?.();
+  }, [drawerOpen, onPeekTasks]);
 
   // Lock body scroll while the drawer is open so swipe-to-scroll
   // doesn't bleed through to the content underneath.

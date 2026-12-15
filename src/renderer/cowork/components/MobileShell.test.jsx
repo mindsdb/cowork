@@ -142,3 +142,12 @@ it('opens the schedules page from an empty mobile drawer', async () => {
   await act(async () => { screen.getByRole('button', { name: 'All scheduled tasks' }).click(); });
   expect(onNavigate).toHaveBeenCalledWith('scheduled');
 });
+
+// ENG-5491: opening the menu refreshes its chats in the background.
+it('asks for a fresh task list each time the menu opens', async () => {
+  const onPeekTasks = vi.fn();
+  render(<MobileShell {...baseProps} onPeekTasks={onPeekTasks}>content</MobileShell>);
+  expect(onPeekTasks).not.toHaveBeenCalled();
+  await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+  expect(onPeekTasks).toHaveBeenCalledTimes(1);
+});
