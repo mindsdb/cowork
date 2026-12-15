@@ -432,9 +432,8 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Vues de l’élément de travail",
     "overview": "Aperçu",
-    "panel": "Panneau de l’élément de travail",
-    "panelToggle": "Panneau latéral",
-    "today": "aujourd’hui",
+    "rightHalf": "Ce qui attend votre avis, les agents, les constats et les détails",
+    "cardsToggle": "Détails",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
     "loadError": "Impossible de charger cet élément de travail.",
@@ -444,11 +443,27 @@
       "todo": "À faire"
     },
     "groupDone": "Terminé",
+    "rowState": {
+      "waiting": "En attente de votre avis",
+      "working": "Au travail",
+      "signed_off": "Validé {time}",
+      "idle": "Inactif",
+      "done": "Terminé",
+      "stopped": "Arrêté",
+      "failed": "Échec"
+    },
     "cards": {
       "description": "Description",
+      "findings": "Constats",
       "properties": "Propriétés",
       "steps": "Étapes",
       "cost": "Temps et coût"
+    },
+    "findings": {
+      "list": "Notes de constats, les plus récentes d’abord",
+      "today": "aujourd’hui, {time}",
+      "rowBy": "{title}, une note de constats de {agent}, {date}",
+      "row": "{title}, une note de constats, {date}"
     },
     "properties": {
       "due": "Échéance",

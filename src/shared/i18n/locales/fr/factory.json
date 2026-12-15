@@ -692,6 +692,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Résumé d’utilisation",
+      "title": "Exporter un résumé d’utilisation",
+      "line": "Un .zip de vos enregistrements Factory pour chaque jour jusqu’ici : temps, coût, demandes et réponses. Aucune transcription et aucun code.",
+      "button": "Exporter…",
+      "exporting": "Exportation…",
+      "waits": "L’export attend que Cowork se reconnecte.",
+      "failed": "Impossible d’exporter le résumé d’utilisation. Réessayez.",
+      "missing": "Ce service Cowork ne peut pas encore exporter de résumé d’utilisation.",
+      "unavailable": "Cette app ne peut pas enregistrer de fichiers. Exportez depuis Cowork sur votre ordinateur."
+    },
     "states": {
       "reconnecting": "Reconnexion… données de {time}",
       "stale": "Impossible d'actualiser. Données de {time}.",
@@ -702,6 +713,19 @@
   },
   "agent": {
     "position": "Agent {position} sur {total}",
+    "waitingOnYou": "En attente de votre avis",
+    "signOffStep": {
+      "name": "Validation",
+      "open": "Validation, en attente de votre avis. Ouvrir la validation.",
+      "signedOff": "Validé {time}"
+    },
+    "continue": {
+      "label": "Continuer {agent}",
+      "head": "Vous avez validé à {time}, et {agent} n’a pas encore commencé son tour suivant.",
+      "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
+      "button": "Continuer",
+      "failed": "Continuer n’a pas atteint {agent}. Réessayez."
+    },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
     "openFailed": "Impossible d’ouvrir cet agent.",

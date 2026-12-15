@@ -756,6 +756,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "使用量サマリー",
+      "title": "使用量サマリーを書き出す",
+      "line": "これまでの毎日の Factory の記録を .zip にまとめます: 時間、コスト、確認と回答。トランスクリプトとコードは含みません。",
+      "button": "書き出す…",
+      "exporting": "書き出し中…",
+      "waits": "Cowork が再接続するまで書き出しは待機します。",
+      "failed": "使用量サマリーを書き出せませんでした。もう一度お試しください。",
+      "missing": "この Cowork サービスはまだ使用量サマリーを書き出せません。",
+      "unavailable": "このアプリではファイルを保存できません。お使いのコンピューターの Cowork から書き出してください。"
+    },
     "states": {
       "reconnecting": "再接続中… {time}時点",
       "stale": "更新できませんでした。{time}時点のデータです。",
@@ -766,6 +777,19 @@
   },
   "agent": {
     "position": "エージェント {position} / {total}",
+    "waitingOnYou": "あなたの回答待ち",
+    "signOffStep": {
+      "name": "承認",
+      "open": "承認、あなたの回答待ち。承認を開きます。",
+      "signedOff": "承認済み {time}"
+    },
+    "continue": {
+      "label": "{agent} を続行",
+      "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
+      "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
+      "button": "続行",
+      "failed": "続行が {agent} に届きませんでした。もう一度お試しください。"
+    },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
     "openFailed": "このエージェントを開けませんでした。",

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
-import { draftPrDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signOffAgent, startCard } from './workItemControlView';
+import {
+  continueDue, draftPrDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard, type ContinueAgent,
+} from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
 
 const ID = workItemUuid(12);
@@ -441,5 +443,55 @@ describe('showsDraftFrame', () => {
     expect(showsDraftFrame(entry({ state: 'in_progress' }, []))).toBe(false);
     expect(showsDraftFrame(entry({ state: 'draft', item_type: 'todo' }, []))).toBe(false);
     for (const state of ['done', 'dropped', 'combined'] as const) expect(showsDraftFrame(entry({ state }, []))).toBe(false);
+  });
+});
+
+describe("a signed-off agent's time and its Continue", () => {
+  const review: ContinueAgent = { session_id: 'review', harness: 'claude_code', flow_agent: 'review', state: 'idle' };
+
+  it('gives the time of the answer that signed the agent off, and null while it is not signed off', () => {
+    const events = signOff('review', 'so-1', 'sign_off');
+    expect(signedOffAt(events, 'review')).toBe(events[1].at);
+    expect(signedOffAt([...events, ...unanswered('review', 'so-2', null)], 'review')).toBeNull();
+    expect(signedOffAt(signOff('review', 'so-3', 'send_back'), 'review')).toBeNull();
+  });
+
+  it('offers Continue to an idle agent at its signed-off step whose work goes on, on every harness with a sender', () => {
+    expect(continueDue(signOff('review', 'so-1', 'sign_off', true), review, 'sign_off', [])).toBe(true);
+    expect(continueDue(signOff('review', 'so-1', 'sign_off', true), { ...review, harness: 'codex_tab' }, 'sign_off', [])).toBe(true);
+    expect(continueDue(signOff('review', 'so-1', 'sign_off', true), { ...review, harness: 'codex_engine' }, 'sign_off', [])).toBe(true);
+    const build: ContinueAgent = { ...review, session_id: 'build', flow_agent: 'build' };
+    expect(continueDue(signOff('build', 'so-2', 'sign_off', true), build, 'sign_off', [])).toBe(true);
+  });
+
+  it("offers it to Review and PR review on an answer from before the sidecar marked continue_line, and to no other agent", () => {
+    expect(continueDue(signOff('review', 'so-1', 'sign_off'), review, 'sign_off', [])).toBe(true);
+    const prReview: ContinueAgent = { ...review, session_id: 'pr', flow_agent: 'pr_review' };
+    expect(continueDue(signOff('pr', 'so-2', 'sign_off'), prReview, 'sign_off', [])).toBe(true);
+    const build: ContinueAgent = { ...review, session_id: 'build', flow_agent: 'build' };
+    expect(continueDue(signOff('build', 'so-3', 'sign_off'), build, 'sign_off', [])).toBe(false);
+  });
+
+  it('never offers it before the sign-off, while a sign-off ask waits, or after a Send back', () => {
+    expect(continueDue([], review, 'sign_off', [])).toBe(false);
+    expect(continueDue(unanswered('review', 'so-1', null), review, 'sign_off', [])).toBe(false);
+    expect(continueDue(signOff('review', 'so-2', 'send_back'), review, 'sign_off', [])).toBe(false);
+    const events = signOff('review', 'so-3', 'sign_off', true);
+    const waiting = ask('so-4', { kind: 'sign_off', session_id: 'review', work_item_id: ID });
+    expect(continueDue(events, review, 'sign_off', [waiting])).toBe(false);
+    expect(continueDue(events, review, 'sign_off', [{ ...waiting, state: 'answered' }])).toBe(true);
+    expect(continueDue(events, review, 'sign_off', [{ ...waiting, session_id: 'other' }])).toBe(true);
+  });
+
+  it('never offers it to a working, waiting or stopped agent, one past its Sign-off step, or an Anton agent', () => {
+    const events = signOff('review', 'so-1', 'sign_off', true);
+    expect(continueDue(events, { ...review, state: 'working' }, 'sign_off', [])).toBe(false);
+    expect(continueDue(events, { ...review, state: 'needs_you' }, 'sign_off', [])).toBe(false);
+    expect(continueDue(events, { ...review, state: 'stopped' }, 'sign_off', [])).toBe(false);
+    expect(continueDue(events, { ...review, state: null }, 'sign_off', [])).toBe(false);
+    expect(continueDue(events, review, 'ask_for_reviews', [])).toBe(false);
+    expect(continueDue(events, review, null, [])).toBe(false);
+    expect(continueDue(events, { ...review, harness: 'anton' }, 'sign_off', [])).toBe(false);
+    expect(continueDue(events, { ...review, harness: null }, 'sign_off', [])).toBe(false);
   });
 });

@@ -432,9 +432,8 @@
     "agentCount": "{count, plural, other {# 件のエージェント}}",
     "views": "作業項目のビュー",
     "overview": "概要",
-    "panel": "作業項目のパネル",
-    "panelToggle": "サイドパネル",
-    "today": "今日",
+    "rightHalf": "あなたを待っているもの、エージェント、調査結果、詳細",
+    "cardsToggle": "詳細",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
     "descriptionFailed": "説明の履歴を読み込めませんでした。",
     "loadError": "この作業項目を読み込めませんでした。",
@@ -444,11 +443,27 @@
       "todo": "To-do"
     },
     "groupDone": "完了",
+    "rowState": {
+      "waiting": "あなたの回答待ち",
+      "working": "作業中",
+      "signed_off": "承認済み {time}",
+      "idle": "待機中",
+      "done": "完了",
+      "stopped": "停止済み",
+      "failed": "失敗"
+    },
     "cards": {
       "description": "説明",
+      "findings": "調査結果",
       "properties": "プロパティ",
       "steps": "ステップ",
       "cost": "時間とコスト"
+    },
+    "findings": {
+      "list": "調査結果のノート、新しい順",
+      "today": "今日 {time}",
+      "rowBy": "{title}、{agent} による調査結果のノート、{date}",
+      "row": "{title}、調査結果のノート、{date}"
     },
     "properties": {
       "due": "期限",

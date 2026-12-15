@@ -3472,7 +3472,7 @@ describe('the send record contract with the sidecar', () => {
 const SESSION_COST_FIELDS = [
   'session_id', 'usd_priced', 'unpriced_requests', 'usd_list', 'working_seconds', 'served_by', 'cost_unavailable',
 ] as const satisfies readonly (keyof SessionCost)[];
-const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds'] as const satisfies readonly (keyof TodayTotals)[];
+const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
 ] as const satisfies readonly (keyof CloseCheck)[];

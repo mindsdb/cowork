@@ -212,17 +212,93 @@
   color: var(--accent);
 }
 
-.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step {
-  border-color: var(--warning-border);
-  color: var(--warning);
+/* A step chip, as R14-AgentTerm-k3 draws it (.sc): 28px tall, 12.5px
+   words, its check or mark 6px from them. The arrows between chips sit
+   6px off, as the board's row spaces its chips. */
+.factory-agent-tab__steps,
+.factory-agent-tab__steps li {
+  gap: 6px;
 }
 
-.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step::before {
+.factory-agent-tab__step {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* The current step, and the Sign-off step while its sign-off waits: the
+   warning border at 45%, the warning text ink, and the warning dot. */
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step,
+.factory-agent-tab__step[data-waiting] {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  color: var(--warning-text);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step::before,
+.factory-agent-tab__step[data-waiting]::before {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--warning);
   content: '';
+}
+
+/* A done step that is also the current one, as the Sign-off step once the
+   user signed the agent off: the done chip, with no mark. */
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step[data-complete] {
+  border-color: var(--line-2);
+  color: var(--ink-3);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step[data-complete]::before {
+  content: none;
+}
+
+/* The Sign-off step while its sign-off waits is a button that opens the
+   ask: the current chip with the 6% warning fill, "Sign-off" in the ink at
+   500, and a 12px chevron in the warning text ink. */
+.factory-agent-tab__step[data-waiting] {
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-1));
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.factory-agent-tab__step[data-waiting] b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.factory-agent-tab__step[data-waiting] svg {
+  flex: none;
+  margin: 0 -3px 0 -1px;
+  color: var(--warning-text);
+}
+
+.factory-agent-tab__step[data-waiting]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Continue: the Start card's box (work-item-controls.css), in the ask
+   card's place above the sections, 10px over what follows it. */
+.factory-agent-continue {
+  flex: none;
+  margin: 0 1.25rem 10px;
+}
+
+.factory-agent-tab__sections + .factory-agent-continue {
+  margin-top: 12px;
+}
+
+.factory-agent-continue__failure {
+  margin: 6px 2px 0;
+  color: var(--warning-text);
+  font-size: 12px;
 }
 
 .factory-agent-tab__sections { padding-inline: 20px; }

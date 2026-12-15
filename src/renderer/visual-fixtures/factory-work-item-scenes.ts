@@ -1,13 +1,15 @@
 /*
- * The scenes of ENG-4813's work item page boards, as cowork-server would
- * serve them: the snapshot, the work item's events and tray sends, its
- * Library pages and description versions, and the Project's connections.
- * Each scene is one board: WI-Linear-a5-Start, -Draft, -More, -Due,
- * -Account and -Rerun, WI-Linear-a-Activity and R12-Project-Accounts, all
- * with the -eng4813 suffix. Every time is a wall-clock time on Tuesday
- * 1 December 2026 or the day before, in the page's own time zone, so the
- * capture fixes the page's clock at the board's (11:02 AM, or 11:14 AM for
- * Rerun) and every label reads as the board prints it.
+ * The scenes of the work item page boards, as cowork-server would serve
+ * them: the snapshot, the work item's events and tray sends, its Library
+ * pages and description versions, and the Project's connections. Each
+ * scene is one board: WI-Linear-a5-Start, -Draft, -More, -Due, -Account and
+ * -Rerun, WI-Linear-a-Activity and R12-Project-Accounts, all with the
+ * -eng4813 suffix, and `findings`, the round G boards of WI-Linear-a6 with
+ * the -eng5502 suffix (Findings, Edit, Wide and Narrow). Every time is a
+ * wall-clock time on Tuesday 1 December 2026 or the day before, in the
+ * page's own time zone, so the capture fixes the page's clock at the
+ * board's (11:02 AM, 11:14 AM for Rerun, or 4:41 PM for the round G
+ * boards) and every label reads as the board prints it.
  * factory-work-items.tsx draws a scene.
  */
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
@@ -18,7 +20,7 @@ import type { FactoryProjectConnections } from '../cowork/api';
 import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun'] as const;
+export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'findings'] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -46,6 +48,15 @@ function at(day: number, hours: number, minutes: number): string {
 }
 const tue = (hours: number, minutes: number) => at(0, hours, minutes);
 const mon = (hours: number, minutes: number) => at(-1, hours, minutes);
+/* Within 4:38 PM the boards order three things: Review's PR #812 findings
+   page at 4:38:00, its note to the Description 10 seconds later, then the
+   backoff agent's start 10 seconds after that, so Activity lists the start
+   above the note. The capture's clock is 4:41:30, so all three read
+   "3 min ago" and the sign-off ask of 4:39 reads "2 min ago", as the boards
+   draw them. */
+const at438 = (seconds: number) => new Date(Date.parse(tue(16, 38)) + seconds * 1000).toISOString();
+const reviewNoteAt = at438(10);
+const backoffAt = at438(20);
 
 const RETRY_SOURCE = { provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' } as const;
 const RETRY_REPOSITORY = {
@@ -352,6 +363,127 @@ function projectScene(): Scene {
   return accountScene();
 }
 
+/* The round G boards' ticket, as the Description's Markdown holds it, and
+   the notes Build and Review added after it. */
+/* The ticket as the Edit board's source holds it. The Story's first two
+   lines end in two spaces, a hard break, so its three lines read as three. */
+const TICKET = `## Story
+
+**As a** Northwind admin who runs the nightly import  
+**I want** the sync job to retry a slow API call  
+**So that** one timeout doesn’t leave the import half done
+
+## What happens today
+
+The sync job gives up after one timeout, so a slow API call leaves the nightly import half done. The next run starts again from the first row.
+
+## What should happen
+
+- The job retries a timeout or a 503 three times, and waits 1, 2 and 4 seconds between tries.
+- Each retry logs its try number and its wait.
+- The row write is an upsert on the record ID, so a retry never writes a row twice.
+
+\`\`\`mermaid
+flowchart LR
+  A[Fetch a page] --> B{Timeout or 503?}
+  B -- no --> C[Upsert the rows]
+  B -- yes --> D[Wait 1, 2, 4 s]
+  D -- try again --> A
+  D -- 3 tries --> E[Fail the run]
+\`\`\`
+
+## Scope
+
+- **In scope:** the nightly job’s fetch in \`src/sync/job.ts\`, and its tests.
+- **Out of scope:** the API client’s own timeout, and the hourly job.
+
+## Acceptance criteria
+
+- [ ] A timeout on the first try succeeds on the second, and the import finishes.
+- [ ] Three 503s in a row fail the run with the last error.
+- [ ] Regression test: a retry after a partial write leaves one row per record ID.
+- [ ] Negative: a 400 is not retried.`;
+const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
+const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
+
+/* WI-Linear-a6-Findings, -Edit, -Wide and -Narrow (round G) at 4:41 PM:
+   Plan ran this morning, you signed Build off at 2:16 PM, Review pushed two
+   fixes to PR #812 and has waited on your sign-off since 4:39 PM, an Anton
+   agent asks about the backoff cap, and another idles. Four findings notes,
+   newest first, and the ticket with Build's and Review's notes. */
+function findingsScene(): Scene {
+  const rest = others(tue(16, 7));
+  const pr = { repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch' as const,
+    merge_after: [], state: 'draft' as const, ci: 'passing' as const };
+  const item: InboxWorkItem = { ...retry, flow_step: 'review', agent_step: 'sign_off', prs: [pr],
+    session_ids: ['retry-start', 'build', 'review-12', 'answer', 'backoff'], updated_at: tue(16, 39) };
+  const plan = agent('retry-start', retry.id, {
+    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52),
+  });
+  const doneBuild = { ...build, group: 'ended' as const, state: 'done' as const, launched_at: tue(9, 52), state_since: tue(14, 17),
+    last_signal_at: tue(14, 17) };
+  const reviewAgent = agent('review-12', retry.id, {
+    name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    launched_at: tue(15, 31), state_since: tue(16, 39), last_signal_at: tue(16, 39),
+  });
+  const limits = { ...anton, launched_at: tue(15, 57), state_since: tue(16, 0), last_signal_at: tue(16, 0) };
+  const backoff = agent('backoff', retry.id, {
+    harness: 'anton', name: 'Ask about the backoff cap', flow_agent: 'ask_about' as InboxAgent['flow_agent'], group: 'working',
+    state: 'working', pick: { model: 'claude-sonnet-5-5', effort: null }, launched_at: backoffAt, state_since: backoffAt,
+    last_signal_at: tue(16, 41),
+  });
+  const signOff = ask('review-sign-off', {
+    kind: 'sign_off', session_id: 'review-12', work_item_id: retry.id, agent_name: 'Review', source: 'sidecar',
+    handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
+    summary: 'Review pushed 2 fixes to PR #812.', opened_at: tue(16, 39), opened_seq: 21,
+  });
+  const finding = (id: string, title: string, writer: string, flowAgent: string, sessionId: string, updatedAt: string) =>
+    page(id, title, '## What I found\n\n' + title + '.', 'findings', {
+      writer_name: writer, writer_flow_agent: flowAgent as PageDetail['writer_flow_agent'], writer_session_id: sessionId, updated_at: updatedAt,
+    });
+  const versions: PageVersion[] = ([
+    { ...userVersion },
+    { ...buildVersion, created_at: tue(14, 41) },
+    { page_id: 'note', version: 3, sha256: 'c', base_version: 2, actor: { kind: 'session', id: 'review-12' }, actor_name: 'Review',
+      summary: null, restored_from: null, created_at: reviewNoteAt },
+  ] satisfies PageVersion[]).reverse();
+  return {
+    snapshot: snapshot({
+      work_items: [item, ...rest.work_items], sessions: [reviewAgent, backoff, limits, doneBuild, plan, ...rest.sessions],
+      open_asks: [signOff, ...rest.open_asks],
+      session_costs: [cost('build', 3_100_000, 88), cost('review-12', 1_480_000, 30), cost('retry-start', 620_000, 22), cost('answer', 60_000, 3),
+        cost('backoff', 40_000, 3)],
+    }),
+    events: [
+      launching(10, tue(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      event(11, 'session.ended', tue(9, 52), 'retry-start', { reason: 'exit' }),
+      launching(12, tue(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
+      event(13, 'ask.opened', tue(14, 15), 'build', { ask_id: 'build-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build' } }),
+      event(14, 'ask.answered', tue(14, 16), 'build', { ask_id: 'build-sign-off', decision: 'sign_off' }, 'window'),
+      event(15, 'session.ended', tue(14, 17), 'build', { reason: 'exit' }),
+      event(16, 'ask.opened', tue(14, 17), 'build', { ask_id: 'next-review', kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'build' } }),
+      event(17, 'ask.answered', tue(15, 31), 'build', { ask_id: 'next-review', decision: 'start' }, 'window'),
+      launching(18, tue(15, 31), 'review-12', 'Review', 'review', 'claude-opus-5-5', 'high'),
+      launching(19, tue(15, 57), 'answer', 'Ask about retry limits', 'ask_about', 'claude-sonnet-5-5', null, 'anton'),
+      launching(20, backoffAt, 'backoff', 'Ask about the backoff cap', 'ask_about', 'claude-sonnet-5-5', null, 'anton'),
+      event(21, 'ask.opened', tue(16, 39), 'review-12', { ask_id: 'review-sign-off', kind: 'sign_off',
+        handoff: { kind: 'sign_off', flow_agent: 'review' } }),
+    ],
+    sends: [],
+    pages: [
+      finding('pr-812', 'PR #812: the backoff had no upper wait, and a 400 was retried', 'Review', 'review', 'review-12', tue(16, 38)),
+      finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', 'ask_about', 'answer', tue(16, 0)),
+      finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
+      finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
+      page('note', 'Add retry to the sync job', ticketBody(3), 'note', {
+        writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
+      }),
+    ],
+    versions, versionBody: ticketBody, connections: null,
+  };
+}
+
 export function sceneOf(name: SceneName): Scene {
   switch (name) {
     case 'start': return startScene();
@@ -362,6 +494,7 @@ export function sceneOf(name: SceneName): Scene {
     case 'activity': return activityScene();
     case 'more':
     case 'due': return baseScene();
+    case 'findings': return findingsScene();
   }
 }
 

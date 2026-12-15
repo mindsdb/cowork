@@ -649,7 +649,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    const details = await openDetails();
+    const details = await openDetails(/Merge conflict/);
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
     expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
@@ -679,7 +679,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    await openDetails();
+    await openDetails(/Which database\?/);
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -1541,10 +1541,9 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
-  /* Review's open ended card says what its agent's end entry says, so the
-     Activity view leaves its card out even while another ask's cards sit
-     under that ask's entry, and Overview keeps the card's Rerun. */
-  it("leaves an open ended card out of the Activity view beside another open ask, and keeps it on Overview", async () => {
+  /* The open asks' cards sit in the right half on every view, once. The
+     Activity timeline says once that Review ended, and draws no card. */
+  it("keeps the open asks' cards in the right half on Activity and Overview, and draws none in the timeline", async () => {
     state.work_items[0] = workItem(1, { title: 'A asks', session_ids: ['a1', 'r1'], work_kind: 'feature', flow_step: 'review' });
     state.sessions.push(agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended',
       state_since: minutesAgo(9) }));
@@ -1568,9 +1567,12 @@ describe('Work items and the work item page', () => {
     expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
       .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
     expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
-    expect(within(view).getByRole('group', { name: /Which task comes first\?/ })).toBeVisible();
+    expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
+    const right = page.getByRole('complementary', { name: /What waits on you/ });
+    expect(within(right).getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
     await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
-    expect(page.getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(page.getAllByRole('button', { name: 'Rerun' })).toHaveLength(1);
   });
 
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
@@ -1965,7 +1967,7 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /^Details ID, sources/ })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it("shows where a captured work item came from beside its times", async () => {
@@ -1973,7 +1975,7 @@ it("shows where a captured work item came from beside its times", async () => {
     origin: { page_id: null, session_id: null, url: 'https://github.com/example/repo/issues/7', line: null },
   })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Details ID, sources/ }));
   expect(screen.getByText('Captured from')).toBeVisible();
   expect(screen.getByRole('link', { name: 'https://github.com/example/repo/issues/7' })).toBeVisible();
 });
@@ -1984,7 +1986,7 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  const toggle = screen.getByRole('button', { name: /^Details/ });
+  const toggle = screen.getByRole('button', { name: /^Details ID, sources/ });
   await userEvent.click(toggle);
   const details = within(toggle.closest('[data-open]') as HTMLElement);
   expect(details.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
