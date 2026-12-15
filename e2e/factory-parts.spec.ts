@@ -466,17 +466,20 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=plan-cards');
     for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
       const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
-      const bounds = await box(row);
       const summary = row.getByText('Build’s plan is ready', { exact: true });
       await expect(summary).toBeVisible();
       expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-      const approve = await box(row.getByRole('button', { name: /^Approve plan/ }));
-      const details = await box(row.getByRole('button', { name: /^Details / }));
-      expect(approve.y + approve.height / 2).toBeCloseTo(details.y + details.height / 2, 0);
-      for (const button of [approve, details]) {
-        expect(button.x).toBeGreaterThanOrEqual(bounds.x);
-        expect(button.x + button.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      const centers: number[] = [];
+      const bounds = await box(row);
+      for (const name of [/^Approve plan/, 'Details']) {
+        const button = row.getByRole('button', { name });
+        await expect(button).toBeVisible();
+        const { x, y, width, height } = await box(button);
+        expect(x).toBeGreaterThanOrEqual(bounds.x);
+        expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        centers.push(y + height / 2);
       }
+      expect(centers[0]).toBeCloseTo(centers[1], 0);
     }
   });
 
