@@ -1,7 +1,7 @@
 // A console link opens Home with an existing sample in the composer. It must
 // land editable, never send on its own, and never overwrite the user's draft.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useState, StrictMode } from 'react';
+import { useEffect, useState, StrictMode } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
@@ -57,7 +57,9 @@ let showHome;
 function HomeThatComesAndGoes() {
   const [prefill, setPrefill] = useState(null);
   const [show, setShow] = useState(true);
-  showHome = setShow;
+  useEffect(() => {
+    showHome = setShow;
+  }, []);
   return show ? (
     <HomeView
       onSend={vi.fn()}

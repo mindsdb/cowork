@@ -836,7 +836,9 @@ export default function HomeView({
   // no composer, so a prefill sent then is still waiting and must survive a
   // trip to Settings.
   const composerShownRef = useRef(false);
-  if (composerUsable) composerShownRef.current = true;
+  useEffect(() => {
+    if (composerUsable) composerShownRef.current = true;
+  }, [composerUsable]);
   useEffect(
     () => () => {
       if (composerShownRef.current) onPrefillConsumed?.();

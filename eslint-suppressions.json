@@ -634,11 +634,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useAddons.js": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/hooks/useArtifactAudiences.js": {
     "react-hooks/refs": {
       "count": 1
@@ -664,11 +659,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useLiveAppAvailability.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/hooks/useLiveAppStates.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -677,14 +667,6 @@
   "src/renderer/cowork/hooks/useMindsOrgs.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/hooks/useNotices.js": {
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "src/renderer/cowork/hooks/useOrgBranding.js": {
@@ -708,42 +690,8 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useUpgradeOffer.js": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "src/renderer/cowork/lib/customMcpFinish.keycloak.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/lib/customMcpWebConnect.d.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/lib/customMcpWebConnect.js": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/orbitRegistry.jsx": {
-    "react-hooks/refs": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/voice/useVoiceCall.js": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 5
-    },
-    "react-hooks/preserve-manual-memoization": {
       "count": 1
     }
   },
@@ -809,20 +757,7 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/views/HomeView.consoleHandoff.test.jsx": {
-    "react-hooks/globals": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/HomeView.gallery.test.jsx": {
-    "react-hooks/globals": {
-      "count": 3
-    }
-  },
   "src/renderer/cowork/views/HomeView.jsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 12
     }
@@ -881,20 +816,12 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/views/settings/SettingsView.discardUnsaved.test.jsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/views/settings/SettingsView.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
