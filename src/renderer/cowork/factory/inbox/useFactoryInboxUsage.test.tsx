@@ -153,11 +153,12 @@ it('keeps the snapshot a read brings when a usage frame arrives during it', asyn
   release();
 });
 
-it('reads no snapshot again for a tray send or a send record change, which their own views follow', async () => {
+it('reads no snapshot again for a tray send, a send record change or a to-do’s comment, which their own views follow', async () => {
   await mount();
   const before = reads;
   await send('tray_send.changed');
   await send('send_record.changed');
+  await send('work_item.comment_added');
   await wait(INBOX_FRAME_READ_MS + INBOX_USAGE_READ_MS);
   expect(reads).toBe(before);
 });

@@ -103,6 +103,17 @@ import {
   firstAgentFor,
   PR_FIX_REFUSALS,
   type SourceLink,
+  type TodoCapture,
+  type WorkItemComment,
+  FACTORY_TODOS_PATH,
+  TODO_NOTE_REFUSALS,
+  TODO_REFUSALS,
+  TODO_TEXT_MAX,
+  TODO_TICKET_REF,
+  TODO_TICKET_REFS_MAX,
+  TODO_TITLE_MAX,
+  WORK_ITEM_COMMENT_MAX,
+  FACTORY_WORK_ITEM_COMMENTS_PATH,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH, FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER,
   FACTORY_NEW_WORK_COORDINATOR_PATH,
@@ -1583,7 +1594,8 @@ describe('the factory launch contract with the sidecar', () => {
     const request = {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
-      update_page_id: 'pg_0123456789abcdef0123456789abcdef',
+      update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
+      note_base_version: 3,
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -3612,4 +3624,58 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
   const gap = compareFactoryApiMarkers(sidecarMarkers);
   expect(gap, `the sidecar lacks [${gap.sidecarLacks.join(', ')}] and the desktop lacks [${gap.desktopLacks.join(', ')}]; `
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
+});
+
+/* Capture's bodies, a to-do's comments, their limits, routes and refusal
+   codes, each checked against the paired sidecar's own model or constant.
+   The Start payload test above sends `work_item_id` and `note_base_version`. */
+describe('the to-do contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  /* The Factory router's prefix, which the sidecar's route constants leave out. */
+  const underRouter = (route: string) => route.slice('/api/v1/factory'.length);
+  it.skipIf(!sidecar)("matches the paired sidecar's capture and comment models, limits, routes, refusals and ticket pattern", () => {
+    const capture = {
+      title: 'Run the login test 50 times UTF-8 NW-128', project_id: 'p1', note: 'Before review', quote: 'run the login test 50 times',
+      origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 42 },
+      priority: 2, due: '2026-12-15', ticket_refs: ['UTF-8', 'NW-128'],
+    } satisfies TodoCapture;
+    /* A plain C: every optional field null, so a sidecar that requires one fails here. */
+    const plain = {
+      title: 'Rotate the staging deploy key', project_id: 'p1', note: null, quote: null, origin: null, priority: 0, due: null, ticket_refs: null,
+    } satisfies TodoCapture;
+    /* A capture from an agent's chat: the origin names a session and no line. */
+    const fromChat = {
+      ...plain, quote: 'Every failure follows a cookie change', origin: { page_id: null, session_id: 'sess-12', url: null, line: null },
+    } satisfies TodoCapture;
+    const comment = { id: 'c1', work_item_id: 'w1', body: 'Check the CI secret too', created_at: '2026-12-14T10:00:00Z' } satisfies WorkItemComment;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import work_item_contracts as contract',
+      'from cowork.factory.todo_routes import TODO_CAPTURE_PATH, TODO_COMMENTS_PATH',
+      'capture, plain, from_chat, comment = json.load(sys.stdin)',
+      'for model, body in [(contract.TodoCapture, capture), (contract.TodoCapture, plain), (contract.TodoCapture, from_chat),',
+      '                    (contract.WorkItemComment, comment)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'assert set(contract.Origin.model_fields) == set(capture["origin"]), tuple(contract.Origin.model_fields)',
+      'assert set(contract.WorkItemCommentCreate.model_fields) == {"body"}',
+      'assert set(contract.WorkItemComments.model_fields) == {"comments"}',
+      'print(json.dumps([contract.TODO_TEXT_MAX_CHARS, contract.TODO_TITLE_MAX_CHARS, contract.COMMENT_BODY_MAX_CHARS,',
+      '                  contract.TICKET_REF_PATTERN, list(contract.TODO_REFUSALS), list(contract.TODO_NOTE_REFUSALS),',
+      '                  TODO_CAPTURE_PATH, TODO_COMMENTS_PATH]))',
+    ].join('\n')], { input: JSON.stringify([capture, plain, fromChat, comment]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      TODO_TEXT_MAX, TODO_TITLE_MAX, WORK_ITEM_COMMENT_MAX, TODO_TICKET_REF.source, [...TODO_REFUSALS], [...TODO_NOTE_REFUSALS],
+      underRouter(FACTORY_TODOS_PATH), underRouter(FACTORY_WORK_ITEM_COMMENTS_PATH),
+    ]);
+  }, 30_000);
+
+  it('sends the Start fields and routes the to-do requests use', () => {
+    expectTypeOf<FactoryStartRequest['work_item_id']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<FactoryStartRequest['note_base_version']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<TodoCapture['ticket_refs']>().toEqualTypeOf<readonly string[] | null>();
+    expect(TODO_TICKET_REFS_MAX).toBe(3);
+    expect(FACTORY_TODOS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/todos');
+    expect(FACTORY_WORK_ITEM_COMMENTS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/{work_item_id}/comments');
+  });
 });

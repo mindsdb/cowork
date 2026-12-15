@@ -498,11 +498,14 @@ describe('the hosted agent page in the renderer', () => {
 
   it("opens Start work from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
+    // A to-do's Start opens the Start view the same way.
     expect(app).toContain(`
-  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+  const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspacePanes.open({ kind: 'start', projectId });
-  });
+  };
+  usePageUpdateStart(codeSkillScopeKey, openStartTab);
+  useTodoStart(codeSkillScopeKey, openStartTab);
 `);
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
     expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"

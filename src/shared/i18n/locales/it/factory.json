@@ -200,7 +200,9 @@
       "invalidInput": "Controlla la descrizione e le impostazioni dei repository del progetto, poi riprova.",
       "existingItem": "Questa richiesta è già associata a un elemento di lavoro. Aprilo dalla posta in arrivo.",
       "updatePageNotFound": "Questa pagina non è più nella raccolta. Rimuovi il suo indirizzo per avviare senza di essa.",
-      "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Avvia di nuovo."
+      "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Avvia di nuovo.",
+      "notADraftTodo": "Questo elemento da fare è già stato avviato o chiuso.",
+      "todoGone": "Questo elemento da fare non esiste più."
     },
     "prFixRefusals": {
       "pr_link_missing": "Incolla un link alla tua PR per usare Correggi la mia PR.",
@@ -209,6 +211,19 @@
       "pr_not_open": "Questa PR è chiusa. Correggi la mia PR funziona su una PR aperta.",
       "pr_head_in_fork": "Il branch di questa PR è in un fork. Correggi la mia PR fa push solo su un branch nel repository di {project}.",
       "pr_not_yours": "Questa PR è di qualcun altro: usa Revisione PR."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "Impossibile salvare la nota di questo elemento da fare: il file della pagina è un collegamento simbolico.",
+      "page_file_unreadable": "Impossibile salvare la nota di questo elemento da fare: Cowork non riesce a leggere il file della pagina.",
+      "page_file_not_text": "Impossibile salvare la nota di questo elemento da fare: il file della pagina non è testo UTF-8 valido.",
+      "page_file_too_large": "Impossibile salvare la nota di questo elemento da fare: il file della pagina è troppo grande.",
+      "invalid_argument": "Impossibile salvare la nota di questo elemento da fare: la raccolta ha rifiutato il testo."
+    },
+    "todo": {
+      "starts": "Avvia l’elemento da fare: {title}",
+      "drop": "Avvia senza questo elemento da fare",
+      "open": "Aprilo",
+      "noteUnreadable": "Impossibile leggere la nota di questo elemento da fare. Riprova."
     },
     "editInSkills": "Modifica in Competenze",
     "forThisProject": "per questo progetto",
@@ -1006,6 +1021,8 @@
     "retry": "Riprova",
     "reconnecting": "Riconnessione… le tue note aggiornate alle {time}",
     "sendWaits": "L’invio attende che Cowork si riconnetta.",
+    "makeTodo": "Crea un elemento da fare",
+    "makeTodoLabel": "Crea un elemento da fare dalla nota {number}",
     "remove": "Rimuovi",
     "removeLabel": "Rimuovi la nota {number}",
     "held": {
@@ -1120,7 +1137,8 @@
     "toolbar": {
       "label": "Selezione",
       "highlight": "Evidenzia",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Da fare"
     }
   },
   "sendQueue": {
@@ -1581,6 +1599,57 @@
       "save": "Salvato",
       "edit": "Modificato e salvato",
       "drop": "Scartato"
+    }
+  },
+  "capture": {
+    "title": "Registra un elemento da fare",
+    "titleField": "Titolo dell’elemento da fare",
+    "placeholder": "Cosa c’è da fare?",
+    "escHint": "Esc conserva quello che hai scritto per la prossima volta",
+    "startWork": "Avvia lavoro",
+    "add": "Aggiungi",
+    "priority": "Priorità",
+    "due": "Scadenza",
+    "dueOn": "Scadenza {day}",
+    "project": "Progetto",
+    "projectIs": "Progetto: {project}",
+    "noProject": "Nessun progetto",
+    "source": {
+      "chat": "Dalla chat di {agent}",
+      "pages": {
+        "findings": "Dal risultato {title}",
+        "plans": "Dal piano {title}",
+        "answers": "Dalla risposta {title}",
+        "projectNotes": "Dalla nota del progetto {title}",
+        "sources": "Dalla fonte {title}",
+        "other": "Dalla pagina {title}"
+      },
+      "onWorkItem": "{source} · su {workItem}"
+    },
+    "errors": {
+      "failed": "Impossibile aggiungere l’elemento da fare. Il tuo testo è ancora qui, quindi puoi riprovare con Aggiungi.",
+      "originPageUnknown": "La pagina da cui proviene questo testo non esiste più, quindi l’elemento da fare conserva il testo senza il collegamento. Aggiungilo di nuovo per salvarlo.",
+      "signIn": "Accedi a Cowork, poi aggiungi di nuovo l’elemento da fare.",
+      "reopen": "Riapri Registra un elemento da fare nella finestra di Cowork e riprova.",
+      "invalid": "Cowork non può aggiungere questo elemento da fare così come è scritto. Controllalo, poi aggiungilo di nuovo.",
+      "invalidField": "Cowork non può aggiungere questo elemento da fare così come è scritto. Controlla questo campo: {field}. Poi aggiungilo di nuovo."
+    },
+    "fields": {
+      "title": "titolo",
+      "project_id": "progetto",
+      "note": "nota",
+      "quote": "testo citato",
+      "origin": "origine",
+      "priority": "priorità",
+      "due": "data di scadenza",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "Elemento da fare aggiunto: {title}",
+      "open": "Apri",
+      "undo": "Annulla",
+      "undoRefused": "Questo elemento da fare è cambiato dopo che l’hai aggiunto, quindi resta.",
+      "undoFailed": "Impossibile annullare. L’elemento da fare è ancora nella posta in arrivo."
     }
   },
   "sendRecord": {

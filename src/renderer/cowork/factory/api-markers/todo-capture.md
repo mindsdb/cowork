@@ -1,0 +1,1 @@
+Capture adds a Draft to-do at POST /api/v1/factory/work-items/todos, with its quote in the note and its origin, and DELETE /api/v1/factory/work-items/{id} removes a fresh one. A to-do takes comments at /api/v1/factory/work-items/{id}/comments, marks done, drops and reopens through the lifecycle routes, and a Start with `work_item_id` turns it into a work item in place.
