@@ -117,11 +117,12 @@ describe("the work item page's agents", () => {
       .toHaveTextContent('Probe today, ' + new Date(Date.parse(at)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }));
   });
 
-  it('gives a sign-off its full date and time on hover, and the warning ink to a row that waits', () => {
+  it('gives a sign-off its whole words and full date and time on hover, and the warning ink to a row that waits', () => {
     const at = minutesAgo(25);
     renderAgents(vi.fn(), [{ group: 'ended', dot: 'done', rows: [row(build, { dot: 'done', state: { kind: 'signed_off', at }, time: 'done' })] }]);
+    const clock = new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
     expect(document.querySelector('.factory-wi-agent__state')).toHaveAttribute('title',
-      new Date(at).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));
+      `Signed off today, ${clock}\n${new Date(at).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' })}`);
     /* Any other state keeps its whole words on hover, which a long
        translation cuts in the 132px column. */
     renderAgents(vi.fn(), [{ group: 'needs_you', dot: 'needs_you', rows: [row(anton, { state: { kind: 'waiting' } })] }]);

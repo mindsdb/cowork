@@ -549,7 +549,7 @@ test.describe("an agent's sign-off on its page", () => {
     const line = page.locator('.factory-agent__line');
     const lineBox = await box(line);
     expect(above.y - (lineBox.y + lineBox.height)).toBeCloseTo(parseFloat(await style(line, 'margin-bottom')), 1);
-    await expect(page.getByText(/^Signed off \d/)).toBeVisible();
+    await expect(page.getByText(/^Signed off today, \d/)).toBeVisible();
   });
 
   test("Continue sits 10px under an open ask's row", async ({ page }) => {

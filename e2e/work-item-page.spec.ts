@@ -145,8 +145,9 @@ test("draws each agent's row with no empty context, its state 132px wide before 
   const row = page.locator('.factory-wi-agent').filter({ hasText: 'Review' });
   const state = await box(row.locator('.factory-wi-agent__state'));
   const time = await box(row.locator('.factory-row__time'));
+  /* The state's 132px, a 10px gap and every row's 112px time column. */
   expect(state.width).toBeCloseTo(132, 0);
-  expect(time.x + time.width - state.x).toBeCloseTo(228, 0);
+  expect(time.x + time.width - state.x).toBeCloseTo(254, 0);
   await expect(row.locator('.factory-wi-agent__state')).toHaveText('Waiting on you');
   /* The chips follow the name after one gap. */
   const name = await box(row.locator('.factory-row__name'));
@@ -175,15 +176,19 @@ for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
   });
 }
 
-test("fits each agent's state in its 132px column in French, the longest words", async ({ page }) => {
+test("fits each agent's state in its 132px column in French, the longest words, but a sign-off's date", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('cowork.language', 'fr'));
   await page.setViewportSize({ width: 1440, height: 1610 });
   await page.clock.setFixedTime(BOARD_TIME);
   await page.goto('/?scene=findings');
   const states = page.locator('.factory-wi-agent__state');
   await expect(states.first()).toHaveText('En attente de vous', { timeout: 20_000 });
-  const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
-  expect(cut).toEqual([]);
+  /* Only a sign-off's date runs past the column, "Validé aujourd’hui, 14:16",
+     and its title holds the whole line. */
+  const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth)
+    .map(node => [node.getAttribute('data-state'), node.getAttribute('title')?.startsWith(node.textContent ?? '\0')]));
+  expect(cut.filter(([kind]) => kind !== 'signed_off')).toEqual([]);
+  expect(cut.every(([, whole]) => whole)).toBe(true);
 });
 
 test('puts the caption 10px under the Description in Read and in Edit', async ({ page }) => {

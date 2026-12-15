@@ -132,10 +132,11 @@ function AgentRow({ row, models, onOpenAgent }: {
   const time = rowTime(t, row, now, locale);
   /* The state sits in the slot before the time column, so it starts at the
      same place on every row. Its title holds the words whole, which a long
-     translation cuts, or the sign-off's full date and time. */
+     translation cuts, as French cuts "Validé aujourd’hui, 14:16", and for
+     a sign-off its full date and time under them. */
   return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
-      title={row.state.kind === 'signed_off' ? dateTitle(row.state.at, locale) : state || undefined}>{state}</span>}
+      title={row.state.kind === 'signed_off' ? `${state}\n${dateTitle(row.state.at, locale)}` : state || undefined}>{state}</span>}
     time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
