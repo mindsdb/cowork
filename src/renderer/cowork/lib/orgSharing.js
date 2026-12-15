@@ -168,7 +168,7 @@ export function mindsHubRetryHelps(failure) {
 }
 
 /** What sharing with everyone at the org needs, per kind of thing shared. */
-export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project' });
+export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project', DATASOURCE: 'datasource' });
 
 /* A project shares with everyone under the same permission an artifact does
    (ENG-4943: cowork-server refuses it with the same code). */
@@ -213,7 +213,8 @@ export const offersViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.PRIVATE 
 /** The private choice's title, on every surface. */
 export const onlyMeTitle = () => tr('onlyMeTitle');
 /** Its second line, for a skill and for an artifact. */
-export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
+/* Something used rather than opened (a skill, a database connection) reads "Nobody else can use it". */
+export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL || kind === SHARED_KIND.DATASOURCE ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 /** "Specific teams and people", and its second line: an artifact also takes
     outside emails. */
 export const specificTitle = () => tr('specificTitle');
@@ -540,12 +541,33 @@ export function groupArtifactsBySection(artifacts) {
 /* "Yours" then "Shared by others", each holding the items `sectionOf` puts
    there under `key`, in the order given; empty ones left out. Artifacts and
    projects (ENG-4943) group the same way. */
-function groupBySection(items, sectionOf, key) {
+function groupBySection(items, sectionOf, key, titles = ARTIFACT_SECTION_TITLES) {
   const buckets = { mine: [], shared_with_me: [] };
   for (const item of items || []) buckets[sectionOf(item)].push(item);
   return ARTIFACT_SECTIONS
-    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), [key]: buckets[id] }))
+    .map((id) => ({ id, title: titles[id](), [key]: buckets[id] }))
     .filter((group) => group[key].length > 0);
+}
+
+/* A connection is used rather than owned by its recipients, so its second
+   section is "Shared with you". */
+const CONNECTION_SECTION_TITLES = {
+  mine: () => tr('sections.mine'),
+  shared_with_me: () => tr('sections.sharedWithYou'),
+};
+
+/**
+ * Connections in "Yours" then "Shared with you", under `connections`, empty
+ * sections left out. `section` is each row's own: a database connection
+ * shared with the caller says `shared_with_me`; every other row is theirs.
+ */
+export function groupConnectionsBySection(connections) {
+  return groupBySection(
+    connections,
+    (connection) => (connection?.section === 'shared_with_me' ? 'shared_with_me' : 'mine'),
+    'connections',
+    CONNECTION_SECTION_TITLES,
+  );
 }
 
 /* ── Projects (ENG-4943) ───────────────────────────────────────────────

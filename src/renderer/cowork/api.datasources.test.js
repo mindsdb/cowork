@@ -22,6 +22,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId: vi.fn() }));
 
 import {
   listDatasourceConnections,
+  listSharedDatasourceConnections,
   createDatasourceConnection,
   getDatasourceConnection,
   editDatasourceConnection,
@@ -167,5 +168,36 @@ describe('the relay error shape', () => {
       res({ detail: [{ msg: 'field required' }, { msg: 'too long' }] }, { ok: false, status: 422 }),
     );
     await expect(listDatasourceConnections()).rejects.toThrow('field required, too long');
+  });
+});
+
+describe('the connections shared with the caller', () => {
+  const ABILITY = { can_share: true, shares_to_admins: false, members_can_share: true };
+
+  it('reads the shared route and whether the caller may share', async () => {
+    const item = { id: 69, connector_id: 'postgres', name: 'Sales', status: 'verified' };
+    global.fetch = vi.fn(async () => res({ shared_with_you: [item], sharing: ABILITY }));
+
+    expect(await listSharedDatasourceConnections()).toEqual({ sharedWithYou: [item], sharing: ABILITY });
+    expect(lastCall().url).toBe('http://127.0.0.1:26866/api/v1/connectors/datasources/shared');
+  });
+
+  it('reads a server without the route as nothing shared and no Share button', async () => {
+    global.fetch = vi.fn(async () => res({ detail: 'Not Found' }, { ok: false, status: 404 }));
+
+    expect(await listSharedDatasourceConnections()).toEqual({ sharedWithYou: [], sharing: null });
+  });
+
+  it('reads any other failure the same way', async () => {
+    global.fetch = vi.fn(async () => { throw new TypeError('network'); });
+
+    expect(await listSharedDatasourceConnections()).toEqual({ sharedWithYou: [], sharing: null });
+  });
+
+  it('asks nothing on desktop', async () => {
+    setOrgMode(false);
+
+    expect(await listSharedDatasourceConnections()).toEqual({ sharedWithYou: [], sharing: null });
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

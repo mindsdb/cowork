@@ -379,7 +379,8 @@
       "sections": {
         "mine": "我的",
         "sharedByOthers": "他人分享",
-        "builtin": "内置"
+        "builtin": "内置",
+        "sharedWithYou": "与你共享"
       },
       "share": {
         "everyoneAt": "已与 {org} 的所有人分享",

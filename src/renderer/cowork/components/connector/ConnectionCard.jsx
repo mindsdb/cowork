@@ -6,7 +6,9 @@ import { useState } from 'react';
 import { Badge, Button } from '../ui';
 import { ItemActions, ItemCard, ListItem, StatusDot } from '../collection';
 import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from '../../lib/connectionIdentity';
-import { isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { datasourceAudienceChoice, isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { SHARED_KIND } from '../../lib/orgSharing';
+import { AccessTag } from '../AccessTag';
 import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
@@ -69,7 +71,7 @@ export function disconnectPrompt({ engine, name, shared }) {
     : { title };
 }
 
-function useConnectionSlots({ connection, onDelete, onModify, justConnected = false }) {
+function useConnectionSlots({ connection, onDelete, onModify, justConnected = false, orgName = null }) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
@@ -95,7 +97,10 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
      provides, which no person created. */
   const managed = connection.managed === true;
   const shared = connection.shared === true;
-  const badge = shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
+  /* A database connection says who may use it with the access pill while
+     sharing is on; the pill then stands in for the Shared or Managed badge. */
+  const accessChoice = isDatasourceRow(connection) ? datasourceAudienceChoice(connection) : null;
+  const badge = accessChoice ? null : shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
   // An MCP connection's tool access, or the access the server reports for
   // another sign-in (Slack over REST always reads and writes); a missing MCP
   // mode runs as read. A custom MCP connection runs the tools the user
@@ -123,10 +128,22 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
   return {
     leading: <ConnectionLogo engine={engine} label={title} custom={connection.custom} logoColor={connection.logo_color} />,
     title,
-    badges: connection.custom || badge || accessLabel ? (
+    badges: connection.custom || badge || accessLabel || accessChoice ? (
       <>
         {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
+        {accessChoice && (
+          <AccessTag
+            choice={accessChoice}
+            // A recipient sees only the part of the audience that reaches
+            // them, so their tag says restricted without naming anyone.
+            teamIds={connection.sharedWithYou ? [] : connection.audience.allowedTeamIds}
+            userIds={connection.sharedWithYou ? [] : connection.audience.allowedUserIds}
+            orgName={orgName}
+            kind={SHARED_KIND.DATASOURCE}
+            testId="connection-access"
+          />
+        )}
         {accessLabel && (
           <Badge variant="muted" size="sm">{accessLabel}</Badge>
         )}

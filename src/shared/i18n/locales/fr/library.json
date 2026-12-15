@@ -428,7 +428,12 @@
     "working": "En cours…",
     "tryAgain": "Réessayer",
     "removeTitle": "Retirer {name} ?",
-    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard."
+    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Statut",
+    "access": "Qui peut l'utiliser",
+    "sharedReadOnly": "Partagée avec vous. Vous pouvez l'utiliser dans les chats et les tâches, mais vous ne pouvez ni voir ses informations de connexion ni la modifier."
   },
   "connectorPicker": {
     "category": {

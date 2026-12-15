@@ -379,7 +379,8 @@
       "sections": {
         "mine": "내 항목",
         "sharedByOthers": "다른 사람이 공유함",
-        "builtin": "기본 제공"
+        "builtin": "기본 제공",
+        "sharedWithYou": "나와 공유됨"
       },
       "share": {
         "everyoneAt": "{org}의 모든 사용자와 공유됨",

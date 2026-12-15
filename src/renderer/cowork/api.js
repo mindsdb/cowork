@@ -2898,6 +2898,28 @@ export async function listDatasourceConnections() {
   return req(DATASOURCES);
 }
 
+/**
+ * The connections other members share with the caller, and whether the caller
+ * may share. Never throws: a server without the route (404), sharing off, or
+ * any failure reads as nothing shared and no Share button.
+ *
+ * @returns {Promise<{ sharedWithYou: object[], sharing: { can_share: boolean,
+ *   shares_to_admins: boolean, members_can_share: boolean } | null }>}
+ */
+export async function listSharedDatasourceConnections() {
+  if (!getOrgMode()) return { sharedWithYou: [], sharing: null };
+  try {
+    const body = await req(`${DATASOURCES}shared`);
+    const sharing = body?.sharing;
+    return {
+      sharedWithYou: Array.isArray(body?.shared_with_you) ? body.shared_with_you : [],
+      sharing: sharing && typeof sharing === 'object' ? sharing : null,
+    };
+  } catch {
+    return { sharedWithYou: [], sharing: null };
+  }
+}
+
 export async function createDatasourceConnection(payload) {
   requireOrgMode('Connecting a cloud database');
   return req(DATASOURCES, { method: 'POST', body: JSON.stringify(payload) });

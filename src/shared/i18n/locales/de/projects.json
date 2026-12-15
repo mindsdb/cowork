@@ -379,7 +379,8 @@
       "sections": {
         "mine": "Meine",
         "sharedByOthers": "Von anderen geteilt",
-        "builtin": "Integriert"
+        "builtin": "Integriert",
+        "sharedWithYou": "Mit dir geteilt"
       },
       "share": {
         "everyoneAt": "Mit allen bei {org} geteilt",

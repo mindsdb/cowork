@@ -428,7 +428,12 @@
     "working": "Elaborazione…",
     "tryAgain": "Riprova",
     "removeTitle": "Rimuovere {name}?",
-    "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito."
+    "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito.",
+    "description": "Descrizione",
+    "type": "Tipo",
+    "status": "Stato",
+    "access": "Chi può usarla",
+    "sharedReadOnly": "Condivisa con te. Puoi usarla in chat e attività, ma non puoi vederne i dati di connessione né modificarla."
   },
   "connectorPicker": {
     "category": {

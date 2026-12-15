@@ -428,7 +428,12 @@
     "working": "Wird ausgeführt…",
     "tryAgain": "Erneut versuchen",
     "removeTitle": "{name} entfernen?",
-    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen."
+    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen.",
+    "description": "Beschreibung",
+    "type": "Typ",
+    "status": "Status",
+    "access": "Wer sie nutzen kann",
+    "sharedReadOnly": "Mit dir geteilt. Du kannst sie in Chats und Aufgaben nutzen, aber ihre Verbindungsdaten weder sehen noch ändern."
   },
   "connectorPicker": {
     "category": {

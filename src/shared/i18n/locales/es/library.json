@@ -428,7 +428,12 @@
     "working": "Procesando…",
     "tryAgain": "Reintentar",
     "removeTitle": "¿Quitar {name}?",
-    "removeMessage": "Se eliminan las credenciales guardadas y las conversaciones que usan esta conexión pierden el acceso. Puedes volver a agregarla más tarde."
+    "removeMessage": "Se eliminan las credenciales guardadas y las conversaciones que usan esta conexión pierden el acceso. Puedes volver a agregarla más tarde.",
+    "description": "Descripción",
+    "type": "Tipo",
+    "status": "Estado",
+    "access": "Quién puede usarla",
+    "sharedReadOnly": "Compartida contigo. Puedes usarla en chats y tareas, pero no puedes ver sus datos de conexión ni cambiarla."
   },
   "connectorPicker": {
     "category": {

@@ -428,7 +428,12 @@
     "working": "正在处理…",
     "tryAgain": "重试",
     "removeTitle": "移除 {name}？",
-    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。"
+    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
+    "description": "描述",
+    "type": "类型",
+    "status": "状态",
+    "access": "谁可以使用",
+    "sharedReadOnly": "已与你共享。你可以在聊天和任务中使用它，但无法查看其连接详情或进行更改。"
   },
   "connectorPicker": {
     "category": {

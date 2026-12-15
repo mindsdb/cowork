@@ -379,7 +379,8 @@
       "sections": {
         "mine": "自分のもの",
         "sharedByOthers": "他のユーザーが共有",
-        "builtin": "組み込み"
+        "builtin": "組み込み",
+        "sharedWithYou": "共有されたもの"
       },
       "share": {
         "everyoneAt": "{org}の全員と共有中",
