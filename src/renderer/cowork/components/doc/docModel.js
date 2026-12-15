@@ -482,8 +482,7 @@ export function chartSourceTable(block, tab) {
   const blocks = tab?.blocks || [];
   const byId = blocks.find((b) => b.id === src.table && b.type === 'table');
   if (byId) return byId;
-  const wanted = [src.x, ...(src.y || [])].map(normName).filter(Boolean);
-  if (!wanted.length) return null;
+  const wanted = [src.x, ...(src.y || [])].map(normName);
   const at = blocks.findIndex((b) => b.id === block.id);
   const above = blocks.slice(0, at < 0 ? blocks.length : at).filter((b) => b.type === 'table').reverse();
   const rest = blocks.filter((b) => b.type === 'table' && !above.includes(b));
@@ -500,17 +499,21 @@ export function sourceForTable(table) {
   return { table: table.id, x: x.name, y: y.length ? y : table.columns.filter((c) => c !== x).slice(0, 1).map((c) => c.name) };
 }
 
+/** The label column and the value columns of a chart's `source` that `table` has. */
+function chartColumns(table, src) {
+  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
+  return { xcol: byName.get(normName(src.x)), ycols: (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean) };
+}
+
 /** A chart's labels and series, from its own data or live from its source table (`columns`: the ones it draws). */
 export function chartData(block, tab) {
   const src = block.source;
   if (!src) return { labels: block.x || [], series: block.series || [], table: null };
   const table = chartSourceTable(block, tab);
   if (!table) return { labels: [], series: [], table: null, missing: 'table' };
-  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
-  const xcol = byName.get(normName(src.x));
+  const { xcol, ycols } = chartColumns(table, src);
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
   const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
-  const ycols = (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean);
   const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
   return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
 }
@@ -524,23 +527,29 @@ export function chartData(block, tab) {
  * edit (cowork-server docs/ops.py, _repair_chart_sources).
  */
 function keepChartData(before, after) {
+  const canDraw = (table, src) => {
+    const { xcol, ycols } = chartColumns(table, src);
+    return !!xcol && ycols.length > 0;
+  };
   for (const tab of after.tabs) {
     const wasTab = before.tabs.find((t) => t.id === tab.id);
     if (!wasTab) continue;
     for (const b of tab.blocks) {
       if (b.type !== 'chart' || !b.source) continue;
       const own = tab.blocks.find((t) => t.id === b.source.table && t.type === 'table');
-      const names = new Set(own?.columns.map((c) => normName(c.name)));
-      if (names.has(normName(b.source.x)) && b.source.y?.some((y) => names.has(normName(y)))) continue;
+      if (own && canDraw(own, b.source)) continue;
       const old = wasTab.blocks.find((x) => x.id === b.id);
       // A source this edit wrote is the person's own choice, whatever it draws.
       if (!old || !sameValue(old.source, b.source)) continue;
-      const drawn = chartData(old, wasTab);
-      if (!drawn.series.length) continue;
-      const { labels, series } = drawn;
-      const now = chartData(b, tab);
-      if (now.series.length && (now.table.id === drawn.table.id || !wasTab.blocks.some((x) => x.id === now.table.id)
-        || sameValue({ labels, series }, { labels: now.labels, series: now.series }))) continue;
+      const drewFrom = chartSourceTable(old, wasTab);
+      if (!drewFrom || !canDraw(drewFrom, old.source)) continue;
+      const found = own ? null : chartSourceTable(b, tab);
+      if (found && (found.id === drewFrom.id || !wasTab.blocks.some((x) => x.id === found.id))) continue;
+      const { labels, series } = chartData(old, wasTab);
+      if (found) {
+        const now = chartData(b, tab);
+        if (sameValue([labels, series], [now.labels, now.series])) continue;
+      }
       delete b.source;
       Object.assign(b, { x: labels, series: series.map((s) => ({ ...s, name: s.name || 'Series' })), by: 'user' });
     }
