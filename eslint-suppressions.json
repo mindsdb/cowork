@@ -342,18 +342,13 @@
   },
   "src/renderer/cowork/components/artifact/ArtifactViewer.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 9
+      "count": 1
     },
     "react-hooks/refs": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 12
-    }
-  },
-  "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
+      "count": 3
     }
   },
   "src/renderer/cowork/components/artifact/LiveAppPreview.jsx": {
@@ -407,32 +402,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/usePresence.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewDiagnostics.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/usePreviewFit.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/workspace/ArtifactComparison.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/components/artifact/workspace/ArtifactHtmlVisualEditor.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/artifact/workspace/LiveEditPanel.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -510,9 +480,6 @@
     }
   },
   "src/renderer/cowork/components/doc/DocCanvas.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -522,19 +489,6 @@
   },
   "src/renderer/cowork/components/doc/DocPane.jsx": {
     "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/components/doc/DocVersions.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/doc/EditableText.jsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
