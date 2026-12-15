@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate,
+  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, type Translate,
 } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
@@ -256,5 +256,16 @@ describe('remindedWhen', () => {
     expect(remindedWhen(inbox, new Date(2026, 11, 4, 18).toISOString(), NOW, 'en')).toMatch(/^Today, 6\sPM$/);
     expect(remindedWhen(inbox, new Date(2026, 11, 5, 9, 30).toISOString(), NOW, 'en')).toMatch(/^Tomorrow, 9:30\sAM$/);
     expect(remindedWhen(inbox, new Date(2026, 11, 7, 9).toISOString(), NOW, 'en')).toMatch(/^Mon, Dec 7, 9\sAM$/);
+  });
+});
+
+describe('progressLabel', () => {
+  const inbox = sharedTranslator('factoryInbox');
+  const label = (fields: Partial<InboxWorkItem>) => progressLabel(inbox, buildEntries(snapshot({ work_items: [workItem(12, fields)] }))[0]);
+
+  it("never reads Picks: a stored picks step reads as the agent's first step", () => {
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Plan');
+    expect(label({ work_kind: 'debug', flow_step: 'review', agent_step: 'picks' })).toBe('Review · Verify');
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
   });
 });

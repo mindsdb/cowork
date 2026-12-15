@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
   type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
@@ -157,6 +157,14 @@ export interface InboxAgent {
      group is stopped, Start again starts the agent on launch_seq
      (stoppedStartAgain()). */
   owes_start_line: boolean;
+  /* An approval of the agent's own plan is held for its start again
+     (SnapshotSessionRow.plan_go_held): the newest plan ask the agent opened
+     since the launch `launch_seq` names closed as answered with a held
+     approval, so a relaunch that names that launch answers the go. The
+     window asks desktop main to start the agent again while it reads true
+     (usePlanRestarts). False once a start again carried the go out, and on
+     every row of a sidecar from before the field. */
+  plan_go_held: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
   /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
@@ -532,6 +540,7 @@ function agent(value: unknown): InboxAgent {
     launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
     trust_step: row.trust_step === true,
     owes_start_line: row.owes_start_line === true,
+    plan_go_held: row.plan_go_held === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     codex_telemetry_missing: row.codex_telemetry_missing === true,
@@ -627,14 +636,18 @@ function askOption(value: unknown): AskOption {
   return picked === null ? { label, description } : { label, description, value: picked };
 }
 
+/* A question's `suggested` names one of its options by label; any other
+   value reads as no suggestion (suggestedOption). */
 function askQuestion(value: unknown): AskQuestion {
   const row = record(value);
   if (typeof row.text !== 'string') throw new MalformedBody();
+  const options = list(row.options).map(askOption);
   return {
     text: row.text,
-    options: list(row.options).map(askOption),
+    options,
     multi_select: boolean(row.multi_select),
     is_other: boolean(row.is_other),
+    ...suggestedOption(row.suggested, options),
   };
 }
 
@@ -772,9 +785,20 @@ function ask(value: unknown): FactoryAsk {
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
      claims it. */
+  /* Auto's answer and a plan's rows read as absent when this build can't
+     read them, so the ask waits on the user and shows no rows. */
+  const { plan_picks: planPicks, auto, anton_write_approval: approval, ...rest } = row;
+  const shownPicks = parsePlanPicks(planPicks);
+  const autoAnswer = parseAutoAnswer(auto);
+  /* A write approval this build can't read is left out, as the sidecar
+     leaves out one it can't read. */
+  const writeApproval = parseAntonWriteApproval(approval);
   return {
-    ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(writeApproval && { anton_write_approval: writeApproval }),
+    ...(shownPicks && { plan_picks: shownPicks }),
+    ...(autoAnswer && { auto: autoAnswer }),
     ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),

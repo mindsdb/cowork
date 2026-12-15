@@ -10,7 +10,9 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
-import { refreshHostedChecks, setHostedChecks, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
+import {
+  refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
+} from './useHostedPreflight';
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
@@ -20,6 +22,7 @@ import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegist
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
 import { useSkillPreview } from '../skills/skillDependencies';
@@ -61,12 +64,60 @@ function repositoryCheckout(row: RepositoryResource, path: string, baseBranch: s
   return { path, baseRef, includeCopy: baseRef !== null && includeCopy };
 }
 
+/* What one read of a Project's repositories says of a start: whether its
+   repositories have checkouts on this computer (`remote` when one needs a
+   clone, `failed` when the Project can't be read), the checkouts a Codex
+   tab's launch reads Codex's config for, and whether a selected repository
+   has a remote identity, which can supply a session worktree. `checkouts`
+   holds only the paths desktop main takes (isCheckoutPath): the spawn alone
+   reads the trust of any other. */
+export interface RepositoryRead extends StartRepositories {
+  readonly status: Exclude<RepositoryCheck, 'loading'>;
+}
+
+/* The base branch each selected repository names, by its resource id, as
+   JSON, or undefined for a start that inherits the whole Project. */
+function repositorySelection(repositories: readonly SelectedRepository[] | undefined): string | undefined {
+  return repositories && JSON.stringify(repositories.map((repo): [string, string | null] => [repo.resource_id, repo.base_branch ?? null])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/* Reads the repositories of `projectId` that a start's `selection`
+   (repositorySelection) names. An empty selection reads nothing and is
+   ready. */
+async function readRepositories(projectId: string, selection: string | undefined, includeCopy: boolean): Promise<RepositoryRead> {
+  if (selection === '[]') return { status: 'ready', checkouts: NO_CHECKOUTS, hasSkillRepository: false };
+  try {
+    const project = await codingApi.project(projectId);
+    const rows = projectResources(project).filter(row => row.kind === 'repository');
+    const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
+    const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
+    const remote = selected === null ? rows.some(row => !row.local_path?.trim())
+      : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
+    const checkouts = chosen.flatMap(row => {
+      const path = row.local_path?.trim() ?? '';
+      return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];
+    });
+    return { status: remote ? 'remote' : 'ready', checkouts, hasSkillRepository: chosen.some(hasRemoteIdentity) };
+  } catch {
+    return { status: 'failed', checkouts: NO_CHECKOUTS, hasSkillRepository: false };
+  }
+}
+
+/* The repository check a start's card reads before its Start
+   (useRepositoryCheck), read once, for a Start that no card sends, such as
+   Auto's. A new item inherits the whole project; an existing opening
+   supplies its exact selection, including [], with the base branch it names
+   for each. */
+export function readRepositoryCheck(projectId: string, repositories?: readonly SelectedRepository[], includeCopy = true): Promise<RepositoryRead> {
+  return readRepositories(projectId, repositorySelection(repositories), includeCopy);
+}
+
 /* Whether the start's repositories have checkouts on this computer, and the
    checkouts a Codex tab's launch reads Codex's config for. `checkouts` comes
    from the newest read of this Project and selection, so a read again on
    focus keeps the last list until it answers; it is null before the first
-   read answers. It holds only the paths desktop main takes
-   (isCheckoutPath): the spawn alone reads the trust of any other. */
+   read answers. */
 function useRepositoryCheck(projectId: string | null, revision: number, includeCopy: boolean, repositories?: readonly SelectedRepository[]): {
   status: RepositoryCheck;
   checkouts: readonly CodexCheckout[] | null;
@@ -74,26 +125,16 @@ function useRepositoryCheck(projectId: string | null, revision: number, includeC
 } {
   /* A new item inherits the whole project. An existing opening supplies its
      exact selection, including [], with the base branch it names for each. */
-  const selection = repositories && JSON.stringify(repositories.map((repo): [string, string | null] => [repo.resource_id, repo.base_branch ?? null])
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const selection = repositorySelection(repositories);
   const [result, setResult] = useState<{
     id: string; selection?: string; revision: number; status: RepositoryCheck; checkouts: readonly CodexCheckout[]; hasSkillRepository: boolean;
   } | null>(null);
   useEffect(() => {
     if (!projectId || selection === '[]') return;
     let active = true;
-    codingApi.project(projectId).then(project => {
-      const rows = projectResources(project).filter(row => row.kind === 'repository');
-      const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
-      const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
-      const remote = selected === null ? rows.some(row => !row.local_path?.trim())
-        : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
-      const checkouts = chosen.flatMap(row => {
-        const path = row.local_path?.trim() ?? '';
-        return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];
-      });
-      if (active) setResult({ id: projectId, selection, revision, status: remote ? 'remote' : 'ready', checkouts, hasSkillRepository: chosen.some(hasRemoteIdentity) });
-    }).catch(() => { if (active) setResult({ id: projectId, selection, revision, status: 'failed', checkouts: NO_CHECKOUTS, hasSkillRepository: false }); });
+    void readRepositories(projectId, selection, includeCopy).then(({ status, checkouts, hasSkillRepository }) => {
+      if (active) setResult({ id: projectId, selection, revision, status, checkouts, hasSkillRepository });
+    });
     return () => { active = false; };
   }, [projectId, selection, revision, includeCopy]);
   if (!projectId || selection === '[]') return { status: projectId ? 'ready' : 'loading', checkouts: NO_CHECKOUTS, hasSkillRepository: false };
@@ -245,12 +286,14 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
      wait for the first read of the Project's. */
   const trustCheckouts = useMemo(() => codexTrustCheckouts(repositoryRead.checkouts, agentFolder), [repositoryRead.checkouts, agentFolder]);
   const checkouts = hosted === 'codex_tab' ? trustCheckouts : NO_CHECKOUTS;
-  /* Terminal tabs check local skill delivery for the selected repositories.
-     Older sidecars support only Claude Code's project checks. */
-  const checkContext = projectId && !service && hasDependencies && repositoryRead.checkouts !== null
-    ? { projectId, flowAgent, harness: hosted, checkouts: repositoryRead.checkouts, hasSkillRepository: repositoryRead.hasSkillRepository,
-        ...(pick.launch_mode === 'mindshub' && { launchMode: 'mindshub' as const }), skillDependencies: true as const }
-    : projectId && hosted === 'claude_code' && !service ? { projectId, flowAgent } : undefined;
+  /* Some checks depend on the project the agent starts in and the agent,
+     such as whether it gets a folder to load Cowork's skills and tools from.
+     Where the sidecar serves skill dependencies, a terminal tab's checks
+     also read the skills its selected repositories deliver; an older
+     sidecar's are Claude Code's alone (startCheckContext). */
+  const checkContext = startCheckContext({ projectId, flowAgent, harness: pick.harness, launchMode: pick.launch_mode,
+    skillDependencies: hasDependencies, repositories: repositoryRead.checkouts === null ? null
+      : { checkouts: repositoryRead.checkouts, hasSkillRepository: repositoryRead.hasSkillRepository } });
   const hostedChecks = useHostedPreflight(supported && startable && !service && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS, checkContext);
   const checks = service ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
@@ -338,10 +381,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         }
       }
       const warnings = shownChecks?.filter(check => check.level === 'warning') ?? [];
-      const launchChecks: ShownChecks = {
-        ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }),
-        ...(checkContext && shownPick.launch_mode === 'mindshub' && { hostedProjectId: checkContext.projectId }),
-      };
+      const launchChecks = shownStartChecks(checkContext, shownPick.launch_mode, warnings);
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, launchChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
@@ -449,8 +489,9 @@ interface HostedStartProps extends StartCatalog {
   pickSource?: ReactNode;
   /* A hand-off's card: Start sits at the right of the picks row, Not now sits
      alone under the launch checks, and the edited start line must be one this
-     harness takes. */
-  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string };
+     harness takes. `suggested`: the picks the hand-off suggested, which the
+     effort pill tags while the pick holds them. */
+  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string; suggested?: SuggestedPick };
   /* The start line a card sends with Start and shows read-only, such as a
      coordinator proposal's that starts a hand-off: it must be one this
      harness takes. */
@@ -544,7 +585,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     } : undefined} />;
   const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
     codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-    models={models} modelMeta={modelMeta} />;
+    models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>

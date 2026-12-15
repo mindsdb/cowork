@@ -1,3 +1,4 @@
+import './factory-work-bridge';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -16,8 +17,13 @@ import { SYNC_JOB_BRANCH } from './factory-sample-ids';
    Start can leave it, and Settings › Factory › Work with a filled branch
    prefix. The ask's card around the line comes from another change, so only
    the line shows here. Open with `npm run dev:renderer` at
-   /factory-branch-fixture.html; ?case=work shows the Work page, and
-   ?theme=dark the dark pass in the Normal style. */
+   /factory-branch-fixture.html; ?case=work shows the Work page, with every
+   route it reads answered as R12-Work draws it, in the Settings
+   dialog's 898px page column on the dialog's surface. With ?folder=saved
+   the worktrees folder is a folder of the user's, and with ?folder=refused
+   a pick of another folder is refused as inside a Git checkout, as
+   R12-Work's strip draws them, at the strip's 682px card. ?theme=dark
+   is the dark pass in the Normal style. */
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -29,16 +35,35 @@ document.documentElement.style.overflow = 'auto';
 document.body.style.overflow = 'auto';
 document.body.style.height = 'auto';
 
-/* The sidecar's branch prefix route, filled from the GitHub login. */
+/* The sidecar's Work routes: the branch prefix, filled from the GitHub login;
+   "Suggest each agent's picks" on and new work items in Manual; the
+   worktrees folder in Cowork's data folder; the coordinator for new work;
+   and the user's default picks. A PUT answers what it sent. */
+const folderCase = params.get('folder');
+const WORK_ROUTES: Readonly<Record<string, Record<string, unknown> | unknown[]>> = {
+  '/factory/branch-prefix': { branch_prefix: 'alex' },
+  '/factory/work-settings': { suggest_picks: true, new_work_item_mode: 'manual' },
+  '/factory/worktrees-folder': { folder: folderCase ? '/Users/alex/Projects/mindsdb-worktrees' : null, default_folder: null },
+  '/factory/new-work-coordinator': { use_coordinator: true },
+  '/factory/default-picks': [
+    { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
+    { harness: 'codex', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false },
+  ],
+};
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  if (url.endsWith('/factory/branch-prefix')) {
-    const body = init?.method === 'PUT' ? JSON.parse(String(init.body)) : { branch_prefix: 'alex' };
+  const route = Object.keys(WORK_ROUTES).find(path => new URL(url, window.location.href).pathname.endsWith(path));
+  if (route) {
+    if (init?.method === 'PUT' && route === '/factory/worktrees-folder' && folderCase === 'refused') {
+      return Response.json({ detail: { code: 'worktrees_folder_git' } }, { status: 422 });
+    }
+    const body = init?.method === 'PUT' ? { ...WORK_ROUTES[route], ...JSON.parse(String(init.body)) } : WORK_ROUTES[route];
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
   return originalFetch(input, init);
 };
+const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
 
 const NAME = SYNC_JOB_BRANCH;
 const repository = (repo: string, state: BranchRepository['state'], git: string | null = null): BranchRepository => ({
@@ -88,8 +113,8 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 const page = params.get('case') === 'work' ? (
-  <div style={{ display: 'flex', height: '100vh' }}>
-    <SettingsSectionPanel><FactoryWorkPane /></SettingsSectionPanel>
+  <div data-shot="work" style={{ display: 'flex', width: folderCase ? 738 : 898, minHeight: '100vh', background: 'var(--surface)' }}>
+    <SettingsSectionPanel><FactoryWorkPane models={MODELS} /></SettingsSectionPanel>
   </div>
 ) : (
   <Frame>

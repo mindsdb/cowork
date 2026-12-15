@@ -6,6 +6,7 @@
  */
 import type { FlowAgent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
+import { shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { InboxAgent, InboxWorkItem } from './inboxModel';
 
@@ -88,10 +89,11 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
 /** `asks` are the work item's open blocking asks; `agents` every agent on
  * it, in the order they joined. */
 export function progressOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressLine {
+  const agent = progressAgent(item);
   return {
     segments: segmentsOf(item, asks, agents),
-    agent: progressAgent(item),
-    step: item.agent_step,
+    agent,
+    step: shownStep(agent, item.work_kind, item.agent_step),
     parts: partsOf(item),
   };
 }
