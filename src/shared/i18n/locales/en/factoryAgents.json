@@ -62,11 +62,13 @@
     "idle": "Idle",
     "stopped": "Stopped",
     "ended": "Ended",
-    "coordinator": "Coordinator"
+    "coordinator": "Coordinator",
+    "none": "No work item",
+    "openWorkItem": "Open the work item {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Open the coordinator: {details}",
-    "open": "open {time}",
     "project": "The {name} project"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "Delete records…",
     "deleteRecordsOnceStopped": "Delete records… (once it stops)",
     "stop": "Stop",
-    "stopHint": "Writes a note on where it is, then stops. You can resume it any time."
+    "stopHint": "Writes a note on where it is, then stops. You can resume it any time.",
+    "signedOff": "Signed off"
   },
   "time": {
-    "waiting": "waiting {time}",
-    "running": "running {time}",
-    "idle": "idle {time}",
-    "stopped": "stopped {day}",
-    "ended": "ended {day}",
     "noNewsSince": "no news since {day}",
     "recordsDeleted": "records deleted"
+  },
+  "state": {
+    "needs_you": "Waiting on you",
+    "working": "Working",
+    "waiting": "Waiting",
+    "idle": "Idle",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "failed": "Failed"
   },
   "line": {
     "codexMayRetry": "Model request failed, Codex may retry",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversation} other {# conversations}}",
     "servedBy": "served by {models}",
     "unpriced": "{count, plural, one {# request has no price} other {# requests have no price}}",
     "unavailable": "cost unavailable"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# earlier attempt} other {# earlier attempts}}",
+    "name": "Attempt {number}",
+    "open": "Open",
+    "openLabel": "Open attempt {number} of {agent}, read-only",
+    "reasons": {
+      "sent_back": "Sent back with a note",
+      "no_handoff": "No hand-off",
+      "run_again": "Run again"
+    },
+    "note": "“{note}”",
+    "loadFailed": "Couldn’t load why these attempts ended."
   },
   "end": {
     "title": "End {name}?",

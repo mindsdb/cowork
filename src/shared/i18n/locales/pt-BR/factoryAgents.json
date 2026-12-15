@@ -62,11 +62,13 @@
     "idle": "Inativos",
     "stopped": "Parados",
     "ended": "Encerrados",
-    "coordinator": "Coordenador"
+    "coordinator": "Coordenador",
+    "none": "Sem item de trabalho",
+    "openWorkItem": "Abrir o item de trabalho {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Abrir a coordenação: {details}",
-    "open": "aberto há {time}",
     "project": "O projeto {name}"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "Excluir registros…",
     "deleteRecordsOnceStopped": "Excluir registros… (quando parar)",
     "stop": "Parar",
-    "stopHint": "Escreve uma nota sobre onde está e depois para. Você pode retomá-lo quando quiser."
+    "stopHint": "Escreve uma nota sobre onde está e depois para. Você pode retomá-lo quando quiser.",
+    "signedOff": "Aprovado"
   },
   "time": {
-    "waiting": "aguardando há {time}",
-    "running": "em execução há {time}",
-    "idle": "inativo há {time}",
-    "stopped": "parado {day}",
-    "ended": "encerrado {day}",
     "noNewsSince": "sem novidades desde {day}",
     "recordsDeleted": "registros excluídos"
+  },
+  "state": {
+    "needs_you": "Aguardando você",
+    "working": "Trabalhando",
+    "waiting": "Aguardando",
+    "idle": "Inativo",
+    "stopped": "Parado",
+    "ended": "Encerrado",
+    "failed": "Falhou"
   },
   "line": {
     "codexMayRetry": "Falha na solicitação ao modelo, o Codex pode tentar novamente",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversa} other {# conversas}}",
     "servedBy": "atendido por {models}",
     "unpriced": "{count, plural, one {# solicitação não tem preço} other {# solicitações não têm preço}}",
     "unavailable": "custo indisponível"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# tentativa anterior} other {# tentativas anteriores}}",
+    "name": "Tentativa {number}",
+    "open": "Abrir",
+    "openLabel": "Abrir a tentativa {number} de {agent}, somente leitura",
+    "reasons": {
+      "sent_back": "Devolvido com uma nota",
+      "no_handoff": "Sem passagem de bastão",
+      "run_again": "Executado novamente"
+    },
+    "note": "“{note}”",
+    "loadFailed": "Não foi possível carregar por que essas tentativas terminaram."
   },
   "end": {
     "title": "Encerrar {name}?",

@@ -1,7 +1,8 @@
 /*
- * The words an Agents row shows: its title, its picks, its state's own line,
- * what Cowork can't see of it, what it started without, whether its records
- * were deleted, its time in its state, and its cost. `t` is
+ * The words an Agents row shows: its title, its picks, its state as a word
+ * with one time, its step, its state's own line, what Cowork can't see of
+ * it, what it started without, whether its records were deleted, and its
+ * cost. `t` is
  * the `factoryAgents` translator and `inbox` the `factoryInbox` one, whose
  * time units, harness names and Ultracode tag the Inbox already shows.
  */
@@ -13,13 +14,13 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
-import type { PartTimeKind } from '../parts/PartTime';
-import type { WorkItemOption } from './agentsModel';
+import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
+import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /* "$3.10" for 3_100_000 micro-USD. */
 export function dollars(microUsd: number): string {
@@ -292,88 +293,89 @@ export function recordsLine(t: Translate, agent: InboxAgent): string | null {
   return agent.records_deleted ? t('line.recordsDeleted') : null;
 }
 
-/* Under a minute in its state, a row says "just now". */
-function justEntered(agent: InboxAgent, now: number): boolean {
-  return now - Date.parse(agent.state_since) < MINUTE;
+/* A row's state as one word: "Waiting on you", "Working", "Idle", "Stopped"
+   or "Ended". A failed agent reads "Failed" in whichever group the sidecar
+   files it. An agent that waits on something other than the user reads
+   "Waiting": an idle one that waits outside Cowork, as for CI, and one at a
+   usage limit, which does nothing until the limit resets. */
+export function stateWord(t: Translate, agent: Pick<InboxAgent, 'state' | 'group'>): string {
+  if (agent.state === 'failed') return t('state.failed');
+  if (agent.group !== 'needs_you' && (agent.state === 'waiting_outside' || agent.state === 'limit_reached')) return t('state.waiting');
+  return t('state.' + agent.group);
 }
 
-/* How long a needs-you, working or idle row has been in its state: "31 min",
-   or "just now". Null for a row that shows a day or a clock time instead: a
-   stopped or ended row, or one whose wait ended. */
-function spanInState(inbox: Translate, agent: InboxAgent, now: number): string | null {
-  if (agent.line_code === 'wait_ended' || agent.group === 'stopped' || agent.group === 'ended') return null;
-  return justEntered(agent, now) ? inbox('common.justNow', { ns: 'app' }) : duration(inbox, agent.state_since, now);
+/* A row's state and its one time, "Waiting on you · 34 min": the word, how
+   long the agent has been in that state, and the full date and time the
+   state began, which the time shows on hover. */
+export interface StateTime {
+  word: string;
+  time: string;
+  title: string;
 }
 
-/* "waiting 2 min", "running 31 min", "idle 3 h", "just now", "stopped Mon"
-   or "ended Mon". An idle agent waiting outside Cowork, as for CI, reads as
-   waiting. A stopped or ended row whose own line says how it stopped, or why
-   its wait ended, shows only when: "10:20 PM" today, else its day. An agent at
-   a usage limit sends nothing until it goes on, so its row reads as waiting,
-   "waiting 12 min", until an hour has passed with no news, and then says when
-   it last sent anything: "no news since 9:40 PM". */
-export function timeInState(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string {
-  if (agent.line_code === 'limit_reached') {
-    const lastNews = agent.last_signal_at ?? agent.state_since;
-    if (now - Date.parse(lastNews) >= HOUR) return t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) });
-  }
-  const time = spanInState(inbox, agent, now);
-  if (time === null) {
-    const day = dayLabel(agent.state_since, now, locale);
-    if (stateLine(t, inbox, agent, now, locale) !== null) return day;
-    return agent.group === 'stopped' ? t('time.stopped', { day }) : t('time.ended', { day });
-  }
-  if (justEntered(agent, now)) return time;
-  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached') return t('time.waiting', { time });
-  if (agent.group === 'working') return t('time.running', { time });
-  return agent.state === 'waiting_outside' ? t('time.waiting', { time }) : t('time.idle', { time });
+/* The time means the same on every row: how long the agent has been in its
+   state, "just now" under a minute, "34 min" or "3 h" under a day, and from
+   24 hours on the day the state began (dayLabel). Two rows say something
+   else in its place: one whose records the user deleted reads "records
+   deleted", and an agent at a usage limit that sent nothing for an hour says
+   when it last did, "no news since 9:40 PM". */
+export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
+  const since = agent.state_since;
+  const word = stateWord(t, agent);
+  const title = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since));
+  const elapsed = now - Date.parse(since);
+  let time: string;
+  if (agent.records_deleted) time = t('time.recordsDeleted');
+  else if (agent.line_code === 'limit_reached' && now - Date.parse(agent.last_signal_at ?? since) >= HOUR) {
+    time = t('time.noNewsSince', { day: dayLabel(agent.last_signal_at ?? since, now, locale) });
+  } else if (elapsed < MINUTE) time = inbox('common.justNow', { ns: 'app' });
+  else time = elapsed < DAY ? duration(inbox, since, now) : dayLabel(since, now, locale);
+  return { word, time, title };
 }
 
-/* A row's time as the time column shows it: an icon and a value with no
-   word, "34 min" with an hourglass while the agent waits on the user, a
-   spinner while it works, a moon while it is idle, a square and its day once
-   it stopped, and a check, or a failure's circle, with its end time once it
-   ended. Its word stays for screen readers (PartTime). An agent at a usage
-   limit waits, and after an hour with no news its words say when it last
-   sent anything: that text has no icon. */
-export type RowTime = { kind: PartTimeKind; value: string } | { kind: null; text: string };
-
-export function rowTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): RowTime {
-  if (agent.line_code === 'limit_reached') {
-    const lastNews = agent.last_signal_at ?? agent.state_since;
-    if (now - Date.parse(lastNews) >= HOUR) return { kind: null, text: t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }) };
-  }
-  const value = spanInState(inbox, agent, now) ?? dayLabel(agent.state_since, now, locale);
-  if (agent.group === 'ended') return { kind: agent.state === 'failed' ? 'failed' : 'done', value };
-  if (agent.group === 'stopped') return { kind: 'stopped', value };
-  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached' || agent.state === 'waiting_outside') {
-    return { kind: 'waiting', value };
-  }
-  return { kind: agent.group === 'working' ? 'running' : 'idle', value };
+/* The step column's words: the agent's step, such as "Fix plan", in the
+   Inbox's step words, or "Signed off" for a step the work item has moved
+   past. Null for an agent that names no step. */
+export function stepText(t: Translate, step: RowStep): string | null {
+  if (step === null) return null;
+  if (step.kind === 'signed_off') return t('row.signedOff');
+  return t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 
-/* What a row's cost shows with Show cost on. `line` ("$3.10 · 42 min") is the
-   cost and the time the agent worked for it, as a work item's page shows it
-   per agent; it sits beside the row's time in state,
-   which stays as it reads with Show cost off. The rest are notes under the
-   row's lines. A row with no cost entry shows none. A cost Cowork can't count says
+/* A row's name for a screen reader: the agent, its state and time, its step
+   and its picks, such as "Review · Waiting on you · 34 min · Fix plan ·
+   Claude Code · Opus 5.5". */
+export function rowLabel(parts: { title: string; state: StateTime; step: string | null; picks: string | null }): string {
+  return [parts.title, parts.state.word, parts.state.time, parts.step, parts.picks].filter(Boolean).join(' · ');
+}
+
+/* "$1.33": an agent's cost alone, as the cost column shows it, so a row has
+   one time. */
+export function costAlone(cost: Pick<SessionCost, 'usd_priced'>): string {
+  return dollars(cost.usd_priced);
+}
+
+/* What a row's cost shows with Show cost on. `line` ("$3.10") is the cost
+   alone, in its own column (costAlone). The rest are notes under the row's
+   lines. A row with no cost entry shows none. A cost Cowork can't count says
    so once: in the watch line when that line names it, else on its own line. A
    row whose records the user deleted shows none either, even the empty
    record the sidecar starts again for a live agent: its cell reads "records
-   deleted" in place of its time and cost. */
+   deleted" in place of its time and cost. `t` and `inbox` name nothing in
+   the cell now; the callers still pass them. */
 export type CostCell =
   | { kind: 'none' }
   | { kind: 'unavailable' }
   | { kind: 'cost'; line: string; conversations: number | null; servedBy: string[]; unpriced: number };
 
-export function costCell(t: Translate, inbox: Translate, agent: InboxAgent, cost: SessionCost | undefined): CostCell {
+export function costCell(agent: InboxAgent, cost: SessionCost | undefined): CostCell {
   if (!cost || agent.records_deleted || shownWatchCodes(agent).has('cost_unavailable')) {
     return { kind: 'none' };
   }
   if (cost.cost_unavailable) return { kind: 'unavailable' };
   return {
     kind: 'cost',
-    line: t('cost.line', { cost: dollars(cost.usd_priced), time: hoursAndMinutes(inbox, cost.working_seconds) }),
+    line: costAlone(cost),
     conversations: agent.conversation_count >= 2 ? agent.conversation_count : null,
     servedBy: cost.served_by.map(modelName),
     unpriced: cost.unpriced_requests,

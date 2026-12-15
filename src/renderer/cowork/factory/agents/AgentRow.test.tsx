@@ -12,7 +12,9 @@ import { agent, ask, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
-import { AgentRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps } from './AgentRow';
+import {
+  AgentRow, attemptRowId, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps, type AttemptRowProps,
+} from './AgentRow';
 
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
@@ -23,8 +25,8 @@ const cost: SessionCost = {
 
 function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
   return <ListGroup aria-label="Agents">
-    <AgentRow agent={row} workItemTitle="Fix the flaky login test" cost={undefined} showCost={false} asks={0} now={NOW} models={undefined}
-      artifacts={[]} onEnd={vi.fn()} onDeleteRecords={vi.fn()} onOpenPage={vi.fn()} onOpenArtifact={vi.fn()} {...props} />
+    <AgentRow agent={row} step={null} attempts={[]} attemptsOpen={false} onToggleAttempts={vi.fn()} listId="agents" cost={undefined}
+      showCost={false} asks={0} now={NOW} models={undefined} artifacts={[]} onEnd={vi.fn()} onDeleteRecords={vi.fn()} onOpenPage={vi.fn()} onOpenArtifact={vi.fn()} {...props} />
   </ListGroup>;
 }
 
@@ -46,6 +48,12 @@ const answer = agent('a1', '00000001-0000-4000-8000-000000000001', {
    the menu's own aria-label, so a screen reader names the menu after its
    trigger. */
 const MENU_NAME = 'More for Build';
+
+/* A row's name button, as a screen reader hears it: the agent, its state and
+   time, its step and its picks. */
+const BUILD_NAME = /^Build · /;
+const REVIEW_NAME = /^Review · /;
+const stateOf = (sessionId: string) => document.querySelector<HTMLElement>(`[data-session-id="${sessionId}"] .factory-agents__state`);
 
 describe('an Agents row', () => {
   it.each(['agent', 'coordinator'] as const)('shows mail as the only second line on a quiet %s', kind => {
@@ -72,7 +80,7 @@ describe('an Agents row', () => {
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);
     render(rowOf(build));
-    await userEvent.click(screen.getByRole('button', { name: 'Build · Fix the flaky login test' }));
+    await userEvent.click(screen.getByRole('button', { name: BUILD_NAME }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Build' }));
     expect(await screen.findByRole('menu', { name: MENU_NAME })).toBeVisible();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
@@ -83,7 +91,7 @@ describe('an Agents row', () => {
   it('opens a Codex engine row and its Open menu item in the same agent tab', async () => {
     const open = vi.fn();
     render(rowOf(review, { onOpenAgent: open }));
-    await userEvent.click(screen.getByRole('button', { name: 'Review · Fix the flaky login test' }));
+    await userEvent.click(screen.getByRole('button', { name: REVIEW_NAME }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Review' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     expect(open.mock.calls).toEqual([[review.session_id], [review.session_id]]);
@@ -92,7 +100,7 @@ describe('an Agents row', () => {
   it('requests a section only from the explicit Open Terminal action', async () => {
     const open = vi.fn();
     render(rowOf({ ...build, action_code: 'open_terminal' }, { onOpenAgent: open }));
-    await userEvent.click(screen.getByRole('button', { name: 'Build · Fix the flaky login test' }));
+    await userEvent.click(screen.getByRole('button', { name: BUILD_NAME }));
     await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
     expect(open.mock.calls).toEqual([['n1'], ['n1', true]]);
   });
@@ -160,14 +168,14 @@ describe('an Agents row', () => {
     const ended = within(row).getByText('Failed: it exited with code 1');
     const records = within(row).getByText('Records deleted · its findings and PRs stay');
     expect(ended.compareDocumentPosition(records) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(row).getByText('records deleted')).toBeVisible();
+    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
     expect(row).not.toHaveTextContent(clock(minutesAgo(60)));
 
-    /* With Show cost on, "records deleted" stands once, in the time column,
+    /* With Show cost on, "records deleted" stands once, in the time's place,
        and the cost column stays empty: no cost and none of its notes. */
     view.rerender(rowOf(failed, { cost, showCost: true }));
     expect(within(row).getAllByText(/records deleted/i)).toHaveLength(2);
-    expect(row.querySelector('.factory-row__time')).toHaveTextContent(/^records deleted$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
     expect(row.querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
     expect(row).not.toHaveTextContent(/\$|conversations|served by|no price|cost unavailable/);
   });
@@ -184,7 +192,7 @@ describe('an Agents row', () => {
     const row = document.querySelector<HTMLElement>(`[data-session-id="${review.session_id}"]`)!;
     const records = within(row).getByText('Records deleted · its findings and PRs stay');
     expect(records).toHaveClass('text-ink-2');
-    expect(within(row).getAllByText('records deleted')).toHaveLength(1);
+    expect(stateOf(review.session_id)).toHaveTextContent(/^Working · records deleted$/);
     expect(row).not.toHaveTextContent(/\$|conversations|served by|no price|cost unavailable/);
     await userEvent.click(screen.getByRole('button', { name: 'More for Review' }));
     const menu = await screen.findByRole('menu', { name: 'More for Review' });
@@ -196,11 +204,10 @@ describe('an Agents row', () => {
     expect(onDeleteRecords).not.toHaveBeenCalled();
   });
 
-  it('holds only "records deleted" in a deleted row\'s time cell, with no button beside it, as D-Delete draws it', () => {
+  it('holds "records deleted" in a deleted row\'s time place, after its state, with no button in the cell', () => {
     render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', records_deleted: true }));
-    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
-    const cell = row.querySelector<HTMLElement>('.factory-row__time')!;
-    expect(cell).toHaveTextContent(/^records deleted$/);
+    const cell = stateOf('n1')!;
+    expect(cell).toHaveTextContent(/^Stopped · records deleted$/);
     expect(within(cell).queryAllByRole('button')).toEqual([]);
   });
 
@@ -209,7 +216,7 @@ describe('an Agents row', () => {
     render(rowOf(stopped, { onOpenAgent: vi.fn() }));
     const row = document.querySelector<HTMLElement>(`[data-session-id="${review.session_id}"]`)!;
     expect(within(row).getAllByRole('button')).toEqual([
-      within(row).getByRole('button', { name: 'Review · Fix the flaky login test' }),
+      within(row).getByRole('button', { name: REVIEW_NAME }),
       within(row).getByRole('button', { name: 'More for Review' }),
     ]);
     await userEvent.click(screen.getByRole('button', { name: 'More for Review' }));
@@ -225,29 +232,59 @@ describe('an Agents row', () => {
     expect(records).not.toHaveClass('text-ink-3');
   });
 
-  it('keeps its time in state with Show cost on, beside its cost and the time the agent worked for it', () => {
+  it('keeps its one time in its state with Show cost on, and its cost alone in the cost column', () => {
     const view = render(rowOf(build, { cost }));
-    expect(screen.getByText('Waiting 17 min')).toBeInTheDocument();
-    expect(screen.queryByText('$3.10 · 42 min')).toBeNull();
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(screen.queryByText('$3.10')).toBeNull();
     view.rerender(rowOf(build, { cost, showCost: true }));
-    expect(screen.getByText('Waiting 17 min')).toBeInTheDocument();
-    expect(screen.getByText('$3.10 · 42 min')).toBeVisible();
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(screen.getByText('$3.10')).toHaveClass('factory-agents__cost');
+    expect(document.querySelector('[data-session-id="n1"]')).not.toHaveTextContent('42 min');
   });
 
-  it('puts its cost in its own column after its time, as R9-Agents-Linear-v5 draws it', () => {
-    render(rowOf(build, { cost, showCost: true }));
-    const costCell = screen.getByText('$3.10 · 42 min');
-    expect(costCell).toHaveClass('factory-agents__cost');
-    const time = screen.getByText('Waiting 17 min').closest('.factory-row__time')!;
-    expect(time.compareDocumentPosition(costCell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('puts its state after its name, then its buttons, its cost and its menu, in that order', () => {
+    render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }, { cost, showCost: true }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    const order = [
+      within(row).getByRole('button', { name: BUILD_NAME }), stateOf('n1')!, within(row).getByRole('button', { name: 'Resume Build' }),
+      screen.getByText('$3.10'), within(row).getByRole('button', { name: 'More for Build' }),
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it('draws a time as its icon and its value, which a screen reader hears with its kind', () => {
-    render(rowOf(build));
-    const time = document.querySelector<HTMLElement>('[data-session-id="n1"] .factory-row__time')!;
-    expect(time.querySelector('svg')).not.toBeNull();
-    expect(within(time).getByText('17 min')).toHaveAttribute('aria-hidden', 'true');
-    expect(within(time).getByText('Waiting 17 min')).toHaveClass('sr-only');
+  it('says its state as a word in the state\'s ink, then one time, with the full date and time on hover', () => {
+    const cases: [Partial<InboxAgent>, RegExp, string][] = [
+      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, /^Waiting on you · 17 min$/, 'text-warning-text'],
+      [{ group: 'working', state: 'working', line_code: 'working' }, /^Working · 17 min$/, 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]'],
+      [{ group: 'idle', state: 'idle', line_code: 'idle' }, /^Idle · 17 min$/, 'text-ink-2'],
+      [{ group: 'stopped', state: 'stopped', line_code: 'stopped' }, /^Stopped · 17 min$/, 'text-ink-2'],
+      [{ group: 'stopped', state: 'failed', line_code: 'failed' }, /^Failed · 17 min$/, 'text-danger'],
+      [{ group: 'ended', state: 'done', line_code: 'done' }, /^Ended · 17 min$/, 'text-ink-2'],
+    ];
+    for (const [fields, text, ink] of cases) {
+      const view = render(rowOf({ ...build, ...fields }));
+      expect(stateOf('n1')).toHaveTextContent(text);
+      /* The word is no <b>: the dark theme draws bold text in the first ink, over the word's own. */
+      expect(stateOf('n1')!.querySelector('b, strong')).toBeNull();
+      expect(stateOf('n1')!.querySelector('.factory-agents__word')).toHaveClass(ink);
+      expect(stateOf('n1')).toHaveAttribute('title',
+        new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(build.state_since)));
+      view.unmount();
+    }
+  });
+
+  it('shows its step after its state, and nothing there for an agent that is no step', () => {
+    const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' } }));
+    const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Plan$/);
+    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Plan · Claude Code · Opus 5.5' })).toBeVisible();
+    view.rerender(rowOf(build, { step: { kind: 'signed_off' } }));
+    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Signed off$/);
+    view.rerender(rowOf(build, { step: null }));
+    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^$/);
+    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Claude Code · Opus 5.5' })).toBeVisible();
   });
 
   it('shows its chips: harness and model, effort, Ultracode or the Codex access mode, and its asks', () => {
@@ -321,7 +358,7 @@ describe('an Agents row', () => {
     expect(within(row).getByText('Answer')).toBeVisible();
     expect(within(row).getByText('Anton · Sonnet 5.5')).toBeVisible();
     expect(row).not.toHaveTextContent('Medium');
-    expect(within(row).getByText('Idle 3 h')).toBeInTheDocument();
+    expect(stateOf('a1')).toHaveTextContent(/^Idle · 3 h$/);
   });
 
   it("names an Anton agent's MindsHub model by the name Cowork's composer gives it", () => {
@@ -336,7 +373,7 @@ describe('an Agents row', () => {
     const line = screen.getByText('Its chat was deleted');
     expect(line).toBeVisible();
     expect(line).toHaveClass('text-ink-2');
-    expect(document.querySelector('[data-session-id="a1"]')).toHaveTextContent(clock(minutesAgo(20)));
+    expect(stateOf('a1')).toHaveTextContent(/^Ended · 20 min$/);
   });
 
   it("says on its own line that a working agent started without Cowork's skills and tools, beside its watch line", () => {
@@ -346,7 +383,7 @@ describe('an Agents row', () => {
     const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
     expect(within(row).getByText(line)).toHaveClass('text-ink-2');
     expect(within(row).getByText('chat view unavailable')).toBeVisible();
-    expect(within(row).getByText('Running 17 min')).toBeInTheDocument();
+    expect(stateOf('n1')).toHaveTextContent(/^Working · 17 min$/);
     view.unmount();
 
     render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
@@ -402,7 +439,7 @@ describe("an Agents row's Stop now and Force stop", () => {
     expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
     view.rerender(rowOf({ ...stopped, action_code: 'resume' }));
     const button = screen.getByRole('button', { name: 'Resume Build' });
-    expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for Build' }));
+    expect(button.closest('.factory-agents__buttons')!.nextElementSibling).toBe(screen.getByRole('button', { name: 'More for Build' }).closest('.factory-agents__menu'));
     await userEvent.click(button);
     expect(peek).toHaveBeenCalledExactlyOnceWith('n1');
     expect(resume).not.toHaveBeenCalled();
@@ -692,7 +729,8 @@ describe("an Anton row's page and artifacts", () => {
     ['stopped', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' }, 'Stopped, no note'],
     ['interrupted', { group: 'stopped', state: 'interrupted', line_code: 'interrupted' },
       'Interrupted when Cowork closed, in the middle of a step'],
-    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, 'Failed'],
+    /* A plain "Failed" line would only repeat the state's word. */
+    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, null],
     ['ended', { group: 'ended', state: 'done', line_code: 'chat_deleted' }, 'Its chat was deleted'],
   ] as const)('keeps its own line, not the page, while it is %s', (_name, fields, text) => {
     render(rowOf({ ...working, ...fields }));
@@ -700,7 +738,7 @@ describe("an Anton row's page and artifacts", () => {
     /* With no artifact of its chat, it names none. */
     expect(row()).not.toHaveTextContent('Artifacts:');
     expect(within(row()).queryByRole('button', { name: 'Open Retry limits in our other jobs' })).toBeNull();
-    if (text) expect(within(row()).getByText(text)).toBeVisible();
+    if (text) expect(within(row().querySelector<HTMLElement>('.factory-row__detail')!).getByText(text)).toBeVisible();
     else expect(row().querySelector('.factory-row__detail')).toBeNull();
   });
 
@@ -738,19 +776,97 @@ describe("an Anton row's page and artifacts", () => {
   });
 });
 
+describe("a step's earlier attempts", () => {
+  const first = agent('b1', build.work_item_id, { name: 'build-1', group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(14) });
+  const second = agent('b2', build.work_item_id, { name: 'build-2', group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(9) });
+  const attempts = [{ agent: second, number: 2 }, { agent: first, number: 1 }];
+  const attemptOf = (props: Partial<AttemptRowProps> = {}) => <ListGroup aria-label="Agents">
+    <AttemptRow attempt={attempts[0]} stepTitle="Build" end={null} listId="agents" cost={undefined} showCost={false} now={NOW} {...props} />
+  </ListGroup>;
+
+  it('offers no button on a step that ran once', () => {
+    render(rowOf(build));
+    expect(screen.queryByRole('button', { name: /earlier attempt/ })).toBeNull();
+  });
+
+  it('counts them on a button after the step, which names the rows it shows and says whether they show', () => {
+    const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' }, attempts: attempts.slice(1) }));
+    const one = screen.getByRole('button', { name: '1 earlier attempt' });
+    expect(one).toHaveAttribute('aria-expanded', 'false');
+    expect(one).toHaveAttribute('aria-controls', attemptRowId('agents', 'b1'));
+    expect(one.closest('.factory-agents__step')).toHaveTextContent(/^Plan1 earlier attempt$/);
+    view.rerender(rowOf(build, { attempts, attemptsOpen: true }));
+    const two = screen.getByRole('button', { name: '2 earlier attempts' });
+    expect(two).toHaveAttribute('aria-expanded', 'true');
+    expect(two).toHaveAttribute('aria-controls', `${attemptRowId('agents', 'b2')} ${attemptRowId('agents', 'b1')}`);
+  });
+
+  it('opens and closes them from the button, which does not open the agent', async () => {
+    const onToggleAttempts = vi.fn();
+    const onOpenAgent = vi.fn();
+    render(rowOf(build, { attempts, onToggleAttempts, onOpenAgent }));
+    await userEvent.click(screen.getByRole('button', { name: '2 earlier attempts' }));
+    expect(onToggleAttempts).toHaveBeenCalledOnce();
+    expect(onOpenAgent).not.toHaveBeenCalled();
+  });
+
+  it('draws an attempt as a nested row: its number, its state and time, why it was replaced, Open and its cost', async () => {
+    const onOpenAgent = vi.fn();
+    render(attemptOf({ end: { reason: 'sent_back', note: 'Keep the slow tests in their own job.' }, onOpenAgent, showCost: true,
+      cost: { ...cost, session_id: 'b2', usd_priced: 410_000 } }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="b2"]')!;
+    expect(row).toHaveAttribute('id', attemptRowId('agents', 'b2'));
+    expect(row).toHaveClass('factory-agents__attempt');
+    expect(row.querySelector('.factory-agents__state')).toHaveTextContent(/^Ended · 9 min$/);
+    expect(row.querySelector('.factory-agents__step')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);
+    expect(within(row).getByText('$0.41')).toHaveClass('factory-agents__cost');
+    /* An attempt has no dot, no chips and no menu. */
+    expect(row.querySelector('.factory-dot, .factory-row__chips')).toBeNull();
+    expect(within(row).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
+      'Build · Attempt 2 · Ended · 9 min · Sent back with a note · $0.41', 'Open attempt 2 of Build, read-only',
+    ]);
+    await userEvent.click(within(row).getByRole('button', { name: 'Open attempt 2 of Build, read-only' }));
+    await userEvent.click(within(row).getByRole('button', { name: /^Build · Attempt 2/ }));
+    expect(onOpenAgent.mock.calls).toEqual([['b2'], ['b2']]);
+  });
+
+  it.each([
+    ['no_handoff', 'No hand-off'], ['run_again', 'Run again'], ['sent_back', 'Sent back with a note'],
+  ] as const)('reads %s as "%s", with no note', (reason, words) => {
+    render(attemptOf({ end: { reason, note: null } }));
+    expect(document.querySelector('[data-session-id="b2"] .factory-agents__step')).toHaveTextContent(new RegExp(`^${words}$`));
+  });
+
+  it('leaves the reason empty until the history says it, and the cost column empty with Show cost off or no cost', () => {
+    const view = render(attemptOf());
+    const row = () => document.querySelector<HTMLElement>('[data-session-id="b2"]')!;
+    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^$/);
+    expect(row().querySelector('.factory-agents__cost')).toBeNull();
+    view.rerender(attemptOf({ showCost: true }));
+    expect(row().querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
+    view.rerender(attemptOf({ showCost: true, cost: { ...cost, session_id: 'b2', cost_unavailable: true } }));
+    expect(row().querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
+    /* An attempt whose records the user deleted keeps no cost, as its row would. */
+    view.rerender(attemptOf({ showCost: true, cost: { ...cost, session_id: 'b2' } }));
+    expect(row().querySelector('.factory-agents__cost')).toHaveTextContent(/^\$3\.10$/);
+    view.rerender(attemptOf({ showCost: true, cost: { ...cost, session_id: 'b2' }, attempt: { agent: { ...second, records_deleted: true }, number: 2 } }));
+    expect(row().querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
+  });
+});
+
 describe("the coordinator's row", () => {
   const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, {
     name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160), ...fields,
   });
-  /* The coordinator's line: its project, its harness and model, and what
-     stands in its time's place. */
-  const expectLine = (project: string, picks: string, standing: string | null) => {
+  /* The coordinator's line: its state and time, its project where a step
+     would read, and its harness and model. */
+  const expectLine = (project: string, picks: string, state: RegExp) => {
     const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
-    expect(row.querySelector('.factory-row__context')).toHaveTextContent(project);
+    expect(row.querySelector('.factory-agents__step')).toHaveTextContent(project);
     expect(within(row).getByText(picks)).toBeVisible();
-    if (standing === null) expect(row.querySelector('.factory-agents__standing')).toBeNull();
-    else expect(row.querySelector('.factory-agents__standing')).toHaveTextContent(standing);
+    expect(stateOf('coord')).toHaveTextContent(state);
   };
+  const detail = () => document.querySelector<HTMLElement>('[data-session-id="coord"] .factory-row__detail');
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
     <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
@@ -769,7 +885,7 @@ describe("the coordinator's row", () => {
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' })}
         projectName={() => 'general'} now={NOW} models={undefined} onOpen={onOpen} />
     </ListGroup>);
-    expectLine('The general project', 'Codex · your sign-in', 'open 2 h 40 min');
+    expectLine('The general project', 'Codex · your sign-in', /^Working · /);
     expect(screen.getByText('Asks show in its terminal · chat view unavailable')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
     stop();
@@ -799,26 +915,40 @@ describe("the coordinator's row", () => {
         pick: { model: 'sonnet-5-5', effort: 'medium' } })} projectName={() => 'general'} now={NOW}
         models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />
     </ListGroup>);
-    expectLine('The general project', 'Anton · Sonnet 5.5', 'open 2 h 40 min');
+    expectLine('The general project', 'Anton · Sonnet 5.5', /^Idle · /);
   });
 
-  it('counts its time open only while it runs, and shows its state line once it stops', () => {
-    const view = show(coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', 'open 2 h 40 min');
+  it('says its state and how long it has been in it, as any row does, and never how long it has been open', () => {
+    const since = { state_since: minutesAgo(6) };
+    const view = show(coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you', ...since }));
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Waiting on you · 6 min$/);
+    expect(detail()).toBeNull();
     view.unmount();
 
-    const interrupted = show(coordinator({ group: 'stopped', state: 'interrupted', line_code: 'interrupted', state_since: minutesAgo(20) }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', 'Interrupted when Cowork closed, in the middle of a step');
-    expect(screen.queryByText(/open 2 h/)).toBeNull();
+    show(coordinator({ group: 'working', state: 'working', line_code: 'working', ...since }));
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Working · 6 min$/);
+    expect(document.querySelector('[data-session-id="coord"]')).not.toHaveTextContent(/open 2 h/);
+  });
+
+  it('says how a stopped coordinator stopped on a second line, under its state and time', () => {
+    const since = { state_since: minutesAgo(20) };
+    const interrupted = show(coordinator({ group: 'stopped', state: 'interrupted', line_code: 'interrupted', ...since }));
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · 20 min$/);
+    expect(detail()).toHaveTextContent(/^Interrupted when Cowork closed, in the middle of a step$/);
     interrupted.unmount();
 
-    const plain = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20) }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', `stopped ${clock(minutesAgo(20))}`);
-    expect(screen.queryByText(/open 2 h/)).toBeNull();
+    const plain = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', ...since }));
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · 20 min$/);
+    expect(detail()).toBeNull();
     plain.unmount();
 
-    show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', state_since: minutesAgo(20) }));
-    expect(document.querySelector('.factory-agents__standing')).toHaveTextContent(/^stopped at .+ · wrote its note$/);
+    const wrote = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', ...since }));
+    expect(detail()).toHaveTextContent(/^Stopped at .+ · wrote its note$/);
+    wrote.unmount();
+
+    /* A coordinator that has not stopped keeps its one line, whatever its state's own line says. */
+    show(coordinator({ group: 'working', state: 'starting', line_code: 'starting', ...since }));
+    expect(detail()).toBeNull();
   });
 
   it('says its records were deleted, as Delete all leaves a coordinator, in place of its time and under its details', () => {
@@ -826,47 +956,54 @@ describe("the coordinator's row", () => {
     const stopped = show(coordinator({
       group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20), records_deleted: true,
     }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', 'records deleted');
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · records deleted$/);
     expect(screen.getByText(records)).toHaveClass('text-ink-2');
-    expect(screen.queryByText(/stopped /)).toBeNull();
     stopped.unmount();
 
     const interrupted = show(coordinator({
       group: 'stopped', state: 'interrupted', line_code: 'interrupted', state_since: minutesAgo(20), records_deleted: true,
     }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', 'Interrupted when Cowork closed, in the middle of a step');
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · records deleted$/);
+    expect(detail()).toHaveTextContent('Interrupted when Cowork closed, in the middle of a step');
     expect(screen.getByText(records)).toBeVisible();
     interrupted.unmount();
 
     const working = show(coordinator({ group: 'working', state: 'working', line_code: 'working', records_deleted: true }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', 'records deleted');
-    expect(screen.queryByText(/open 2 h/)).toBeNull();
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Working · records deleted$/);
     expect(screen.getByText(records)).toBeVisible();
     working.unmount();
 
     show(coordinator({ group: 'ended', state: 'done', line_code: 'done', records_deleted: true }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', null);
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Ended · records deleted$/);
     expect(screen.getByText(records)).toBeVisible();
   });
 
-  it('shows its state by its dot, with the word for a screen reader, and draws no box, as R9-Agents-Linear-v5 does', () => {
+  it('shows its state by its dot and its word, and draws no box', () => {
     const cases: [Partial<InboxAgent>, string, string][] = [
       [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20) }, 'Stopped', 'stopped'],
       [{ group: 'ended', state: 'done', line_code: 'done' }, 'Ended', 'done'],
-      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, 'Needs you', 'needs_you'],
+      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, 'Waiting on you', 'needs_you'],
     ];
     for (const [fields, word, dot] of cases) {
       const view = show(coordinator(fields));
       const row = view.container.querySelector<HTMLElement>('[data-session-id="coord"]')!;
-      expect(row.querySelector('.factory-row__due')).toHaveTextContent(word);
-      expect(within(row).getByText(word)).toHaveClass('sr-only');
+      expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveTextContent(new RegExp(`^${word}$`));
       expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', dot);
-      /* R9-Agents-Linear-v5 draws the coordinator's row as any row: no box, whatever its state. */
+      /* The coordinator's row draws as any row: no box, whatever its state. */
       expect(row.className).not.toMatch(/border|rounded|warning|bg-/);
       view.unmount();
     }
+  });
+
+  it('puts Open at the end of its row, which has no cost column and no menu', () => {
+    show(coordinator({}));
+    const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
+    expect(within(row).getByRole('button', { name: 'Open' }).closest('.factory-agents__buttons')).toBe(row.querySelector('.factory-row__line')!.lastElementChild);
+    /* Its buttons take the cost's and the menu's columns too, so its chips end where every other row's do. */
+    expect(row.querySelector('.factory-row__line')!.lastElementChild).toHaveClass('factory-agents__buttons--end');
+    expect(row.querySelector('.factory-agents__cost, .factory-agents__menu')).toBeNull();
   });
 
   it("gives the Coordinator group bar the dot of the coordinator that most needs the user", () => {
@@ -890,7 +1027,9 @@ describe("the coordinator's row", () => {
     </ListGroup>);
     const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
     expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
-    expect(within(row).getByText('Needs you')).toHaveClass('sr-only');
+    /* The card waits on the user, so the working coordinator reads as waiting, in the warning ink. */
+    expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveTextContent(/^Waiting on you$/);
+    expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveClass('text-warning-text');
   });
 });
 

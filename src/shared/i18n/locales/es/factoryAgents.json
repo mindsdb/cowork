@@ -62,11 +62,13 @@
     "idle": "Inactivos",
     "stopped": "Detenidos",
     "ended": "Finalizados",
-    "coordinator": "Coordinador"
+    "coordinator": "Coordinador",
+    "none": "Sin elemento de trabajo",
+    "openWorkItem": "Abrir el elemento de trabajo {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Abrir la coordinación: {details}",
-    "open": "abierto {time}",
     "project": "El proyecto {name}"
   },
   "row": {
@@ -80,16 +82,21 @@
     "deleteRecords": "Eliminar registros…",
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
-    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras."
+    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
+    "signedOff": "Aprobado"
   },
   "time": {
-    "waiting": "esperando {time}",
-    "running": "en ejecución {time}",
-    "idle": "inactivo {time}",
-    "stopped": "detenido {day}",
-    "ended": "finalizado {day}",
     "noNewsSince": "sin novedades desde {day}",
     "recordsDeleted": "registros eliminados"
+  },
+  "state": {
+    "needs_you": "Esperándote",
+    "working": "Trabajando",
+    "waiting": "Esperando",
+    "idle": "Inactivo",
+    "stopped": "Detenido",
+    "ended": "Finalizado",
+    "failed": "Fallido"
   },
   "line": {
     "codexMayRetry": "Falló la solicitud al modelo, puede que Codex vuelva a intentarlo",
@@ -139,11 +146,23 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversación} other {# conversaciones}}",
     "servedBy": "atendido por {models}",
     "unpriced": "{count, plural, one {# solicitud no tiene precio} other {# solicitudes no tienen precio}}",
     "unavailable": "costo no disponible"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# intento anterior} other {# intentos anteriores}}",
+    "name": "Intento {number}",
+    "open": "Abrir",
+    "openLabel": "Abrir el intento {number} de {agent}, solo lectura",
+    "reasons": {
+      "sent_back": "Devuelto con una nota",
+      "no_handoff": "Sin traspaso",
+      "run_again": "Ejecutado de nuevo"
+    },
+    "note": "«{note}»",
+    "loadFailed": "No se pudo cargar por qué terminaron estos intentos."
   },
   "end": {
     "title": "¿Finalizar {name}?",
