@@ -848,7 +848,7 @@
     "hideError": "Fehler ausblenden",
     "checks": {
       "factory_plugin_disabled": "Die Projektfähigkeiten sind deaktiviert. {agent} startet nur mit den Fähigkeiten von Claude Code.",
-      "codexSkillsNeedRepository": "Füge diesem Projekt ein Repository hinzu",
+      "codexSkillsNeedRepository": "Fügen Sie diesem Projekt ein Repository hinzu",
       "codexSkillsNeedRepositoryBody": "{agent} benötigt ein Repository für die Codex-Fähigkeiten.",
       "codexSkillsNoRepository": "{agent} startet ohne die Projektfähigkeiten, weil dieses Projekt kein Repository hat.",
       "cli_missing": "Claude Code ist auf diesem Computer nicht installiert",

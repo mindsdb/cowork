@@ -5,8 +5,14 @@ import { GO_REFUSALS, isWorktreesFolderUnavailable, LAUNCH_FAILED_REASONS } from
 import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 
-const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
+const { openProjectSettings, openSkillsLibrary } = vi.hoisted(() => ({
+  openProjectSettings: vi.fn<(projectId: string) => void>(),
+  openSkillsLibrary: vi.fn<() => void>(),
+}));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({
+  useOpenFactoryProjectSettings: () => openProjectSettings,
+  useOpenFactorySkillsLibrary: () => openSkillsLibrary,
+}));
 
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard, refusalFailsStart } from './LaunchChecks';
@@ -283,6 +289,15 @@ describe('LaunchRefusalNote', () => {
   it.each([...GO_REFUSALS])('says why a %s go launched nothing', (go) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
+  });
+
+  it('opens the Skills library from a dependency cycle and shows the chain to fix', async () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code"
+      refusal={{ code: 'go_refused', go: 'skill_cycle', slug: 'build', chain: ['build', 'helper', 'build'] }} />);
+    const card = screen.getByRole('alert');
+    expect(card).toHaveTextContent('build → helper → build');
+    await userEvent.click(within(card).getByRole('button', { name: 'Open the Skills library' }));
+    expect(openSkillsLibrary).toHaveBeenCalledOnce();
   });
 
   /* Desktop main once read these as a service that didn't answer. */
