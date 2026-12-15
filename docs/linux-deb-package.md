@@ -122,16 +122,20 @@ never shares a runner with cloud credentials:
   `Packages` files, and `Release`, `Release.gpg` and `InRelease` last. It then
   checks through downloads.mindshub.ai that `InRelease` is this run's and
   verifies against the pinned key, that every new `by-hash` file has its hash,
-  and that every new deb has its size. Nothing is ever deleted.
+  and that every new deb has its size. Before writing anything it checks that
+  the published `InRelease` is still the one `prepare` read. Nothing is ever
+  deleted.
 
 `Release` sets `Acquire-By-Hash: yes` and lists SHA256 only, so apt fetches
 each index by its hash. A CDN copy of `Packages` or `InRelease` that is up to
 60 seconds old therefore never causes a "Hash Sum mismatch": the old and the
 new index files both stay at their own hash paths.
 
-A failed publish is safe to rerun with "Re-run failed jobs": a deb already in
-the pool with the same bytes is skipped, and the index is rebuilt with the same
-entries. A PR that changes the tools runs
+A failed publish can be retried with "Re-run failed jobs" while no later
+release has published: a deb already in the pool with the same bytes is
+skipped. Once a later release has published, `upload` refuses rather than
+roll the index back to the older release (`check-inputs.sh --base`), and
+nothing needs rerunning: users already get the newer release. A PR that changes the tools runs
 `scripts/apt-repo/test-repo.sh` in CI (`apt-repo-test.yml`).
 
 ### Signing key setup

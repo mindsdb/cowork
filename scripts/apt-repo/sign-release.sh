@@ -5,11 +5,13 @@
 # against the pinned key; on any failure neither file is written.
 set -euo pipefail
 
+# Prints the usage and exits.
 usage() {
   echo "usage: APT_SIGNING_KEY=<armored private key> sign-release.sh <out-dir> <pinned-public-key.asc>" >&2
   exit 2
 }
 
+# Prints the problem and exits non-zero.
 die() {
   printf 'sign-release: %s\n' "$*" >&2
   exit 1
@@ -52,6 +54,7 @@ secret_fpr=$(gpg --batch --with-colons --list-secret-keys | primary_fingerprints
 [ "$secret_fpr" = "$pinned_fpr" ] \
   || die "the signing key $secret_fpr is not the pinned key $pinned_fpr; nothing was signed"
 
+# Signs with the checked key only, never gpg's default choice.
 sign() {
   gpg --batch --yes --pinentry-mode loopback --digest-algo SHA512 \
     --local-user "$secret_fpr" "$@"

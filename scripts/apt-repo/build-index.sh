@@ -13,6 +13,7 @@ readonly SUITE=stable
 readonly COMPONENT=main
 readonly ARCHES=(amd64 arm64)
 
+# Prints the usage and exits.
 usage() {
   cat >&2 <<'EOF'
 usage: build-index.sh <current-dists-dir | --first> <out-dir> <deb>...
@@ -28,6 +29,7 @@ EOF
   exit 2
 }
 
+# Prints the problem and exits non-zero.
 die() {
   printf 'build-index: %s\n' "$*" >&2
   exit 1

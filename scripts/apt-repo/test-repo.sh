@@ -184,8 +184,12 @@ ok "check-inputs accepts a real pair of URLs and debs"
 expect_fail "empty URL refused" bash "$TOOLS/check-inputs.sh" --urls "" "$good_arm64"
 expect_fail "URL outside the prefix refused" bash "$TOOLS/check-inputs.sh" --urls \
   "https://example.com/mindshub-cowork/linux-amd64/x.deb" "$good_arm64"
-expect_fail "alias URL refused" bash "$TOOLS/check-inputs.sh" --urls \
+expect_fail "directory URL refused" bash "$TOOLS/check-inputs.sh" --urls \
   "https://downloads.mindshub.ai/mindshub-cowork/linux-amd64/" "$good_arm64"
+expect_fail "latest alias URL refused" bash "$TOOLS/check-inputs.sh" --urls \
+  "https://downloads.mindshub.ai/mindshub-cowork/linux-amd64/mindshub-cowork-latest.deb" "$good_arm64"
+expect_fail "preview build URL refused" bash "$TOOLS/check-inputs.sh" --urls \
+  "https://downloads.mindshub.ai/mindshub-cowork/linux-amd64/mindshub-cowork-$V1-preview-abc1234-amd64.deb" "$good_arm64"
 expect_fail "arm64 URL in the amd64 slot refused" bash "$TOOLS/check-inputs.sh" --urls "$good_arm64" "$good_arm64"
 expect_fail "two debs of one arch refused" bash "$TOOLS/check-inputs.sh" --debs "$W/v1/amd64.deb" "$W/v1/amd64.deb"
 expect_fail "two Versions refused" bash "$TOOLS/check-inputs.sh" --debs "$W/mixed/amd64.deb" "$W/mixed/arm64.deb"
@@ -280,6 +284,21 @@ if grep -E '"GET /mindshub-cowork/apt/dists/stable/main/binary-[a-z0-9]*/Package
   fail "apt fell back to a plain Packages path, which a stale CDN copy can break"
 fi
 ok "a stale cache of either side never breaks apt update, and apt reads the index by hash only"
+
+# --- a rerun of an older run must not roll the published index back ----------
+
+base1=$(sha256sum "$W/served1/InRelease" | awk '{print $1}')
+sign_with good "$W/rerun" >/dev/null
+expect_fail "a stale rerun built on the previous index is refused" \
+  bash "$TOOLS/check-inputs.sh" --base "$base1" "$W/rerun/dists/stable/InRelease" "$REPO/dists/stable/InRelease"
+expect_fail "a stale rerun of the first publish is refused" \
+  bash "$TOOLS/check-inputs.sh" --base none "$W/out1/dists/stable/InRelease" "$REPO/dists/stable/InRelease"
+expect_fail "a vanished index is refused" \
+  bash "$TOOLS/check-inputs.sh" --base "$base1" "$W/out2/dists/stable/InRelease" none
+bash "$TOOLS/check-inputs.sh" --base "$base1" "$W/out2/dists/stable/InRelease" "$W/served1/InRelease" >/dev/null
+bash "$TOOLS/check-inputs.sh" --base "$base1" "$W/out2/dists/stable/InRelease" "$REPO/dists/stable/InRelease" >/dev/null
+bash "$TOOLS/check-inputs.sh" --base none "$W/out1/dists/stable/InRelease" none >/dev/null
+ok "the upload goes on over the index it built on, over its own, and on a first publish"
 
 apt_update_clean "second publish"
 apt-get upgrade -y -qq >/dev/null
