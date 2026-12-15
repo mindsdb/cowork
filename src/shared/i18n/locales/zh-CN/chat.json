@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "连接器",
       "image": "图片",
+      "imageRef": "图片 {n}",
       "file": "文件",
       "queued": "排队中",
       "remove": "移除附件"

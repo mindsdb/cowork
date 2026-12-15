@@ -57,7 +57,6 @@ import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
 import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
-import { isPendingFileAttachment, isReferenceOnlyAttachment, resolveComposerAttachmentsForSend } from './lib/resolveComposerAttachments';
 import { localFileAttachments } from './lib/localFileAttachments';
 import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
@@ -115,6 +114,11 @@ import { getDocsEnabled } from '../lib/docsEnabled';
 import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
 import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
+import {
+  isPendingFileAttachment,
+  isReferenceOnlyAttachment,
+  resolveComposerAttachmentsForSend,
+} from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -4550,6 +4554,8 @@ function AppCore() {
     if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
     const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
+    // The composer numbers the images among these (lib/imageRefs).
+    return list;
   };
 
   // Mutes for a chat that does not exist yet (Home, Projects).
