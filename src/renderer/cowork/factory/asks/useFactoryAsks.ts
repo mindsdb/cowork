@@ -563,13 +563,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         lastSeq = frame.seq;
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          /* A text send record changes no Inbox row, and its views follow it
-             themselves. A tray send changes one only once answered: it
-             marks its work item New (`new_line` in cowork-server's
-             cowork/factory/inbox_new.py). A settled request changes only
-             costs, so it reads only while a view shows them, and at most
-             once per INBOX_USAGE_READ_MS. */
-          if (frame.kind === 'send_record.changed') return;
+          /* A text send record and a to-do's comment change no Inbox row,
+             and their views follow them themselves. A tray send changes one
+             only once answered: it marks its work item New (`new_line` in
+             cowork-server's cowork/factory/inbox_new.py). A settled request
+             changes only costs, so it reads only while a view shows them,
+             and at most once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {

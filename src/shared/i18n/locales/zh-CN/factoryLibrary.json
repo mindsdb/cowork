@@ -322,6 +322,7 @@
   },
   "descriptionEdit": {
     "shared": "你和智能体共同维护此描述",
+    "yours": "你维护此描述",
     "edit": "点击编辑",
     "done": "完成",
     "versions": "版本"

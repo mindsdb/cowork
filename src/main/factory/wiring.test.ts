@@ -110,7 +110,7 @@ describe('the factory start bridge in the preload', () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
     const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
-    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
 
     expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
     await bridge?.send(request);
@@ -498,11 +498,14 @@ describe('the hosted agent page in the renderer', () => {
 
   it("opens Start work from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
+    // A to-do's Start opens the Start view the same way.
     expect(app).toContain(`
-  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+  const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspacePanes.open({ kind: 'start', projectId });
-  });
+  };
+  usePageUpdateStart(codeSkillScopeKey, openStartTab);
+  useTodoStart(codeSkillScopeKey, openStartTab);
 `);
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
     expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"

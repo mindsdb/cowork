@@ -291,7 +291,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
             selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null} online={online}
-            onOpen={onOpen} splitMenu={splitMenu} onOpenItem={() => inbox.showItem(entry.item.id)} />)}
+            onOpen={onOpen} splitMenu={splitMenu} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
         </ul>}
       </div>;
     })}

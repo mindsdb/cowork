@@ -20,6 +20,9 @@ import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
+vi.mock('../capture/captureStore', async importOriginal => ({
+  ...await importOriginal<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
+}));
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
   authFetch: vi.fn(),
@@ -40,6 +43,7 @@ vi.mock('../../../platform/host', async importOriginal => {
 
 import { authFetch } from '../../api';
 import { changeLocale } from '../../../lib/i18n';
+import { openCapture } from '../capture/captureStore';
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
@@ -615,6 +619,44 @@ describe('the Notes tab', () => {
     expect(state.removed).toEqual(['n2']);
     expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
     expect(trayCounts().notes).toBe(2);
+  });
+
+  it('makes a to-do from a row with its passage, its note and its shown line, and keeps the row in the tray', async () => {
+    const state = sidecar({ notes: [RUNS, PART] });
+    await show();
+    const panel = await openTray();
+    const rows = panel.getAllByRole('listitem');
+    const make = within(rows[0]).getByRole('button', { name: 'Make a to-do from note 1' });
+    expect(make).toHaveTextContent('Make a to-do');
+    expect(make.nextElementSibling).toBe(within(rows[0]).getByRole('button', { name: 'Remove note 1' }));
+    fireEvent.click(make);
+    expect(openCapture).toHaveBeenCalledExactlyOnceWith({
+      quote: 'runs passed', note: 'Is this only on staging?', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
+    });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Make a to-do from note 2' }));
+    expect(openCapture).toHaveBeenLastCalledWith({
+      quote: 'Part b', note: null, origin: { page_id: 'pg', session_id: null, url: null, line: 5 },
+    });
+    await settle();
+    expect(state.removed).toEqual([]);
+    expect(panel.getByText('2 notes on this page')).toBeInTheDocument();
+    expect(panel.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('makes a to-do from the whole of a long passage the reader finds, and marks the cut in a held one', async () => {
+    const long = note('n4', anchor('17 of 20', 3, { end_quote: 'login response' }));
+    const held = note('n5', anchor('Nothing here', 3, { end_quote: 'matches any more', prefix: 'Login flake 17 of 20 runs passed' }));
+    sidecar({ notes: [long, held] });
+    await show();
+    const panel = await openTray();
+    const rows = panel.getAllByRole('listitem');
+    expect(within(rows[0]).getByText('17 of 20…login response').tagName).toBe('STRONG');
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Make a to-do from note 1' }));
+    expect(openCapture).toHaveBeenLastCalledWith(expect.objectContaining({
+      quote: '17 of 20 runs passed. Every failure follows a login response',
+    }));
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Make a to-do from note 2' }));
+    expect(openCapture).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'Nothing here […] matches any more' }));
   });
 
   it('keeps the notes it last loaded while Cowork reconnects, and Send and Cmd+Enter wait', async () => {
@@ -4145,7 +4187,7 @@ describe('a queued send in the Sent tab', () => {
     expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
     expect(row()).toHaveTextContent(/^To Build· 2 notes1 min ago/);
-    expect(within(row()).getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
+    expect(within(row()).getByText('Queued: waits for your answer in Build')).toBeInTheDocument();
     expect(buttons(row())).toEqual(['Send now', 'Edit', 'Remove']);
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow).toBeDisabled();
@@ -4154,9 +4196,9 @@ describe('a queued send in the Sent tab', () => {
   });
 
   it.each([
-    ['no_input_state', 'Waits until Build can take text.', ['Send now', 'Edit', 'Remove'], true],
-    ['stopped', 'Waits until Build resumes.', ['Send now', 'Edit', 'Remove'], false],
-    ['writer_paused', 'Waits while Factory pauses Build.', ['Send now', 'Edit', 'Remove'], false],
+    ['no_input_state', 'waits until Build can take text', ['Send now', 'Edit', 'Remove'], true],
+    ['stopped', 'waits until Build resumes', ['Send now', 'Edit', 'Remove'], false],
+    ['writer_paused', 'waits while Factory pauses Build', ['Send now', 'Edit', 'Remove'], false],
     ['unsent_text', 'Build may have your unsent text or an open menu: Send anyway, or Copy as Markdown.',
       ['Send anyway', 'Copy as Markdown', 'Edit', 'Remove'], null],
     ['input_not_clear', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.',
@@ -4176,7 +4218,7 @@ describe('a queued send in the Sent tab', () => {
       + 'takes input: Cowork’s hooks don’t reach it. Restart Build once that’s fixed, or Send now.'],
     ['a sidecar restart', snapshot('working', 'none', 'claude_code', 'sidecar_restarted'),
       'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
-    ['full watch', snapshot('working', 'full', 'claude_code', 'no_hooks'), 'Waits until Build can take text.'],
+    ['full watch', snapshot('working', 'full', 'claude_code', 'no_hooks'), 'waits until Build can take text'],
   ] as const)('says why a no_input_state send waits, with %s', async (_label, inbox, line) => {
     const { row } = await sentWith('no_input_state', {}, undefined, inbox);
     expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
@@ -4212,7 +4254,7 @@ describe('a queued send in the Sent tab', () => {
     view.again({ changed: 1 });
     await settle();
     expect(state.reads.sends).toBeGreaterThan(1);
-    expect(within(row()).getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
+    expect(within(row()).getByText('Queued: waits for your answer in Build')).toBeInTheDocument();
     expect(within(row()).queryByText('Sending…')).toBeNull();
     expect(within(row()).getByRole('textbox', { name: 'Words of note 1' })).toHaveValue('Is this only on staging?');
     expect(within(row()).getByRole('textbox', { name: 'Words of note 2' })).toHaveValue('Check part b');
@@ -4386,7 +4428,7 @@ describe('a queued send in the Sent tab', () => {
     ['switched_accounts', 'Cowork switched accounts before this was sent.'],
   ] as const)('says why the notes came back when desktop main gave the queued send back with %s', async (reason, words) => {
     const { state, queue, panel, view } = await sentWith('needs_you');
-    expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
+    expect(panel.getByText('Queued: waits for your answer in Build')).toBeInTheDocument();
     const at = new Date().toISOString();
     state.notes = [RUNS, PART];
     state.returned = { send_id: 's1', agent_name: 'build-1', reason, returned_at: at, note_count: 1 };
@@ -4426,7 +4468,7 @@ describe('a queued send in the Sent tab', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     await settle();
     expect(state.sends).toHaveLength(1);
-    expect(panel.getByText('Queued: Waits until Build resumes.')).toBeInTheDocument();
+    expect(panel.getByText('Queued: waits until Build resumes')).toBeInTheDocument();
     expect(buttons(sentList().getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
   });
 
@@ -4444,7 +4486,7 @@ describe('a queued send in the Sent tab', () => {
     await settle();
     expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
     expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus();
-    expect(panel.getByText('Queued: Waits for your answer in Build.')).toBeInTheDocument();
+    expect(panel.getByText('Queued: waits for your answer in Build')).toBeInTheDocument();
   });
 
   it('moves the notes and focus under Sent when the sidecar flags a send whose terminal went away', async () => {
@@ -4533,11 +4575,23 @@ describe('a send that stalled after it left the tray', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(trayRetry).toHaveBeenCalledTimes(1);
-    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3 });
+    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3, notes: [] });
     const row = rowOf(panel, 's1');
     expect(row).toHaveTextContent('Typed into Build');
     expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
     expect(panel.queryByRole('alert')).toBeNull();
+  });
+
+  it('retries with each passage where the reader finds it on a version saved since the send', async () => {
+    /* The send carried "Part b" from version 2's line 3; the reader shows version 3, where it sits on line 5. */
+    const passage = { note_id: 'n2', number: 1, resolved_version: 2, line: 3, anchor: anchor('Part b', 3, { version: 2 }) };
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent', note_count: 1, passages: [passage] })] });
+    trayRetry.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+    fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
+    await settle();
+    expect(trayRetry).toHaveBeenCalledWith({
+      sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 1, notes: [{ note_id: 'n2', resolved_version: 3, line: 5 }],
+    });
   });
 
   it('shows the refusal of a send that can’t go again, with no Retry after it', async () => {

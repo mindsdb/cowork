@@ -6,7 +6,7 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
+  agentPageAsks, buildEntries, canMoveWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
@@ -918,4 +918,21 @@ it.each(['done', 'dropped'] as const)('keeps a %s item and new asks visible thro
   expect(pillRows([ended], 'open')).toEqual([]);
   expect(sideBarGroups([ended]).in_progress).toEqual([]);
   expect(pillRows([ended], state)).toEqual([ended]);
+});
+
+describe('canMoveWorkItem', () => {
+  it.each([
+    ['work_item', 'draft', false, true],
+    ['work_item', 'in_progress', true, true],
+    ['work_item', 'done', false, false],
+    ['work_item', 'dropped', false, false],
+    ['work_item', 'combined', false, false],
+    ['todo', 'draft', true, true],
+    ['todo', 'done', false, false],
+    ['todo', 'dropped', false, false],
+  ] as const)('lets a %s in %s close (%s) and drop (%s)', (item_type, state, done, drop) => {
+    const item = workItem(30, { item_type, state });
+    expect(canMoveWorkItem(item, 'done')).toBe(done);
+    expect(canMoveWorkItem(item, 'drop')).toBe(drop);
+  });
 });

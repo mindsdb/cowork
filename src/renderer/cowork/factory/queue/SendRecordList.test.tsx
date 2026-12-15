@@ -173,10 +173,10 @@ describe('a box’s send records', () => {
     await show([record('a', 'read')], [], 'dock');
     expect(followed?.kinds).toEqual(new Set([SEND_RECORD_CHANGED]));
     vi.mocked(listSendRecords).mockResolvedValue([]);
-    followed!.onFrame({ kind: SEND_RECORD_CHANGED, sessionId: 'build-1', data: {} });
+    followed!.onFrame({ kind: SEND_RECORD_CHANGED, sessionId: 'build-1', workItemId: null, data: {} });
     await settle();
     expect(screen.getByRole('listitem')).toBeVisible();
-    followed!.onFrame({ kind: SEND_RECORD_CHANGED, sessionId: 'coord-1', data: { state: 'answered' } });
+    followed!.onFrame({ kind: SEND_RECORD_CHANGED, sessionId: 'coord-1', workItemId: null, data: { state: 'answered' } });
     await settle();
     expect(screen.queryByRole('listitem')).toBeNull();
   });

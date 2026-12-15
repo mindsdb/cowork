@@ -124,6 +124,54 @@
   flex-shrink: 0;
 }
 
+/* "Starts to-do: <title>" with ×, the to-do a Start turns into the work
+   item. It shortens with the project pill, and × drops the to-do. */
+.factory-start__todo {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.factory-start__todo-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-start__todo-drop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.factory-start__todo-drop:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.factory-start__todo-drop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .factory-start__project {
   display: contents;
 }
