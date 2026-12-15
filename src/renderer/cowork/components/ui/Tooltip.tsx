@@ -50,6 +50,8 @@ export interface TooltipProps {
   sideOffset?: number;
   // Where along its side the bubble lines up with the trigger (Base UI's default: center).
   align?: 'start' | 'center' | 'end';
+  // How far the bubble moves along its side from that line, in px.
+  alignOffset?: number;
   // Overrides the `--tooltip-delay` token for this one tooltip.
   delay?: number;
   className?: string;
@@ -83,6 +85,7 @@ export interface TooltipBubbleProps {
   side?: 'top' | 'bottom' | 'left' | 'right';
   sideOffset?: number;
   align?: 'start' | 'center' | 'end';
+  alignOffset?: number;
   className?: string;
   unstyled?: boolean;
   // The element the bubble points at, when no Trigger of its Root does.
@@ -100,6 +103,7 @@ export function TooltipBubble({
   side = 'bottom',
   sideOffset = 8,
   align,
+  alignOffset,
   className,
   unstyled,
   anchor,
@@ -108,7 +112,7 @@ export function TooltipBubble({
 }: TooltipBubbleProps) {
   return (
     <BaseTooltip.Portal>
-      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} align={align} style={{ zIndex: 2000 }}>
+      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} style={{ zIndex: 2000 }}>
         <BaseTooltip.Popup
           className={className}
           style={unstyled ? undefined : POPUP_STYLE}
@@ -128,6 +132,7 @@ export function Tooltip({
   side = 'bottom',
   sideOffset = 8,
   align,
+  alignOffset,
   delay,
   className,
   unstyled,
@@ -141,7 +146,7 @@ export function Tooltip({
   return (
     <BaseTooltip.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       <BaseTooltip.Trigger delay={delay ?? tokenDelay()} closeOnClick={closeOnClick} render={children} />
-      <TooltipBubble side={side} sideOffset={sideOffset} align={align} className={className} unstyled={unstyled}>
+      <TooltipBubble side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} className={className} unstyled={unstyled}>
         {content}
       </TooltipBubble>
     </BaseTooltip.Root>

@@ -572,7 +572,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           {/* A turned-off button takes no hover, so the tooltip sits on a
               wrapper around Start. It opens above Start, flush with its right
               edge, as the board draws it. */}
-          {startTip ? <Tooltip content={startTip} side="top" align="end"><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
+          {startTip ? <Tooltip content={startTip} side="top" align="end" sideOffset={START_TIP_GAP} alignOffset={START_TIP_SHIFT}><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
           {startTip && <span id={tipId} hidden>{startTip}</span>}
         </div>
       </> : <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
@@ -597,6 +597,11 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       onClick={() => { if (!start.inFlight()) onNewDraft(); }}>{t('startBox.newDraft')}</Button></div>}
   </div></RefusalRegistryContext>;
 }
+
+/* Start's tooltip as Main-TryIt-a draws it: its foot 19 px over Start's top,
+   and its right edge 19 px past Start's, 5 px past the box's. */
+const START_TIP_GAP = 18;
+const START_TIP_SHIFT = -19;
 
 function withTip(tip: ReactNode, trigger: ReactElement) {
   return tip ? <Tooltip content={tip}>{trigger}</Tooltip> : trigger;
