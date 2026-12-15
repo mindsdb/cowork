@@ -112,6 +112,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
+    {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
       {/* Codex's top line names its folder, and it has no SendMessage, so no
           messages note: other agents reach it only through the sidecar's

@@ -135,6 +135,17 @@
     "addInstructions": "Adicionar instruções"
   },
   "skillModal": {
+    "factory": {
+      "title": "Habilidades carregadas",
+      "agents": "Habilidade de cada agente",
+      "agentsHelp": "Cada agente carrega esta habilidade e a indicada ao lado do seu nome. Se a linha estiver vazia, o agente carregará sua habilidade integrada.",
+      "requires": "Carregar junto",
+      "requiresHelp": "Todo agente que carrega esta habilidade também carrega as seguintes. Separe os nomes por vírgulas.",
+      "none": "Nenhuma",
+      "invalidName": "Use até 64 letras minúsculas, dígitos ou hífens. Comece com uma letra ou um dígito.",
+      "invalidAgents": "Confira os nomes das habilidades atribuídas aos agentes.",
+      "invalidRequires": "Separe os nomes válidos por vírgulas. Cada nome deve começar com uma letra minúscula ou um dígito e conter até 64 letras minúsculas, dígitos ou hífens."
+    },
     "noEditPermission": "Você não tem permissão para editar esta habilidade compartilhada.",
     "unknownError": "erro desconhecido",
     "shareUpdateFailed": "A habilidade foi salva, mas não foi possível atualizar o compartilhamento: {reason}.",

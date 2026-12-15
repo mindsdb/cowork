@@ -6,7 +6,8 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { agentTitle } from '../agents/agentsLabels';
-import { clockTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
 
@@ -25,6 +26,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   editing: boolean; canEdit: boolean; busy: boolean; onEdit: () => void; onFinish: (value?: string) => void;
 }) {
   const { t, i18n } = useTranslation('factoryAgents');
+  const now = useNow();
   const name = agentTitle(t, target);
   const note = target.note;
   const heading = useId();
@@ -34,7 +36,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   const fields = useMemo(() => noteFields(markdown), [markdown]);
   const [values, setValues] = useState<string[]>([]);
   const start = target.replacement || target.state === 'done';
-  const time = clockTime(target.stopped_at, i18n.language);
+  const time = dayLabel(target.stopped_at, now, i18n.language);
   const title = target.state === 'interrupted' ? 'interrupted' : target.state === 'done' ? 'ended' : first ? 'coordinatorStopped' : 'stopped';
   const closeEdit = (value?: string) => {
     onFinish(value);
@@ -42,7 +44,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   };
   return <section className="resume-note__section" aria-labelledby={heading}>
     <div className="resume-note__top">
-      <h3 id={heading}>{t('resumeNote.' + title, { agent: name, time })}</h3>
+      <h3 id={heading} title={dateTitle(target.stopped_at, i18n.language)}>{t('resumeNote.' + title, { agent: name, time })}</h3>
       {note && canEdit && <button ref={editButton} type="button" className="resume-note__edit"
         aria-label={t('resumeNote.editLabel', { agent: name })} onClick={() => { setValues(fields.map(f => f.value)); onEdit(); }}>
         {t('resumeNote.edit')}
@@ -52,8 +54,8 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
       <p className="resume-note__byline" title={note.writer_kind === 'session' ? note.writer_name ?? undefined : undefined}>
         {note.writer_kind === 'external' ? t('resumeNote.outside') : note.writer_kind === 'user' ? t('resumeNote.byYou')
           : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name : note.writer_name })}
-        {' · '}<time dateTime={note.written_at} title={new Date(note.written_at).toLocaleString(i18n.language)}>
-          {clockTime(note.written_at, i18n.language)}
+        {' · '}<time dateTime={note.written_at} title={dateTitle(note.written_at, i18n.language)}>
+          {dayLabel(note.written_at, now, i18n.language)}
         </time>{' · '}{t('resumeNote.version', { version: note.version })}
       </p>
       {note.changed_since_stop && <p className="resume-note__changed">{t('resumeNote.changed')}</p>}

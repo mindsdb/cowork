@@ -43,7 +43,9 @@ import { execFile } from 'child_process';
 import { constants as fsConstants, type Stats } from 'fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, rmdir } from 'fs/promises';
 import { homedir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
+import { isLinkedWorktree } from './codex-rules';
+import { factoryAgentEnv } from './login-shell-env';
 import {
   COWORK_MCP_SERVER, pluginSkillFilePathKey, pluginSkillRefusal, type CoworkTools, type PluginSkill, type PluginSkillFile,
 } from '../../shared/factory-contract';
@@ -52,6 +54,8 @@ import { claudeConfigLocations, ConfigReader, diskConfigFiles, isObject } from '
 
 /* Where Claude Code reads a project's skills. */
 export const CLAUDE_SKILLS_FOLDER = '.claude/skills';
+const CODEX_SKILLS_FOLDER = '.agents/skills';
+const CODEX_FOLDER = /^cowork-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}-/;
 const IGNORE_ALL = '*\n';
 /* The marker's name, and `.git`, which git reads as a nested repository's
    folder or a linked worktree's gitfile, each as pluginSkillFilePathKey()
@@ -92,7 +96,7 @@ export interface SideloadDeps {
   readonly runClaude: (claudePath: string, args: readonly string[], cwd: string, env: Readonly<Record<string, string>>) => Promise<boolean>;
   /* The folder names under CLAUDE_SKILLS_FOLDER that hold a tracked file, or
      null when git can't say. */
-  readonly trackedSkillFolders: (worktree: string, env: Readonly<Record<string, string>>) => Promise<ReadonlySet<string> | null>;
+  readonly trackedSkillFolders: (worktree: string, env: Readonly<Record<string, string>>, skillsFolder?: string) => Promise<ReadonlySet<string> | null>;
   /* The main checkout of a linked worktree, or null for a main checkout. */
   readonly mainCheckoutRoot: (folder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   /* The user's .claude.json for an environment. */
@@ -114,7 +118,11 @@ export interface DeliverRequest {
   readonly env: Readonly<Record<string, string>>;
 }
 
+type CodexSkillRequest = Omit<DeliverRequest, 'claudePath'>;
+
 export interface SideloadDelivery {
+  /* True only when a session-owned Git worktree received this bundle. */
+  codexSkills(request: CodexSkillRequest): Promise<boolean>;
   /* Under the lock: copies the skills and makes sure the shared entry is
      there. `local_entry` when both are in place, else `none`, with what was
      copied removed again. */
@@ -127,7 +135,7 @@ export interface SideloadDelivery {
   reclaim(sessionId: string): Promise<void>;
   /* The agent ended: removes its skill folders, and the entry after the
      repository's last agent. */
-  end(sessionId: string): Promise<void>;
+  end(sessionId: string, recoveredCodexWorktree?: string): Promise<void>;
   /* Once per app run: removes the entries this home added that no agent
      uses, such as those a quit left for a restore that never came. `launch`
      costs a read of the login shell, so it runs only while no sweep has run
@@ -186,9 +194,9 @@ async function realFolder(path: string, make: boolean): Promise<boolean> {
   return stat.isDirectory() && !stat.isSymbolicLink();
 }
 
-async function skillsRoot(worktree: string, make: boolean): Promise<string | null> {
+async function skillsRoot(worktree: string, make: boolean, skillsFolder: string): Promise<string | null> {
   let path = worktree;
-  for (const part of CLAUDE_SKILLS_FOLDER.split('/')) {
+  for (const part of skillsFolder.split('/')) {
     path = join(path, part);
     if (!await realFolder(path, make)) return null;
   }
@@ -221,16 +229,19 @@ async function isCoworkFolder(folder: string): Promise<boolean> {
 
 /* Removes the Cowork folders under the folder's skills that `drop` picks,
    never one whose name git tracks. */
-async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>, drop: (name: string) => boolean = () => true): Promise<void> {
-  const root = await skillsRoot(worktree, false);
+async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>, drop: (name: string) => boolean = () => true,
+  skillsFolder = CLAUDE_SKILLS_FOLDER,
+): Promise<void> {
+  const root = await skillsRoot(worktree, false, skillsFolder);
   if (!root) return;
+  const owned = skillsFolder === CODEX_SKILLS_FOLDER ? CODEX_FOLDER : COWORK_FOLDER;
   for (const name of await readdir(root)) {
-    if (!COWORK_FOLDER.test(name) || tracked.has(name) || !drop(name)) continue;
+    if (!owned.test(name) || tracked.has(name) || !drop(name)) continue;
     const folder = join(root, name);
     if (await isCoworkFolder(folder)) await rm(folder, { recursive: true, force: true });
   }
   /* The folders the copy made go too, once nothing else is in them. */
-  for (const folder of [root, join(worktree, '.claude')]) {
+  for (const folder of [root, dirname(root)]) {
     try {
       await rmdir(folder);
     } catch {
@@ -256,13 +267,14 @@ function leftOutOfCopy(file: PluginSkillFile): boolean {
    finds a real folder, not a link. */
 async function copySkills(
   worktree: string, sessionId: string, skills: readonly PluginSkill[], tracked: ReadonlySet<string>,
+  skillsFolder = CLAUDE_SKILLS_FOLDER,
 ): Promise<void> {
   /* The name and paths become folders and files, so they are checked here as well as at the parse. */
   const refusal = skills.map(pluginSkillRefusal).find((found) => found !== null);
   if (refusal) throw new Error(`A plugin skill is unsafe to write: ${refusal}`);
-  const root = await skillsRoot(worktree, true);
+  const root = await skillsRoot(worktree, true, skillsFolder);
   if (!root) throw new Error('The folder\'s skills folder is not a real folder');
-  const prefix = skillFolderPrefix(sessionId);
+  const prefix = skillsFolder === CODEX_SKILLS_FOLDER ? `cowork-${sessionId}-` : skillFolderPrefix(sessionId);
   for (const skill of skills) {
     let name = prefix + skill.name;
     for (let n = 2; tracked.has(name); n++) name = `${prefix}${skill.name}-${n}`;
@@ -324,6 +336,7 @@ async function ourProjects(configFile: string, coworkMcp: string): Promise<strin
 export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
   const configFile = deps.configFile ?? ((env) => claudeConfigLocations(env, homedir()).globalConfigFile);
   const users = new Map<string, User>();
+  const codexUsers = new Map<string, CodexSkillRequest>();
   const queues = new Map<string, Promise<unknown>>();
   let swept: Promise<void> | null = null;
 
@@ -421,7 +434,36 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     return false;
   }
 
-  async function end(sessionId: string): Promise<void> {
+  async function codexSkills(request: CodexSkillRequest): Promise<boolean> {
+    const { worktree, env, sessionId, skills } = request;
+    if (!await isLinkedWorktree(worktree)) return false;
+    return queued(worktree, async () => {
+      const tracked = await deps.trackedSkillFolders(worktree, env, CODEX_SKILLS_FOLDER);
+      if (!tracked) throw new Error('Could not read the worktree’s tracked skill folders');
+      await removeSkillFolders(worktree, tracked, () => true, CODEX_SKILLS_FOLDER);
+      try {
+        if (skills.length) await copySkills(worktree, sessionId, skills, tracked, CODEX_SKILLS_FOLDER);
+        codexUsers.set(sessionId, request);
+        return true;
+      } catch (error) {
+        await removeSkillFolders(worktree, tracked, name => name.startsWith(`cowork-${sessionId}-`), CODEX_SKILLS_FOLDER);
+        throw error;
+      }
+    });
+  }
+
+  async function end(sessionId: string, recoveredCodexWorktree?: string): Promise<void> {
+    const codex = codexUsers.get(sessionId) ?? (recoveredCodexWorktree
+      ? { worktree: recoveredCodexWorktree, env: (await factoryAgentEnv()).env } : null);
+    if (codex) {
+      await queued(codex.worktree, async () => {
+        if (!await isLinkedWorktree(codex.worktree)) return;
+        const tracked = await deps.trackedSkillFolders(codex.worktree, codex.env, CODEX_SKILLS_FOLDER);
+        if (!tracked) throw new Error('Could not read the worktree’s tracked skill folders');
+        await removeSkillFolders(codex.worktree, tracked, name => name.startsWith(`cowork-${sessionId}-`), CODEX_SKILLS_FOLDER);
+      });
+      codexUsers.delete(sessionId);
+    }
     const user = users.get(sessionId);
     if (!user) return;
     users.delete(sessionId);
@@ -463,6 +505,8 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
   }
 
   async function reclaim(sessionId: string): Promise<void> {
+    const codex = codexUsers.get(sessionId);
+    if (codex) await codexSkills(codex);
     const user = users.get(sessionId);
     if (!user) return;
     let tracked: ReadonlySet<string> | null = null;
@@ -502,7 +546,7 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     await removeIfUnused(await projectOf(worktree, env), claudePath, env, coworkMcp);
   }
 
-  return { deliver, clear, reclaim, end, sweep };
+  return { deliver, clear, codexSkills, reclaim, end, sweep };
 }
 
 /* `claude <args>` in `cwd`, with stdin closed, a timeout that ends in
@@ -519,14 +563,14 @@ export function runClaude(
 }
 
 /* The first folder under CLAUDE_SKILLS_FOLDER of each tracked file there. */
-export function trackedSkillFolders(worktree: string, env: Readonly<Record<string, string>>): Promise<ReadonlySet<string> | null> {
+export function trackedSkillFolders(worktree: string, env: Readonly<Record<string, string>>, skillsFolder = CLAUDE_SKILLS_FOLDER): Promise<ReadonlySet<string> | null> {
   return new Promise((resolve) => {
-    execFile('git', ['-C', worktree, 'ls-files', '-z', '--', CLAUDE_SKILLS_FOLDER], {
+    execFile('git', ['-C', worktree, 'ls-files', '-z', '--', skillsFolder], {
       env, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8',
     }, (error, stdout) => {
       if (error) return resolve(null);
       const names = String(stdout).split('\0').filter(Boolean)
-        .map((path) => path.slice(CLAUDE_SKILLS_FOLDER.length + 1).split('/')[0]);
+        .map((path) => path.slice(skillsFolder.length + 1).split('/')[0]);
       resolve(new Set(names));
     });
   });

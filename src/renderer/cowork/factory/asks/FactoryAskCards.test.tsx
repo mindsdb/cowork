@@ -89,7 +89,7 @@ describe('Factory ask cards', () => {
     await act(async () => finish({ kind: 'body', body: { files: [{ repository: 'first', path: 'source.ts', hunks: 'stale hunk' }] } }));
     expect(screen.queryByText('stale hunk')).toBeNull();
     view.rerender(card({ ...second, harness: 'codex_engine', state: 'expired', expires_at: '2026-12-01T09:40:00Z' }));
-    expect(screen.getByText(/^Expired at /)).toBeVisible();
+    expect(screen.getByText(/^Expired /)).toBeVisible();
     expect(screen.queryByText('second hunk')).toBeNull();
     expect(screen.getByRole('article', { name: 'Start work · Question' })).toBeVisible();
     expect(screen.getByRole('heading', { name: second.summary })).toBeVisible();
@@ -605,7 +605,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.getByRole('heading', { name: 'Codex asked to run curl -sI https://example.com' })).toBeVisible();
     expect(screen.getByText('curl -sI https://example.com').tagName).toBe('CODE');
     const line = document.querySelector('time[datetime="' + closedAt + '"]');
-    expect(line?.textContent).toMatch(/^Expired at .+ · the engine denied it on its own$/);
+    expect(line?.textContent).toMatch(/^Expired .+ · the engine denied it on its own$/);
     expect(screen.queryByText(/When time runs out/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
@@ -614,7 +614,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(document.querySelector('time[datetime="' + expired.expires_at + '"]')?.textContent).toMatch(/denied it on its own$/);
     view.rerender(cards([{ ...engineQuestion, state: 'expired', closed_at: closedAt }]));
     expect(screen.getByRole('heading', { name: 'Before I plan' })).toBeVisible();
-    expect(document.querySelector('time[datetime="' + closedAt + '"]')?.textContent).toMatch(/^Expired at /);
+    expect(document.querySelector('time[datetime="' + closedAt + '"]')?.textContent).toMatch(/^Expired /);
     expect(screen.queryByText(/denied it on its own/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'lalr' })).toBeNull();
   });
@@ -1540,7 +1540,7 @@ describe('Anton asks', () => {
     expect(within(row).getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
     /* The whole line is one translation, past tense, and names Anton. */
     const time = row.querySelector('time[datetime="' + closedAt + '"]');
-    expect(time?.textContent).toMatch(/^Expired at .+ · Anton was told no answer came$/);
+    expect(time?.textContent).toMatch(/^Expired .+ · Anton was told no answer came$/);
     expect(time?.nextElementSibling).toBeNull();
     expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
@@ -1549,7 +1549,7 @@ describe('Anton asks', () => {
     view.rerender(cards([{ ...antonApproval, state: 'expired', closed_at: closedAt }]));
     expect(screen.getByRole('heading', { name: 'Anton asked: Write config.yaml?' })).toBeVisible();
     const approvalTime = document.querySelector('time[datetime="' + closedAt + '"]');
-    expect(approvalTime?.textContent).toMatch(/^Expired at .+ · Anton went on without the change$/);
+    expect(approvalTime?.textContent).toMatch(/^Expired .+ · Anton went on without the change$/);
     expect(approvalTime?.nextElementSibling).toBeNull();
     expect(screen.getByRole('article')).not.toHaveTextContent(/engine|When time runs out/);
   });
@@ -1679,6 +1679,32 @@ describe('a History row', () => {
       else expect(dialog.getByText(/^Estimate:/)).toHaveTextContent('Estimate: ' + ask.estimate_text);
       await closeDetails();
     }
+  });
+
+  it('dates the row and its Details by the day the ask closed, with the full date and time on hover', async () => {
+    /* A Friday evening, three days after the ask closed. */
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T22:41:00Z'));
+    chip({ ...hookPlan, decision: 'plan_accepted' });
+    const full = expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 9:31\sAM$/);
+    const rowTime = screen.getByRole('listitem').querySelector('.factory-answer__time');
+    expect(rowTime).toHaveTextContent(/^Tue, Dec 1$/);
+    expect(rowTime).toHaveAttribute('title', full);
+    await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    const footerTime = screen.getByRole('dialog').querySelector('.factory-answer__footer time');
+    expect(footerTime).toHaveTextContent(/^Tue, Dec 1$/);
+    expect(footerTime).toHaveAttribute('title', full);
+  });
+
+  it('moves a row\'s "today" to the weekday once the clock passes midnight while the card stays drawn', () => {
+    /* Tuesday at 11:50 PM local time, five minutes after the ask closed. */
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 1, 23, 50));
+    chip({ ...hookPlan, decision: 'plan_accepted', closed_at: new Date(2026, 11, 1, 23, 45).toISOString() });
+    const rowTime = () => screen.getByRole('listitem').querySelector('.factory-answer__time');
+    expect(rowTime()).toHaveTextContent(/^today, 11:45\sPM$/);
+    act(() => { vi.advanceTimersByTime(15 * 60_000); });
+    expect(rowTime()).toHaveTextContent(/^Tue, Dec 1$/);
   });
 
   it("names a Claude Code agent's own question by its text, or its count, never the tool", () => {

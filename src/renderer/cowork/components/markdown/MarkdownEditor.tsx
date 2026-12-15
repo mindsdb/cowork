@@ -103,6 +103,18 @@ export interface MarkdownEditorProps {
      a paste handler of the caller's, which takes a paste before the editor's
      own handler only at a higher precedence. Read with initialText. */
   extensions?: readonly Extension[];
+  /* Called with the lines the reading band spans, as the user reads: once
+     the document opens, as the editor scrolls, and after the text, the
+     document's height or the editor's size changes, at most once a frame. */
+  onReadingBand?: (band: ReadingBand) => void;
+}
+
+/* The lines the editor's reading band spans, counted from 1: the top 30% of
+   its view, as Read's outline reads the top 30% of its pane. `top` is the
+   line at the view's top edge, and `end` the line at the band's lower edge. */
+export interface ReadingBand {
+  top: number;
+  end: number;
 }
 
 export interface ReplaceTextOptions {
@@ -119,6 +131,10 @@ export interface MarkdownEditorHandle {
      as initialText does: the editor splits lines on the separator only, so a
      stray line break stays inside its line. */
   replaceText(text: string, options?: ReplaceTextOptions): void;
+  /* Puts the caret at the start of line `line`, counted from 1 on the
+     separator, scrolls that line to the top of the editor's view, as
+     initialLine does, and focuses the editor. */
+  revealLine(line: number): void;
   focus(): void;
 }
 
@@ -144,6 +160,29 @@ const toolbarPanel = /*@__PURE__*/ new Compartment();
 function lineStart(doc: Text, number: number): number {
   const clamped = Number.isFinite(number) ? Math.min(Math.max(1, Math.trunc(number)), doc.lines) : 1;
   return doc.line(clamped).from;
+}
+
+/* Puts the caret at the start of line `number`, as lineStart() takes it,
+   and scrolls that line to the top of the view once the view measures. */
+function caretToLine(view: EditorView, number: number) {
+  const anchor = lineStart(view.state.doc, number);
+  view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'start' }) });
+}
+
+/* How far down the editor's view the reading band reaches. */
+const READING_BAND_SHARE = 0.3;
+
+/* The lines at the view's top edge and at the reading band's lower edge.
+   lineBlockAtHeight() takes a height from the document's top. documentTop,
+   the document's top on screen, moves up as the scroll area's scrollTop
+   grows, so the view's top edge sits at the scroll area's top less
+   documentTop. A height above the document or past its end reads as its
+   first or last line. */
+function readingBand(view: EditorView): ReadingBand {
+  const scroller = view.scrollDOM;
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop - view.documentTop;
+  const lineAt = (height: number) => view.state.doc.lineAt(view.lineBlockAtHeight(height).from).number;
+  return { top: lineAt(top), end: lineAt(top + scroller.clientHeight * READING_BAND_SHARE) };
 }
 
 /* Enter and Shift-Enter. The selection becomes one line break, followed by
@@ -338,6 +377,8 @@ function pasteAsMarkdown(separator: LineSeparator): Extension {
 interface EditorEvents {
   changed(text: string): void;
   save(): void;
+  /* The text, the document's height or the editor's size changed. */
+  geometryChanged(): void;
 }
 
 /* CodeMirror's phrases, and the placeholders that name characters with
@@ -390,6 +431,7 @@ function editorExtensions(
     accessibleName.of([]),
     EditorView.updateListener.of(update => {
       if (update.docChanged) events.changed(update.state.sliceDoc());
+      if (update.geometryChanged) events.geometryChanged();
     }),
     extensions,
   ];
@@ -408,7 +450,7 @@ function resetUndoHistory(view: EditorView) {
 
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
-  readOnly = false, className, extensions = [],
+  readOnly = false, className, extensions = [], onReadingBand,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -432,14 +474,25 @@ function MarkdownEditorBody({
     return element;
   });
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
-  const callbacksRef = useRef({ onChange, onSave });
+  const callbacksRef = useRef({ onChange, onSave, onReadingBand });
   useLayoutEffect(() => {
-    callbacksRef.current = { onChange, onSave };
+    callbacksRef.current = { onChange, onSave, onReadingBand };
   });
 
   useEffect(() => {
     const parent = parentRef.current;
     if (!parent) return;
+    /* The reading band goes out in the next frame, once the view has laid
+       out what changed, and a frame that many scroll events or changes ask
+       for reports once. */
+    let frame = 0;
+    const reportReadingBand = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        callbacksRef.current.onReadingBand?.(readingBand(view));
+      });
+    };
     const view = new EditorView({
       parent,
       state: EditorState.create({
@@ -447,16 +500,18 @@ function MarkdownEditorBody({
         extensions: editorExtensions(opened.separator, opened.phrases, {
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
+          geometryChanged: reportReadingBand,
         }, opened.extensions),
       }),
     });
     viewRef.current = view;
-    if (opened.initialLine !== undefined) {
-      const anchor = lineStart(view.state.doc, opened.initialLine);
-      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'start' }) });
-    }
+    if (opened.initialLine !== undefined) caretToLine(view, opened.initialLine);
     if (opened.focusOnOpen) view.focus();
+    view.scrollDOM.addEventListener('scroll', reportReadingBand, { passive: true });
+    reportReadingBand();
     return () => {
+      cancelAnimationFrame(frame);
+      view.scrollDOM.removeEventListener('scroll', reportReadingBand);
       detachedTextRef.current = view.state.sliceDoc();
       viewRef.current = null;
       view.destroy();
@@ -510,6 +565,12 @@ function MarkdownEditorBody({
         annotations: isolateHistory.of('full'),
       });
       if (options?.resetHistory) resetUndoHistory(view);
+    },
+    revealLine: (line: number) => {
+      const view = viewRef.current;
+      if (!view) return;
+      caretToLine(view, line);
+      view.focus();
     },
     focus: () => viewRef.current?.focus(),
   }), []);

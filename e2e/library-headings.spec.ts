@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { contrastRatio } from '../src/renderer/lib/customTheme';
 
 function currentEntry(pane: Locator) {
@@ -164,43 +164,52 @@ function opacity(locator: Locator) {
   return locator.evaluate(element => Number(getComputedStyle(element.closest('[data-passage-controls]')!).opacity));
 }
 
+/* The page's widths. The failure lines take no room while they hold none,
+   so this puts one line in them to measure. */
+async function measureColumns(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
+    const lines = document.querySelector('.library-page-lines')!;
+    if (!lines.childElementCount) lines.append(Object.assign(document.createElement('p'), { textContent: 'Mark unread failed.' }));
+    const line = lines.getBoundingClientRect();
+    const style = getComputedStyle(document.querySelector('.library-contents')!);
+    return {
+      main: box('.library-page__col')!, column: box('.library-reader-column')!, rail: box('.library-contents')!,
+      panel: box('.library-panel'), viewport: document.documentElement.clientWidth,
+      title: box('.library-page-title__name')!.left, pill: box('[role="tab"]')!.left,
+      text: box('.library-reader-column [data-line]')!.left,
+      lines: { left: line.left, width: line.width },
+      rule: style.borderInlineStartColor, padding: style.padding,
+    };
+  });
+}
+
 test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('sets the title, the pills and the text on the 22 px edge, in a 560 px column beside a 160 px contents list and the 360 px panel, and 640 px without the panel', async ({ page }) => {
+  test('sets the title, the pills and the text on the 22 px edge, and the text takes the main column up to the 40 px gutter before the contents list, with Details open and closed', async ({ page }) => {
     await page.goto('/?long-request&dark');
-    const measure = () => page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
-      const style = getComputedStyle(document.querySelector('.library-contents')!);
-      return {
-        main: box('.library-page__col')!, column: box('.library-reader-column')!, rail: box('.library-contents')!,
-        panel: box('.library-panel'), viewport: document.documentElement.clientWidth,
-        title: box('.library-page-title__name')!.left, pill: box('[role="tab"]')!.left,
-        text: box('.library-reader-column [data-line]')!.left,
-        rule: style.borderInlineStartColor, padding: style.padding,
-      };
-    });
-    const open = await measure();
+    const open = await measureColumns(page);
     for (const left of [open.column.left, open.title, open.pill, open.text]) expect(left - open.main.left).toBe(22);
-    expect(open.column.width).toBe(560);
-    expect(open.rail.width).toBe(160);
+    expect(open.main.width).toBe(1080);
+    expect(open.rail.width).toBe(230);
+    expect(open.column.width).toBe(1080 - 22 - 40 - 230);
     expect(open.rail.right).toBe(open.panel!.left);
     expect(open.panel!.width).toBe(360);
     expect(open.panel!.right).toBe(open.viewport);
     expect(open.rule).toBe('rgb(30, 42, 68)');
-    expect(open.padding).toBe('22px 12px');
+    expect(open.padding).toBe('22px 16px');
 
-    await page.getByRole('button', { name: 'Right panel' }).click();
-    const closed = await measure();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    const closed = await measureColumns(page);
     expect(closed.panel).toBeNull();
     expect(closed.column.left - closed.main.left).toBe(22);
     expect(closed.text - closed.main.left).toBe(22);
-    expect(closed.column.width).toBe(640);
     expect(closed.rail.width).toBe(230);
+    expect(closed.column.width).toBe(1440 - 22 - 40 - 230);
     expect(closed.rail.right).toBe(closed.viewport);
     expect(closed.padding).toBe('22px 16px');
   });
-
   test('draws the page kind in the board\'s outlined chip after the title, in the title row, and no byline', async ({ page }) => {
     await page.goto('/?board');
     const chip = page.locator('.library-page-title .factory-kind-chip');
@@ -317,11 +326,14 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
       const s = getComputedStyle(button);
       return {
         width: block.width, column: column.width, offset: button.getBoundingClientRect().left - column.right,
+        end: button.getBoundingClientRect().right - column.right,
         look: { height: button.getBoundingClientRect().height, border: `${s.borderTopWidth} ${s.borderTopColor}`, color: s.color, size: s.fontSize },
       };
     });
     expect(gutter.width).toBe(gutter.column);
-    expect(gutter.offset).toBeCloseTo(14, 0);
+    expect(gutter.offset).toBeCloseTo(4, 0);
+    /* The label ends inside the 40 px gutter before the contents list. */
+    expect(gutter.end).toBeLessThanOrEqual(40);
     expect(gutter.look).toEqual({ height: 18, border: '1px rgb(42, 57, 87)', color: 'rgb(199, 210, 229)', size: '11px' });
 
     await heading.hover();
@@ -376,5 +388,62 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
     const lineNumber = await lineButton.getAttribute('data-copy-line');
     await lineButton.click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`\\(library:pg_checks#L${lineNumber}\\)$`));
+  });
+});
+
+/* The fixture has no side bar, so the main column is the window less the
+   360 px Details panel. These windows give the main columns that the
+   workspace's 1,440, 1,920, 2,560 and 3,840-point windows give beside the
+   side bar and Details, as R8-Reader-Wide-v2 and R8-Reader-UltraWide draw
+   them. */
+test.describe('the text column has no maximum and takes the pane, as the round F boards draw it', () => {
+  for (const { window, main, rail, text } of [
+    { window: 1440, main: 733, rail: 160, text: 511 },
+    { window: 1920, main: 1213, rail: 230, text: 921 },
+    { window: 2560, main: 1853, rail: 230, text: 1561 },
+    { window: 3840, main: 3133, rail: 230, text: 2841 },
+  ]) {
+    test(`is ${text} px beside a ${rail} px contents list in a ${main} px main column, as a ${window}-point window gives it`, async ({ page }) => {
+      await page.setViewportSize({ width: main + 360, height: 900 });
+      await page.goto('/?long-request&dark');
+      const at = await measureColumns(page);
+      expect(at.main.width).toBe(main);
+      expect(at.rail.width).toBe(rail);
+      expect(at.padding).toBe(rail === 230 ? '22px 16px' : '22px 12px');
+      expect(at.column.left - at.main.left).toBe(22);
+      expect(at.column.width).toBe(text);
+      expect(at.rail.left - at.column.right).toBe(40);
+      expect(at.rail.right).toBe(at.panel!.left);
+      expect(at.lines).toEqual({ left: at.column.left, width: text });
+    });
+  }
+
+  test('switches the contents list from 160 px to 230 px at a 1,052 px main column', async ({ page }) => {
+    await page.goto('/?long-request&dark');
+    for (const [main, rail] of [[1051, 160], [1052, 230]]) {
+      await page.setViewportSize({ width: main + 360, height: 900 });
+      const at = await measureColumns(page);
+      expect(at.main.width).toBe(main);
+      expect(at.rail.width).toBe(rail);
+      expect(at.column.width).toBe(main - 22 - 40 - rail);
+    }
+  });
+
+  test('keeps a fifth of a narrow pane for the contents list, or 160 px beside Details, and the text takes the rest', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.goto('/?long-request&dark');
+    const open = await measureColumns(page);
+    expect(open.main.width).toBe(540);
+    expect(open.rail.width).toBe(160);
+    expect(open.column.width).toBe(540 - 22 - 40 - 160);
+    expect(open.lines.width).toBe(open.column.width);
+
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    await page.setViewportSize({ width: 600, height: 900 });
+    const closed = await measureColumns(page);
+    expect(closed.main.width).toBe(600);
+    expect(closed.rail.width).toBe(126);
+    expect(closed.column.width).toBe(600 - 22 - 40 - 126);
+    expect(closed.lines.width).toBe(closed.column.width);
   });
 });

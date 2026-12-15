@@ -52,7 +52,7 @@
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
     "note": "Aggiungi una nota al testo selezionato",
-    "togglePanel": "Apri o chiudi il pannello destro",
+    "togglePanel": "Mostra o nascondi i dettagli",
     "sendTray": "Invia le note del vassoio",
     "oldestAsk": "Apri la richiesta meno recente",
     "hideSidebar": "Nascondi la barra laterale",
@@ -73,7 +73,7 @@
     "back": "Indietro",
     "forward": "Avanti",
     "closePane": "Chiudi la vista divisa",
-    "split": "Dividi a destra",
+    "split": "Vista divisa",
     "otherPane": "Apri un link nell’altro riquadro",
     "toggleTerminal": "Mostra o nascondi il terminale",
     "newTerminal": "Nuova scheda del terminale",
@@ -109,10 +109,6 @@
   },
   "inbox": "Posta in arrivo",
   "sidebar": {
-    "agentsOn": "Agenti di {title}",
-    "findings": "Risultati",
-    "findingsFrom": "Risultati di {title}",
-    "showAll": "Mostra tutto",
     "openInSplit": "Apri nella vista divisa"
   },
   "workItems": "Elementi di lavoro",
@@ -165,7 +161,8 @@
     "hours": "{count, number} h",
     "lessThanHours": "meno di {count, number} h",
     "days": "{count} g",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "oggi, {time}"
   },
   "load": {
     "loading": "Caricamento della posta in arrivo…",
@@ -191,7 +188,7 @@
     "whyText": "Cowork imposta gli interruttori di sicurezza del proprio server locale quando avvia il server, quindi un interruttore di sicurezza scritto in .env non li modifica. Cowork si è avviato normalmente. Rimuovi la riga da .env."
   },
   "restoreCard": {
-    "header": "Cowork si è chiuso in modo imprevisto. Ora della chiusura: {time}. {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
+    "header": "Cowork si è chiuso in modo imprevisto ({time}). {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
     "dismiss": "Ignora",
     "back": "Tornato",
     "backIdle": "Tornato, inattivo",
@@ -305,21 +302,6 @@
     "interrupted": "Interrotto",
     "failed": "Non riuscito",
     "done": "Completato"
-  },
-  "sideBarAgentStates": {
-    "starting": "avvio in corso",
-    "waiting_on_trust": "in attesa di attendibilità",
-    "waiting_on_approval": "in attesa di approvazione",
-    "working": "al lavoro",
-    "needs_you": "ha bisogno di te",
-    "waiting_outside": "in attesa all’esterno",
-    "limit_reached": "limite di utilizzo",
-    "idle": "inattivo",
-    "stopping": "arresto in corso",
-    "stopped": "arrestato",
-    "interrupted": "interrotto",
-    "failed": "non riuscito",
-    "done": "completato"
   },
   "partStates": {
     "proposed": "Proposta",
@@ -483,7 +465,6 @@
     },
     "findings": {
       "list": "Note dei risultati, dalla più recente",
-      "today": "oggi, {time}",
       "rowBy": "{title}, una nota dei risultati di {agent}, {date}",
       "row": "{title}, una nota dei risultati, {date}"
     },

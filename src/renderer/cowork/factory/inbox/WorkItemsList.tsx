@@ -32,7 +32,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, closedLabel, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
+import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -78,26 +78,30 @@ function measuredHours(t: Translate, hours: number): string {
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
+  /* The full date and time, on the time's hover. */
+  const title = (at: string) => dateTitle(at, i18n.language);
+  /* A reminded work item shows on All alone, and says why it left Open. */
   if (entry.remindedUntil && entry.standing !== 'done') return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
-    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
-    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
-    case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
-    case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
+    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'idle': return <PartTime kind="idle" value={day(entry.since)} title={title(entry.since)} />;
+    case 'todos': return <span className="factory-time factory-time--words" title={title(entry.since)}>{t('row.added', { day: day(entry.since) })}</span>;
     case 'done': {
       const { item_type, took_hours, first_estimate_high_hours } = entry.item;
-      const finish = day(entry.item.finished_at ?? entry.item.updated_at);
-      if (item_type === 'todo' || took_hours == null) return <PartTime kind="done" value={finish} />;
+      const finishedAt = entry.item.finished_at ?? entry.item.updated_at;
+      const finish = day(finishedAt);
+      if (item_type === 'todo' || took_hours == null) return <PartTime kind="done" value={finish} title={title(finishedAt)} />;
       const took = measuredHours(t, took_hours);
       const label = first_estimate_high_hours == null
         ? t('row.took', { took })
         : t('row.tookWithEstimate', { took, estimate: measuredHours(t, first_estimate_high_hours) });
-      return <span className="factory-time factory-work-took" title={label + ' · ' + finish}>
+      return <span className="factory-time factory-work-took" title={label + ' · ' + title(finishedAt)}>
         <Icon of={Check} size={12} className="factory-time__icon" /><span>{label}</span>
       </span>;
     }
-    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
-    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
+    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
+    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
   }
 }
 

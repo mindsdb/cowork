@@ -140,8 +140,8 @@
     "noKindName": "Kind: Start work picks",
     "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
     "offReasons": {
-      "project": "Pick a project",
-      "text": "Describe the work"
+      "project": "Pick a project to start.",
+      "text": "Describe the work to start."
     },
     "model": "Model",
     "effort": "Effort",
@@ -158,22 +158,8 @@
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
     "start": "Start",
+    "runsOn": "Runs on",
     "retry": "Try again",
-    "flows": {
-      "feature": "Three agents for a feature",
-      "small_fix": "Three agents for a small fix",
-      "debug": "Three agents for debugging",
-      "pr_review": "One agent for a PR review",
-      "pr_fix": "One agent to fix your PR",
-      "refactor": "Three agents for a refactor",
-      "tests": "Three agents for tests",
-      "docs": "Three agents for docs",
-      "dependency_update": "Three agents for a dependency update",
-      "security": "Three agents for security work",
-      "ops": "Three agents for ops work",
-      "architecture": "Three agents for architecture work",
-      "general": "Two agents for a general question"
-    },
     "newDraft": "Start another work item",
     "createFailed": "Couldn’t start this work item. Try again.",
     "answerFailed": "Couldn’t start this agent. Try again.",
@@ -330,8 +316,8 @@
     "refused": "An answer came from outside this window. Cowork refused it.",
     "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",
     "openAgent": "Open the agent",
-    "expiredAt": "Expired at {time}",
-    "engineDenied": "Expired at {time} · the engine denied it on its own",
+    "expiredAt": "Expired {time}",
+    "engineDenied": "Expired {time} · the engine denied it on its own",
     "engineAskedToRun": "Codex asked to run {command}",
     "hunksUnavailable": "No conflict hunks available.",
     "hunksIncomplete": "The conflict preview is incomplete.",
@@ -443,8 +429,8 @@
       "waitsApproval": "Anton waits {minutes, plural, one {# more min} other {# more min}}, then goes on without the change · More time adds 5 minutes",
       "moreTime": "More time",
       "moreTimeFailed": "Cowork could not add more time.",
-      "expiredQuestion": "Expired at {time} · Anton was told no answer came",
-      "expiredApproval": "Expired at {time} · Anton went on without the change"
+      "expiredQuestion": "Expired {time} · Anton was told no answer came",
+      "expiredApproval": "Expired {time} · Anton went on without the change"
     },
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
@@ -736,7 +722,7 @@
     },
     "continue": {
       "label": "Continue {agent}",
-      "head": "You signed off at {time}, and {agent} has not started its next turn.",
+      "head": "You signed off {time}, and {agent} has not started its next turn.",
       "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
       "button": "Continue",
       "failed": "Continue didn’t reach {agent}. Try again."
@@ -873,6 +859,10 @@
     "showError": "Show the error",
     "hideError": "Hide the error",
     "checks": {
+      "factory_plugin_disabled": "This project’s skills are off. {agent} starts with Claude Code’s own skills only.",
+      "codexSkillsNeedRepository": "Add a repository to this project",
+      "codexSkillsNeedRepositoryBody": "{agent} needs a repository for its Codex skills.",
+      "codexSkillsNoRepository": "{agent} starts without its project skills because this project has no repository.",
       "cli_missing": "Claude Code isn't installed on this computer",
       "cliMissingBody": "Install Claude Code, then retry. Start stays off until Cowork finds it on your shell's PATH.",
       "codex_missing": "The Codex CLI isn't installed on this computer",
@@ -978,7 +968,7 @@
     "projectSettings": "Project settings"
   },
   "workspace": {
-    "splitRight": "Split to the right",
+    "splitView": "Split view",
     "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
@@ -1008,8 +998,7 @@
     "history": "History",
     "whereYouAre": "Where you are",
     "welcome": "Welcome",
-    "welcomeTitle": "Start your first work item",
-    "welcomeLead": "Say what you want done. The factory plans it, runs agents on it, and asks you when it needs a decision."
+    "welcomeTitle": "Start your first work item"
   },
   "parts": {
     "asks": "{count, plural, one {# ask} other {# asks}}",
@@ -1077,7 +1066,7 @@
       "stop_wrap_up_waits_draft": "Wrap-up waits for your unsent text in its terminal",
       "stop_wrap_up_typed_not_sent": "Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.",
       "stop_wrap_up_waits_outside": "Writes its note and stops when its wait ends",
-      "stopped_wrote_note": "Stopped at {time} · wrote its note",
+      "stopped_wrote_note": "Stopped {time} · wrote its note",
       "stopped_no_note": "Stopped, no note"
     },
     "wrapUpCauses": {
@@ -1286,7 +1275,7 @@
     "contextFull": "When it’s stuck or its context is full",
     "waitsOnYou": "Coordinator, waits on you",
     "restartTitle": "Restart the coordinator from its note?",
-    "restartBody": "It stopped at {time} and wrote where it was. A restart starts it again from that note.",
+    "restartBody": "It stopped {time} and wrote where it was. A restart starts it again from that note.",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
@@ -1307,6 +1296,7 @@
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
     "noMessages": "No messages yet.",
+    "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
@@ -1609,8 +1599,6 @@
   "coordinatorPage": {
     "views": "Coordinator views",
     "details": "Details",
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
     "load": {
       "title": "Load",
       "headline": "{count, plural, one {# agent running} other {# agents running}}",
