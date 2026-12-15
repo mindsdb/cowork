@@ -27,6 +27,9 @@ vi.mock('./keychain-service', () => ({
   getMindsApiKey: async () => state.apiKey,
   setMindsApiKey: async (_scope: string | null, key: string) => { state.apiKey = key; },
   deleteMindsApiKey: async () => { state.apiKey = null; },
+  listPendingLogouts: async () => [],
+  addPendingLogout: async () => {},
+  removePendingLogout: async () => {},
 }));
 vi.mock('./server-process', () => ({
   getRunningSidecarOrgId: () => null,

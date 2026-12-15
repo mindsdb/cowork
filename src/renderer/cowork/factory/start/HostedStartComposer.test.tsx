@@ -546,7 +546,7 @@ describe('Refused cards under the Start box', () => {
     render(<HostedStartComposer {...props} onStart={start} />);
     await clickStart();
     const card = await screen.findByRole('alert');
-    expect(card).toHaveTextContent("RefusedStart work didn't startCowork's service didn't answer, so Start work didn't start.");
+    expect(card).toHaveTextContent("RefusedStart work didn’t startCowork's service didn't answer, so Start work didn't start.");
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     fireEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));

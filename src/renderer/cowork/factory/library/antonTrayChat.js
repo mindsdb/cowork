@@ -1,6 +1,7 @@
 import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '../../../../shared/factory-contract';
 import { authFetch, fetchSessionResult, streamMessage } from '../../api';
 import { factoryRouteUrl, FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
+import { acceptedAntonTrayTurns } from '../agent/antonTrayTurns';
 
 /** The private Factory chat can be receiving a turn with its pane closed.
  * Each conversation drains its own queue. Only a successful Send IPC reply
@@ -34,6 +35,7 @@ export function createAntonTrayQueue({ ready, readTask, submit, wait }) {
             accepted = true;
             report('typed');
             void receipt('written');
+            acceptedAntonTrayTurns.dispatchEvent(new Event(id));
           }
           submit(id, item.text, {
             trayAttemptId: item.attemptId, projectId: item.projectId, projectName: result.task.projectName, harness: 'anton',

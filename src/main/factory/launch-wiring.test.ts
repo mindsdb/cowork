@@ -851,6 +851,33 @@ describe('the launch IPC', () => {
     expect(fake.launch).toHaveBeenCalledOnce();
   });
 
+  it("passes the window's language to the launch, and refuses one that isn't text", async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale: 'pt-BR' });
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { uiLocale: 'pt-BR' });
+    for (const uiLocale of [7, null, ['pt-BR']]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it('accepts an Anton work item for its own opening and refuses crossed harnesses and work items', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const branch = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const branchApproval = { decision: 'start', opened_seq: 8, pick: { harness: 'anton', model: null, effort: null, ultracode: false } };
+    const options = { expectedOpenedSeq: 8, branch, branchApproval, antonWorkItemId: WORK_ITEM_ID };
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, options);
+    for (const bad of [{ ...options, antonWorkItemId: '00000013-0000-4000-8000-000000000013' }, { ...options, antonWorkItemId: null },
+      { ...options, engineWorkItemId: WORK_ITEM_ID }, { ...options, harness: 'codex_tab' },
+      { ...options, branchApproval: { ...branchApproval, pick: { ...branchApproval.pick, harness: 'codex_engine' } } }]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, bad)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
   it('passes a Codex tab’s checkouts to the preflight and the launch, with ~ expanded and their base refs, and refuses a malformed list', async () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);

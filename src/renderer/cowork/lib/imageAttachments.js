@@ -70,12 +70,16 @@ export async function fileToBase64(file) {
  * falls through to the textarea. `error` says why a file was left out, and
  * clears on the next change.
  */
-export function useImageAttachments({ disabled = false, max = MAX_IMAGES } = {}) {
+export function useImageAttachments({ disabled = false, max = MAX_IMAGES, onAdded = null } = {}) {
   const [images, setImages] = useState([]);
   const [error, setError] = useState('');
   const imagesRef = useRef(images);
+  // `onAdded(added, before)`: told of each batch added, with the images held
+  // before it, so a composer can put `[image n]` references in its text.
+  const onAddedRef = useRef(onAdded);
   useInsertionEffect(() => {
     imagesRef.current = images;
+    onAddedRef.current = onAdded;
   });
 
   const add = useCallback((files) => {
@@ -83,8 +87,10 @@ export function useImageAttachments({ disabled = false, max = MAX_IMAGES } = {})
     setError(refusal);
     if (!accepted.length) return;
     const added = renameClipboardImages(accepted).map(imageAttachment);
-    imagesRef.current = [...imagesRef.current, ...added];
+    const before = imagesRef.current;
+    imagesRef.current = [...before, ...added];
     setImages(imagesRef.current);
+    onAddedRef.current?.(added, before);
   }, [max]);
 
   const remove = useCallback((id) => {
