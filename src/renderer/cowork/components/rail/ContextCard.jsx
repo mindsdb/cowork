@@ -465,11 +465,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project's real state. Hidden dirs (`.anton/` body, `.git/`, etc.)
   // are filtered out, with the canonical `.anton/anton.md`
   // instructions row pinned to the top so it's always reachable.
-  const projectName = project?.name;
+  // The slug the file, Drive and Notion reads are keyed on, never shown.
+  const projectSlug = project?.name;
   const reloadFiles = useCallback(({ forceFresh = false } = {}) => {
-    if (!projectName) { setProjectFiles([]); setFilesTruncated(false); return; }
+    if (!projectSlug) { setProjectFiles([]); setFilesTruncated(false); return; }
     const ticket = filesTicket.claim();
-    listProjectFiles(projectName, { forceFresh })
+    listProjectFiles(projectSlug, { forceFresh })
       .then((data) => {
         if (!filesTicket.isCurrent(ticket)) return;
         const all = Array.isArray(data?.files) ? data.files : [];
@@ -517,7 +518,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         // never landed.
         setFilesTruncated(false);
       });
-  }, [projectName, filesTicket]);
+  }, [projectSlug, filesTicket]);
 
   const refreshOpenFileResource = useCallback((resource) => {
     if (!resource || typeof resource !== 'object') return;
@@ -553,11 +554,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project, so this does depend on `project.name` the same way
   // reloadFiles does.
   const reloadDriveFiles = useCallback(() => {
-    if (!onFetchGoogleDriveFiles || !projectName) { setDriveFiles([]); return; }
-    onFetchGoogleDriveFiles(projectName)
+    if (!onFetchGoogleDriveFiles || !projectSlug) { setDriveFiles([]); return; }
+    onFetchGoogleDriveFiles(projectSlug)
       .then((res) => setDriveFiles(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setDriveFiles([]));
-  }, [onFetchGoogleDriveFiles, projectName]);
+  }, [onFetchGoogleDriveFiles, projectSlug]);
 
   useEffect(() => {
     reloadDriveFiles();
@@ -576,11 +577,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   }, [reloadDriveFiles]);
 
   const reloadNotionPages = useCallback(() => {
-    if (!onFetchNotionPages || !projectName) { setNotionPages([]); return; }
-    onFetchNotionPages(projectName)
+    if (!onFetchNotionPages || !projectSlug) { setNotionPages([]); return; }
+    onFetchNotionPages(projectSlug)
       .then((res) => setNotionPages(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setNotionPages([]));
-  }, [onFetchNotionPages, projectName]);
+  }, [onFetchNotionPages, projectSlug]);
 
   useEffect(() => {
     reloadNotionPages();
