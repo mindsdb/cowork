@@ -11,6 +11,11 @@ vi.mock('../../../../platform/host', () => ({
   host: { getApiOrigin: () => 'http://127.0.0.1:4000' },
 }));
 vi.mock('../../../lib/inlineHtmlAssets', () => ({ inlineHtmlFromApi: vi.fn() }));
+// The image proxy is its own suite (onlineImageProxy.test.js): here it marks
+// what it was given, so a test can see the online-image pass ran last.
+vi.mock('../onlineImageProxy', () => ({
+  withOnlineImages: vi.fn(async (html) => (html.includes('https://') ? `${html}<!-- images -->` : html)),
+}));
 
 const DOC_URL = 'http://127.0.0.1:4000/api/v1/artifacts/drafts/p/a/index.html';
 const HTML = '<html><head></head><body><img src="local.png"></body></html>';
@@ -66,6 +71,13 @@ describe('inlineArtifactFrameDocument', () => {
     expect(inlineHtmlFromApi).not.toHaveBeenCalled();
   });
 
+  it('swaps in online images after inlining, and without a folder to inline from', async () => {
+    const page = '<img src="https://example.com/logo.png">';
+    inlineHtmlFromApi.mockResolvedValue(`${page}<i>inlined</i>`);
+    await expect(inlineArtifactFrameDocument(page, DOC_URL)).resolves.toBe(`${page}<i>inlined</i><!-- images -->`);
+    await expect(inlineArtifactFrameDocument(page, '')).resolves.toBe(`${page}<!-- images -->`);
+  });
+
   it('returns the document unchanged when the inliner throws', async () => {
     inlineHtmlFromApi.mockRejectedValue(new Error('boom'));
     await expect(inlineArtifactFrameDocument(HTML, DOC_URL)).resolves.toBe(HTML);
@@ -76,6 +88,15 @@ describe('useInlinedFrameDocument', () => {
   it('returns the document in the same render when nothing can be inlined', () => {
     const { result } = renderHook(() => useInlinedFrameDocument(HTML, ''));
     expect(result.current).toEqual({ content: HTML, pending: false });
+    expect(inlineHtmlFromApi).not.toHaveBeenCalled();
+  });
+
+  it('runs for online images even with nothing to inline', async () => {
+    const page = '<img src="https://example.com/logo.png">';
+    const { result } = renderHook(() => useInlinedFrameDocument(page, ''));
+    expect(result.current).toEqual({ content: null, pending: true });
+    await act(async () => {});
+    expect(result.current).toEqual({ content: `${page}<!-- images -->`, pending: false });
     expect(inlineHtmlFromApi).not.toHaveBeenCalled();
   });
 

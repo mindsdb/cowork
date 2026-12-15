@@ -4,8 +4,6 @@ import {
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
-  humanizeToken,
-  describeActivity,
   reconcileTaskMessages,
   readConvTurns,
   writeConvTurns,
@@ -65,31 +63,6 @@ describe('markActivityDone', () => {
     expect(out[0].state).toBe('done');
     expect(out[1].state).toBe('done');
     expect(out[2]).toEqual(assistant());
-  });
-});
-
-describe('humanizeToken', () => {
-  it('normalizes separators and whitespace', () => {
-    expect(humanizeToken('tool_result-name')).toBe('tool result name');
-    expect(humanizeToken('  a__b  ')).toBe('a b');
-    expect(humanizeToken(null)).toBe('');
-  });
-});
-
-describe('describeActivity', () => {
-  it('describes a tool_result with a capitalized action', () => {
-    expect(describeActivity({ type: 'tool_result', action: 'read', name: 'file_store' }))
-      .toBe('Read file store');
-  });
-  it('prefers an explicit message', () => {
-    expect(describeActivity({ message: 'Summarizing results' })).toBe('Summarizing results');
-  });
-  it('maps the reasoning phase to the thinking placeholder', () => {
-    expect(describeActivity({ phase: 'reasoning' })).toBe('Thinking...');
-  });
-  it('falls back to an agent-working line', () => {
-    expect(describeActivity({}, 'Ada')).toBe('Ada is working');
-    expect(describeActivity({ phase: 'planning' }, 'Ada')).toBe('Ada is planning');
   });
 });
 

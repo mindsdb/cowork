@@ -47,7 +47,6 @@ import { useTranslation } from '../../../lib/i18n';
 import { publicAsset } from '../../../lib/publicAsset';
 
 const FONT_BODY    = 'var(--font-body)';
-const FONT_DISPLAY = 'var(--font-display)';
 const FONT_MONO    = 'var(--font-mono)';
 
 function FormLogo({ logo, logoUrl, color, connectorId }) {
@@ -1180,57 +1179,5 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
         onClose={() => setHowToFor(null)}
       />
     </div>
-  );
-}
-
-// ── Method breadcrumb ────────────────────────────────────────────
-//
-// Compact row above the fields once a method is active. Reads as a
-// "← Back to options" navigation link with the chosen method label
-// appended as muted metadata, so picking a method doesn't feel like
-// a "confirm your choice" step — the form fields appear immediately
-// below and the back affordance is left-aligned, button-like, and
-// obvious.
-function MethodBreadcrumb({ method, onChange, busy }) {
-  const { t } = useTranslation('library');
-  return (
-    <button
-      type="button"
-      onClick={onChange}
-      disabled={busy}
-      style={{
-        display: 'flex', alignItems: 'center',
-        gap: 8,
-        padding: '6px 10px',
-        borderRadius: 7,
-        background: 'transparent',
-        border: 'none',
-        cursor: busy ? 'not-allowed' : 'pointer',
-        opacity: busy ? 0.6 : 1,
-        font: 'inherit',
-        color: 'inherit',
-        textAlign: 'left',
-        alignSelf: 'flex-start',
-        transition: 'background var(--dur-hover) ease',
-      }}
-      onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
-      onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
-    >
-      <span style={{
-        color: 'var(--accent)',
-        fontFamily: FONT_BODY, fontSize: 12.5, fontWeight: 500,
-        display: 'inline-flex', alignItems: 'center', gap: 4,
-      }}>
-        <span aria-hidden>{'←'}</span>
-        {t('dataVault.backToOptions')}
-      </span>
-      <span style={{
-        color: 'var(--ink-4)', fontFamily: FONT_BODY, fontSize: 12,
-        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        minWidth: 0,
-      }}>
-        · {method.label || method.id}
-      </span>
-    </button>
   );
 }

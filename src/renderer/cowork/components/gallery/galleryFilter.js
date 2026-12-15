@@ -86,11 +86,30 @@ export function sampleEntries(modeId, manifest) {
 }
 
 /**
+ * The use cases listed at the top of the column's first view: those with
+ * ways to start (a mode's `starts`), in Home's order, so a use case that
+ * gains starts is listed without more code. Only those, so the finished
+ * examples below stay in view. Each carries how many starts and finished
+ * examples it has. A search keeps those whose name or plain words match it.
+ */
+export function listUseCases(manifest, query = '') {
+  return TASK_MODES
+    .filter((mode) => mode.starts?.length)
+    .filter((mode) => matchesQuery({ title: nameOfUseCase(mode), badge: mode.pillLabel, mode }, query))
+    .map((mode) => ({
+      mode,
+      starts: mode.starts.length,
+      examples: (manifest?.entries ?? []).filter((entry) => entry.mode?.id === mode.id).length,
+    }));
+}
+
+/**
  * What the column lists for a query, a tab and a use case: the matching
  * examples, how many match in each category (so a tab can say it has none),
  * the categories to offer as tabs, and whether to show Start here (only on the
  * untouched All tab with no use case chosen). With a use case (`mode`), only
- * its finished examples and its sample prompts are listed.
+ * its finished examples and its sample prompts are listed. Without one, on
+ * the All tab, the use cases that have ways to start come first (`useCases`).
  */
 export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES, mode = null } = {}) {
   const samples = mode ? sampleEntries(mode, manifest) : [];
@@ -108,5 +127,6 @@ export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES,
   const startHere = !searching && !mode && category === ALL_CATEGORIES
     ? manifest.startHere.map((id) => manifest.entries.find((entry) => entry.id === id)).filter(Boolean)
     : [];
-  return { list, counts, categories, startHere, searching };
+  const useCases = !mode && category === ALL_CATEGORIES ? listUseCases(manifest, query) : [];
+  return { list, counts, categories, startHere, searching, useCases };
 }

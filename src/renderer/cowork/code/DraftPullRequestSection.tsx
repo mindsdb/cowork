@@ -20,7 +20,6 @@ import {
   type DeliveryPlanItem,
   type DeliveryRecord,
   type ProjectConnection,
-  type PullRequestCheck,
   type PullRequestFeedback,
   type PullRequestStatus,
 } from './api';

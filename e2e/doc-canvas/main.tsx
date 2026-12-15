@@ -2,10 +2,14 @@
 // so Playwright can drag a selection across blocks (happy-dom has no editing).
 // Every op batch is kept on window.docOps for the spec to read, and every
 // "Copy as Markdown" on window.docCopies; a stand-in for the server answers it.
-import React, { useState } from 'react';
+// "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
+// keeping each request on window.docAsks; window.agentWrite(id, text) stands in
+// for the agent's write landing on a block.
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
 import { applyLocal } from '../../src/renderer/cowork/components/doc/docModel';
+import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
 import '../../src/renderer/lib/i18n';
 import '../../src/renderer/cowork/styles/tailwind.css';
@@ -14,10 +18,16 @@ import '../../src/renderer/cowork/components/doc/doc.css';
 import '../../src/renderer/cowork/components/doc/docPane.css';
 
 declare global {
-  interface Window { docOps: unknown[][]; docCopies: { tab: string; blocks: unknown[]; wrote: boolean }[] }
+  interface Window {
+    docOps: unknown[][];
+    docCopies: { tab: string; blocks: unknown[]; wrote: boolean }[];
+    docAsks: { blockIds: string[]; request: string }[];
+    agentWrite: (id: string, text: string) => void;
+  }
 }
 window.docOps = [];
 window.docCopies = [];
+window.docAsks = [];
 
 type Sent = { type: string; text?: string };
 /** The server's clipboard route, roughly: each block's text, or its type for one without. Kept once written. */
@@ -52,15 +62,27 @@ const initial = {
 
 function Live() {
   const [doc, setDoc] = useState(initial);
+  const locked = useLockedBlocks(initial.id);
   const apply = (ops: unknown[], opts: unknown) => {
     window.docOps.push(ops);
     setDoc((d) => applyLocal(d, ops, opts) || d);
     return Promise.resolve(null);
   };
+  const askAgent = (ask: { blockIds: string[]; request: string }) => {
+    window.docAsks.push(ask);
+    lockBlocks(initial.id, ask.blockIds);
+  };
+  useEffect(() => {
+    window.agentWrite = (id, text) => {
+      setDoc((d) => applyLocal(d, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || d);
+      releaseWritten(initial.id, { [id]: Date.now() });
+    };
+  }, []);
   return (
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
       <div className="doc-scroll">
-        <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} />
+        <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
+          locked={locked} />
       </div>
     </div>
   );

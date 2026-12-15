@@ -108,10 +108,10 @@ export async function resolveBootTarget(
 ): Promise<BootDecision> {
   // Unknown until /health answers. Reported as null rather than false so the
   // caller can tell "standalone" apart from "could not find out".
-  let orgMode: boolean | null = null;
-  let liveApps = false;
-  let draftLinks = false;
-  let artifactWebsites = false;
+  let orgMode: boolean | null;
+  let liveApps: boolean;
+  let draftLinks: boolean;
+  let artifactWebsites: boolean;
   let docsEnabled: boolean | undefined;
   try {
     // readSettings() and checkConfigured() are independent, so run them

@@ -39,5 +39,3 @@ export function StatusDot({ tone = 'muted', children, className }: StatusDotProp
     </span>
   );
 }
-
-export default StatusDot;

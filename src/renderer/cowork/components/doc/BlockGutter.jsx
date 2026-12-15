@@ -1,7 +1,8 @@
 // The handles in the page margin beside a block: add a block below it, and its
 // options menu (turn into, colour, ask the agent, duplicate, move, delete),
-// whose options blockMenu decides.
-import { ArrowDown, ArrowUp, ClipboardCopy, Copy, GripVertical, Plus, Trash2 } from 'lucide-react';
+// whose options blockMenu decides. A block the agent is editing has a spinner
+// there instead (LockedGutter).
+import { ArrowDown, ArrowUp, ClipboardCopy, Copy, GripVertical, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Menu } from '../ui';
 import { BLOCK_ICONS, TONE_ICONS } from './blockIcons';
@@ -50,6 +51,17 @@ export default function BlockGutter({ label, open, onOpenChange, onAdd, items })
         trigger={<button type="button" className="doc-gutter__btn" aria-label={t('block.options', { block: label })}><Icon of={GripVertical} size={14} /></button>}
         items={items}
       />
+    </div>
+  );
+}
+
+/** In place of the handles while the agent edits the block: it takes no edits until then. */
+export function LockedGutter() {
+  const { t } = useTranslation('docs');
+  return (
+    <div className="doc-gutter doc-gutter--locked" contentEditable={false} role="status" aria-label={t('block.agentEditing')}
+      title={t('block.agentEditing')}>
+      <Icon of={LoaderCircle} size={14} className="animate-spin motion-reduce:animate-none" />
     </div>
   );
 }
