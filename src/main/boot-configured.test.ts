@@ -15,6 +15,7 @@ function probe(overrides: Partial<SidecarProbe> = {}): SidecarProbe {
   return {
     isRunning: () => true,
     isStarting: () => false,
+    isStartingOnCurrentStores: () => true,
     isOnCurrentStores: () => true,
     moveToCurrentRoot: vi.fn(async () => true),
     readHealth: vi.fn(async () => READY),
@@ -42,10 +43,19 @@ describe('probeServerReadiness', () => {
     expect(p.readHealth).not.toHaveBeenCalled();
   });
 
-  it('is unreachable, not another account, while a start is in flight', async () => {
+  it('is unreachable while a start is in flight on the current account', async () => {
+    // The running roots still name the last sidecar until the start is healthy.
     const p = probe({ isStarting: () => true, isOnCurrentStores: () => false });
     expect(await probeServerReadiness(p)).toEqual({ kind: 'unreachable' });
     expect(p.moveToCurrentRoot).not.toHaveBeenCalled();
+    expect(p.readHealth).not.toHaveBeenCalled();
+  });
+
+  it('reports another account while a start is in flight on another account', async () => {
+    const p = probe({ isStarting: () => true, isStartingOnCurrentStores: () => false });
+    expect(await probeServerReadiness(p)).toEqual({ kind: 'other-account' });
+    expect(p.moveToCurrentRoot).not.toHaveBeenCalled();
+    expect(p.readHealth).not.toHaveBeenCalled();
   });
 
   it('is unreachable when /health does not answer', async () => {
@@ -119,6 +129,17 @@ describe('decideConfigured', () => {
 
   it('does not route into the app on a credential when the sidecar is on another account', async () => {
     const i = inputs(SIGNED_IN, { kind: 'other-account' }, false, true);
+    expect(await decideConfigured(i)).toEqual({ configured: false, provider: '' });
+    expect(i.hasMindsCredential).not.toHaveBeenCalled();
+  });
+
+  it('does not route into the app on a credential while a sidecar starts on another account', async () => {
+    // Account A signed out, B signed in, a flag from an earlier sign-in is left,
+    // and A's sidecar is still coming up.
+    const i = {
+      ...inputs(SIGNED_IN, { kind: 'unreachable' }, false, true),
+      readServer: () => probeServerReadiness(probe({ isStarting: () => true, isStartingOnCurrentStores: () => false })),
+    };
     expect(await decideConfigured(i)).toEqual({ configured: false, provider: '' });
     expect(i.hasMindsCredential).not.toHaveBeenCalled();
   });

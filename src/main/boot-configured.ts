@@ -17,8 +17,9 @@ export interface ServerAnswer extends ConfiguredAnswer {
  *
  * `unreachable` covers every state where no sidecar could answer for the
  * current account yet. `other-account` is kept apart: the running sidecar
- * serves another account's root and could not be moved, so it may still be
- * serving that account's data.
+ * serves another account's root and could not be moved, or a start in flight
+ * is bringing one up on another account's root, so it may serve that
+ * account's data.
  */
 export type ServerReadiness =
   | { kind: 'answered'; answer: ServerAnswer }
@@ -28,6 +29,8 @@ export type ServerReadiness =
 export interface SidecarProbe {
   isRunning: () => boolean;
   isStarting: () => boolean;
+  /** Whether a start in flight is on the current account's roots. */
+  isStartingOnCurrentStores: () => boolean;
   isOnCurrentStores: () => boolean;
   /** `ensureSidecarOnCurrentAccountRoot`: restart onto the current root. */
   moveToCurrentRoot: () => Promise<boolean>;
@@ -38,11 +41,16 @@ export interface SidecarProbe {
 /**
  * Ask the sidecar for readiness, classifying why it could not answer.
  *
- * Inputs: the sidecar probe. Output: the readiness. Side effect: a sidecar on
- * another account's root is restarted onto the current one.
+ * Inputs: the sidecar probe. Output: the readiness. Side effect: a running
+ * sidecar on another account's root is restarted onto the current one.
  */
 export async function probeServerReadiness(probe: SidecarProbe): Promise<ServerReadiness> {
-  if (!probe.isRunning() || probe.isStarting()) return { kind: 'unreachable' };
+  // A start has no /health to read yet. One coming up on another account's
+  // root is not unreachable: the credential rule would open that account's data.
+  if (probe.isStarting()) {
+    return probe.isStartingOnCurrentStores() ? { kind: 'unreachable' } : { kind: 'other-account' };
+  }
+  if (!probe.isRunning()) return { kind: 'unreachable' };
   // Never read readiness off a sidecar serving another account's database. The
   // account is recorded at the auth choke point, long before a sign-in reaches
   // commitMindsSignIn — and some never reach it — so without this a reload in

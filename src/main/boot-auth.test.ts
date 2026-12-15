@@ -138,4 +138,21 @@ describe('runBootAuth, backend not installed', () => {
     expect(boot.answer()).toEqual({ configured: false, provider: '' });
     expect(boot.order).toEqual(['refresh started', 'refresh done', 'resolve']);
   });
+
+  it('sends an offline boot to sign-in once the refresh gives up', async () => {
+    fs.writeFileSync(envPath, 'ANTON_TERMS_CONSENT=true\nANTON_MINDS_ENABLED=true', 'utf-8');
+    const boot = signedInBoot({ status: 'transient' });
+    expect(await runBootAuth(boot.d)).toBe('not-installed');
+    await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
+    expect(boot.answer()).toEqual({ configured: false, provider: '' });
+    expect(boot.order).toEqual(['refresh started', 'refresh done', 'resolve']);
+    expect(boot.d.bootUpdateDone).toHaveBeenCalledOnce();
+  });
+
+  it('leaves .env as it is on an offline boot', async () => {
+    const keyed = 'ANTON_TERMS_CONSENT=true\nANTON_MINDS_API_KEY=old\nANTON_OPENAI_API_KEY=user-own';
+    fs.writeFileSync(envPath, keyed, 'utf-8');
+    expect(await runBootAuth(signedInBoot({ status: 'transient' }).d)).toBe('not-installed');
+    expect(fs.readFileSync(envPath, 'utf-8')).toBe(keyed);
+  });
 });
