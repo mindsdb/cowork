@@ -418,7 +418,7 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
-    const requestFields = ['declarative', 'form'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'form'] as const satisfies readonly (keyof SkillAdaptRequest)[];
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
     expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();

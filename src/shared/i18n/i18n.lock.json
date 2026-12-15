@@ -221747,6 +221747,312 @@
       "text": "149fb4a102a3"
     }
   },
+  "library:skillModal.factory.agents": {
+    "de": {
+      "from": "76fb92536b59",
+      "text": "a8eb9ca1b4fc"
+    },
+    "es": {
+      "from": "76fb92536b59",
+      "text": "e2a7ec66af57"
+    },
+    "fr": {
+      "from": "76fb92536b59",
+      "text": "c47f73d5b6a8"
+    },
+    "it": {
+      "from": "76fb92536b59",
+      "text": "9b637a860164"
+    },
+    "ja": {
+      "from": "76fb92536b59",
+      "text": "a4e9dad9b56b"
+    },
+    "ko": {
+      "from": "76fb92536b59",
+      "text": "57629ba61ce3"
+    },
+    "pt-BR": {
+      "from": "76fb92536b59",
+      "text": "6fff36b4c794"
+    },
+    "zh-CN": {
+      "from": "76fb92536b59",
+      "text": "32a46f85d940"
+    }
+  },
+  "library:skillModal.factory.agentsHelp": {
+    "de": {
+      "from": "4ef51a1bb74e",
+      "text": "740197a022f1"
+    },
+    "es": {
+      "from": "4ef51a1bb74e",
+      "text": "303dea8d2b35"
+    },
+    "fr": {
+      "from": "4ef51a1bb74e",
+      "text": "1e1bcb2bdaaf"
+    },
+    "it": {
+      "from": "4ef51a1bb74e",
+      "text": "5d896b482965"
+    },
+    "ja": {
+      "from": "4ef51a1bb74e",
+      "text": "438ce6ef6133"
+    },
+    "ko": {
+      "from": "4ef51a1bb74e",
+      "text": "15efe8a87a9f"
+    },
+    "pt-BR": {
+      "from": "4ef51a1bb74e",
+      "text": "096c3d2e7167"
+    },
+    "zh-CN": {
+      "from": "4ef51a1bb74e",
+      "text": "406f6d122bca"
+    }
+  },
+  "library:skillModal.factory.invalidAgents": {
+    "de": {
+      "from": "ee1e1d233d2e",
+      "text": "c316cabcf37d"
+    },
+    "es": {
+      "from": "ee1e1d233d2e",
+      "text": "e327293ade59"
+    },
+    "fr": {
+      "from": "ee1e1d233d2e",
+      "text": "074c61bd3e38"
+    },
+    "it": {
+      "from": "ee1e1d233d2e",
+      "text": "9d4fb36ab3f7"
+    },
+    "ja": {
+      "from": "ee1e1d233d2e",
+      "text": "b68c6dbefda0"
+    },
+    "ko": {
+      "from": "ee1e1d233d2e",
+      "text": "1a83e30fff04"
+    },
+    "pt-BR": {
+      "from": "ee1e1d233d2e",
+      "text": "17af481e60b4"
+    },
+    "zh-CN": {
+      "from": "ee1e1d233d2e",
+      "text": "3ac896166da6"
+    }
+  },
+  "library:skillModal.factory.invalidName": {
+    "de": {
+      "from": "012e5fcd565b",
+      "text": "6aec37e1bbd7"
+    },
+    "es": {
+      "from": "012e5fcd565b",
+      "text": "e3aa313e4c16"
+    },
+    "fr": {
+      "from": "012e5fcd565b",
+      "text": "fc7fb646210f"
+    },
+    "it": {
+      "from": "012e5fcd565b",
+      "text": "4d631c55b246"
+    },
+    "ja": {
+      "from": "012e5fcd565b",
+      "text": "f66fb9ee66da"
+    },
+    "ko": {
+      "from": "012e5fcd565b",
+      "text": "2b0a7fc4d3c5"
+    },
+    "pt-BR": {
+      "from": "012e5fcd565b",
+      "text": "d40daf93d576"
+    },
+    "zh-CN": {
+      "from": "012e5fcd565b",
+      "text": "1b13841175c7"
+    }
+  },
+  "library:skillModal.factory.invalidRequires": {
+    "de": {
+      "from": "59c4e37c6a1f",
+      "text": "d09792664229"
+    },
+    "es": {
+      "from": "59c4e37c6a1f",
+      "text": "772bdacba4e7"
+    },
+    "fr": {
+      "from": "59c4e37c6a1f",
+      "text": "2068a43db885"
+    },
+    "it": {
+      "from": "59c4e37c6a1f",
+      "text": "7fd70799bb43"
+    },
+    "ja": {
+      "from": "59c4e37c6a1f",
+      "text": "0b1e6a616070"
+    },
+    "ko": {
+      "from": "59c4e37c6a1f",
+      "text": "0fa22062bd47"
+    },
+    "pt-BR": {
+      "from": "59c4e37c6a1f",
+      "text": "b7392ec55716"
+    },
+    "zh-CN": {
+      "from": "59c4e37c6a1f",
+      "text": "1573f09792e9"
+    }
+  },
+  "library:skillModal.factory.none": {
+    "de": {
+      "from": "dc937b598926",
+      "text": "8a572015c49b"
+    },
+    "es": {
+      "from": "dc937b598926",
+      "text": "265a0222634a"
+    },
+    "fr": {
+      "from": "dc937b598926",
+      "text": "290106c8a56a"
+    },
+    "it": {
+      "from": "dc937b598926",
+      "text": "f56b9cfaeb27"
+    },
+    "ja": {
+      "from": "dc937b598926",
+      "text": "868310e193d1"
+    },
+    "ko": {
+      "from": "dc937b598926",
+      "text": "72ea3d64ace5"
+    },
+    "pt-BR": {
+      "from": "dc937b598926",
+      "text": "e368a5cc450f"
+    },
+    "zh-CN": {
+      "from": "dc937b598926",
+      "text": "484d55613910"
+    }
+  },
+  "library:skillModal.factory.requires": {
+    "de": {
+      "from": "eca2b40e76b5",
+      "text": "4da40ade8bf8"
+    },
+    "es": {
+      "from": "eca2b40e76b5",
+      "text": "de030fb30686"
+    },
+    "fr": {
+      "from": "eca2b40e76b5",
+      "text": "81008a0dd346"
+    },
+    "it": {
+      "from": "eca2b40e76b5",
+      "text": "02831a7de0a4"
+    },
+    "ja": {
+      "from": "eca2b40e76b5",
+      "text": "7323c01b0d83"
+    },
+    "ko": {
+      "from": "eca2b40e76b5",
+      "text": "219bfd000083"
+    },
+    "pt-BR": {
+      "from": "eca2b40e76b5",
+      "text": "ded804f5f630"
+    },
+    "zh-CN": {
+      "from": "eca2b40e76b5",
+      "text": "a6d7e5072707"
+    }
+  },
+  "library:skillModal.factory.requiresHelp": {
+    "de": {
+      "from": "2c9f44fa6e48",
+      "text": "e2f8e185a2b9"
+    },
+    "es": {
+      "from": "2c9f44fa6e48",
+      "text": "fa42e1f8716b"
+    },
+    "fr": {
+      "from": "2c9f44fa6e48",
+      "text": "225ea189df3d"
+    },
+    "it": {
+      "from": "2c9f44fa6e48",
+      "text": "ca0a7de30888"
+    },
+    "ja": {
+      "from": "2c9f44fa6e48",
+      "text": "8aa3cb82b2e1"
+    },
+    "ko": {
+      "from": "2c9f44fa6e48",
+      "text": "73d0ec627dd3"
+    },
+    "pt-BR": {
+      "from": "2c9f44fa6e48",
+      "text": "795e0316a1d3"
+    },
+    "zh-CN": {
+      "from": "2c9f44fa6e48",
+      "text": "ddbd9bcf016e"
+    }
+  },
+  "library:skillModal.factory.title": {
+    "de": {
+      "from": "aeb018162db8",
+      "text": "79d266adaf0d"
+    },
+    "es": {
+      "from": "aeb018162db8",
+      "text": "d47597f2af91"
+    },
+    "fr": {
+      "from": "aeb018162db8",
+      "text": "ef1863365efa"
+    },
+    "it": {
+      "from": "aeb018162db8",
+      "text": "0a34f7b59b4d"
+    },
+    "ja": {
+      "from": "aeb018162db8",
+      "text": "64658d161b19"
+    },
+    "ko": {
+      "from": "aeb018162db8",
+      "text": "4ee05aa7df97"
+    },
+    "pt-BR": {
+      "from": "aeb018162db8",
+      "text": "f856341c37c7"
+    },
+    "zh-CN": {
+      "from": "aeb018162db8",
+      "text": "99a86fb6821d"
+    }
+  },
   "library:skillModal.instructionsPlaceholder": {
     "de": {
       "from": "5b225fd02e3e",
