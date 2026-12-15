@@ -283,7 +283,10 @@ export function useQuickEdit(artifact, {
 
     let settling = null;
     // Chat only: nothing for the server to route, so no route or stages.
-    if (!direct && !forceRoute) {
+    // A message with images goes to the agent too (ENG-5498): the quick
+    // editor can look at an image but never put one in the page, while the
+    // agent gets them as the turn's attachments and can (add_images_to_artifact).
+    if ((!direct || images.length > 0) && !forceRoute) {
       try {
         await handOff('');
       } finally {
