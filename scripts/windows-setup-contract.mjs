@@ -10,7 +10,6 @@ import { win32 } from 'node:path';
 // and check this same list.
 export const ON_DEMAND_ROOTS = Object.freeze({
   D69B561148F01C77C54578C10926DF5B856976AD: 'GlobalSign Root CA - R3', // pypi.org, files.pythonhosted.org
-  '53A2B04BCA6BD645E6398A8EC40DD2BF77C3A290': 'GlobalSign Root R46', // pypi.org, files.pythonhosted.org, cross-signed by R3
   CABD2A79A1076A31F21D253635CB039D4329A5E8: 'ISRG Root X1', // raw.githubusercontent.com, GitHub release assets
   C5F111DA84F7DEF8E6F3F99F8F5F36FF85BAB1B1: 'ISRG Root YR', // raw.githubusercontent.com, GitHub release assets, cross-signed by X1
 });
