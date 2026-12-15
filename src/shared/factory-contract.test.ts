@@ -322,7 +322,7 @@ import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workIt
 import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
-  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
+  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
@@ -2833,9 +2833,15 @@ describe('the factory launch contract with the sidecar', () => {
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
-    suggestion: { work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test in one fixture.', coordinator_name: 'coord-auth',
-      stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<WorkItem>;
+  /* The work item as GET /api/v1/factory/state carries it: the record plus
+     the fields only SnapshotWorkItem adds, the coordinator's suggestion
+     among them. The sidecar's general WorkItem refuses those fields. */
+  const windowSnapshotWorkItem = {
+    ...windowWorkItem, changed_seq: 12,
+    suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
+      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
+  } satisfies Required<InboxWorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
@@ -2880,6 +2886,32 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
     ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
+  }, 30_000);
+
+  /* The sidecar's SnapshotWorkItem and CoordinatorSuggestion take the
+     window's snapshot work item and its suggestion with the same fields, and
+     the window's snapshot parser reads back what the sidecar serves: the
+     suggestion, and null for a work item with none. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
+    const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', suggestion: null } satisfies Required<InboxWorkItem>;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import SnapshotWorkItem',
+      'from cowork.factory.work_item_contracts import CoordinatorSuggestion',
+      'items = json.load(sys.stdin)',
+      'suggestion = items[0]["suggestion"]',
+      'CoordinatorSuggestion.model_validate(suggestion)',
+      'assert set(suggestion) == set(CoordinatorSuggestion.model_fields), (sorted(suggestion), sorted(CoordinatorSuggestion.model_fields))',
+      'for item in items:',
+      '    SnapshotWorkItem.model_validate(item)',
+      '    assert set(item) == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
+      'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
+    ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
+    const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, null],
+    ]);
   }, 30_000);
 });
 

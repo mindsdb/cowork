@@ -16,7 +16,7 @@ import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
 import { isPreparedStart, PreparedStartCard } from '../inbox/PreparedStartCard';
-import type { WorkItem } from '../workItems';
+import type { InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
   asks: FactoryAsk[];
@@ -37,9 +37,10 @@ interface WorkItemStartProps extends StartCatalog {
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
-  /* The work item, whose kind and coordinator's suggestion Start work's
-     card opens on while the coordinator prepares it (PreparedStartCard). */
-  workItem?: Pick<WorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
+  /* The work item as the Inbox snapshot carries it, whose kind and
+     coordinator's suggestion Start work's card opens on while the
+     coordinator prepares it (PreparedStartCard). */
+  workItem?: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
   /* The Inbox's stream runs, so the card's Start can go. */
   live?: boolean;
 }

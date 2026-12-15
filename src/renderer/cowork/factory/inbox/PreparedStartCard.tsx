@@ -15,7 +15,7 @@
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  WORK_KINDS, type FactoryStartPick, type WorkItemSuggestion, type WorkKind,
+  WORK_KINDS, type FactoryStartPick, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
@@ -29,7 +29,8 @@ import { startBoxPick } from '../start/firstStart';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { startEffortLevels, StartPicks, SuggestedTag, type StartCatalog } from '../start/StartPicks';
 import { useStartPrefill } from '../start/useStartPrefill';
-import { patchWorkItem, type WorkItem } from '../workItems';
+import { patchWorkItem } from '../workItems';
+import type { InboxWorkItem } from './inboxModel';
 import './prepared-start-card.css';
 
 /* Whether `ask` is the Start box's own first start of Start work, open with
@@ -56,7 +57,7 @@ interface OwnPicks {
 
 export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
-  item: Pick<WorkItem, 'id' | 'project_id' | 'work_kind'> & { suggestion?: WorkItemSuggestion | null };
+  item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
   /* The Inbox's stream runs, so an answer can go. */
   live: boolean;
   onAnswer: AnswerAsk;

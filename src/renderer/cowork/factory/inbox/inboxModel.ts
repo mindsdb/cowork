@@ -19,7 +19,7 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
@@ -217,9 +217,15 @@ export interface TodayTotals {
 }
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
-   last event that changes its Inbox entry (SnapshotWorkItem.changed_seq). */
+   last event that changes its Inbox entry (SnapshotWorkItem.changed_seq),
+   and the project's coordinator's suggestion (SnapshotWorkItem.suggestion),
+   which only the snapshot's work item carries. */
 export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
+  /* The project's coordinator's suggestion of a kind, a model and a depth,
+     or null: none stored, "Suggest each agent's picks" off, or a sidecar
+     that predates the field. */
+  suggestion?: WorkItemSuggestion | null;
 }
 
 /* A New entry as the snapshot's `unread` part carries it (UnreadEntry in the
