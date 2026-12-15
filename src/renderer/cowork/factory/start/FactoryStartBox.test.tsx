@@ -1357,6 +1357,14 @@ describe('A Start with no kind', () => {
     expect(description()).not.toHaveAttribute('aria-describedby');
   });
 
+  it("opens Start's tooltip above Start, flush with its right edge, as the board draws it", async () => {
+    render(<FactoryStartBox {...props} />);
+    await userEvent.hover(document.querySelector('.factory-start__go-tip')!);
+    const bubble = (await screen.findByText(offText, { ignore: '[role="status"], [hidden], [hidden] *' })).closest('[data-side]');
+    expect(bubble).toHaveAttribute('data-side', 'top');
+    expect(bubble).toHaveAttribute('data-align', 'end');
+  });
+
   /* The user picked the model on purpose, so a kind picked after it keeps
      it, and the source line keeps naming the picks the edit started from,
      as it does for an edit made after a kind. */

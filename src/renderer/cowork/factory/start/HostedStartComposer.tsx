@@ -570,8 +570,9 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
             {startPicks}
           </div>)}
           {/* A turned-off button takes no hover, so the tooltip sits on a
-              wrapper around Start. */}
-          {startTip ? <Tooltip content={startTip}><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
+              wrapper around Start. It opens above Start, flush with its right
+              edge, as the board draws it. */}
+          {startTip ? <Tooltip content={startTip} side="top" align="end"><span className="factory-start__go-tip">{startButton}</span></Tooltip> : startButton}
           {startTip && <span id={tipId} hidden>{startTip}</span>}
         </div>
       </> : <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
