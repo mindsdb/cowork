@@ -347,8 +347,9 @@ describe('stepText and rowLabel', () => {
     expect(stepText(t, { kind: 'step', step: 'squash_commits' })).toBe('Squash commits');
   });
 
-  it('reads Signed off for a step the work item moved past, and nothing for an agent with no step', () => {
+  it('reads Signed off for a step the work item moved past, Sent back for one it went back before, and nothing for an agent with no step', () => {
     expect(stepText(t, { kind: 'signed_off' })).toBe('Signed off');
+    expect(stepText(t, { kind: 'sent_back' })).toBe('Sent back');
     expect(stepText(t, null)).toBeNull();
   });
 

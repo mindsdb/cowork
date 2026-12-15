@@ -789,11 +789,12 @@ describe("a step's earlier attempts", () => {
     expect(screen.queryByRole('button', { name: /earlier attempt/ })).toBeNull();
   });
 
-  it('counts them on a button after the step, which names the rows it shows and says whether they show', () => {
+  it('counts them on a button after the step, which names the rows it shows once they show and says whether they show', () => {
     const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' }, attempts: attempts.slice(1) }));
     const one = screen.getByRole('button', { name: '1 earlier attempt' });
     expect(one).toHaveAttribute('aria-expanded', 'false');
-    expect(one).toHaveAttribute('aria-controls', attemptRowId('agents', 'b1'));
+    /* Closed, the rows aren't in the page, so the button names none. */
+    expect(one).not.toHaveAttribute('aria-controls');
     expect(one.closest('.factory-agents__step')).toHaveTextContent(/^Plan1 earlier attempt$/);
     view.rerender(rowOf(build, { attempts, attemptsOpen: true }));
     const two = screen.getByRole('button', { name: '2 earlier attempts' });
