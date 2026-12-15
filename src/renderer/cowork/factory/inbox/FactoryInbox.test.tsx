@@ -1756,7 +1756,7 @@ describe('Work items and the work item page', () => {
     await openStream();
     const page = await openFirstItem();
     const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
-    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve build planCtrl↵', 'Details']);
     const question = page.getByRole('group', { name: /Which parser\?$/ });
     expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
     expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();

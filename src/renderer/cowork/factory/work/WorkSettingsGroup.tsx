@@ -11,17 +11,17 @@ import { readWorkSettings, saveWorkSettings, useWorkSettings } from './workSetti
 type SettingName = keyof FactoryWorkSettings;
 
 /*
- * Settings › Factory › Work › How work runs: "Suggest each agent's picks"
- * and "Mode for new work items". Each change saves both settings at once and
- * shows what the sidecar stored. One save runs at a time, with both controls
- * off until it answers, since each save carries both settings. A sidecar
- * that predates the route shows no rows.
+ * Settings › Factory › Work › How work runs, a plain card: "Suggest each
+ * agent's picks" and "Mode for new work items". Each change saves both
+ * settings at once and shows what the sidecar stored. One save runs at a
+ * time, with both controls off until it answers, since each save carries
+ * both settings. A sidecar that predates the route shows no rows.
  */
 export function WorkSettingsGroup() {
   const { t } = useTranslation('settings');
   const { state, retry } = useWorkSettings();
   if (state.status === 'failed') {
-    return <p role="alert" className="font-body text-sm text-ink-3 m-0">
+    return <p role="alert" className="font-body text-sm text-ink-3 m-0 mb-3.5">
       {t('factoryWork.howWorkRuns.readFailed')}{' '}
       <Button type="button" variant="subtle" size="xs" onClick={retry}>{t('factoryWork.howWorkRuns.retry')}</Button>
     </p>;
@@ -71,14 +71,14 @@ function WorkSettingsRows({ stored }: { stored: FactoryWorkSettings }) {
   const saveFailed = (name: SettingName) => failed === name
     ? <span role="alert" className="text-danger">{t('factoryWork.howWorkRuns.saveFailed')}</span> : undefined;
   return <section aria-labelledby={titleId}>
-    <SettingsGroup title={<span id={titleId}>{t('factoryWork.howWorkRuns.title')}</span>}>
-      <Section title={t('factoryWork.howWorkRuns.suggestPicks.label')}
+    <SettingsGroup plain title={<span id={titleId}>{t('factoryWork.howWorkRuns.title')}</span>}>
+      <Section plain title={t('factoryWork.howWorkRuns.suggestPicks.label')}
         subtitle={<span id={suggestId}>{t('factoryWork.howWorkRuns.suggestPicks.description')}</span>}
         notice={saveFailed('suggest_picks')}>
-        <Switch checked={shown.suggest_picks} disabled={saving} onCheckedChange={next => { void change('suggest_picks', { ...shown, suggest_picks: next }); }}
+        <Switch size="sm" checked={shown.suggest_picks} disabled={saving} onCheckedChange={next => { void change('suggest_picks', { ...shown, suggest_picks: next }); }}
           aria-label={t('factoryWork.howWorkRuns.suggestPicks.label')} aria-describedby={suggestId} />
       </Section>
-      <Section title={t('factoryWork.howWorkRuns.mode.label')}
+      <Section plain title={t('factoryWork.howWorkRuns.mode.label')}
         subtitle={t('factoryWork.howWorkRuns.mode.description')}
         notice={saveFailed('new_work_item_mode')}>
         <ToggleGroup value={shown.new_work_item_mode} disabled={saving} aria-label={t('factoryWork.howWorkRuns.mode.label')}

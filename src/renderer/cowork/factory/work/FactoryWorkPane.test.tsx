@@ -274,6 +274,30 @@ describe('Settings › Factory › Work › How work runs', () => {
       + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks.')).toBeInTheDocument();
   });
 
+  it('draws R12-Work’s order, with How work runs and Your default picks as plain cards and the small switch', async () => {
+    settings(json({ suggest_picks: true, new_work_item_mode: 'manual' }));
+    const read = api.authFetch.getMockImplementation()!;
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/worktrees-folder') ? json({ folder: null, default_folder: null }) : read(url, init));
+    render(<FactoryWorkPane />);
+    await suggest();
+    await screen.findByRole('heading', { name: 'Worktrees' });
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['Work', 'Branches and agents', 'Worktrees', 'How work runs', 'Your default picks', 'New work']);
+    /* The plain card's title is the row text's 14px, not the gray group label. */
+    for (const name of ['How work runs', 'Your default picks']) {
+      const title = screen.getByRole('heading', { level: 2, name });
+      expect(title).not.toHaveClass('section-label');
+      expect(title).toHaveClass('text-[14px]', 'font-semibold', 'text-ink');
+    }
+    expect(screen.getByRole('heading', { level: 2, name: 'Branches and agents' })).toHaveClass('section-label');
+    expect(screen.getByRole('heading', { level: 2, name: 'Work' })).toHaveClass('text-[22px]', 'font-semibold');
+    const row = (await suggest()).closest('.settings-section')!;
+    expect(row).toHaveClass('settings-section--plain', 'grid-cols-[1fr_340px]', 'items-center', 'py-[13px]');
+    expect(mode('Manual').closest('.settings-section')).toHaveClass('settings-section--plain');
+    expect(await suggest()).toHaveClass('h-[18px]', 'w-[32px]');
+  });
+
   it('saves a flip of the switch with both settings and shows what the sidecar stored', async () => {
     const puts = settings(json({ suggest_picks: true, new_work_item_mode: 'auto' }));
     render(<FactoryWorkPane />);

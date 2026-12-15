@@ -387,7 +387,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=plan');
     const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
     await expect(row).toBeVisible();
-    await expect(row.getByRole('button')).toHaveText([/^Approve plan/, 'Details']);
+    await expect(row.getByRole('button')).toHaveText([/^Approve build plan/, 'Details']);
     const rowBox = await box(row);
     expect(rowBox.height).toBeLessThanOrEqual(48);
     for (const button of await row.getByRole('button').all()) {
@@ -401,7 +401,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
-    for (const name of ['Keep planning', 'Approve plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Keep planning', 'Approve build plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   });
 
   /* MarkdownContent gives a ## heading a 1.3 line, so Details sets each

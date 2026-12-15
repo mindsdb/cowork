@@ -190,7 +190,7 @@ export function FolderSettingRow({
     </div>;
   }
 
-  const resetButton = own !== null && <Button size="sm" variant="subtle" disabled={disabled || busy} onClick={() => void change(true)}>
+  const resetButton = own !== null && <Button size="sm" variant="subtle" className={buttonClassName} disabled={disabled || busy} onClick={() => void change(true)}>
     {labels.reset}
   </Button>;
   const retryButton = readFailed && !loaded && <Button size="sm" variant="subtle" onClick={retry}>{labels.retry}</Button>;
@@ -223,7 +223,7 @@ export function FolderSettingRow({
     {retryButton}
   </div>;
   const controls = loaded && <div className={'flex min-w-0 flex-col items-start ' + (page ? 'gap-2' : 'gap-1.5')}>
-    <p className={'m-0 [overflow-wrap:anywhere] ' + (page ? 'text-sm text-ink' : 'text-xs text-ink-2')}>{folderLine()}</p>
+    <p className={'m-0 [overflow-wrap:anywhere] ' + (page ? 'text-[13px] leading-5 font-medium text-ink' : 'text-xs text-ink-2')}>{folderLine()}</p>
     <div className="flex flex-wrap items-center gap-1.5">
       {changeButton}
       {resetButton}
@@ -234,8 +234,8 @@ export function FolderSettingRow({
   if (page) {
     /* A Settings page shows nothing until the first read answers, nothing
        when the sidecar has no route for the setting, and the failure alone
-       when the first read fails. */
-    if (!loaded) return readError || null;
+       when the first read fails, with the 14px a card keeps under it. */
+    if (!loaded) return readError ? <div className="mb-3.5">{readError}</div> : null;
     const section = <Section title={labels.title} subtitle={labels.detail} notice={own !== null && ownNote}>
       {controls}
     </Section>;

@@ -23,9 +23,9 @@ import type { PlanRestartOutcome, PlanRestartRequest, ResumeResult } from '../..
  *
  * The launcher calls `heldGoStarted` on every relaunch whose answer carries
  * `held_plan_go`: this start again, a Resume after a start again that
- * failed, and a restore after Cowork quit. The sidecar sends the field only
- * on the first start after a held approval, and this module types each
- * launch's line once. When the line doesn't type, the agent's page shows it
+ * failed, and a restore after Cowork quit. The sidecar sends the field on
+ * every relaunch of the plan's conversation until a prompt starts a turn in a
+ * later launch, and this module types each launch's line once. When the line doesn't type, the agent's page shows it
  * for the user to paste (`untyped`), and nothing types it again.
  */
 

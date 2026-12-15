@@ -33,7 +33,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
-   after a restart and with input that didn't type, ?case=chat the agent's
+   after a restart and with input that didn't type, ?case=plan-picks the
+   plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
+   (the second case's capture picks Medium in its effort menu), ?case=chat the agent's
    Chat from recorded session events, with a quiet stream, a Prompts rail too
    long to fit, and its composer with an unsent draft and one queued text,
    ?case=chat-states each panel of R14-AgentChat-States as a Chat of its own,
@@ -474,6 +476,36 @@ function PlanCards() {
   </main>;
 }
 
+/* R7-PlanAsk: Build's own plan with its Effort and Ultracode rows,
+   at the board's 345px card. Build runs at Xhigh with Ultracode on. The
+   first two plans suggest High with Ultracode off (the second case's capture
+   then picks Medium), the third suggests what Build runs at, and the fourth
+   is a Codex · MindsHub Build's plan, which says its effort as text. */
+const RUNS_XHIGH = { running_effort: 'xhigh', running_ultracode: true } as const;
+const codexBuildPlan = ask('codex-plan-12', {
+  kind: 'plan_review', source: 'sidecar', harness: 'codex_engine', session_id: 'build-codex-12', agent_name: 'build-12',
+  work_item_id: ITEM.id, summary: 'Retry the sync job on network errors.', plan: 'Retry the sync job on network errors.', parts: [],
+  handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, answerable_in: ['inbox'], opened_at: opened(2), opened_seq: 11,
+  storeEpoch: 1,
+});
+function PlanPicksCards() {
+  const frame = (label: string, asks: FactoryAsk[], row: AskAgentRow = buildRow) =>
+    <section key={label} data-state={label} style={{ display: 'grid', gap: 6, width: 345, alignContent: 'start' }}>
+      <p className="font-body text-xs text-ink-3 m-0">{label}</p>
+      <FactoryAskCards layout="cards" asks={asks} inAgentView agentRow={() => row} workItemTitle={() => ITEM.title}
+        onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+    </section>;
+  return <main data-shot="plan-picks" style={{ display: 'grid', gap: 24, padding: 24, width: 'max-content', alignContent: 'start' }}>
+    {frame('The plan suggests a lower effort than Build runs at', [planAsk({ ask_id: 'plan-high', opened_seq: 21, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
+    {frame('You change the effort', [planAsk({ ask_id: 'plan-medium', opened_seq: 22, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
+    {frame('The plan suggests what Build already runs at', [planAsk({ ask_id: 'plan-same', opened_seq: 23, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'xhigh', suggested_ultracode: true } })])}
+    {frame('A Codex agent’s plan: no Ultracode row', [codexBuildPlan], { ...buildRow, pick: { model: 'gpt-sol-6-1', effort: 'high' } })}
+  </main>;
+}
+
 /* Build's or Review's page, with its own plan waiting above the Terminal. */
 const planPage = planAgent ? snapshot({
   work_items: [ITEM],
@@ -496,7 +528,8 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'setup' ? (
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
+  : params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
     <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />

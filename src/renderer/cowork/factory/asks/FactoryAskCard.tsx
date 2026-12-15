@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
 import { startPath } from '../harness/harnessOptions';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
@@ -10,7 +10,7 @@ import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
-import { ActionBar, type ActionBarProps } from '../../components/ui/ActionBar';
+import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
@@ -18,7 +18,7 @@ import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer, type PlanRestart,
+  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
@@ -26,14 +26,16 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
-  askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan, type AskAgentRow,
+  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan,
+  type AskAgentRow,
 } from './askHeading';
 import {
   answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
   useKeptContent,
 } from './AskRow';
-import { PlanBox, PlanLineWait, planFirstLine, UntypedNoteAlert } from './PlanAsk';
-import { useAskDraft } from './askDrafts';
+import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
+import { useAskDraft, usePlanRowsDraft } from './askDrafts';
+import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
@@ -539,6 +541,13 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const planLine = planLive && folded;
   const planNote = planInput(note);
   const planNoteTooLong = hookPlan && planNote.tooLong;
+  /* A Claude Code writer's own plan's Effort and Ultracode rows: what a copy
+     of the card changed them to, else what the card opens them on. Every
+     copy shares them (askDrafts), so Approve plan on one sends what another
+     shows. */
+  const [rowsDraft, setRowsDraft] = usePlanRowsDraft(ask);
+  const planPicks = planLive ? ask.plan_picks : undefined;
+  const planRows = planPicks ? rowsDraft ?? openingPlanRows(planPicks) : null;
   /* A failed Approve plan keeps its input in the plan's note, which stays
      hidden while the plan waits, since the field still holds the words. A
      copy that mounts after the last copy went puts them back in the field. */
@@ -589,8 +598,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* `restart` goes only with Approve plan: the picks its Effort and
      Ultracode rows hold when they differ from what the agent runs at
      (planRestart). */
-  function planAnswer(decision: PlanAnswer['decision'], restart?: PlanRestart): PlanAnswer {
-    return { decision, ...(planNote.text && { note: planNote.text }), ...(decision === 'plan_accepted' && restart && { restart }) };
+  function planAnswer(decision: PlanAnswer['decision']): PlanAnswer {
+    const restart = decision === 'plan_accepted' && planPicks && planRows ? planRestart(planPicks, planRows) : undefined;
+    return { decision, ...(planNote.text && { note: planNote.text }), ...(restart && { restart }) };
   }
   /* Both answers send the input, so an input past its bound holds both. */
   const planAnswerOff = !canAnswer || planNoteTooLong;
@@ -694,7 +704,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: answerShortcut, disabled: !canAnswer || !pageAnswer.trim(),
       onClick: sendPageAnswer };
   } else if (planLive && planWords) {
-    actions.primary = { label: planWords.approve, shortcut: answerShortcut, disabled: planAnswerOff,
+    /* The full card shows the chord beside Approve plan. A row's button
+       shows it itself (AskRow's RowButton), and the folded line shows none. */
+    const approveLabel = row || folded ? planWords.approve
+      : <>{planWords.approve}<kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>;
+    actions.primary = { label: approveLabel, shortcut: answerShortcut, disabled: planAnswerOff,
       describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('plan_accepted')) };
     const asker = ask.session_id;
     const openAgent = !inAgentView && asker
@@ -729,7 +743,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
     } else if (approvablePlan(ask, handoff)) {
-      actions.primary = { label: t('handoff.approvePlan'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'ended') {
       if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
@@ -833,9 +847,14 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return () => { if (hasError) reportError(false); };
   }, [hasError]);
   const asker = ask.handoff?.kind === 'final' ? label : agent;
-  /* The gray line names who asks and on which work item, then any state but
-     Open. It falls back to the kind when the card knows neither. */
+  /* A Codex writer's Plan ask, which the sidecar opened for its plan: its
+     line names the agent's harness, and it says the build's effort as text. */
+  const codexWriterPlan = sidecarPlanAsk(ask) && (ask.harness === 'codex_engine' || ask.harness === 'codex_tab');
+  /* The gray line names who asks and on which work item, a Codex writer's
+     plan its harness, then any state but Open. It falls back to the kind when
+     the card knows neither. */
   const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
+    codexWriterPlan ? t(ask.harness === 'codex_engine' ? 'harnessMenu.codexMindsHub' : 'harnessMenu.codexOwn') : null,
     status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
   /* A plan card asks the question Approve plan answers, and shows the plan
      under it with its line breaks: the plan as the agent wrote it, or the
@@ -894,10 +913,18 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
     </article>;
   }
-  /* Only a writer's go starts a build, so only its plan says the build's effort. */
+  /* Only a writer's go starts a build, so only its plan says the build's
+     effort: as the Effort and Ultracode rows where the plan carries
+     plan_picks, else as one line, as a Codex writer's open plan does. */
   const effort = buildsAfterPlan(agentRow) && agentRow?.pick?.effort ? effortLabel(agentRow.pick.effort) : null;
+  const effortLine = !effort ? null : planLive && !planRows ? <p className="factory-ask__effort">{t('asks.plan.effort', { effort })}</p>
+    : codexWriterPlan && open ? <p className="factory-ask__effort factory-ask__effort--read-only">{t('asks.plan.effort', { effort })}</p> : null;
   /* The agent a note that didn't type names, by its kind where the row is known. */
   const noteAgent = agentRow ? agentTitle(t, agentRow) : agent ?? ask.agent_name ?? '';
+  /* Where Approve plan would restart the agent at other picks, the line and
+     the row, which show no rows, say so before the click. */
+  const restartLine = planPicks && planRows ? planRestartLine(t, noteAgent, planPicks, planRows) : null;
+  const pendingRestart = planPicks && planRows ? planRestart(planPicks, planRows) : undefined;
   /* A failed Approve plan leaves the plan live, its input in the field and
      the failure under it, so its note shows once the plan stops waiting. */
   const untypedShown = ask.untypedNote && !(planLive && ask.untypedNote.outcome.kind === 'answer_failed') ? ask.untypedNote : null;
@@ -905,9 +932,13 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* The line and the row send the plan's input with Approve plan while the
      input itself is out of view, so they say an input waits, or why Approve
      plan is off once the input runs past its bound. */
-  const planInputState = planLive && planNote.text
-    ? <span className="factory-ask__plan-input-state" data-over={planNoteTooLong || undefined}>
-      {t(planNoteTooLong ? 'handoff.noteLimit' : 'asks.plan.withInput')}</span> : null;
+  const planStateText = planNoteTooLong ? t('handoff.noteLimit') : [
+    pendingRestart && t('asks.plan.restartNote', { agent: noteAgent, effort: effortLabel(pendingRestart.effort),
+      ultracode: pendingRestart.ultracode ? 'on' : 'off' }),
+    planNote.text && t('asks.plan.withInput')].filter(Boolean).join(' · ');
+  const planInputState = planLive && planStateText
+    ? <span className="factory-ask__plan-input-state" data-over={planNoteTooLong || undefined} title={restartLine ?? undefined}>
+      {planStateText}</span> : null;
   /* A Claude Code agent's plan as one line: what is ready, the plan's first
      line and the wait, with Open the plan and Approve plan. */
   if (planLine && planWords) {
@@ -992,10 +1023,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
+            {codexWriterPlan && effortLine}
             {planLive && <>
               {/* Details shows the plan as its text, above. */}
               {!row && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
-              {effort && <p className="factory-ask__effort">{t('asks.plan.effort', { effort })}</p>}
+              {planPicks && planRows ? <PlanPickRows picks={planPicks} rows={planRows} agent={noteAgent} disabled={!canAnswer}
+                levels={claudeEffortLevels(agentRow?.pick?.model ?? null, modelMeta)} onChange={setRowsDraft} /> : effortLine}
               {/* Code mode's Revise field, which Keep planning hands to the
                   agent and Approve plan types into its Terminal. */}
               <Textarea className="factory-ask__plan-input text-sm" rows={1} value={note} onChange={setNote} disabled={!canAnswer}
