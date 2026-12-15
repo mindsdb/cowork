@@ -44,7 +44,7 @@ export interface AskRowProps {
   /* The whole line for hover, when the row cuts it. Without one, hover
      shows the line's own text, such as a permission's command. */
   title?: string;
-  /** A second line beneath the question and actions, such as a plan estimate. */
+  /** Additional row text, such as a plan estimate. */
   description?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
@@ -79,10 +79,10 @@ export function AskRow({ tone, icon, kind, text, title, description, note, child
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
       <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+      {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
       {note}
       {children}
       {onDetails && <Button size="sm" className="factory-ask-row__details" onClick={onDetails}>{t('asks.rows.details')}</Button>}
-      {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
     </div>
   </div>;
 }

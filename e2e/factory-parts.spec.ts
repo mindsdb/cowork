@@ -387,6 +387,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=plan');
     const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
     await expect(row).toBeVisible();
+    const estimate = 'Estimate: 3 to 6 h of build after the go';
+    await expect(row.getByText(estimate)).toBeVisible();
+    await expect(row).toHaveAccessibleDescription(estimate);
     await expect(row.getByRole('button')).toHaveText([/^Approve plan/, 'Details']);
     const rowBox = await box(row);
     expect(rowBox.height).toBeLessThanOrEqual(48);
@@ -398,6 +401,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await box(page.getByRole('tabpanel', { name: 'Terminal' }))).y);
     await row.getByRole('button', { name: 'Details' }).click();
     const details = page.getByRole('dialog', { name: 'Build · Plan' });
+    await expect(details.getByText(estimate)).toBeVisible();
     await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
@@ -463,7 +467,12 @@ test.describe("a Claude Code agent's own plan and question", () => {
     const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
       .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
       .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
-    expect(plans).toHaveLength(9);
+    expect(plans).toHaveLength(11);
+    for (const state of ['14 · Build plan with estimate', '15 · Split Build plan with estimate']) {
+      const selector = `[data-state="${state}"]`;
+      expect(plans).toContain(selector);
+      await expect(page.locator(selector).getByText('Estimate: 2 to 3 h')).toBeVisible();
+    }
     expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });
