@@ -6,7 +6,8 @@
  * them, the coordinators' group, then one group per work item that has an
  * agent in the view, in the side bar's order, then the agents with no work
  * item. A work item's bar shows its state dot, its title, which opens the
- * work item, and where it stands in words ("Needs you"). Under it, its
+ * work item, where it stands in words ("Needs you"), and at its right end a
+ * mark per step of its kind with its current step in words. Under it, its
  * agents are dense rows in the order of its kind's steps, one row per step,
  * and a step that ran more than once lists its earlier attempts under its
  * row once the user opens them (workItemGroups). Every bar folds, and a fold
@@ -410,9 +411,9 @@ export function FactoryAgentsView({
     });
   }
 
-  /* A work item's bar: its state dot, its title as the link to its page and
-     where it stands, in words. A work item the snapshot doesn't list, and the
-     agents with no work item, keep a count instead. */
+  /* A work item's bar: its state dot, its title as the link to its page,
+     where it stands in words, and its step marks. A work item the snapshot
+     doesn't list, and the agents with no work item, keep a count instead. */
   function groupBar(group: WorkItemGroup): Pick<AgentsGroupProps, 'state' | 'name' | 'link' | 'status' | 'label' | 'shown' | 'total'> {
     const count = { shown: group.rows.length, total: unfiltered.get(groupKey(group)) ?? group.rows.length };
     if (group.workItemId === null) return { name: t('groups.none'), ...count };
