@@ -7,7 +7,7 @@ import { createFrameToken } from './frameToken';
 import { HTML_COMPARISON_HIGHLIGHT_MS } from './htmlComparisonRuntime';
 import { createHtmlVisualComparisonDocuments } from './htmlVisualEditorDocument';
 import { compareSourceLines } from './sourceComparison';
-import { absoluteDraftUrl, useInlinedFrameDocument } from './inlineArtifactFrame';
+import { absoluteDraftUrl, comparisonSideRevisions, useInlinedFrameDocument } from './inlineArtifactFrame';
 import { DocumentPreview } from '../../../preview/DocumentPreview';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
@@ -115,8 +115,11 @@ export function ArtifactComparison({
   // Only an open HTML comparison has documents to inline; the component stays
   // mounted while no comparison is open.
   const frameUrl = comparison && visualModel ? documentUrl : '';
-  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl);
-  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl);
+  // Each side's files are its own (ENG-5509): a saved revision reads them
+  // from that revision, the draft (or a change not saved yet) from the draft.
+  const sideRevisions = comparisonSideRevisions(comparison);
+  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
+  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
 
   const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
   const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;

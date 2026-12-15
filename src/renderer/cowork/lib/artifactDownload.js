@@ -34,11 +34,20 @@
 // side effects beyond a failed fetch — when the artifact has neither URL or
 // the authenticated fetch fails or answers outside 2xx; caller surfaces a
 // friendly message.
+//
+// An HTML artifact can be a folder (ENG-5509): the page plus the images,
+// styles, scripts and data beside it. Its Download asks the server's
+// `GET /artifacts/workspace/{project}/{artifact}/download?format=auto`, a
+// .zip of the folder when it holds more than one file and the page
+// otherwise, through the same authenticated fetch on desktop and web. A
+// server without that route (404/405) gets today's page download. "Download
+// page only" (`pageOnly`) is today's download, for a multi-file page.
 
 import { host } from '../../platform/host';
-import { downloadFilename, downloadUrl } from './browserDownload';
-import { downloadAuthenticatedResource } from './authenticatedResource';
+import { contentDispositionFilename, downloadBlob, downloadFilename, downloadUrl } from './browserDownload';
+import { downloadAuthenticatedResource, fetchAuthenticatedResponse } from './authenticatedResource';
 import { reportDownloaded } from './artifactShareAnalytics';
+import { artifactBundleDownloadUrl, isMissingRoute } from './artifactBundle';
 
 function withDownloadParam(rel) {
   const base = rel.startsWith('http') ? rel : `${host.getApiOrigin()}${rel}`;
@@ -57,13 +66,60 @@ export function artifactDownloadUrl(artifact) {
 }
 
 /**
- * Saves the artifact's primary file; resolves true when it was saved. A saved
- * file is reported as a download, with `entry` saying where it was asked for.
+ * Saves the artifact: a multi-file HTML artifact as a .zip, anything else as
+ * its primary file; resolves true when it was saved. `pageOnly` saves an HTML
+ * artifact's page alone. A saved file is reported as a download, with `entry`
+ * saying where it was asked for.
  */
-export async function downloadArtifactFile(artifact, { actionPath, entry = 'other' } = {}) {
-  const saved = await saveArtifactFile(artifact, { actionPath });
+export async function downloadArtifactFile(artifact, { actionPath, entry = 'other', pageOnly = false } = {}) {
+  const saved = pageOnly
+    ? await saveArtifactFile(artifact, { actionPath })
+    : await saveArtifactBundle(artifact, { actionPath });
   if (saved) reportDownloaded(artifact, { entry, kind: 'file' });
   return saved;
+}
+
+function isHtmlPath(path) {
+  return /\.html?$/i.test(String(path || ''));
+}
+
+/**
+ * The name to save a bundle download under: the server's, else the page's
+ * own, with `.zip` for a zip.
+ */
+export function bundleDownloadFilename(response, fallbackName) {
+  const type = String(response?.headers?.get('Content-Type') || '').toLowerCase();
+  const isZip = type.startsWith('application/zip') || type.startsWith('application/x-zip');
+  const fallback = isZip ? `${fallbackName.replace(/\.[^.]+$/, '') || 'artifact'}.zip` : fallbackName;
+  return contentDispositionFilename(response?.headers?.get('Content-Disposition'), fallback);
+}
+
+/**
+ * The artifact's download route (`format=auto`) for an HTML artifact, which
+ * answers a .zip or the page; today's file download for anything else, and
+ * for a server without the route. A refusal the route does answer (the
+ * folder is over the size cap, say) resolves false rather than saving the
+ * page alone in silence.
+ */
+async function saveArtifactBundle(artifact, { actionPath } = {}) {
+  if (host.isMobileShell) return false;
+  const rawPath = actionPath || artifact?.canonicalPath || artifact?.path || '';
+  const isHtml = isHtmlPath(rawPath) || isHtmlPath(artifact?.path) || /^\.html?$/i.test(artifact?.ext || '');
+  const url = isHtml ? artifactBundleDownloadUrl(artifact, 'auto') : '';
+  if (!url) return saveArtifactFile(artifact, { actionPath });
+  let response;
+  try {
+    response = await fetchAuthenticatedResponse(url);
+  } catch (error) {
+    if (isMissingRoute(error)) return saveArtifactFile(artifact, { actionPath });
+    return false;
+  }
+  try {
+    const filename = bundleDownloadFilename(response, downloadFilename(rawPath, artifact?.title || 'artifact'));
+    return downloadBlob(await response.blob(), filename);
+  } catch {
+    return false;
+  }
 }
 
 /**

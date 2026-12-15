@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Show in Finder",
+    "downloadPageOnly": "Download page only",
     "showInFolder": "Show in folder",
     "cannotEdit": "This artifact cannot be edited here",
     "refreshForEditing": "Refresh the artifact to load editing tools",

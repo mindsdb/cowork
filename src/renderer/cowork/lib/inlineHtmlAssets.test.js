@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const fetchAuthenticatedResponse = vi.hoisted(() => vi.fn());
 vi.mock('./authenticatedResource', () => ({ fetchAuthenticatedResponse }));
 
-import { inlineHtmlAssets, inlineHtmlFromApi } from './inlineHtmlAssets';
+import { inlineHtmlAssets, inlineHtmlFromApi, parseSrcset, restoreInlinedRefs } from './inlineHtmlAssets';
 
 /* A response as fetchAuthenticatedResponse hands it back: headers in, body unread. */
 const response = (blob, headers = {}) => ({
@@ -474,5 +474,232 @@ describe('inlineHtmlAssets', () => {
 
     expect(doc.querySelectorAll('script')).toHaveLength(1);
     expect(doc.querySelector('b')).toBeNull();
+  });
+
+  it('drops srcset once src is inlined when its other candidates cannot be', async () => {
+    const doc = parse(await inlineHtmlAssets(
+      '<img src="a.png" srcset="https://cdn.example.com/a@2x.png 2x">', 'page.html', files({ 'a.png': 'PNG' }),
+    ));
+
+    expect(doc.querySelector('img').hasAttribute('srcset')).toBe(false);
+  });
+});
+
+/* ENG-5509: a page whose images, styles, scripts and data are files beside it. */
+describe('inlineHtmlAssets: a multi-file page', () => {
+  it('inlines url() in the page\'s <style> blocks, relative to the page', async () => {
+    const fetchFile = files({ 'site/assets/bg.png': 'BG' });
+
+    const doc = parse(await inlineHtmlAssets(
+      '<style>body { background: url("assets/bg.png") } .x { mask: url(#m) }</style>', 'site/index.html', fetchFile,
+    ));
+
+    const css = doc.querySelector('style').textContent;
+    expect(css).toContain(`url("data:image/png;base64,${btoa('BG')}")`);
+    expect(css).toContain('url(#m)');
+  });
+
+  it('inlines url() in style attributes', async () => {
+    const fetchFile = files({ 'assets/hero.png': 'HERO' });
+
+    const doc = parse(await inlineHtmlAssets(
+      '<div style="background-image: url(\'assets/hero.png\'); color: red"></div>', 'index.html', fetchFile,
+    ));
+
+    const style = doc.querySelector('div').getAttribute('style');
+    expect(style).toContain(`url('data:image/png;base64,${btoa('HERO')}')`);
+    expect(style).toContain('color: red');
+  });
+
+  it('inlines every srcset candidate, on <img> and a <picture>\'s <source>, and keeps them', async () => {
+    const fetchFile = files({
+      'assets/a.png': 'A1', 'assets/a@2x.png': 'A2', 'assets/hero.webp': 'W', 'assets/hero.png': 'H',
+    });
+
+    const doc = parse(await inlineHtmlAssets(
+      `<img src="assets/a.png" srcset="assets/a.png 1x, assets/a@2x.png 2x">
+       <picture><source srcset="assets/hero.webp" type="image/webp"><img src="assets/hero.png"></picture>`,
+      'index.html', fetchFile,
+    ));
+
+    const candidates = parseSrcset(doc.querySelector('img').getAttribute('srcset'));
+    expect(candidates.map((c) => c.descriptor)).toEqual(['1x', '2x']);
+    expect(candidates.every((c) => c.url.startsWith('data:image/png;base64,'))).toBe(true);
+    expect(doc.querySelector('source').getAttribute('srcset')).toMatch(/^data:[^ ]+;base64,/);
+    expect(doc.querySelector('picture img').getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it("inlines a page's data loader script, data/*.js", async () => {
+    const fetchFile = files({ 'data/sales.js': 'window.ARTIFACT_DATA = {"rows":[1,2]};\n' });
+
+    const doc = parse(await inlineHtmlAssets('<script src="data/sales.js"></script>', 'index.html', fetchFile));
+
+    expect(doc.querySelector('script').hasAttribute('src')).toBe(false);
+    expect(doc.querySelector('script').textContent).toContain('window.ARTIFACT_DATA');
+  });
+
+  it('inlines url() inside a linked stylesheet in a subfolder, relative to the stylesheet', async () => {
+    const fetchFile = files({
+      'styles/deck.css': '.logo { background: url(../assets/logo.png) }',
+      'assets/logo.png': 'LOGO',
+    });
+
+    const doc = parse(await inlineHtmlAssets('<link rel="stylesheet" href="styles/deck.css">', 'index.html', fetchFile));
+
+    expect(doc.querySelector('style').textContent).toContain(`url(data:image/png;base64,${btoa('LOGO')})`);
+  });
+
+  it('does not re-resolve an inlined stylesheet against the page', async () => {
+    const fetchFile = files({ 'styles/deck.css': '.a { background: url(missing.png) }', 'missing.png': 'WRONG' });
+
+    const doc = parse(await inlineHtmlAssets('<link rel="stylesheet" href="styles/deck.css">', 'index.html', fetchFile));
+
+    expect(doc.querySelector('style').textContent).toBe('.a { background: url(missing.png) }');
+    expect(fetchFile).not.toHaveBeenCalledWith('missing.png', expect.anything());
+  });
+
+  it('remembers each data: copy in the page markup against the ref it replaced', async () => {
+    const fetchFile = files({ 'assets/logo.png': 'LOGO', 'assets/bg.png': 'BG', 'assets/x2.png': 'X2' });
+    const originals = new Map();
+
+    await inlineHtmlAssets(
+      '<p>Hi <img src="assets/logo.png" srcset="assets/x2.png 2x"></p><div style="background: url(assets/bg.png)"></div>',
+      'index.html', fetchFile, { originals },
+    );
+
+    expect([...originals.values()].sort()).toEqual(['assets/bg.png', 'assets/logo.png', 'assets/x2.png']);
+    expect(originals.get(`data:image/png;base64,${btoa('LOGO')}`)).toBe('assets/logo.png');
+  });
+
+  // Security (ENG-5509): only the artifact's own files go into the frame.
+  it.each([
+    ['a ../ escape in <style>', '<style>a { background: url(../secret.png) }</style>'],
+    ['a ../ escape in a style attribute', '<div style="background: url(../../secret.png)"></div>'],
+    ['a ../ escape in srcset', '<img srcset="../secret.png 2x">'],
+    ['a ../ escape in a <source>', '<picture><source srcset="../secret.png"><img></picture>'],
+    ['a ../ data script', '<script src="../data/other.js"></script>'],
+    ['an encoded escape', '<img srcset="x%2F..%2F..%2Fsecret.png 2x">'],
+  ])('refuses %s, leaving it as written', async (_name, html) => {
+    const fetchFile = files({ 'secret.png': 'S', '../secret.png': 'S', 'data/other.js': 'x' });
+
+    const out = await inlineHtmlAssets(html, 'artifact/index.html', fetchFile);
+
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(out).not.toContain('data:');
+  });
+
+  it.each([
+    ['an https URL', 'https://evil.test/x.png'],
+    ['a protocol-relative URL', '//evil.test/x.png'],
+    ['a rooted path', '/api/v1/projects/p/files-raw/secret.png'],
+    ['a file: URL', 'file:///etc/passwd'],
+  ])('leaves %s alone in every new place, and never reads it', async (_name, url) => {
+    const fetchFile = files({});
+    const html = `<style>a { background: url(${url}) }</style><div style="background: url(${url})"></div>
+      <img srcset="${url} 2x"><picture><source srcset="${url}"><img></picture><script src="${url}"></script>`;
+
+    const out = await inlineHtmlAssets(html, 'index.html', fetchFile);
+
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(out).toBe(html);
+  });
+
+  it('keeps the total cap across the new places, counting each copy', async () => {
+    const fetchFile = files({ 'a.png': 'PNG'.repeat(50) });
+    const once = (await inlineHtmlAssets('<img src="a.png">', 'p.html', fetchFile)).match(/data:[^"]+/)[0];
+
+    const out = await inlineHtmlAssets(
+      `<img src="a.png"><div style="background: url(a.png)"></div><style>b { background: url(a.png) }</style>
+       <img srcset="a.png 2x">`,
+      'p.html', fetchFile, { maxInlineChars: once.length * 2 + 40 },
+    );
+
+    expect(out.split('data:image/png').length - 1).toBeLessThanOrEqual(2);
+  });
+
+  it('refuses an asset over the per-file cap in a srcset, on its Content-Length', async () => {
+    const big = response(new Blob(['x']), { 'Content-Length': String(6 * 1024 * 1024) });
+    const fetchFile = vi.fn(async () => big);
+
+    const doc = parse(await inlineHtmlAssets('<img srcset="huge.png 2x">', 'page.html', fetchFile));
+
+    expect(big.blob).not.toHaveBeenCalled();
+    expect(doc.querySelector('img').getAttribute('srcset')).toBe('huge.png 2x');
+  });
+});
+
+describe('parseSrcset', () => {
+  it('splits candidates on commas, keeping a data: URL\'s commas in it', () => {
+    expect(parseSrcset('a.png 1x, b.png 2x,c.png 480w')).toEqual([
+      { url: 'a.png', descriptor: '1x' },
+      { url: 'b.png', descriptor: '2x' },
+      { url: 'c.png', descriptor: '480w' },
+    ]);
+    expect(parseSrcset('data:image/png;base64,AA== 2x, x.png')).toEqual([
+      { url: 'data:image/png;base64,AA==', descriptor: '2x' },
+      { url: 'x.png', descriptor: '' },
+    ]);
+    expect(parseSrcset('one.png, two.png')).toEqual([
+      { url: 'one.png', descriptor: '' },
+      { url: 'two.png', descriptor: '' },
+    ]);
+    expect(parseSrcset('')).toEqual([]);
+  });
+});
+
+describe('restoreInlinedRefs', () => {
+  it('puts back each ref the inliner replaced, attribute-escaped', () => {
+    const originals = new Map([['data:image/png;base64,AA', 'assets/a&b.png'], ['data:image/png;base64,BB', 'b.png']]);
+
+    expect(restoreInlinedRefs('<img src="data:image/png;base64,AA"> <img srcset="data:image/png;base64,BB 2x">', originals))
+      .toBe('<img src="assets/a&amp;b.png"> <img srcset="b.png 2x">');
+  });
+
+  it('leaves markup with no known copy as it is', () => {
+    expect(restoreInlinedRefs('<img src="data:image/png;base64,ZZ">', new Map([['data:x', 'x.png']])))
+      .toBe('<img src="data:image/png;base64,ZZ">');
+    expect(restoreInlinedRefs('<p>x</p>', null)).toBe('<p>x</p>');
+  });
+
+  it('round-trips a page through the inliner: a text edit saves the relative ref', async () => {
+    const originals = new Map();
+    const out = await inlineHtmlAssets(
+      '<p id="t">Hello <img src="assets/logo.png"></p>', 'index.html', files({ 'assets/logo.png': 'LOGO' }), { originals },
+    );
+    const edited = parse(out).getElementById('t');
+    edited.firstChild.textContent = 'Hello again ';
+
+    expect(restoreInlinedRefs(edited.innerHTML, originals)).toBe('Hello again <img src="assets/logo.png">');
+  });
+});
+
+describe('inlineHtmlFromApi: a revision', () => {
+  it("reads the revision's file, and the draft's only where the revision route answers 404", async () => {
+    fetchAuthenticatedResponse.mockReset();
+    fetchAuthenticatedResponse.mockImplementation(async (url) => {
+      if (url.includes('/revisions/') && url.endsWith('old.png')) throw Object.assign(new Error('nf'), { status: 404 });
+      return response(new Blob([url.includes('/revisions/') ? 'THEN' : 'NOW'], { type: 'image/png' }));
+    });
+    const rootUrl = 'https://cowork.test/api/v1/artifacts/workspace/p/a/revisions/r1/files/';
+    const fallbackRootUrl = 'https://cowork.test/api/v1/artifacts/drafts/p/a/';
+
+    const doc = parse(await inlineHtmlFromApi('<img id="a" src="assets/a.png"><img id="b" src="old.png">', {
+      rootUrl, fallbackRootUrl, filePath: 'index.html',
+    }));
+
+    expect(doc.getElementById('a').getAttribute('src')).toBe(`data:image/png;base64,${btoa('THEN')}`);
+    expect(doc.getElementById('b').getAttribute('src')).toBe(`data:image/png;base64,${btoa('NOW')}`);
+    expect(fetchAuthenticatedResponse).toHaveBeenCalledWith(`${fallbackRootUrl}old.png`, expect.anything());
+  });
+
+  it('does not fall back on a refusal other than a missing route', async () => {
+    fetchAuthenticatedResponse.mockReset();
+    fetchAuthenticatedResponse.mockRejectedValue(Object.assign(new Error('no'), { status: 403 }));
+
+    await inlineHtmlFromApi('<img src="a.png">', {
+      rootUrl: 'https://cowork.test/r/', fallbackRootUrl: 'https://cowork.test/d/', filePath: 'index.html',
+    });
+
+    expect(fetchAuthenticatedResponse).toHaveBeenCalledTimes(1);
   });
 });

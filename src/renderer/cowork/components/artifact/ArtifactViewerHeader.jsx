@@ -78,6 +78,7 @@ export function ArtifactViewerHeader({
     onOpenFolder,
     onOpenOS,
     onDownload,
+    onDownloadPageOnly,
     onTrash,
   } = actions;
   /* A file to save needs a serve or draft URL. A full-stack app's primary file
@@ -96,12 +97,21 @@ export function ArtifactViewerHeader({
     : (!host.isWeb || isPublished || canShowInBrowserTab(artifact)));
   const exportFormats = artifactExportFormats(workspace, artifact);
   const openDisabled = !hasActionPath || (isBackendArtifact && !backendPort);
+  /* A page with files beside it (ENG-5509): Download saves a .zip of them
+     all, and this saves the page alone. Only where the server says so. */
+  const pageOnlyItem = canDownload && onDownloadPageOnly ? {
+    key: 'download-page-only',
+    label: t('header.downloadPageOnly'),
+    icon: Ico.download(14),
+    onClick: onDownloadPageOnly,
+  } : null;
   const openMenuItems = [
     ...(canDownload ? [{
       label: t('documentPreview.download'),
       icon: Ico.download(14),
       onClick: onDownload,
     }] : []),
+    ...(pageOnlyItem ? [pageOnlyItem] : []),
     ...(canOpenLocalFile ? [{
       label: host.isMac() ? t('header.showInFinder') : t('header.showInFolder'),
       icon: Ico.openFolder(14),
@@ -294,7 +304,10 @@ export function ArtifactViewerHeader({
             icon: Ico.reload(14),
             disabled: !hasActionPath,
             onClick: onReload,
-          }]}
+          },
+          // Web shows Download as its own button, so the page alone is here;
+          // desktop has it beside Download, in the Open button's menu.
+          ...(host.isWeb && pageOnlyItem ? [pageOnlyItem] : [])]}
           canManage={canManage}
           deleteDisabled={deleteBusy || !hasActionPath}
           onDelete={onTrash}

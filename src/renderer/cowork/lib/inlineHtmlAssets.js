@@ -2,14 +2,25 @@
  * Inlines an HTML file's relative assets so it renders from `srcdoc`, where the
  * page's own requests can't carry the Bearer token.
  *
- * Covers <link rel="stylesheet">, <script src>, <img src> and `url(...)` inside
- * the inlined CSS. Known limitations, which only an authenticated iframe `src`
- * would fix:
+ * Covers <link rel="stylesheet">, <script src> (a page's `data/*.js` loader
+ * included), <img src>, `srcset` on <img> and a <picture>'s <source>, and
+ * `url(...)` in the inlined CSS, in <style> blocks and in `style` attributes
+ * (ENG-5509: a page whose images, styles, scripts and data are files beside
+ * it). Known limitations, which only an authenticated iframe `src` would fix:
  *   - files the page loads at runtime (`fetch`, `import()`, CSS `@import`),
  *     and the `import`s of an inlined module script;
- *   - `srcset`, and `url(...)` in `style` attributes or <style> blocks;
  *   - external scripts and images the app's CSP blocks, since `srcdoc`
  *     inherits it.
+ *
+ * Nothing is read above the file's own folder, and refs with a scheme, a
+ * leading `/` or `//` stay as written: only the artifact's own files are
+ * ever put into the frame. The frame itself stays sandboxed without
+ * allow-same-origin (its callers), so nothing here is served from the app's
+ * origin.
+ *
+ * `originals` (optional) is filled with each data: URL put into the page's
+ * own markup and the ref it replaced, so a canvas edit can save the ref
+ * rather than the copy (restoreInlinedRefs).
  */
 
 import {
@@ -62,26 +73,100 @@ const toDataUrl = (blob) => new Promise((resolve, reject) => {
 const workspaceOf = (path) => (path.startsWith('conversations/') ? path.split('/')[1] : null);
 
 /**
+ * A `srcset` value's candidates, `{ url, descriptor }`, as the HTML parser
+ * splits them: a URL runs to the next whitespace (so a data: URL's commas
+ * stay inside it), a trailing comma ends it, and its descriptors run to the
+ * next comma.
+ * @param {string} value
+ * @returns {{ url: string, descriptor: string }[]}
+ */
+export function parseSrcset(value) {
+  const s = String(value || '');
+  const out = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /[\s,]/.test(s[i])) i += 1;
+    if (i >= s.length) break;
+    const start = i;
+    while (i < s.length && !/\s/.test(s[i])) i += 1;
+    let url = s.slice(start, i);
+    let descriptor = '';
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      const from = i;
+      while (i < s.length && s[i] !== ',') i += 1;
+      descriptor = s.slice(from, i).trim();
+      i += 1;
+    }
+    if (url) out.push({ url, descriptor });
+  }
+  return out;
+}
+
+const serializeSrcset = (candidates) => candidates
+  .map(({ url, descriptor }) => (descriptor ? `${url} ${descriptor}` : url))
+  .join(', ');
+
+/**
+ * Markup read back from a frame built by inlineHtmlAssets (the visual
+ * editor's edited element), with each data: URL the inliner put in turned
+ * back into the ref the page wrote, so a Live edit saves `assets/logo.png`,
+ * never the copy. The ref goes back attribute-escaped, as it came out of an
+ * attribute. Like restoreOnlineImageUrls (onlineImageProxy.js), but keyed by
+ * the one document's own map, since two artifacts can hold the same bytes
+ * under different names.
+ * @param {string} html anything else comes back as it is
+ * @param {Map<string, string> | null | undefined} originals data: URL → ref
+ * @returns {string}
+ */
+export function restoreInlinedRefs(html, originals) {
+  if (typeof html !== 'string' || !originals?.size || !html.includes('data:')) return html;
+  let out = html;
+  // Longest first, so a data: URL that happens to start another is never
+  // swapped inside it.
+  const entries = [...originals].sort((a, b) => b[0].length - a[0].length);
+  for (const [dataUrl, ref] of entries) {
+    if (out.includes(dataUrl)) out = out.split(dataUrl).join(ref.replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
+  }
+  return out;
+}
+
+/**
  * @param {string} html the file's markup
  * @param {string} filePath its project-relative path, to resolve refs against
  * @param {(path: string, signal: AbortSignal) => Promise<Response>} fetchFile
  *   reads a file, its body unread
- * @param {{ baseUrl?: string, maxInlineChars?: number, signal?: AbortSignal }} [options]
+ * @param {{
+ *   baseUrl?: string,
+ *   maxInlineChars?: number,
+ *   signal?: AbortSignal,
+ *   chatWorkspaces?: boolean,
+ *   originals?: Map<string, string>,
+ * }} [options]
  *   `baseUrl` is the file's absolute URL, to base anything left un-inlined on
  *   its folder; `signal` stops reads that haven't started;
  *   `chatWorkspaces: false` drops a project's `conversations/<id>/` rule,
- *   which means nothing in an artifact's folder
+ *   which means nothing in an artifact's folder; `originals` is filled with
+ *   data: URL → the ref it replaced in the page's own markup
  * @returns {Promise<string>} the markup with what could be inlined, inlined
  */
 export async function inlineHtmlAssets(
   html,
   filePath,
   fetchFile,
-  { baseUrl, maxInlineChars = INLINE_TOTAL_MAX_CHARS, signal, chatWorkspaces = true } = {},
+  { baseUrl, maxInlineChars = INLINE_TOTAL_MAX_CHARS, signal, chatWorkspaces = true, originals } = {},
 ) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   // The iframe runs scripts, so <noscript> content never shows; don't fetch it.
   for (const el of doc.querySelectorAll('noscript')) el.remove();
+  // The page's own <style> blocks, before linked stylesheets become <style>
+  // too: those are inlined relative to their own file, these to the page.
+  const pageStyles = [...doc.querySelectorAll('style')];
+  // The first ref a data: URL stood for, so an edit saves what was written.
+  const remember = (dataUrl, ref) => {
+    if (originals && !originals.has(dataUrl)) originals.set(dataUrl, ref);
+  };
 
   // The page's author may not be the viewer, and whatever is inlined, its
   // scripts can read. So, like the desktop preview mount, read only under the
@@ -154,15 +239,35 @@ export async function inlineHtmlAssets(
     return dataUrls.get(path);
   };
 
-  const inlineCssUrls = async (css, cssPath) => {
+  // `inPage`: the CSS is the page's own (a <style> block or a `style`
+  // attribute), so each data: URL is remembered against the ref it replaced.
+  const inlineCssUrls = async (css, cssPath, { inPage = false } = {}) => {
     const refs = [...new Set([...css.matchAll(CSS_URL)].map((m) => m[2]).filter(isRelative))];
+    if (!refs.length) return css;
     const found = await Promise.allSettled(
       refs.map(async (ref) => [ref, await readDataUrl(resolvePath(ref, cssPath))]),
     );
     const inlined = new Map(found.filter((r) => r.status === 'fulfilled').map((r) => r.value));
+    if (inPage) for (const [ref, dataUrl] of inlined) remember(dataUrl, ref);
     // Replace inside each `url()` only, so `bg.png` can't rewrite `img/bg.png`.
     return css.replace(CSS_URL, (whole, quote, ref) => (
       inlined.has(ref) ? `url(${quote}${inlined.get(ref)}${quote})` : whole));
+  };
+
+  // A `srcset` with every relative candidate inlined, or null when one of
+  // them can't be (a browser could pick that one, and it would go un-authed).
+  // Charged to the budget only once all of them are in.
+  const inlineSrcset = async (value) => {
+    const candidates = parseSrcset(value);
+    const relative = candidates.filter((c) => isRelative(c.url));
+    if (!relative.length) return null;
+    const dataUrls = await Promise.all(relative.map((c) => readDataUrl(resolvePath(c.url, filePath))));
+    spend(dataUrls.join(''));
+    relative.forEach((c, index) => {
+      remember(dataUrls[index], c.url);
+      c.url = dataUrls[index];
+    });
+    return serializeSrcset(candidates);
   };
 
   // An inline script ignores `defer`: run deferred classic scripts after the
@@ -213,19 +318,60 @@ export async function inlineHtmlAssets(
   await Promise.allSettled(jobs);
 
   const imageJobs = [];
+  const inlinedSrc = new Set();
+  const inlinedSrcset = new Set();
   for (const img of doc.querySelectorAll('img[src]')) {
     const src = img.getAttribute('src');
     if (!isRelative(src)) continue;
     imageJobs.push((async () => {
-      img.setAttribute('src', spend(await readDataUrl(resolvePath(src, filePath))));
-      // A browser prefers `srcset` and a <picture>'s sources, whose relative
-      // entries would go un-authed.
-      img.removeAttribute('srcset');
-      for (const source of img.closest('picture')?.querySelectorAll('source') ?? []) source.remove();
+      const dataUrl = spend(await readDataUrl(resolvePath(src, filePath)));
+      remember(dataUrl, src);
+      img.setAttribute('src', dataUrl);
+      inlinedSrc.add(img);
+      inlinedAny = true;
+    })());
+  }
+  for (const el of doc.querySelectorAll('img[srcset], picture > source[srcset]')) {
+    imageJobs.push((async () => {
+      const srcset = await inlineSrcset(el.getAttribute('srcset'));
+      if (srcset === null) return;
+      el.setAttribute('srcset', srcset);
+      inlinedSrcset.add(el);
+      inlinedAny = true;
+    })());
+  }
+  // A <style> block's and a `style` attribute's url()s resolve against the page.
+  for (const style of pageStyles) {
+    imageJobs.push((async () => {
+      const raw = style.textContent || '';
+      const css = await inlineCssUrls(raw, filePath, { inPage: true });
+      if (css === raw) return;
+      spend(css);
+      style.textContent = css;
+      inlinedAny = true;
+    })());
+  }
+  for (const el of doc.querySelectorAll('[style]')) {
+    const raw = el.getAttribute('style') || '';
+    if (!/url\(/i.test(raw)) continue;
+    imageJobs.push((async () => {
+      const css = await inlineCssUrls(raw, filePath, { inPage: true });
+      if (css === raw) return;
+      spend(css);
+      el.setAttribute('style', css);
       inlinedAny = true;
     })());
   }
   await Promise.allSettled(imageJobs);
+  // A browser prefers `srcset` and a <picture>'s sources over `src`, so one
+  // still holding a relative entry (it would go un-authed) gives way to an
+  // inlined `src`. Without one, it stays as written.
+  for (const img of inlinedSrc) {
+    if (img.hasAttribute('srcset') && !inlinedSrcset.has(img)) img.removeAttribute('srcset');
+    for (const source of img.closest('picture')?.querySelectorAll('source') ?? []) {
+      if (!inlinedSrcset.has(source)) source.remove();
+    }
+  }
 
   // Nothing inlined: hand back the page as it came, base and guard spliced in
   // as text, so the line numbers the preview's error reports carry still hold.
@@ -258,15 +404,37 @@ export async function inlineHtmlAssets(
  * `inlineHtmlAssets` for a file whose folder is served by an API route at
  * `rootUrl` + its relative path (a project's `files-raw`, an artifact's
  * drafts), read with the viewer's token.
+ *
+ * `fallbackRootUrl` is read when `rootUrl` answers 404 or 405 for a file:
+ * a saved revision's files (`.../revisions/{id}/files/`) fall back to the
+ * current draft's, which is what a server without that route, and a
+ * revision saved before revisions kept their files, can show (ENG-5509).
+ * Every path is checked by inlineHtmlAssets before either is asked.
  * @param {string} html the file's markup
- * @param {{ rootUrl: string, filePath: string, signal?: AbortSignal, chatWorkspaces?: boolean }} options
+ * @param {{
+ *   rootUrl: string,
+ *   fallbackRootUrl?: string,
+ *   filePath: string,
+ *   signal?: AbortSignal,
+ *   chatWorkspaces?: boolean,
+ *   originals?: Map<string, string>,
+ * }} options
  */
-export function inlineHtmlFromApi(html, { rootUrl, filePath, signal, chatWorkspaces }) {
-  const urlFor = (path) => rootUrl + path.split('/').map(encodeURIComponent).join('/');
-  const fetchFile = (path, readSignal) => fetchAuthenticatedResponse(urlFor(path), { signal: readSignal });
+export function inlineHtmlFromApi(html, { rootUrl, fallbackRootUrl, filePath, signal, chatWorkspaces, originals }) {
+  const encoded = (path) => path.split('/').map(encodeURIComponent).join('/');
+  const urlFor = (path) => rootUrl + encoded(path);
+  const fetchFile = async (path, readSignal) => {
+    try {
+      return await fetchAuthenticatedResponse(urlFor(path), { signal: readSignal });
+    } catch (error) {
+      if (!fallbackRootUrl || ![404, 405].includes(Number(error?.status))) throw error;
+      return fetchAuthenticatedResponse(fallbackRootUrl + encoded(path), { signal: readSignal });
+    }
+  };
   return inlineHtmlAssets(html, filePath, fetchFile, {
     baseUrl: urlFor(filePath),
     signal,
     chatWorkspaces,
+    originals,
   });
 }
