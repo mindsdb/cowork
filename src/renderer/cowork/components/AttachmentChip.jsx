@@ -7,7 +7,12 @@ import { Tooltip } from './ui';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 import { useTranslation } from '../../lib/i18n';
 
-export function AttachmentChip({ attachment, onRemove }) {
+/**
+ * `imageRef`, when set, is the image's number in its draft (lib/imageRefs):
+ * the chip reads "image N", the label the text's `[image N]` points at. Only
+ * the main composer numbers its images.
+ */
+export function AttachmentChip({ attachment, onRemove, imageRef = null }) {
   const { t } = useTranslation('chat');
   const src = attachment.source || attachment.kind || 'file';
   const isImage = attachment.mime && String(attachment.mime).startsWith('image/');
@@ -35,7 +40,11 @@ export function AttachmentChip({ attachment, onRemove }) {
       </span>
       <span className="attachment-chip-body">
         <span className="attachment-chip-name">{attachment.name || label}</span>
-        <span className="attachment-chip-meta">{status || label}</span>
+        <span className="attachment-chip-meta">
+          {imageRef != null
+            ? [t('composer.attachment.imageRef', { n: imageRef }), status].filter(Boolean).join(' · ')
+            : status || label}
+        </span>
       </span>
       {onRemove && (
         <Tooltip content={t('composer.attachment.remove')}>

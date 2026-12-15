@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "コネクタ",
       "image": "画像",
+      "imageRef": "画像 {n}",
       "file": "ファイル",
       "queued": "待機中",
       "remove": "添付ファイルを削除"
