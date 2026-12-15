@@ -76,6 +76,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    /* Auto's kept Starts of this store's work items that the tab shows. */
+    const epoch = load.snapshot?.epoch;
+    const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
+      ask.storeEpoch === epoch && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
@@ -94,7 +98,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}

@@ -235,7 +235,6 @@
     "coordinator": "Coordinator"
   },
   "steps": {
-    "picks": "Picks",
     "draft": "Draft",
     "ticket_draft": "Ticket draft",
     "sign_off": "Sign-off",
@@ -583,6 +582,9 @@
     "account": {
       "line": "{repo} has no GitHub connection.",
       "pick": "Pick one in Project settings"
+    },
+    "mode": {
+      "autoNote": "Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you."
     }
   },
   "todoPage": {

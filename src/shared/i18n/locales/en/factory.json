@@ -104,7 +104,6 @@
   },
   "handoff": {
     "approvePlan": "Approve plan",
-    "approveBuildPlan": "Approve build plan",
     "approvePlanQuestion": "Approve {agent}’s plan?",
     "estimate": "{low}–{high} hours",
     "noteLimit": "Use 4,000 characters or fewer.",
@@ -112,6 +111,7 @@
     "invalidStartLine": "Edit the start line before starting this agent.",
     "ended": "{agent} ended without a hand-off.",
     "startNext": "Start {agent}?",
+    "suggests": "{agent} suggests these picks",
     "startedOn": "{agent} started on {harness}.",
     "openStarted": "Open {agent}",
     "runsOn": "{agent} runs on",
@@ -125,6 +125,7 @@
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
   },
   "startBox": {
+    "suggested": "Suggested",
     "prefillSource": {
       "kind_of_work_table": "Defaults for this kind of work",
       "project_default": "Defaults from this project’s Code settings",
@@ -345,6 +346,7 @@
       "open": "Open",
       "sent": "Sent",
       "answered": "Answered",
+      "answeredByAuto": "Answered by Auto",
       "allowed": "Allowed once by you",
       "answered_in_tab": "Agent reports it moved on",
       "answeredInChat": "Answered in the agent’s chat",
@@ -437,12 +439,21 @@
     "plan": {
       "keepPlanning": "Keep planning",
       "approveFix": "Approve fix plan",
+      "approveBuild": "Approve build plan",
       "fixQuestion": "Approve {agent}’s fix plan?",
       "questionNoAgent": "Approve the plan?",
       "ready": "{agent}’s plan is ready",
       "fixReady": "{agent}’s fix plan is ready",
       "readyNoAgent": "A plan is ready",
       "effort": "Effort for the build: {effort}",
+      "effortRow": "Effort for the build",
+      "ultracodeRow": "Ultracode for the build",
+      "on": "On",
+      "off": "Off",
+      "defaultEffort": "its default effort",
+      "restart": "{agent} runs at {running} with Ultracode {runningUltracode, select, on {on} other {off}}. Approve restarts it at {effort} with Ultracode {ultracode, select, on {on} other {off}}, in the same conversation.",
+      "restartNote": "Approve restarts {agent} at {effort}, Ultracode {ultracode, select, on {on} other {off}}",
+      "picksUnavailable": "Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.",
       "estimate": "Estimate: {text}",
       "input": "Add your input (optional)",
       "keys": "Tab moves between the buttons · Esc closes it without answering",
@@ -703,6 +714,7 @@
       "waits": "The export waits until Cowork reconnects.",
       "failed": "Couldn’t export the usage summary. Try again.",
       "missing": "This Cowork service can’t export a usage summary yet.",
+      "signedOut": "Sign in to export a usage summary.",
       "unavailable": "This app can’t save files. Export from Cowork on your computer."
     },
     "states": {
@@ -763,13 +775,12 @@
     "trustHooksNotListedResume": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then click Resume. Resume continues its conversation.",
     "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Codex opened with no start line.",
     "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Resume continues its conversation.",
-    "trustStart": "Start",
-    "trustResume": "Resume",
     "startAgainFailed": "Couldn’t start this agent.",
     "startAgainUntrusted": "Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then try again.",
     "startAgainNotListed": "Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then try again.",
     "startAgainUnread": "Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.",
     "pickHint": "Codex’s picker shows this agent’s conversation as the one that starts with this line. If none does, this agent’s start line never ran: press Esc and paste it.",
+    "planGoNotTyped": "Cowork started {agent} again with its plan approved, but didn’t type the approval into its Terminal. If {agent} still waits at its prompt, paste this line there.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -843,7 +854,9 @@
         "picksRefused": "Couldn’t save {agent}’s picks: Claude Code doesn’t take this model or effort.",
         "draftUnread": "Couldn’t load your unsent text for {agent}. Cowork won’t keep what you type here after a restart."
       }
-    }
+    },
+    "trustStart": "Start",
+    "trustResume": "Resume"
   },
   "quitDialog": {
     "title": "Quit Cowork?",
@@ -930,7 +943,9 @@
       "go_not_found": "Cowork has no Start recorded for this ask.",
       "go_used": "This Start already launched {agent}.",
       "go_auto_skips_asks": "Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.",
+      "goAutoSkipsAsksAnton": "Auto can’t start {agent} on Anton until Anton’s write approval holds every write for a card in the Inbox.",
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
+      "goAutoOwnLoginAnton": "Auto doesn't start an agent on Anton with your own provider key. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
       "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
@@ -964,6 +979,7 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "own_login_changed": "its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
     },
@@ -1022,10 +1038,10 @@
       "due": "Due {value}",
       "dueToday": "Due today",
       "done": "Done {value}",
-      "ended": "Ended {value}",
       "failed": "Failed {value}",
       "dropped": "Dropped {value}",
-      "combined": "Combined {value}"
+      "combined": "Combined {value}",
+      "ended": "Ended {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1582,6 +1598,9 @@
     "codexFullAccess": "This agent runs without Codex’s asks, so the Inbox gets none from it. Its Linear and GitHub tools run with no ask, and Codex refuses {push} and {gh}’s writes.",
     "engineSkipsAsks": "This agent runs without Codex’s asks, so the Inbox gets none from it. Its {gh} and {push} run with no ask.",
     "engineReviewer": "Codex’s reviewer agent allows or denies each request instead.",
+    "antonApprovalOff": "Anton’s write approval ({approval}) is off, so this agent’s writes run with no card in the Inbox, and Auto won’t start it.",
+    "antonApprovalUnchecked": "Anton’s write approval lets some writes it can’t check run with no card ({unchecked} isn’t {all}), so Auto won’t start this agent.",
+    "antonApprovalUnread": "Cowork can’t read Anton’s write approval, so Auto won’t start this agent.",
     "untrusted": "Codex no longer supports {setting} and won’t start with it. Remove it from {file}.",
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",

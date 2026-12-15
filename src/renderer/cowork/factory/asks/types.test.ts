@@ -2,8 +2,9 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { publishedBody, readDraftPr } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAskProposal, parseDraftPr, RULE_SCOPES, type AskProposal,
-  type FactoryAsk, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
+  agentProposal, antonApprovalGap, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAntonWriteApproval, parseAskProposal,
+  parseAutoAnswer, parseDraftPr, parsePlanPicks,
+  RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
@@ -37,6 +38,24 @@ describe("a next-agent ask's proposal", () => {
     expect(parseAskProposal({ ...stored, start_line_heads: null })).not.toHaveProperty('start_line_heads');
     expect(parseAskProposal(null)).toBeNull();
     expect(parseAskProposal(undefined)).toBeNull();
+  });
+
+  /* A hand-off's proposal with the setting on names the agent that
+     suggested its picks, and holds the picks in its recommended_* fields. */
+  it('reads who suggested the picks and the picks, and no suggestion without suggested_by', () => {
+    const suggested = { ...stored, proposed_by_session_id: null, proposed_by_name: null, suggested_by: 'start_work',
+      recommended_harness: 'claude_code', recommended_model: 'claude-opus-5-5', recommended_effort: 'high', recommended_ultracode: false };
+    expect(parseAskProposal(suggested)?.suggestion).toEqual({
+      by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
+    });
+    expect(parseAskProposal({ ...suggested, recommended_model: null, recommended_effort: null, recommended_ultracode: null })?.suggestion)
+      .toEqual({ by: 'start_work', pick: { harness: 'claude_code', model: null, effort: null, ultracode: null } });
+    expect(parseAskProposal({ ...suggested, suggested_by: null })).not.toHaveProperty('suggestion');
+    expect(parseAskProposal({ ...suggested, suggested_by: undefined })).not.toHaveProperty('suggestion');
+    expect(parseAskProposal(stored)).not.toHaveProperty('suggestion');
+    for (const fields of [{ suggested_by: 'planner' }, { recommended_harness: 'cursor' }, { recommended_effort: 7 }, { recommended_ultracode: 'yes' }]) {
+      expect(() => parseAskProposal({ ...suggested, ...fields })).toThrow(MalformedBody);
+    }
   });
 
   it('keeps the base branch each selected repository names, which the go makes its worktree at', () => {
@@ -157,6 +176,45 @@ describe("a next-agent ask's proposal", () => {
 
 /* A coordinator's proposal of a later agent starts through its work item's
    open hand-off to the same agent, which names that agent in its proposal. */
+/* Anton's write approval on a next-agent ask, as cowork-server's
+   AntonWriteApproval dumps it. Auto starts an Anton writer only while it
+   holds every write: on, with every write it can't check carded too. */
+describe("a next-agent ask's Anton write approval", () => {
+  it.each([
+    ['on, carding every write', { on: true, unchecked: 'all' }, null],
+    ['off', { on: false, unchecked: 'all' }, 'off'],
+    ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unchecked'],
+    ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unchecked'],
+    ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unread'],
+  ] as const)('reads an approval that is %s, and says what keeps Auto from an Anton writer', (_label, value, gap) => {
+    expect(parseAntonWriteApproval(value)).toEqual(value);
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe(gap);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an unchecked mode this build does not know', { on: true, unchecked: 'some' }],
+    ['an on that is not a boolean', { on: 'yes', unchecked: 'all' }],
+    ['a list', [true, 'all']],
+  ])('reads an approval that is %s as one that can’t be read', (_label, value) => {
+    expect(parseAntonWriteApproval(value)).toBeNull();
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe('unread');
+  });
+
+  it("is read from the snapshot's ask, and left out where the ask carries none or one this build can't read", () => {
+    const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks });
+    const [held, unknown, none] = snapshotOf(
+      ask('held', { kind: 'next_agent', anton_write_approval: { on: true, unchecked: 'all' } }),
+      { ...ask('unknown', { kind: 'next_agent' }), anton_write_approval: { on: true, unchecked: 'some' } },
+      ask('none', { kind: 'next_agent' }),
+    ).open_asks;
+    expect(held.anton_write_approval).toEqual({ on: true, unchecked: 'all' });
+    expect(unknown).not.toHaveProperty('anton_write_approval');
+    expect(none).not.toHaveProperty('anton_write_approval');
+  });
+});
+
 describe("a coordinator's later-agent proposal's route", () => {
   const coordinator = {
     ask_id: 'ask-proposal', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: '00000013-0000-4000-8000-000000000013', opened_seq: 5,
@@ -314,5 +372,76 @@ describe("a rule card's item", () => {
     expectTypeOf<QuotedRuleItem['scope']>().toEqualTypeOf<'global' | 'project'>();
     expectTypeOf<QuotedRuleItem['repo']>().toEqualTypeOf<undefined>();
     expectTypeOf<QuotedRuleItem['repo_name']>().toEqualTypeOf<undefined>();
+  });
+});
+
+describe("an open ask's plan picks, Auto answer and suggested option", () => {
+  const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks }).open_asks;
+  const picks = { running_effort: 'high', running_ultracode: false, suggested_effort: 'max', suggested_ultracode: true };
+
+  it('reads plan_picks, with a missing suggestion as none', () => {
+    expect(parsePlanPicks(picks)).toEqual(picks);
+    expect(parsePlanPicks({ running_effort: null, running_ultracode: true })).toEqual({
+      running_effort: null, running_ultracode: true, suggested_effort: null, suggested_ultracode: null,
+    } satisfies PlanPicks);
+    expect(parsePlanPicks(undefined)).toBeUndefined();
+    expect(parsePlanPicks(null)).toBeUndefined();
+  });
+
+  it.each([
+    ['a level no Claude Code effort names', { ...picks, running_effort: 'ultra' }],
+    ['a running Ultracode out of type', { ...picks, running_ultracode: 'yes' }],
+    ['a suggested level no Claude Code effort names', { ...picks, suggested_effort: 'ultra' }],
+    ['a suggested Ultracode out of type', { ...picks, suggested_ultracode: 1 }],
+    ['a list', [picks]],
+    ['a string', 'high'],
+  ])('reads plan_picks with %s as none, and the ask still reads', (_case, value) => {
+    expect(parsePlanPicks(value)).toBeUndefined();
+    const [row] = snapshotOf(ask('plan', { kind: 'plan_review', plan_picks: value as PlanPicks }));
+    expect(row.ask_id).toBe('plan');
+    expect(row).not.toHaveProperty('plan_picks');
+  });
+
+  it("reads each Auto decision, with a plan's restart and an answer's option", () => {
+    expect(parseAutoAnswer({ decision: 'start' })).toEqual({ decision: 'start' });
+    expect(parseAutoAnswer({ decision: 'sign_off' })).toEqual({ decision: 'sign_off' });
+    expect(parseAutoAnswer({ decision: 'approve_review_edits', option: 'ignored' })).toEqual({ decision: 'approve_review_edits' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted' })).toEqual({ decision: 'plan_accepted' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: null })).toEqual({ decision: 'plan_accepted' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }))
+      .toEqual({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } });
+    expect(parseAutoAnswer({ decision: 'answer', option: 'Streaming' })).toEqual({ decision: 'answer', option: 'Streaming' });
+  });
+
+  it.each([
+    ['no field', undefined],
+    ['null', null],
+    ['a decision this build does not know', { decision: 'send_back' }],
+    ['no decision', { option: 'Streaming' }],
+    ['an answer that names no option', { decision: 'answer' }],
+    ['an answer whose option is empty', { decision: 'answer', option: '' }],
+    ['a restart at a level no Claude Code effort names', { decision: 'plan_accepted', restart: { effort: 'ultra', ultracode: false } }],
+    ['a restart with no Ultracode', { decision: 'plan_accepted', restart: { effort: 'high' } }],
+  ])('reads %s as no Auto answer, and the ask waits on the user', (_case, value) => {
+    expect(parseAutoAnswer(value)).toBeUndefined();
+    const [row] = snapshotOf(ask('auto', { kind: 'sign_off', auto: value as AutoAnswer }));
+    expect(row.ask_id).toBe('auto');
+    expect(row).not.toHaveProperty('auto');
+  });
+
+  it('keeps a suggested option only when it names one of the options', () => {
+    const question = (suggested: unknown) => ({
+      text: 'Which parser?', options: [{ label: 'peg', description: null }, { label: 'regex', description: null }], multi_select: false, is_other: false, suggested,
+    });
+    const [named, unknown, typed, none] = snapshotOf(
+      ask('a', { kind: 'question', questions: [question('regex') as AskQuestion] }),
+      ask('b', { kind: 'question', questions: [question('lalr') as AskQuestion] }),
+      ask('c', { kind: 'question', questions: [question(3) as AskQuestion] }),
+      ask('d', { kind: 'question', questions: [question(undefined) as AskQuestion] }),
+    );
+    expect(named.questions[0].suggested).toBe('regex');
+    expect(unknown.questions[0]).not.toHaveProperty('suggested');
+    expect(typed.questions[0]).not.toHaveProperty('suggested');
+    expect(none.questions[0]).not.toHaveProperty('suggested');
   });
 });

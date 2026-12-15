@@ -98,6 +98,9 @@ function PageProperties({ summary, writer, writerContext, versions, labels }: Pa
   const head = versions.versions?.[0];
   /* The head version's saver, once the version list names it. */
   const saver = head && head.version === summary.head_version ? labels.who(head) : null;
+  /* A page with no writer whose versions Auto saves, a work item's Auto
+     decision log, names Auto as its writer. */
+  const shownWriter = writer ?? (!sessionId && head?.actor.kind === 'auto' ? labels.who(head) : null);
   return <dl className="library-props">
     {itemId ? <>
       <dt>{t('workItem')}</dt>
@@ -113,12 +116,12 @@ function PageProperties({ summary, writer, writerContext, versions, labels }: Pa
       <dd><Icon of={LIBRARY_KIND_ICONS[group]} size={12} className="library-props__icon" aria-hidden="true" />
         <span className="library-props__text">{t('kind.' + group)}</span></dd>
     </>}
-    {writer && <>
+    {shownWriter && <>
       <dt>{t('pageView.writtenBy')}</dt>
       <dd><Icon of={FACTORY_ROW_GLYPHS.agents} size={12} className="library-props__icon" aria-hidden="true" />
         {sessionId
-          ? <button type="button" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{writer}</button>
-          : <span className="library-props__text">{writer}</span>}</dd>
+          ? <button type="button" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{shownWriter}</button>
+          : <span className="library-props__text">{shownWriter}</span>}</dd>
       {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small>{writerContext}</small></dd></>}
     </>}
     <dt>{t('pageView.version')}</dt>

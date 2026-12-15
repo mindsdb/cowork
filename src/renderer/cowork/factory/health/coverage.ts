@@ -1,7 +1,8 @@
 /*
  * The coverage route's body, as Factory health reads it. This file mirrors
  * cowork-server: HARNESSES mirrors Harness in cowork/factory/ask_records.py,
- * UNPRICED_REASONS mirrors UnpricedReason in cowork/factory/prices.py, and
+ * UNPRICED_REASONS mirrors CountedUnpricedReason in cowork/factory/schemas.py
+ * (UnpricedReason in cowork/factory/prices.py plus `unknown`), and
  * FACTORY_COVERAGE_PATH, the other literals and the models (FactoryCoverage,
  * CoverageGroup, EngineerCount, SessionCoverage) mirror
  * cowork/factory/schemas.py. parsers.test.ts pins the values. Change both
@@ -34,8 +35,12 @@ export type TurnSource = typeof TURN_SOURCES[number];
 export const MAKERS = ['session', 'subagent', 'workflow'] as const;
 export type Maker = typeof MAKERS[number];
 
-/* Why a request has no list price; the last two are the proxy's misses. */
-export const UNPRICED_REASONS = ['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied'] as const;
+/* Why a request has no list price. `served_unknown` and `not_proxied` are
+   the proxy's misses, and `unknown` is a stored reason that is NULL or
+   outside the rest of this list. */
+export const UNPRICED_REASONS = [
+  'no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied', 'unknown',
+] as const;
 export type UnpricedReason = typeof UNPRICED_REASONS[number];
 
 /* Every Anton agent runs on MindsHub until key-paid calls are recorded. */

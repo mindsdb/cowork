@@ -168,7 +168,6 @@
   },
   "handoff": {
     "approvePlan": "プランを承認",
-    "approveBuildPlan": "実装プランを承認",
     "approvePlanQuestion": "{agent}のプランを承認しますか？",
     "estimate": "{low}～{high} 時間",
     "noteLimit": "4,000 文字以内で入力してください。",
@@ -176,6 +175,7 @@
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "startNext": "{agent}を開始しますか？",
+    "suggests": "{agent} がこの設定を提案しています",
     "startedOn": "{agent}を{harness}で開始しました。",
     "openStarted": "{agent}を開く",
     "runsOn": "{agent} の実行環境",
@@ -189,6 +189,7 @@
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
   },
   "startBox": {
+    "suggested": "おすすめ",
     "editInSkills": "スキルで編集",
     "forThisProject": "このプロジェクト用",
     "prefillSource": {
@@ -409,6 +410,7 @@
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
+      "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
@@ -501,12 +503,21 @@
     "plan": {
       "keepPlanning": "計画を続ける",
       "approveFix": "修正プランを承認",
+      "approveBuild": "実装プランを承認",
       "fixQuestion": "{agent}の修正プランを承認しますか？",
       "questionNoAgent": "プランを承認しますか？",
       "ready": "{agent}のプランができました",
       "fixReady": "{agent}の修正プランができました",
       "readyNoAgent": "プランができました",
       "effort": "ビルドの推論の強度: {effort}",
+      "effortRow": "ビルドの推論の強度",
+      "ultracodeRow": "ビルドの Ultracode",
+      "on": "オン",
+      "off": "オフ",
+      "defaultEffort": "既定の強度",
+      "restart": "{agent} は {running}、Ultracode {runningUltracode, select, on {オン} other {オフ}} で実行中です。承認すると、同じ会話のまま {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します。",
+      "restartNote": "承認すると {agent} を {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します",
+      "picksUnavailable": "ビルドの選択を適用できなかったため、プランは承認されていません。もう一度お試しください。",
       "estimate": "見積もり：{text}",
       "input": "補足を入力（任意）",
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
@@ -767,6 +778,7 @@
       "waits": "Cowork が再接続するまで書き出しは待機します。",
       "failed": "使用量サマリーを書き出せませんでした。もう一度お試しください。",
       "missing": "この Cowork サービスはまだ使用量サマリーを書き出せません。",
+      "signedOut": "使用量サマリーを書き出すにはサインインしてください。",
       "unavailable": "このアプリではファイルを保存できません。お使いのコンピューターの Cowork から書き出してください。"
     },
     "states": {
@@ -827,13 +839,12 @@
     "trustHooksNotListedResume": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
     "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。Codexは開始行なしで開きました。",
     "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。「再開」をクリックすると、その会話の続きから始まります。",
-    "trustStart": "開始",
-    "trustResume": "再開",
     "startAgainFailed": "このエージェントを開始できませんでした。",
     "startAgainUntrusted": "CodexはまだCoworkのフックを信頼していません。Codexで信頼してから、もう一度お試しください。",
     "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度お試しください。",
     "startAgainUnread": "CodexがCoworkのフックを信頼しているかどうかを確認できませんでした。もう一度お試しください。",
     "pickHint": "Codexの選択画面では、この行で始まる会話がこのエージェントの会話です。該当する会話がない場合、このエージェントの開始行は実行されていません。Escキーを押してから貼り付けてください。",
+    "planGoNotTyped": "Cowork はプランを承認済みの状態で{agent}をもう一度開始しましたが、承認をターミナルに入力しませんでした。{agent}がまだプロンプトで待機している場合は、この行を貼り付けてください。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -907,7 +918,9 @@
         "picksRefused": "{agent}の選択を保存できませんでした。Claude Codeはこのモデルまたは推論の強度に対応していません。",
         "draftUnread": "{agent}への未送信のテキストを読み込めませんでした。ここに入力した内容は、再起動後には保持されません。"
       }
-    }
+    },
+    "trustStart": "開始",
+    "trustResume": "再開"
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -994,7 +1007,9 @@
       "go_not_found": "この確認に記録された開始がCoworkにありません。",
       "go_used": "この開始ではすでに{agent}を起動しました。",
       "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
+      "goAutoSkipsAsksAnton": "Anton の書き込み承認がすべての書き込みを受信トレイのカードで保留するようになると、自動モードで Anton の {agent} を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
+      "goAutoOwnLoginAnton": "Autoはご自身のプロバイダーキーを使うAntonでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
       "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
@@ -1028,6 +1043,7 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "own_login_changed": "その実行環境があなた自身のサインインまたはキーで動作するようになり、Auto はそこでエージェントを起動しません。ご自身で開始してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     },
@@ -1086,10 +1102,10 @@
       "due": "期限 {value}",
       "dueToday": "今日が期限",
       "done": "完了 {value}",
-      "ended": "終了 {value}",
       "failed": "失敗 {value}",
       "dropped": "破棄 {value}",
-      "combined": "統合済み {value}"
+      "combined": "統合済み {value}",
+      "ended": "終了 {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1582,6 +1598,9 @@
     "codexFullAccess": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。Linear と GitHub のツールは確認なしで実行され、Codex は {push} と {gh} の書き込みを拒否します。",
     "engineSkipsAsks": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。{gh} と {push} は確認なしで実行されます。",
     "engineReviewer": "代わりに Codex のレビュー担当エージェントが各リクエストを許可または拒否します。",
+    "antonApprovalOff": "Anton の書き込み承認（{approval}）がオフのため、このエージェントの書き込みは受信トレイのカードなしで実行されます。そのため Auto はこのエージェントを起動しません。",
+    "antonApprovalUnchecked": "Anton の書き込み承認は、確認できない一部の書き込みをカードなしで実行させます（{unchecked} が {all} ではありません）。そのため Auto はこのエージェントを起動しません。",
+    "antonApprovalUnread": "Cowork は Anton の書き込み承認を読み取れないため、Auto はこのエージェントを起動しません。",
     "untrusted": "Codex は {setting} をサポートしなくなったため、これがあると起動しません。{file} から削除してください。",
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",

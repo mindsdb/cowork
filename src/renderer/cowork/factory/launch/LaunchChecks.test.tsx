@@ -338,6 +338,24 @@ describe('LaunchRefusalNote', () => {
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
 
+  /* Auto's two refusals of a go name Anton on an Anton go: an Anton writer
+     whose write approval doesn't card every write, and Anton on the
+     person's own provider key. Any other go keeps Claude's words. */
+  it.each([
+    ['go_auto_skips_asks', 'anton', 'Auto can’t start Build on Anton until Anton’s write approval holds every write for a card in the Inbox.'],
+    ['go_auto_skips_asks', 'claude_code', 'Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.'],
+    ['go_auto_own_login', 'anton', "Auto doesn't start an agent on Anton with your own provider key. Click Start to launch Build."],
+    ['go_auto_own_login', 'claude_code', "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch Build."],
+  ] as const)('words a %s go on %s by its harness', (go, harness, text) => {
+    render(<LaunchRefusalNote agent="Build" harness={harness} refusal={{ code: 'go_refused', go }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
+  });
+
+  it('keeps the words of every other go refusal on an Anton go', () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'go_refused', go: 'go_used' }} />);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/Anton’s write approval|provider key/);
+  });
+
   it('opens the Skills library from a dependency cycle and shows the chain to fix', async () => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code"
       refusal={{ code: 'go_refused', go: 'skill_cycle', slug: 'build', chain: ['build', 'helper', 'build'] }} />);

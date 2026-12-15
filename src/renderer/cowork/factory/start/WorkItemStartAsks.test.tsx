@@ -1486,8 +1486,34 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);
   await waitFor(() => expect(notNow).toBeEnabled());
   await user.click(notNow);
-  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
+  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51, memory_level: null });
   expect(host.launch).not.toHaveBeenCalled();
+});
+
+it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()}
+    models={[{ id: 'claude-opus-5-5', name: 'Opus 5.5' }]}
+    modelMeta={{ modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] } } }} />);
+  await openDetails();
+  checksTab();
+  const title = screen.getByRole('heading', { name: 'Start Build?' });
+  expect(title.parentElement).toHaveTextContent(/^Start Build\?Plan suggests these picks$/);
+  expect(screen.getByText('Plan suggests these picks')).toHaveClass('factory-ask__suggester');
+  const effort = () => screen.getByRole('button', { name: 'Effort' });
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(effort()).toHaveTextContent(/^Medium$/);
+  expect(screen.getByText('Plan suggests these picks')).toBeVisible();
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
 });
 
 /* What an answered hand-off card shows: its picks, Start or Retry, one
@@ -1690,9 +1716,11 @@ interface AskFirstCell {
 
 /* Each card setting, by harness and setting: what the settings read answers,
    and the ask's own fields. The engine reads no setting: its ask carries the
-   Code Project's mode, Ask for approval unless the fields say Full access. */
+   Code Project's mode, Ask for approval unless the fields say Full access.
+   Anton reads none either, and its Build card's ask carries a write approval
+   that holds every write, so the card draws no line on it. */
 const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
-  'anton/none': { reading: null },
+  'anton/none': { reading: null, fields: { anton_write_approval: { on: true, unchecked: 'all' } } },
   'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
   'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
   'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },

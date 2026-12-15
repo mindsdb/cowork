@@ -197,7 +197,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_standards_launch.py tests/factory/test_standards_both_ways.py \
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
-	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
+	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage.py tests/factory/test_factory_coverage_contract.py \
+	  tests/factory/test_usage_summary.py tests/factory/test_hook_timings.py \
 	  tests/factory/test_tray_*.py tests/factory/test_send_records.py tests/factory/test_sign_off_line.py tests/factory/test_sign_off_both_ways.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py tests/factory/test_todo_capture.py tests/factory/test_todo_comments.py \

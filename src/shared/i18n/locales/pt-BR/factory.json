@@ -104,7 +104,6 @@
   },
   "handoff": {
     "approvePlan": "Aprovar plano",
-    "approveBuildPlan": "Aprovar plano de implementação",
     "approvePlanQuestion": "Aprovar o plano de {agent}?",
     "estimate": "{low} a {high} horas",
     "noteLimit": "Use no máximo 4.000 caracteres.",
@@ -112,6 +111,7 @@
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "startNext": "Iniciar {agent}?",
+    "suggests": "{agent} sugere estas escolhas",
     "startedOn": "{agent} foi iniciado em {harness}.",
     "openStarted": "Abrir {agent}",
     "runsOn": "{agent} roda com",
@@ -125,6 +125,7 @@
     "worktreeUnavailable": "A árvore de trabalho deste agente está indisponível. Quando estiver pronta, você poderá clicar em Iniciar novamente."
   },
   "startBox": {
+    "suggested": "Sugerido",
     "prefillSource": {
       "kind_of_work_table": "Padrões para este tipo de trabalho",
       "project_default": "Padrões da configuração de Código deste projeto",
@@ -345,6 +346,7 @@
       "open": "Aberta",
       "sent": "Enviada",
       "answered": "Respondida",
+      "answeredByAuto": "Respondida pelo Auto",
       "allowed": "Permitida uma vez por você",
       "answered_in_tab": "O agente informou que prosseguiu",
       "answeredInChat": "Respondida no chat do agente",
@@ -437,12 +439,21 @@
     "plan": {
       "keepPlanning": "Continuar planejando",
       "approveFix": "Aprovar plano de correção",
+      "approveBuild": "Aprovar plano de implementação",
       "fixQuestion": "Aprovar o plano de correção de {agent}?",
       "questionNoAgent": "Aprovar o plano?",
       "ready": "O plano de {agent} está pronto",
       "fixReady": "O plano de correção de {agent} está pronto",
       "readyNoAgent": "Um plano está pronto",
       "effort": "Esforço para o build: {effort}",
+      "effortRow": "Esforço para o build",
+      "ultracodeRow": "Ultracode para o build",
+      "on": "Ativado",
+      "off": "Desativado",
+      "defaultEffort": "seu esforço padrão",
+      "restart": "{agent} roda com {running} e Ultracode {runningUltracode, select, on {ativado} other {desativado}}. Ao aprovar, ele reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}, na mesma conversa.",
+      "restartNote": "Ao aprovar, {agent} reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}",
+      "picksUnavailable": "Não foi possível aplicar as escolhas para o build, então o plano não foi aprovado. Tente novamente.",
       "estimate": "Estimativa: {text}",
       "input": "Adicione seu comentário (opcional)",
       "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
@@ -703,6 +714,7 @@
       "waits": "A exportação espera até o Cowork se reconectar.",
       "failed": "Não foi possível exportar o resumo de uso. Tente de novo.",
       "missing": "Este serviço do Cowork ainda não consegue exportar um resumo de uso.",
+      "signedOut": "Entre para exportar um resumo de uso.",
       "unavailable": "Este app não consegue salvar arquivos. Exporte pelo Cowork no seu computador."
     },
     "states": {
@@ -763,13 +775,12 @@
     "trustHooksNotListedResume": "Os hooks do Codex estão desativados ou não foram carregados: o Codex não lista nenhum dos hooks do Cowork, então não pode perguntar a você antes de um git push ou de uma gravação no GitHub. Ative os hooks no config.toml do Codex e clique em Retomar. Retomar continua a conversa.",
     "trustHooksNoWriteAsks": "O Codex só executa os hooks do Cowork depois que confia neles. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e clique em Iniciar. O Cowork não criou uma worktree para este agente, então o Codex não vai perguntar a você aqui antes de um git push ou de uma gravação no GitHub. O Codex abriu sem linha inicial.",
     "trustHooksNoWriteAsksResume": "O Codex só executa os hooks do Cowork depois que confia neles. Escolha “Trust all and continue” no Codex, ou confie neles em /hooks, e clique em Retomar. O Cowork não criou uma worktree para este agente, então o Codex não vai perguntar a você aqui antes de um git push ou de uma gravação no GitHub. Retomar continua a conversa.",
-    "trustStart": "Iniciar",
-    "trustResume": "Retomar",
     "startAgainFailed": "Não foi possível iniciar este agente.",
     "startAgainUntrusted": "O Codex ainda não confia nos hooks do Cowork. Confie neles no Codex e tente novamente.",
     "startAgainNotListed": "Os hooks do Codex continuam desativados ou não carregados. Ative-os no config.toml do Codex e tente novamente.",
     "startAgainUnread": "O Cowork não conseguiu perguntar ao Codex se ele confia nos hooks do Cowork. Tente de novo.",
     "pickHint": "O seletor do Codex mostra a conversa deste agente como a que começa com esta linha. Se nenhuma começar assim, a linha inicial deste agente nunca foi executada: pressione Esc e cole-a.",
+    "planGoNotTyped": "O Cowork iniciou {agent} novamente com o plano aprovado, mas não digitou a aprovação no terminal dele. Se {agent} ainda estiver aguardando no prompt, cole esta linha lá.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -843,7 +854,9 @@
         "picksRefused": "Não foi possível salvar as escolhas de {agent}: o Claude Code não aceita este modelo ou esforço.",
         "draftUnread": "Não foi possível carregar seu texto não enviado para {agent}. O Cowork não vai manter o que você digitar aqui depois de reiniciar."
       }
-    }
+    },
+    "trustStart": "Iniciar",
+    "trustResume": "Retomar"
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -930,7 +943,9 @@
       "go_not_found": "O Cowork não tem nenhum início registrado para esta pergunta.",
       "go_used": "Este início já lançou {agent}.",
       "go_auto_skips_asks": "O modo Auto poderá iniciar o Claude no MindsHub quando o Cowork confirmar que as configurações do projeto permitem solicitações na caixa de entrada.",
+      "goAutoSkipsAsksAnton": "O modo Auto poderá iniciar {agent} no Anton quando a aprovação de escrita do Anton retiver cada escrita para um cartão na caixa de entrada.",
       "go_auto_own_login": "O Auto não inicia um agente com seu próprio login do Claude. Clique em Iniciar para lançar {agent}.",
+      "goAutoOwnLoginAnton": "O Auto não inicia um agente no Anton com sua própria chave de provedor. Clique em Iniciar para lançar {agent}.",
       "go_unsupported": "Esta versão só lança o Claude com seu próprio login em uma aba do Cowork.",
       "go_unanswered": "O serviço do Cowork não respondeu, então {agent} não iniciou.",
       "sidecar_outdated": "O serviço do Cowork é mais antigo que este app. Saia do Cowork e abra-o de novo para atualizá-lo, depois inicie o agente de novo.",
@@ -964,6 +979,7 @@
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
+      "own_login_changed": "o ambiente de execução dele agora usa seu próprio login ou chave, e o Auto não inicia um agente ali. Inicie-o você mesmo",
       "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Clique em Iniciar para ver o aviso",
       "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
     },
@@ -1022,10 +1038,10 @@
       "due": "Vence {value}",
       "dueToday": "Vence hoje",
       "done": "Concluído {value}",
-      "ended": "Encerrado {value}",
       "failed": "Falhou {value}",
       "dropped": "Descartado {value}",
-      "combined": "Combinado {value}"
+      "combined": "Combinado {value}",
+      "ended": "Encerrado {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1582,6 +1598,9 @@
     "codexFullAccess": "Este agente é executado sem as solicitações do Codex, então a caixa de entrada não recebe nenhuma dele. As ferramentas do Linear e do GitHub dele são executadas sem perguntar, e o Codex recusa {push} e as gravações do {gh}.",
     "engineSkipsAsks": "Este agente é executado sem as solicitações do Codex, então a caixa de entrada não recebe nenhuma dele. Os comandos {gh} e {push} dele são executados sem perguntar.",
     "engineReviewer": "Em vez disso, o agente revisor do Codex permite ou nega cada solicitação.",
+    "antonApprovalOff": "A aprovação de escrita do Anton ({approval}) está desativada, então as escritas deste agente são executadas sem cartão na caixa de entrada, e o Auto não vai iniciá-lo.",
+    "antonApprovalUnchecked": "A aprovação de escrita do Anton deixa algumas escritas que ela não consegue verificar serem executadas sem cartão ({unchecked} não é {all}), então o Auto não vai iniciar este agente.",
+    "antonApprovalUnread": "O Cowork não consegue ler a aprovação de escrita do Anton, então o Auto não vai iniciar este agente.",
     "untrusted": "O Codex não oferece mais suporte a {setting} e não inicia com isso. Remova isso de {file}.",
     "untrustedSystem": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Defina {key} em {userFile}, que tem prioridade sobre esse arquivo.",
     "untrustedManaged": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Só um administrador pode alterar esse arquivo.",

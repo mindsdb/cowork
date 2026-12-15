@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { SUPPORTED_LOCALES } from './locales';
 
 /* One name for each agent, approval and state across Factory: the words its
-   naming table retired stay out of every Factory catalog, in every locale,
+   naming table retired stay out of every Factory catalog and Settings'
+   Factory section, in every locale,
    so a string that brings one back, English left in a translation included,
    fails here. */
 
@@ -17,7 +18,7 @@ const RETIRED: readonly RegExp[] = [
   /\bStart work picks\b/,
   /\bStart work[’']s\b/,
   /\bpicked by Start work\b/,
-  /\byour go\b/i,
+  /\b(your|the) go\b/i,
   /\bRight panel\b/i,
   /\bSide panel\b/i,
   /\bShow details\b/i,
@@ -46,9 +47,15 @@ function value(node: Catalog, path: string): string {
 
 describe('Factory names', () => {
   it.each(SUPPORTED_LOCALES)('%s: no Factory string uses a retired word', locale => {
-    const hits = FACTORY_NAMESPACES.flatMap(namespace => strings(catalog(locale, namespace))
+    const settings = catalog(locale, 'settings').factoryWork;
+    if (typeof settings !== 'object') throw new Error('no settings:factoryWork');
+    const scanned: [string, Catalog][] = [
+      ...FACTORY_NAMESPACES.map(namespace => [`${namespace}:`, catalog(locale, namespace)] as [string, Catalog]),
+      ['settings:factoryWork.', settings],
+    ];
+    const hits = scanned.flatMap(([prefix, node]) => strings(node)
       .filter(([, text]) => RETIRED.some(word => word.test(text)))
-      .map(([key, text]) => `${namespace}:${key} = ${text}`));
+      .map(([key, text]) => `${prefix}${key} = ${text}`));
     expect(hits).toEqual([]);
   });
 

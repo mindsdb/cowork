@@ -149,7 +149,7 @@ export interface HookPlanWords {
   ready: string;
   /* "Approve Build's plan?": the full card's question. */
   question: string;
-  /* "Approve plan", or "Approve fix plan" at Review. */
+  /* "Approve build plan", "Approve fix plan" or "Approve plan" (approvePlanLabel). */
   approve: string;
 }
 
@@ -159,6 +159,16 @@ export function buildsAfterPlan(agent: AskAgentRow | undefined): boolean {
   return Boolean(agent && writesCode(agent.flow_agent));
 }
 
+/* Approve plan's label, by the plan its agent's step makes: Build's plan
+   step makes the build plan, Debug's ("Plan the fix") and Review's Fix plan
+   step a fix plan, and any other plan, or one whose agent is unknown, reads
+   as a plan. */
+export function approvePlanLabel(t: Translate, flowAgent: string | undefined, step: string | null | undefined): string {
+  if (flowAgent === 'build') return t('asks.plan.approveBuild');
+  if (flowAgent === 'debug' || (flowAgent && plansAFix(flowAgent, step))) return t('asks.plan.approveFix');
+  return t('handoff.approvePlan');
+}
+
 export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): HookPlanWords {
   if (!agent) return { ready: t('asks.plan.readyNoAgent'), question: t('asks.plan.questionNoAgent'), approve: t('handoff.approvePlan') };
   const name = agentTitle(t, agent);
@@ -166,14 +176,8 @@ export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): Hoo
   return {
     ready: t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent: name }),
     question: t(fix ? 'asks.plan.fixQuestion' : 'handoff.approvePlanQuestion', { agent: name }),
-    approve: approvePlanLabel(t, agent.flow_agent, fix),
+    approve: approvePlanLabel(t, agent.flow_agent, agent.step),
   };
-}
-
-/* The plan card's approve button names the plan it approves: a fix plan,
-   Build's plan, or with neither a plan. */
-export function approvePlanLabel(t: Translate, flowAgent: string, fix: boolean): string {
-  return t(fix ? 'asks.plan.approveFix' : flowAgent === 'build' ? 'handoff.approveBuildPlan' : 'handoff.approvePlan');
 }
 
 /* A Claude Code agent's own question names its tool in the summary, so the

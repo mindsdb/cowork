@@ -1036,11 +1036,13 @@ describe("the Agents list's cost", () => {
     expect(within(total()!).getByText('$4.21').tagName).toBe('B');
   });
 
-  it("names today's agents with no cost beside today's total", async () => {
+  it.each([
+    [1, '1 agent has no cost'], [2, '2 agents have no cost'],
+  ])("names today's %i agents with no cost beside today's total", async (count, words) => {
     saved = { ...saved, show_cost: true };
-    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 1 };
+    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: count };
     await loaded();
-    await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min · 1 agent has no cost$/));
+    await waitFor(() => expect(total()).toHaveTextContent(new RegExp(`^Today \\$4\\.21 and 2 h 5 min · ${words}$`)));
   });
 
   it("leaves out totals that count from an earlier midnight, since they aren't today's", async () => {

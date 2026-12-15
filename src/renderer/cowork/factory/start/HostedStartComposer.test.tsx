@@ -563,10 +563,9 @@ it("lets no pick in the Start box's body or foot shrink or cut its label, and wr
   const group = rule(css, '.factory-start__foot .factory-start__agent-picks');
   expect(group).toMatch(/display:\s*flex;/);
   expect(group).toMatch(/flex-wrap:\s*wrap;/);
-  /* Start, or the wrapper that carries its tooltip, sits at the foot's right end. */
+  /* Start sits at the foot's right end. */
   const atRight = (selector: string) => selectorRules(css).find(entry => entry.selector === selector)?.declarations ?? '';
   expect(atRight('.factory-start__foot .factory-start__go')).toMatch(/margin-left:\s*auto;/);
-  expect(atRight('.factory-start__foot .factory-start__go-tip')).toMatch(/margin-left:\s*auto;/);
   expect(css).toMatch(/@container \(max-width: 480px\) \{[^}]*\.factory-start__foot \.factory-start__runs-on \{\s*flex-basis:\s*100%;/);
 });
 

@@ -585,6 +585,20 @@
         "retry": "Erneut versuchen",
         "saveFailed": "Die Koordinator-Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
       }
+    },
+    "howWorkRuns": {
+      "title": "So läuft die Arbeit",
+      "suggestPicks": {
+        "label": "Jeder Agent schlägt die Auswahl vor",
+        "description": "Bei der Übergabe schlägt jeder Agent Harness, Modell und Aufwand des nächsten Agenten vor, und sein Plan schlägt den Aufwand und Ultracode für den Build vor. Sie können alles vor dem Start ändern."
+      },
+      "mode": {
+        "label": "Modus für neue Arbeitselemente",
+        "description": "Manuell wartet bei jeder Anfrage auf Sie. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es wartet auf Sie beim Entwurf von „Planung“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch funktioniert nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt."
+      },
+      "readFailed": "Die Arbeitseinstellungen konnten nicht gelesen werden.",
+      "retry": "Erneut versuchen",
+      "saveFailed": "Diese Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
     }
   },
   "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."

@@ -390,7 +390,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     const estimate = 'Estimate: 3 to 6 h of build after the go';
     await expect(row.getByText(estimate)).toBeVisible();
     await expect(row).toHaveAccessibleDescription(estimate);
-    await expect(row.getByRole('button')).toHaveText([/^Approve plan/, 'Details']);
+    await expect(row.getByRole('button')).toHaveText([/^Approve build plan/, 'Details']);
     const rowBox = await box(row);
     expect(rowBox.height).toBeLessThanOrEqual(48);
     for (const button of await row.getByRole('button').all()) {
@@ -405,7 +405,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
-    for (const name of ['Keep planning', 'Approve plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Keep planning', 'Approve build plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   });
 
   /* MarkdownContent gives a ## heading a 1.3 line, so Details sets each
@@ -421,8 +421,8 @@ test.describe("a Claude Code agent's own plan and question", () => {
   });
 
   /* A question's Your answer takes the box of the plan's input
-     (R7-Asks-v3): 9px corners, no grip, 13.5px type, the strong border and
-     8 by 12 padding, under the board's 12px label on an 18px line, in a
+     (R7-PlanAsk): 8px corners, no grip, 12.5px type, the --line border and
+     8 by 10 padding, under the board's 12px label on an 18px line, in a
      lone question's Details and in a set's. */
   test("every Your answer box in a question's Details is the plan input's box", async ({ page }) => {
     const BOX = ['border-radius', 'resize', 'font-size', 'border-color', 'padding'];
@@ -430,6 +430,14 @@ test.describe("a Claude Code agent's own plan and question", () => {
       const computed = getComputedStyle(element);
       return Object.fromEntries(names.map(name => [name, computed.getPropertyValue(name)]));
     }, BOX);
+    /* The color --line gives beside a box. */
+    const lineBeside = (input: Locator) => input.evaluate(element => {
+      const probe = element.parentElement!.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--line)';
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
     /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
     const details = async (frame: string, name: string) => {
       await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: /^Details / }).click();
@@ -440,9 +448,10 @@ test.describe("a Claude Code agent's own plan and question", () => {
       return dialog;
     };
     await openAgent(page, '?case=plan-cards');
-    const plan = await boxOf((await details('1 · Agent page: the plan as its row', 'Build · Plan'))
-      .getByRole('textbox', { name: 'Add your input (optional)' }));
-    expect(plan).toMatchObject({ 'border-radius': '9px', resize: 'none', 'font-size': '13.5px', padding: '8px 12px' });
+    const input = (await details('1 · Agent page: the plan as its row', 'Build · Plan'))
+      .getByRole('textbox', { name: 'Add your input (optional)' });
+    const plan = await boxOf(input);
+    expect(plan).toEqual({ 'border-radius': '8px', resize: 'none', 'font-size': '12.5px', 'border-color': await lineBeside(input), padding: '8px 10px' });
     await page.keyboard.press('Escape');
     const labels: Record<string, string>[] = [];
     for (const [frame, count] of [['10 · A question: one click answers', 1], ['11 · Two questions: Answer opens Details', 2]] as const) {
@@ -467,7 +476,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
       const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
       const bounds = await box(row);
-      for (const name of [/^Approve plan/, 'Details']) {
+      for (const name of [/^Approve build plan/, 'Details']) {
         const button = row.getByRole('button', { name });
         await expect(button).toBeVisible();
         const { x, width } = await box(button);

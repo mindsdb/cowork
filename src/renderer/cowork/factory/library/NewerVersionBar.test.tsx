@@ -74,6 +74,10 @@ const WRITERS: WriterCase[] = [
     writer: 'the user elsewhere', newer: version({ kind: 'user', id: 'owner' }), agent: 'Build',
     line: 'You saved version 6 while you were editing.',
   },
+  {
+    writer: 'Auto, which writes the Auto decision log', newer: version({ kind: 'auto', id: null }, 3), agent: null,
+    line: 'Auto saved version 3 while you were editing.',
+  },
 ];
 
 it.each(WRITERS)('names $writer as the writer of the newer version', ({ newer, agent, line }) => {

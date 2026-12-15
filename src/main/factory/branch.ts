@@ -42,7 +42,9 @@ import {
   type BranchResult,
   type BranchTarget,
 } from '../../shared/factory-branch';
-import { CODEX_START_LINE_SHELL, FLOW_AGENTS, WORK_KINDS, isOneOf, type FlowAgent } from '../../shared/factory-contract';
+import {
+  AUTO_DECLINED, CODEX_START_LINE_SHELL, FLOW_AGENTS, WORK_KINDS, isOneOf, type FlowAgent,
+} from '../../shared/factory-contract';
 import { WORK_ITEM_ID_PATTERN } from '../../shared/factory-worktree';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { LaunchAnswer } from '../../shared/factory-launch';
@@ -167,6 +169,7 @@ export function parseBranchRefusal(status: number, body: unknown): BranchRefusal
   if (status === 409 && isNoRepositoryReason(body.error)) return { error: body.error };
   if (status === 409 && body.error === 'code_worktree_unavailable') return { error: 'code_worktree_unavailable' };
   if (status === 409 && body.error === 'ask_changed') return { error: 'ask_changed' };
+  if (status === 409 && body.error === AUTO_DECLINED) return { error: AUTO_DECLINED };
   if (status === 422 && body.error === 'invalid_branch_name') return { error: 'invalid_branch_name' };
   /* The route's request model refuses the approval's Codex start line before
      Git runs, so FastAPI names the refusal in its validation detail. */
