@@ -137,6 +137,30 @@ describe("the page builder's plan", () => {
     expect(card.textContent).toContain('PLAN-TEXT goal');
   });
 
+  // ENG-5492: folded, the card is its line's width, with the plan's first
+  // line beside "Plan" and the chevron right after it.
+  it('shows the plan\'s first line beside its title while folded, not once open', () => {
+    render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          {
+            role: 'assistant', content: 'Done.', startedAt: 1000,
+            steps: [plan('step-1', '## Plan\n\n**Goal:** Rebuild the landing page\n- read the site', 1000)],
+          },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    const card = screen.getByTestId('plan-card');
+    const toggle = within(card).getByRole('button', { name: /Plan/ });
+    expect(toggle).toHaveTextContent('PlanRebuild the landing page');
+    expect(card.className).toContain('w-fit');
+    fireEvent.click(toggle);
+    expect(card.className).toContain('w-full');
+    expect(toggle).toHaveTextContent(/^Plan$/);
+  });
+
   it("leaves another tool's message as it was", () => {
     const { container } = render(
       <ChatView

@@ -55,5 +55,3 @@ export function UpToDateTag({ state = null, label: idleLabel } = {}) {
     </span>
   );
 }
-
-export default UpToDateTag;

@@ -51,13 +51,8 @@ vi.mock('./server-auth', () => ({
 }));
 
 
-import * as fs from 'fs';
 import { beforeEach, afterEach, type Mock } from 'vitest';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './token-store';
-import { isServerRunning, isServerStarting } from './server-process';
-
-const TEST_HOME = '/tmp/minds-auth-lifecycle-test';
-const TEST_ENV = `${TEST_HOME}/.env`;
 
 // Minimal unsigned JWT — decodeJwtPayload only reads the payload segment.
 const b64url = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -67,15 +62,7 @@ const makeJwt = (payload: Record<string, unknown>) =>
 // Carries an active-org claim so ensureActiveOrg short-circuits without
 // needing the org-switch endpoints.
 const TOKEN_A = makeJwt({ sub: 'user-a', active_organization: { id: 'org-1', name: 'org1' } });
-const TOKEN_B = makeJwt({ sub: 'user-b', active_organization: { id: 'org-2', name: 'org2' } });
-// Same subject as TOKEN_A but a different org claim — simulates the store
-// holding a post-org-switch token by the time a rollback needs to happen.
-const TOKEN_A2 = makeJwt({ sub: 'user-a', active_organization: { id: 'org-2', name: 'org2' } });
 
-const ENTITLED = {
-  permissions: { agents: { use: true }, api_keys: { create: true } },
-  allocations: { deploy_agents: 1 },
-};
 
 interface RoutedCall { method: string; url: string; body?: string; auth?: string }
 type Route = {

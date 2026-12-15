@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "File",
       "queued": "Queued",
       "remove": "Remove attachment"
@@ -704,6 +705,8 @@
       "placeholder": "Pick an example, or describe your own task"
     },
     "samplePrompts": "Sample prompts",
+    "startNew": "Start something new",
+    "allActions": "All actions",
     "pillsAriaLabel": "Task types",
     "own-work": {
       "chipLabel": "Your work",
@@ -875,6 +878,7 @@
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
     "endedReason": "The call ended ({reason}).",
+    "endedZdr": "The call ended because zero data retention is on.",
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",

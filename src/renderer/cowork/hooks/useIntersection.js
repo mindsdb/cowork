@@ -8,7 +8,7 @@
 // view?" after something it waited on settles. Nothing is observed where
 // IntersectionObserver is unavailable, or while `enabled` is false.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 
 /**
  * @param {{ current: Element | null }} targetRef
@@ -18,7 +18,9 @@ import { useEffect, useRef } from 'react';
  */
 export function useIntersection(targetRef, onChange, { rootRef = null, rootMargin = '0px', enabled = true } = {}, deps = []) {
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useInsertionEffect(() => {
+    onChangeRef.current = onChange;
+  });
   useEffect(() => {
     if (!enabled || typeof IntersectionObserver === 'undefined') return undefined;
     const target = targetRef.current;
@@ -33,5 +35,3 @@ export function useIntersection(targetRef, onChange, { rootRef = null, rootMargi
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, rootMargin, targetRef, rootRef, ...deps]);
 }
-
-export default useIntersection;

@@ -20,7 +20,7 @@
 // the user's provider) the server would only answer `done{status:"agent"}`, so
 // the bar skips the request and sends every message straight to the chat.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../../../lib/i18n';
 import { answerArtifactCheck } from '../../../lib/artifactCheck';
 import { streamQuickEdit, undoQuickEdit } from '../../../lib/artifactWorkspaceApi';
@@ -36,7 +36,7 @@ const tr = (key, vars) => i18n.t(`quickEdit.${key}`, { ns: 'artifacts', ...vars 
 const MAX_HISTORY = 12;
 
 function pickFields(picks) {
-  let picked = null;
+  let picked;
   try { picked = picks?.() || null; } catch { picked = null; }
   return { model: picked?.model ?? null, reasoningEffort: picked?.reasoningEffort ?? null };
 }
@@ -136,16 +136,20 @@ export function useQuickEdit(artifact, {
   const queueRef = useRef(queue);
   const controllerRef = useRef(null);
   const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  useInsertionEffect(() => {
+    messagesRef.current = messages;
+  });
   // The head this bar last saw land. The workspace reload that follows an
   // applied edit is async, and a quick follow-up must not be sent against the
   // revision before it.
   const headRef = useRef(headRevisionId || null);
   useEffect(() => { headRef.current = headRevisionId || null; }, [headRevisionId]);
   const depsRef = useRef({});
-  depsRef.current = {
-    resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
-  };
+  useInsertionEffect(() => {
+    depsRef.current = {
+      resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
+    };
+  });
 
   // A closed viewer or another artifact ends the edit and the thread with it.
   // Aborting the request closes the stream; the server keeps or undoes the
@@ -210,10 +214,10 @@ export function useQuickEdit(artifact, {
 
     const handOff = async (summary) => {
       const chatPrompt = quickEditChatPrompt(artifact, message);
-      let chatBefore = 0;
+      let chatBefore;
       try { chatBefore = depsRef.current.countInChat?.(chatPrompt) || 0; } catch { chatBefore = 0; }
       patchReply(replyId, { state: 'handing-off', summary, chatPrompt, chatBefore });
-      let started = false;
+      let started;
       try {
         started = await depsRef.current.continueInChat?.(chatPrompt, images, {
           // The chat it goes to may hold earlier copies the count above did
@@ -279,7 +283,10 @@ export function useQuickEdit(artifact, {
 
     let settling = null;
     // Chat only: nothing for the server to route, so no route or stages.
-    if (!direct && !forceRoute) {
+    // A message with images goes to the agent too (ENG-5498): the quick
+    // editor can look at an image but never put one in the page, while the
+    // agent gets them as the turn's attachments and can (add_images_to_artifact).
+    if ((!direct || images.length > 0) && !forceRoute) {
       try {
         await handOff('');
       } finally {

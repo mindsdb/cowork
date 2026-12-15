@@ -67,7 +67,7 @@ export function expectedOrganizationHeaders(accessToken) {
  * body scoped to an organization other than the one this document pinned.
  */
 export function handleOrganizationBoundaryResponse(response) {
-  let instruction = null;
+  let instruction;
   try {
     instruction = response?.headers?.get?.(ORGANIZATION_RELOAD_HEADER);
   } catch {

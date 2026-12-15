@@ -268,3 +268,40 @@ describe('QuickEditBar: a note from the viewer', () => {
     expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
   });
 });
+
+// A message the agent took over shows its steps as they happen, the chat's own
+// step block, not "Working in the chat…" (ENG-5490).
+describe('QuickEditBar: the agent at work in the chat', () => {
+  const asked = { role: 'user', content: 'Match our website' };
+  const handedOff = { id: 'r1', role: 'assistant', state: 'chat', chatPrompt: 'Match our website', chatBefore: 0 };
+  const render2 = (chat) => render(
+    <QuickEditBar controller={{ ...controller([{ id: 'u1', role: 'user', text: 'Match our website' }, handedOff]), running: false }} chatMessages={chat} />,
+  );
+  const step = (id, label, status) => ({ id, label, status, _isToolCall: true, startedAt: 1000, completedAt: status === 'completed' ? 61000 : null });
+
+  it('says it is working on it before the turn is in the chat', () => {
+    render2([]);
+    expect(screen.getByText('Working on it…')).toBeInTheDocument();
+  });
+
+  it('shows the steps as they come, and the current one while it runs', () => {
+    render2([asked, {
+      role: '_streaming', content: '', streamStatus: 'streaming', startedAt: 1000,
+      steps: [step('s1', 'Read webdev.mindshub.ai', 'completed'), step('s2', 'Writing index.html', 'in_progress')],
+    }]);
+    const box = document.querySelector('.artifact-quick-edit-steps');
+    expect(box).not.toBeNull();
+    expect(box).toHaveTextContent('Read webdev.mindshub.ai');
+    expect(box).toHaveTextContent('Writing index.html');
+  });
+
+  it('folds the steps once the turn is done, with the answer under them', () => {
+    render2([asked, {
+      role: 'assistant', content: 'Matched the site.', startedAt: 1000, endedAt: 61000,
+      steps: [step('s1', 'Read webdev.mindshub.ai', 'completed')],
+    }]);
+    expect(screen.getByRole('button', { name: /Worked for/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Matched the site.')).toBeInTheDocument();
+    expect(screen.queryByText('Working on it…')).toBeNull();
+  });
+});

@@ -1391,10 +1391,6 @@
     "steer": "引导",
     "removeAriaLabel": "移除排队的第 {position} 条指令"
   },
-  "slashMenu": {
-    "ariaLabel": "代码模式命令",
-    "label": "命令"
-  },
   "mentionMenu": {
     "ariaLabel": "任务文件",
     "label": "此任务中的文件和文件夹"

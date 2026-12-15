@@ -6,6 +6,7 @@ import { deleteMcpAccessMode, getMcpAccessMode, isMcpAccessModeMigrated, markMcp
 import { hasRefreshLoop, refreshAccessTokenNow, startRefreshLoop } from './token-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { syncCustomMcpConnections } from './custom-mcp-held';
+import type { SignInMethod } from './oauth-sign-in-method';
 
 /*
  * In protected mode the server keeps an MCP connection's access token and its
@@ -219,8 +220,8 @@ async function freshAccessToken(
   if (!hasRefreshLoop(engine, accountEmail)) {
     const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
     if (!specRes.ok) return { kind: 'failed' };
-    const spec = await specRes.json() as Record<string, any>;
-    const oauth = spec?.form?.methods?.find((m: any) => m.id === 'mcp')?.oauth;
+    const spec = await specRes.json() as { form?: { methods?: SignInMethod[] } } | null;
+    const oauth = spec?.form?.methods?.find((m) => m.id === 'mcp')?.oauth;
     if (!oauth?.token_url || oauth.supports_refresh === false) return { kind: 'none' };
     startRefreshLoop(
       engine, name, accountEmail, fields.expires_at || new Date().toISOString(),

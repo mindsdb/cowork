@@ -74,7 +74,7 @@ describe('mobile adapter with keycloak-js', () => {
     // The reload: a fresh client on the replayed URL, like a new page.
     window.history.replaceState(null, '', replayed);
     const now = Math.floor(Date.now() / 1000);
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({
       access_token: fakeJwt({ sub: 'user-1', exp: now + 300, iat: now }),
       refresh_token: fakeJwt({ sub: 'user-1', exp: now + 1800, iat: now }),
       token_type: 'Bearer',
