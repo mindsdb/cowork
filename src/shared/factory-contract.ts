@@ -473,6 +473,13 @@ export const CODEX_PERMISSION_TOOL = 'permission_request';
    (_open_question in cowork/factory/codex_hook_adapter.py). */
 export const CODEX_QUESTION_TOOL = 'request_user_input';
 
+/* Mirrored in cowork-server's cowork/factory/claude_hook_decisions.py
+   (QUESTION_TOOL). The tool through which Claude Code asks the user a
+   question. The sidecar stores this name as the summary of a Claude Code
+   agent's own question, so the window words the question from its texts
+   instead (claudeQuestionHeading in factory-notifications.ts). */
+export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
    before each one and allows every other Cowork tool. The sidecar's test

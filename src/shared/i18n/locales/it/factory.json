@@ -387,6 +387,7 @@
     "stillAsksInTerminal": "Claude Code continua a chiedere nel suo terminale.",
     "codexOutsideSandbox": "Codex potrebbe eseguirlo fuori dalla sua sandbox.",
     "codexTabQuestion": "Codex fa una domanda nel suo terminale",
+    "claudeTabQuestion": "Claude Code fa una domanda nel suo terminale",
     "earlierAskFirst": "Rispondi prima alla richiesta precedente di {agent}.",
     "earlierAskFirstUnknown": "Rispondi prima alla richiesta precedente dell’agente.",
     "reconnecting": "Riconnessione a Cowork…",

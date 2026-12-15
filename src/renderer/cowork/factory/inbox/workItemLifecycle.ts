@@ -2,6 +2,7 @@ import type { DraftPr } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
 import { MalformedBody, record, text } from '../health/parseHelpers';
+import { optionalTexts } from './inboxModel';
 
 import type { LifecycleOperation } from './workItemLifecycleJournal';
 
@@ -16,6 +17,10 @@ export interface CheckedAsk extends ScopedFinding {
   /* A draft PR ask's push and PR, from which the close dialog words the
      ask's question in the window's language; missing on every other ask. */
   draft_pr?: DraftPr;
+  /* A Claude Code agent's own question's texts, from which the close dialog
+     words it as its card does, since its summary is only its tool's name;
+     missing on every other ask. */
+  question_texts?: string[];
 }
 export interface CloseCheck {
   kind: 'transition' | 'cleanup' | 'stale';
@@ -48,10 +53,11 @@ function resultItems(body: Record<string, unknown>) {
 function checkedAsks(value: unknown): CheckedAsk[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value.map(entry => {
-    const { work_item_id, ask_id, summary, draft_pr } = record(entry);
+    const { work_item_id, ask_id, summary, draft_pr, question_texts } = record(entry);
     if (typeof work_item_id !== 'string' || typeof ask_id !== 'string' || typeof summary !== 'string') throw new MalformedBody();
     const draftPr = parseDraftPr(draft_pr);
-    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }) };
+    const questionTexts = optionalTexts(question_texts);
+    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }), ...(questionTexts && { question_texts: questionTexts }) };
   });
 }
 
@@ -68,7 +74,9 @@ function checkedAgents(value: unknown): CheckedAgent[] {
   });
 }
 
-function closeCheck(value: unknown): CloseCheck {
+/* A Done or Drop answer's body, read as CloseCheck. A body of another shape
+   throws. */
+export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
   const body = record(value);
   if (typeof body.needs_confirm !== 'boolean' || typeof body.closed !== 'boolean' || typeof body.dropped !== 'boolean') throw new Error('Invalid work item response');
   if (body.kind !== 'stale' && body.kind !== 'cleanup' && body.kind !== 'transition') throw new MalformedBody();
@@ -108,7 +116,7 @@ export async function transition(operation: LifecycleOperation, signal: AbortSig
   const response = ids.length === 1
     ? await post(encodeURIComponent(ids[0]) + '/' + action, confirmation, signal)
     : await post('bulk', { ids, action, ...confirmation }, signal);
-  const check = closeCheck(response);
+  const check = parseWorkItemCloseCheck(response);
   // Dispatch Stop only after the sidecar confirms the whole selection made the requested transition.
   if (check.kind !== 'stale' && !check.needs_confirm && (!(action === 'done' ? check.closed : check.dropped)
       || check.results.length !== ids.length || !ids.every(id => check.results.some(item => item.id === id)))) {

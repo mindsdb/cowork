@@ -330,6 +330,29 @@ describe('Factory ask notifications in desktop main', () => {
       expect(banner(question, { questions }, 'build')).toBe(body);
     });
 
+    /* A question the Inbox can't answer, such as one whose multi-select option
+       label holds ", ", goes to the tab alone, and the sidecar keeps its
+       questions for display, a blank text included. */
+    const checks = { text: 'Which checks run?', options: [{ label: 'Lint, format' }, { label: 'Unit tests' }], multi_select: true, is_other: false };
+    it.each([
+      ['a question only its tab can answer by its text', { questions: [checks] }, 'build-12: Which checks run?'],
+      ['a question with a blank text as asked in its Terminal', { questions: [{ ...checks, text: ' ' }] },
+        'build-12: Claude Code asks a question in its Terminal'],
+      ['a question its preview carries no question for as asked in its Terminal', {},
+        'build-12: Claude Code asks a question in its Terminal'],
+    ])('reads %s, never AskUserQuestion', (_, data, body) => {
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(question, data, 'build')).toBe(body);
+    });
+
+    it('words the Terminal line in the window’s language', () => {
+      const d = desktop('de');
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      d.notifier.onSnapshot(state(1, [question]));
+      d.notifier.onEvent(opened(question, { questions: [{ ...checks, text: '' }] }));
+      expect(d.banners[0].body).toBe('build-12: Claude Code stellt in seinem Terminal eine Frage');
+    });
+
     it('keeps the summary of a form an MCP server asks for, which names the server', () => {
       const form = ask(1, { kind: 'question', summary: 'github asks for a reviewer', ...hook });
       expect(banner(form, { questions: [] }, 'build')).toBe('build-12: github asks for a reviewer');

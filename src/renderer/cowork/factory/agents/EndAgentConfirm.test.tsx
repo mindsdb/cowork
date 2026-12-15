@@ -120,6 +120,21 @@ describe("End agent's confirm", () => {
     expect(dialog.queryByText('request_user_input')).toBeNull();
   });
 
+  /* The sidecar sends a Claude Code agent's own question's texts, since its
+     summary is AskUserQuestion, the tool's name; its option label holding
+     ", " leaves the answer to its tab. */
+  it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [
+      { ask_id: 'q1', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+      { ask_id: 'q2', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+    ] });
+    const { dialog } = await shown();
+    const asks = within(dialog.getByRole('list', { name: 'Open asks' }));
+    expect(asks.getByText('Which checks run?')).toBeVisible();
+    expect(asks.getByText('2 questions')).toBeVisible();
+    expect(dialog.queryByText('AskUserQuestion')).toBeNull();
+  });
+
   it('names a one-shot scheduled wakeup, which the recurring count leaves out', async () => {
     checks.s1 = () => json({ ...quiet, recurring_crons: 0, pending_wakeups: 1 });
     const { dialog } = await shown();

@@ -8,6 +8,8 @@ import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
+import { hookQuestionHeading } from './askHeading';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { draftPrAsk } from '../inbox/inboxFixtures';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
@@ -619,6 +621,33 @@ it('retains a replayed opening that closes before the snapshot can contain it', 
     ask_id: open.ask_id, project_id: open.project_id, summary: open.summary,
     kind: 'permission', state: 'answered_in_tab', answerable_in: [],
   });
+});
+
+/* A Claude Code agent's own question that its tab answered before any
+   snapshot listed it keeps the questions its opening carried, so History
+   words it by its text, not by AskUserQuestion, its summary. A question the
+   stream cut out of shape reads as none. */
+it("keeps a Claude Code question's text from its opening when its tab answers it before any snapshot lists it", async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([])));
+  const view = renderHook(() => useFactoryAsks('one'));
+  await openStream();
+  fetch.mockImplementation(async () => json(snapshot([], 16)));
+  const stream = Stream.instances[0];
+  const checks = { text: 'Which checks run?', multi_select: true, is_other: false,
+    options: [{ label: 'Lint, format', description: null }, { label: 'Unit tests', description: null }] };
+  const question = { ...open, kind: 'question', harness: 'claude_code', grant: null, summary: 'AskUserQuestion', answerable_in: ['tab'] };
+  await act(async () => {
+    stream.frame('ask.opened', { ...question, questions: [checks] }, 13, { source: 'hook' });
+    stream.frame('ask.answered', { ask_id: open.ask_id, opened_seq: 13, answered_in: 'tab' }, 14);
+    stream.frame('ask.opened', { ...question, ask_id: 'ask/2', questions: [{ text: 'Which checks run?' }] }, 15, { source: 'hook' });
+    stream.frame('ask.answered', { ask_id: 'ask/2', opened_seq: 15, answered_in: 'tab' }, 16);
+  });
+  const t = sharedTranslator('factory');
+  const closed = (askId: string) => view.result.current.asks.find(row => row.ask_id === askId)!;
+  expect(closed(open.ask_id)).toMatchObject({ state: 'answered_in_tab', source: 'hook', questions: [checks] });
+  expect(hookQuestionHeading(closed(open.ask_id), t)).toBe('Which checks run?');
+  expect(closed('ask/2')).toMatchObject({ state: 'answered_in_tab', questions: [] });
+  expect(hookQuestionHeading(closed('ask/2'), t)).toBe('Claude Code asks a question in its Terminal');
 });
 
 /* A replayed opening's body is history: it can name an ID the store has

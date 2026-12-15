@@ -35,6 +35,7 @@ import {
   CODEX_HOME_MAX_CHARS,
   CODEX_PERMISSION_TOOL,
   CODEX_QUESTION_TOOL,
+  CLAUDE_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
@@ -266,7 +267,10 @@ import {
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
-import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
+import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
+import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
+import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
+import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
@@ -3157,7 +3161,7 @@ const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'workin
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
 ] as const satisfies readonly (keyof CloseCheck)[];
-const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr'] as const satisfies readonly (keyof CloseCheckAsk)[];
+const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
@@ -3225,6 +3229,53 @@ describe('the Agents list contract with the sidecar', () => {
       'print(CloseCheck.model_validate_json(sys.stdin.read()).model_dump_json())',
     ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(check);
+  }, 30_000);
+
+  /* A Claude Code agent's own AskUserQuestion that the Inbox can't answer,
+     its multi-select option label holding ", ", on both close checks. The
+     sidecar keeps its questions as its hook does (ask_questions refuses it
+     and question_display keeps them, in claude_hook_decisions.py), stores
+     it (ask_row), and lists it as End agent's close check does (each
+     CloseCheckAsk of read_close_check in session_end.py takes
+     hook_question_texts) and as the Done check does (_findings in
+     work_item_lifecycle.py). The window reads both through its own parsers,
+     and End agent's confirm and the Done dialog word each by its texts, never
+     by its summary, the tool's name. */
+  it.skipIf(!sidecar)("words a Claude Code question by its texts on both of the paired sidecar's close checks", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from datetime import UTC, datetime',
+      'from cowork.factory.ask_answers import hook_question_texts',
+      'from cowork.factory.ask_records import Ask, ask_row, draft_pr_of',
+      'from cowork.factory.claude_hook_decisions import QUESTION_TOOL, ask_questions, question_display',
+      'from cowork.factory.session_end import CloseCheck, CloseCheckAsk',
+      'from cowork.factory.work_item_contracts import WorkItem',
+      'from cowork.factory.work_item_lifecycle import Check, _findings',
+      'checks = {"question": "Which checks run?", "multiSelect": True, "options": [{"label": "Lint, format"}, {"label": "Tests"}]}',
+      'parser = {"question": "Which parser?", "options": [{"label": "streaming"}, {"label": "batch"}]}',
+      'def stored(ask_id, questions):',
+      '    tool_input = {"questions": questions}',
+      '    assert ask_questions(tool_input) is None',
+      '    ask = Ask(ask_id=ask_id, kind="question", session_id="s1", work_item_id="w1", harness="claude_code", summary=QUESTION_TOOL,',
+      '              questions=question_display(tool_input=tool_input), answerable_in=["tab"])',
+      '    return ask_row(ask=ask, user_id="u1", project_id="p1", source="hook")',
+      'rows = [stored("one", [checks]), stored("two", [parser, checks])]',
+      'end = CloseCheck(session_id="s1", name="build-12", running_turn=False, background_tasks=0, recurring_crons=0, pending_wakeups=0,',
+      '                 open_asks=[CloseCheckAsk(ask_id=row.ask_id, kind=row.kind, summary=row.summary, draft_pr=draft_pr_of(row=row),',
+      '                                          question_texts=hook_question_texts(row=row)) for row in rows])',
+      'now = datetime.now(UTC)',
+      'item = WorkItem(id="w1", title="Run the checks", project_id="p1", owner_user_id="u1", created_at=now, updated_at=now,',
+      '                state="in_progress")',
+      'done, _ = _findings([Check(item, rows, [], None, False)], "done", "w1")',
+      'print(json.dumps([QUESTION_TOOL, end.model_dump(mode="json"), done.model_dump(mode="json")]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [tool, end, done] = JSON.parse(output) as [string, unknown, unknown];
+    expect(tool).toBe(CLAUDE_QUESTION_TOOL);
+    const t = sourceTranslator(english);
+    for (const asks of [parseSessionCloseCheck(end).open_asks, parseWorkItemCloseCheck(done).open_asks]) {
+      expect(asks.map(row => row.question_texts)).toEqual([['Which checks run?'], ['Which parser?', 'Which checks run?']]);
+      expect(asks.map(row => closeCheckAskLine(row, t))).toEqual(['Which checks run?', '2 questions']);
+    }
   }, 30_000);
 
   /* A value the window doesn't know reads as no line, no group or no
