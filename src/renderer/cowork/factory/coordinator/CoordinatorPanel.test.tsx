@@ -473,6 +473,15 @@ describe("the coordinator's change card", () => {
     expect(lines.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('says the coordinator ended once the panel reads no coordinator, while the snapshot still lists it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    asksState.asks = [change];
+    withChangeCard([agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })]);
+    render(<CoordinatorPanel {...props} />);
+    const card = await screen.findByRole('group', { name: 'Changes the coordinator proposes' });
+    expect(within(card).getByText('The coordinator ended. You can still apply these changes.')).toBeVisible();
+  });
+
   it("leaves out another project's card", async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     asksState.asks = [{ ...change, project_id: 'p2' }];

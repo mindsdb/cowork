@@ -390,8 +390,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
+      {/* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
+          a coordinator ends, before the snapshot may list it as ended. */}
       {changeCards.map(card => <CoordinatorChangeCard key={card.ask_id} ask={card} onAnswer={answer} titleOf={titleOf} entries={entries}
-        coordinatorEnded={snapshot !== null && !snapshot.sessions.some(row => row.session_id === card.session_id && row.group !== 'ended')} />)}
+        coordinatorEnded={(loaded !== null && card.session_id !== sessionId)
+          || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === card.session_id && row.group !== 'ended'))} />)}
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
