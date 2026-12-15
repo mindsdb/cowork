@@ -23,8 +23,8 @@
   width: auto;
   max-width: 55%;
 }
-.factory-work-row-time, .factory-work-took { min-width: 0; }
-.factory-work-row-time > .btn { flex: none; }
+.factory-work-row-time:has(> .factory-work-took), .factory-work-took { min-width: 0; }
+.factory-work-took + .btn { flex: none; }
 .factory-work-took > span { overflow: hidden; text-overflow: ellipsis; }
 /* The due column is 78px wide, so the due days and the times line up down
    the list. */
