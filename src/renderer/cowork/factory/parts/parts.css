@@ -15,8 +15,9 @@ body {
   --factory-ink-idle: color-mix(in srgb, var(--ink-3) 65%, var(--surface));
   /* The group bar's fill: the panel surface with a touch of the accent. */
   --factory-group-fill: color-mix(in srgb, var(--surface-2) 95%, var(--accent));
-  /* The Ultracode and Ultra text: the accent mixed toward the ink, as
-     AgentRow's progress line mixes it, so it reads on a light surface. */
+  /* The Ultracode and Ultra text, and a hand-off's Suggested tag: the
+     accent mixed toward the ink, as AgentRow's progress line mixes it, so it
+     reads on a light surface. */
   --factory-ultracode-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
   /* A link's text, such as the breadcrumb's work item, a card's See all and
      the Start box's "Open its page to start it.": the same mix, which the

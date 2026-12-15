@@ -78,3 +78,17 @@ it("draws a labeled button in Send's place that follows canSend and runs onSend,
   expect(screen.queryByRole('button', { name: 'Start the coordinator' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
 });
+
+it('runs the labeled button on Enter only with text in the box: an empty box starts from a click alone', async () => {
+  const onSend = vi.fn();
+  render(<Composer {...props} onSend={onSend} canSend={() => true} sendLabel="Start the coordinator" />);
+  const box = screen.getByRole('textbox');
+  fireEvent.keyDown(box, { key: 'Enter' });
+  fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
+  fireEvent.change(box, { target: { value: '   ' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await Promise.resolve();
+  expect(onSend).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Start the coordinator' }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+});

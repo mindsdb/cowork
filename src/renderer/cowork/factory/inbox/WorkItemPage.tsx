@@ -1,9 +1,11 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
- * count and its state once, with the Remind me later bell and More at its
- * end (Rename, sign-off by hand, Remind me later, Combine, Close and Drop),
- * and a reminded work item's chip and Clear reminder on the line under it.
+ * count and its state once, with the Manual / Auto switch (WorkItemMode),
+ * the Remind me later bell and More at its end (Rename, sign-off by hand,
+ * Remind me later, Combine, Close and Drop). Under it, Auto's note and a
+ * failed switch's line, then a reminded work item's chip and Clear
+ * reminder.
  * Under them, the Overview, Activity and History view pills, with the cards'
  * toggle at the row's end, and a stale load's line, which every view shows.
  *
@@ -71,6 +73,7 @@ import {
   type WorkItemControl,
 } from './WorkItemControls';
 import { CostCard, StepsCard } from './WorkItemPanel';
+import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
@@ -316,6 +319,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* Remind me later shows where WorkItemRemindHost opens its menu: an open
      work item, once the host has registered actions.remind. */
   const remindable = Boolean(lifecycle.remind) && canRemindWorkItem(item);
+  const mode = useWorkItemMode(item);
   const accounts = useAccountLine(open && item.repositories.length > 0 ? item.project_id : null, item.repositories);
   /* A control's line shows while the control still offers the same thing. */
   const lineFor = (control: WorkItemControl, subject: string | undefined) =>
@@ -373,9 +377,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
         actions={<>
+          <WorkItemModeSwitch control={mode} />
           {remindable && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
           <WorkItemMoreMenu items={moreItems} />
         </>} />
+      <WorkItemModeLine control={mode} />
       <Reminder entry={entry} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-panel-toggle"
         aria-pressed={cards} aria-label={cardsLabel} title={cardsLabel} onClick={() => setCards(!cards)}>

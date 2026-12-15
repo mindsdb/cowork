@@ -70,10 +70,12 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
+  registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
+import type { PlanRestart } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender } from './tray-send';
 import { createSendQueue, type SendQueue } from './send-queue';
@@ -237,7 +239,7 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
@@ -271,6 +273,44 @@ describe('the stopped agent resume IPC', () => {
     expect(resume.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith('s');
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: true });
     expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', []);
+  });
+});
+
+describe("the plan restart IPC", () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+  const request = { sessionId: SESSION_ID, launchSeq: 41 };
+
+  function call(event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(IPC.FACTORY_PLAN_RESTART);
+    if (!handler) throw new Error('no plan restart handler');
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(electron.handlers.has(IPC.FACTORY_PLAN_RESTART)).toBe(true);
+  });
+
+  it("hands a well-formed request from the main window's top frame on, and refuses any other", async () => {
+    const restart: PlanRestart = { request: vi.fn(async () => ({ kind: 'restarted' as const })), heldGoStarted: vi.fn() };
+    let current = true;
+    registerFactoryPlanRestartHandler(restart, () => window, () => current);
+    expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'restarted' });
+    /* Only the agent and its launch reach the restart, whatever else the window sends. */
+    expect(await call({ senderFrame: top }, { ...request, launchSeq: 44, note: 'Run the migration first.' })).toEqual({ kind: 'restarted' });
+    expect(restart.request).toHaveBeenNthCalledWith(1, request);
+    expect(restart.request).toHaveBeenNthCalledWith(2, { sessionId: SESSION_ID, launchSeq: 44 });
+    for (const bad of [null, 'restart', { ...request, sessionId: 'build-12' }, { launchSeq: 41 }, { sessionId: SESSION_ID }, { ...request, launchSeq: 0 },
+      { ...request, launchSeq: '41' }, { ...request, launchSeq: 41.5 }, { ...request, launchSeq: null }]) {
+      expect(parsePlanRestartRequest(bad)).toBeNull();
+      expect(await call({ senderFrame: top }, bad)).toEqual({ kind: 'refused' });
+    }
+    expect(await call({ senderFrame: { name: 'frame' } }, request)).toEqual({ kind: 'refused' });
+    current = false;
+    expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'refused' });
+    expect(restart.request).toHaveBeenCalledTimes(2);
   });
 });
 

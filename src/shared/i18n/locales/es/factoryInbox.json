@@ -235,7 +235,6 @@
     "coordinator": "Coordinación"
   },
   "steps": {
-    "picks": "Elecciones",
     "draft": "Borrador",
     "ticket_draft": "Borrador del ticket",
     "sign_off": "Tu aprobación",
@@ -579,6 +578,9 @@
     "account": {
       "line": "{repo} no tiene ninguna conexión de GitHub.",
       "pick": "Elige una en Configuración del proyecto"
+    },
+    "mode": {
+      "autoNote": "Automático solo responde lo que se abra a partir de ahora. Con tu propio inicio de sesión de Claude o ChatGPT, sigue esperándote."
     }
   },
   "todoPage": {

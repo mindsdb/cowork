@@ -235,7 +235,6 @@
     "coordinator": "Koordination"
   },
   "steps": {
-    "picks": "Auswahl",
     "draft": "Entwurf",
     "ticket_draft": "Ticketentwurf",
     "sign_off": "Ihre Freigabe",
@@ -579,6 +578,9 @@
     "account": {
       "line": "{repo} hat keine GitHub-Verbindung.",
       "pick": "In den Projekteinstellungen eine auswählen"
+    },
+    "mode": {
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird. Mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung wartet es weiterhin auf Sie."
     }
   },
   "todoPage": {

@@ -122,6 +122,20 @@ describe('Factory ask cards', () => {
       "didn't start: the Code Project's permission mode changed after this card showed it.");
   });
 
+  /* Auto recorded the go, and before it launched, its harness came to run on
+     the person's own sign-in or provider key, where Auto starts nothing. */
+  it('says the harness now runs on the person’s own sign-in or key on a go of Auto’s the sidecar reopened', () => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'own_login_changed' }]));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "didn't start: its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself.");
+  });
+
+  /* The sidecar reopens an ask for other reasons too, whose card names none. */
+  it.each(['mode_changed', 'repositories_changed'])('names no reason for an ask the sidecar reopened for %s', (reason) => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: reason as never }]));
+    expect(screen.queryByText(/didn't start:/)).toBeNull();
+  });
+
   it('shares one ask across views, keeps focus, and reserves permission shortcuts for the active card', async () => {
     const view = render(<input aria-label="Draft" />);
     const draft = screen.getByRole('textbox');
@@ -1027,11 +1041,11 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
       start_line: '', proposed_by_session_id: null, proposed_by_name: null } };
   const view = render(list([ended]));
   await userEvent.click(screen.getByRole('button', { name: 'Rerun' }));
-  expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20 });
+  expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20, memory_level: null });
   const article = screen.getByRole('article');
   article.focus();
   await act(async () => { fireEvent.keyDown(article, { key: 'Enter', metaKey: true }); });
-  expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20 });
+  expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20, memory_level: null });
   view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Rerun' })).toBeEnabled();
@@ -1040,6 +1054,25 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
   expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
+});
+
+/* The usage summary counts each next-agent answer at the memory level the
+   ask showed, so Not now, and an ended card's Start and Rerun, carry the
+   reading Start sends. */
+const endedFields = { handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+  proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: '', proposed_by_session_id: null, proposed_by_name: null } } as const;
+it.each([
+  ["a hand-off's Not now", 'Not now', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } }, 'not_now'],
+  ["an ended card's Start", 'Start', endedFields, 'start'],
+  ["an ended card's Rerun", 'Rerun', endedFields, 'rerun'],
+] as const)("sends the window's memory reading with %s", async (_label, button, fields, decision) => {
+  const readMemory = vi.spyOn(factoryLaunch, 'readMemory').mockResolvedValue({ level: 'warning', swap: '512.00M' });
+  render(list([{ ...base, grant: null, kind: 'next_agent', opened_seq: 21, summary: 'Build is done.', ...fields }]));
+  await act(async () => {});
+  expect(readMemory).toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: button }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 21, memory_level: 'warning' });
 });
 
 /* A Plan ask as the sidecar opens it for a Codex · MindsHub writer: its
@@ -1061,11 +1094,15 @@ it('approves the exact Build plan after showing the parts under review', async (
   expect(screen.getByText('Proposed rollout')).toBeVisible();
   expect(screen.getByText('Parse the new syntax.')).toBeVisible();
   expect(screen.getByText('1–3 hours')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 21 });
   view.rerender(list([{ ...plan, handoff: null, opened_seq: 22 }]));
-  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Approve .*plan$/ })).toBeNull();
 });
+
+/* Approve plan names the plan its agent's step makes: Build's build plan,
+   Debug's fix plan, and Review's plan where its step is unknown. */
+const APPROVE = { build: 'Approve build plan', debug: 'Approve fix plan', review: 'Approve plan' } as const;
 
 it.each<[string, 'build' | 'debug' | 'review', string]>([
   ["Build's unsplit plan", 'build', 'Approve Build’s plan?'], ["Debug's plan for the fix", 'debug', 'Approve Debug’s plan?'],
@@ -1077,14 +1114,14 @@ it.each<[string, 'build' | 'debug' | 'review', string]>([
   expect(planBody(codexPlanText)).toBeVisible();
   expect(planBody(codexPlanText)).toHaveClass('whitespace-pre-wrap');
   expect(screen.queryByRole('list')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: APPROVE[flowAgent] }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
 it.each(['build', 'debug', 'review'] as const)('approves the current hosted Codex %s plan', async (role) => {
   render(list([{ ...codexPlan(role), harness: 'codex_tab' }]));
   expect(planBody(codexPlanText)).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: APPROVE[role] }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
@@ -1097,10 +1134,10 @@ it('offers Open the agent on a Codex · MindsHub plan, except in the agent’s o
   expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
   view.rerender(cards([codexPlan('debug')], true));
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Approve fix plan' })).toBeEnabled();
   /* A Claude Code split plan keeps its card as it was. */
   view.rerender(cards([{ ...codexPlan('build'), harness: 'claude_code', parts: [planPart] }]));
-  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Approve build plan' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
   view.rerender(cards([{ ...codexPlan('debug'), state: 'answered', decision: 'approve_review_edits' }]));
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
@@ -1117,7 +1154,7 @@ it.each<[string, Partial<FactoryAsk>]>([
 ])('offers no Approve plan on %s, which the sidecar refuses', (_name, change) => {
   render(list([{ ...base, kind: 'plan_review', grant: null, opened_seq: 24, plan: 'Patch the retry loop', source: 'sidecar',
     handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, ...change }]));
-  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Approve .*plan$/ })).toBeNull();
 });
 
 /* A Claude Code agent's own AskUserQuestion the Inbox can't answer: its

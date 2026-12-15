@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { HOSTED_HARNESSES, isOneOf, type WorkKind } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
@@ -13,6 +13,7 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle, terminalPromptLine } from '../agents/agentsLabels';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
+import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
@@ -66,15 +67,6 @@ interface Props extends StartCatalog {
   terminalAlone?: boolean;
 }
 
-const steps: Record<string, readonly string[]> = {
-  start_work: ['picks', 'draft', 'ticket_draft', 'sign_off', 'create_ticket'],
-  build: ['picks', 'plan', 'code', 'sign_off'],
-  review: ['picks', 'fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews'],
-  debug: ['picks', 'reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'],
-  answer: ['picks', 'answer'],
-  pr_review: ['picks', 'read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
-};
-
 /* The Resume refusals that have their own line, by desktop main's reason.
    Any other says only that the agent didn't resume. An answer from a
    sidecar older than this desktop says what a launch's go check says for
@@ -82,12 +74,6 @@ const steps: Record<string, readonly string[]> = {
 const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
 };
-
-function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
-  if (agent === 'start_work' && kind === 'general') return steps.start_work.filter(step => step !== 'create_ticket');
-  if (agent === 'review' && kind === 'debug') return ['picks', 'verify', ...steps.review.slice(1)];
-  return steps[agent] ?? [];
-}
 
 /* Why the last Resume launched nothing, for the line beside it: the extra
    folder or the skill that stopped it, or the team skill sources the
@@ -198,6 +184,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       stopRelaunched?.();
     };
   }, [running, sessionId]);
+  /* While the agent runs, main says `relaunched` when it changed what the
+     page shows of the running launch, such as a plan's go it didn't type
+     (HostedAgentInfo.untypedPlanGo), and the tab reads the registry again. */
+  useEffect(() => {
+    if (!running) return;
+    return factoryLaunch.onRelaunched?.((id) => { if (id === sessionId) setRereads(count => count + 1); });
+  }, [running, sessionId]);
   useEffect(() => {
     let live = true;
     let lastExit: { running: false; exitCode: number | null; resumable: boolean } | null = null;
@@ -298,8 +291,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const position = planned >= 0 ? planned : item?.session_ids.indexOf(sessionId) ?? -1;
   const total = planned >= 0 ? sequence.length : item?.session_ids.length;
   const sessions = load.snapshot?.sessions ?? [];
-  const currentStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
+  const storedStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
     sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
+  const currentStep = shownStep(flowAgent, item?.work_kind, storedStep);
   const ends = hosted && !hosted.running;
   /* A Codex tab's trust step opened Codex with no start line, so its
      Terminal offers Start again, running or exited, and never Resume. */

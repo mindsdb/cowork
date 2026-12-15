@@ -235,7 +235,6 @@
     "coordinator": "协调员"
   },
   "steps": {
-    "picks": "选择",
     "draft": "草稿",
     "ticket_draft": "工单草稿",
     "sign_off": "你的签核",
@@ -579,6 +578,9 @@
     "account": {
       "line": "{repo} 没有 GitHub 连接。",
       "pick": "在项目设置中选择一个"
+    },
+    "mode": {
+      "autoNote": "自动模式只回答从现在起打开的内容。使用你自己的 Claude 或 ChatGPT 登录时，它仍会等你。"
     }
   },
   "todoPage": {
