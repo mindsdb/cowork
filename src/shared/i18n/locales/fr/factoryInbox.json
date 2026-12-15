@@ -34,7 +34,9 @@
     "stopHelp": "L’agent écrit une note sur son avancement, puis s’arrête.",
     "keepHelp": "L’élément de travail reste dans « En cours » jusqu’à la fin de l’agent.",
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
-    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon."
+    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
+    "closeWaits": "La fermeture attend que Cowork se reconnecte.",
+    "dropWaits": "L’abandon attend que Cowork se reconnecte."
   },
   "keys": {
     "title": "Raccourcis clavier",
@@ -174,7 +176,9 @@
     "stale": "Reconnexion… Affichage de la boîte de réception dans son dernier état chargé",
     "staleAsOf": "Reconnexion… Affichage de la boîte de réception telle qu’elle était à {time}",
     "listStale": "Reconnexion… Affichage de la liste dans son dernier état chargé. Les réponses attendent que Cowork se reconnecte.",
-    "listStaleAsOf": "Reconnexion… Affichage de la liste telle qu’elle était à {time}. Les réponses attendent que Cowork se reconnecte."
+    "listStaleAsOf": "Reconnexion… Affichage de la liste telle qu’elle était à {time}. Les réponses attendent que Cowork se reconnecte.",
+    "pageStale": "Reconnexion… Les réponses attendent que Cowork se reconnecte.",
+    "pageStaleAsOf": "Reconnexion… état à {time}. Les réponses attendent que Cowork se reconnecte."
   },
   "envNotice": {
     "title": "Cowork a ignoré une ligne de .env",
@@ -452,6 +456,8 @@
     "today": "aujourd’hui",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
+    "loadError": "Impossible de charger cet élément de travail.",
+    "activityFailed": "Impossible de charger l’activité de cet élément de travail.",
     "detailsSummary": "ID, sources, dépôts, parties",
     "standing": {
       "todo": "À faire"
@@ -499,6 +505,7 @@
         "asks": "Demandes",
         "agents": "Agents",
         "findings": "Constats",
+        "comments": "Commentaires",
         "description": "Description"
       },
       "today": "Aujourd’hui",
@@ -507,8 +514,16 @@
       "anAgent": "Un agent",
       "started": "{agent} a démarré",
       "finished": "{agent} a terminé",
+      "stopped": "{agent} s’est arrêté",
+      "youStopped": "Vous avez arrêté {agent}",
+      "youStoppedAnAgent": "Vous avez arrêté un agent",
+      "endedWithoutHandoff": "{agent} a terminé sans passer le relais",
       "wrote": "{agent} a écrit {title}",
       "description": "{agent} a ajouté une note à la description",
+      "commented": "Vous avez commenté {title}",
+      "commentedOnDescription": "Vous avez commenté la description",
+      "commentedOnPage": "Vous avez commenté une page",
+      "youCommented": "Vous avez commenté",
       "created": "Vous avez créé l’élément de travail",
       "createdBy": "{agent} a créé l’élément de travail",
       "ask": {
@@ -522,10 +537,60 @@
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time} :"
+    },
+    "controls": {
+      "notOpen": "Cet élément de travail n’est pas en cours.",
+      "gone": "Cet élément de travail n’existe plus."
+    },
+    "start": {
+      "label": "Agent suivant",
+      "lineSignedOffPr": "{agent} a ouvert la PR #{number}, et vous l’avez validée. Démarrez {next} quand vous êtes prêt.",
+      "lineSignedOff": "{agent} est validé. Démarrez {next} quand vous êtes prêt.",
+      "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
+      "line": "Démarrez {next} quand vous êtes prêt.",
+      "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
+      "lineAgainStartWork": "Redémarrez quand vous êtes prêt.",
+      "button": "Démarrer {agent}",
+      "failed": "Impossible de démarrer {agent}.",
+      "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",
+      "redoUnavailable": "{agent} ne peut pas être relancé : les données de sa dernière session ont été supprimées.",
+      "goPending": "{agent} est déjà en train de démarrer.",
+      "running": "{agent} est toujours en cours d’exécution.",
+      "signOffRequired": "Validez le brouillon de {first} avant que {agent} ne démarre.",
+      "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
+      "refused": "Cowork n’a pas démarré {agent}."
+    },
+    "signOff": {
+      "open": "Ouvrir la validation de {agent}",
+      "failed": "Impossible d’ouvrir la validation de {agent}.",
+      "signedOff": "{agent} est déjà validé.",
+      "notCurrent": "{agent} n’est pas l’agent actuel de cet élément de travail.",
+      "noStep": "{agent} n’a pas d’étape de validation.",
+      "nextStarting": "L’agent qui suit {agent} est déjà en train de démarrer."
+    },
+    "draft": {
+      "title": "Aucun agent pour l’instant.",
+      "description": "Démarrer affiche d’abord les choix de {agent}.",
+      "starting": "{agent} est en train de démarrer.",
+      "none": "Cowork ne trouve pas le premier démarrage de cet élément de travail.",
+      "failed": "Impossible d’ouvrir les choix de {agent}."
+    },
+    "more": {
+      "label": "Plus d’options pour cet élément de travail",
+      "tooltip": "Plus",
+      "combine": "Combiner avec un autre élément de travail…"
+    },
+    "account": {
+      "line": "{repo} n’a aucune connexion GitHub.",
+      "pick": "En choisir une dans les paramètres du projet"
     }
   },
   "todoPage": {
     "markDone": "Marquer comme terminé",
+    "markDoneWaits": "Le marquage comme terminé attend que Cowork se reconnecte.",
     "meta": "À faire · {project} · ajouté {day}",
     "startWork": "Démarrer le travail",
     "more": "Plus d’actions",
@@ -578,6 +643,10 @@
     "clear": "Effacer les filtres",
     "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
     "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
+  },
+  "calendar": {
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant"
   },
   "changes": {
     "label": "Modifications proposées par le coordinateur",

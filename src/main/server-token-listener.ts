@@ -161,9 +161,11 @@ const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-
 
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
-   the first-start and launch-opening reads, a work item's manual gate, a
-   session's submitted input, an ask's conflict hunks, rule sources, memory
-   diff and undo, an Anton ask's More time (cowork-server's more_time,
+   the first-start and launch-opening reads, a work item's manual gate and
+   its next agent by hand (WORK_ITEM_NEXT_AGENT_PATH, whose route checks the
+   account through start_owner as the gate's does), a session's submitted
+   input, an ask's conflict hunks, rule sources, memory diff and undo, an
+   Anton ask's More time (cowork-server's more_time,
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
    distinguishes a Start from ordinary answers, Delete records… on an
@@ -197,7 +199,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH || path === FACTORY_REPOSITORY_FACT_REMOVE_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
-      || path === FACTORY_TODOS_PATH || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|done|drop|reopen|comments)$/.test(path)
+      || path === FACTORY_TODOS_PATH || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|next-agent|done|drop|reopen|comments)$/.test(path)
       || WORK_ITEM_READ_ROUTE.test(path)
       || path === '/api/v1/factory/work-items/bulk' || path === '/api/v1/factory/work-items/bulk/undo'
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));

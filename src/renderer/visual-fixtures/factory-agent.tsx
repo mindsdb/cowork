@@ -531,7 +531,7 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
     : planPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
     style={{ height: planPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
-      inbox={{ load: { snapshot: planPage, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
+      inbox={{ load: { snapshot: planPage, loading: false, stale: false, failed: false, live: planPage !== null, syncedAt: null, retry() {} },
         latest: [], asks: planPage ? planCards : [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
   </main>
 );

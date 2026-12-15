@@ -5,7 +5,8 @@ import {
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemOrigin, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
 } from '../../../shared/factory-contract';
-import { underBase } from './contractRoute';
+import { underBase, type ContractPath } from './contractRoute';
+import { MalformedBody, record, text } from './health/parseHelpers';
 
 export type { WorkKind };
 
@@ -151,9 +152,10 @@ async function send<T>(route: string, init: RequestInit, Kind: typeof WorkItemRe
 
 const itemPath = (id: string) => `${underBase(FACTORY_WORK_ITEMS_PATH)}/${encodeURIComponent(id)}`;
 
-function workItemPath(
-  contractPath: typeof FACTORY_WORK_ITEM_READ_PATH | typeof FACTORY_WORK_ITEM_SNOOZE_PATH | typeof FACTORY_WORK_ITEM_COMMENTS_PATH, id: string,
-): string {
+/** One work item's route under BASE, such as FACTORY_WORK_ITEM_READ_PATH or
+    WORK_ITEM_EVENTS_PATH, with its `{work_item_id}` filled as one encoded
+    path segment. */
+export function workItemPath(contractPath: ContractPath<`factory/work-items/{work_item_id}/${string}`>, id: string): string {
   return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
 }
 
@@ -191,9 +193,22 @@ export function deleteTodo(id: string): Promise<void> {
   return send(itemPath(id), { method: 'DELETE' });
 }
 
+/* One comment as cowork-server's WorkItemComment model answers it: its IDs,
+   a body that is never empty, and a time that parses. Anything else throws
+   MalformedBody. */
+function commentOf(value: unknown): WorkItemComment {
+  const row = record(value);
+  const createdAt = text(row.created_at);
+  if (!Number.isFinite(Date.parse(createdAt))) throw new MalformedBody();
+  return { id: text(row.id), work_item_id: text(row.work_item_id), body: text(row.body), created_at: createdAt };
+}
+
+/** The work item's comments, oldest first, checked against cowork-server's
+    WorkItemComments model: a body that doesn't match throws MalformedBody. */
 export async function workItemComments(id: string, signal?: AbortSignal): Promise<WorkItemComment[]> {
-  const body = await send<{ comments: WorkItemComment[] }>(workItemPath(FACTORY_WORK_ITEM_COMMENTS_PATH, id), { method: 'GET', signal });
-  return body.comments;
+  const body = record(await send<unknown>(workItemPath(FACTORY_WORK_ITEM_COMMENTS_PATH, id), { method: 'GET', signal }));
+  if (!Array.isArray(body.comments)) throw new MalformedBody();
+  return body.comments.map(commentOf);
 }
 
 /** Only a to-do takes a comment here; a work item's comments are its sends. */

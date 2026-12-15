@@ -11,6 +11,7 @@ describe('flowFor', () => {
     ['general', ['start_work', 'answer']],
     ['debug', ['start_work', 'debug', 'review']],
     ['feature', ['start_work', 'build', 'review']],
+    [null, ['start_work']],
   ] as const)('runs %s as %j', (kind, agents) => {
     expect(flowFor(kind)).toEqual(agents);
   });

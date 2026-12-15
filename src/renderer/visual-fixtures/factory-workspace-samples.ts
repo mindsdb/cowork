@@ -319,9 +319,10 @@ export const linearPages: PageDetail[] = [
     updated_at: minutesBefore(20) },
   { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
     writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
-  { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- **Build, 12 min ago:** ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
+  { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
 ];
-/* The description's two versions: yours from Monday, and Build's note. */
+/* The description's two versions: yours from Monday, and Build's note, which
+   the page labels "Build, 12 min ago:" from this version. */
 export const linearVersions = [
   { page_id: 'note', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'session' as const, id: 'build' }, actor_name: 'Build',
     summary: null, restored_from: null, created_at: minutesBefore(12) },

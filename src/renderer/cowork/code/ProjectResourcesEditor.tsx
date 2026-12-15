@@ -136,6 +136,7 @@ export function ProjectResourcesEditor({
   checkout,
   baseBranchPlaceholder,
   onBusyChange,
+  repositoryLine,
 }: {
   resources: ProjectResource[];
   computers: CodeComputer[];
@@ -157,6 +158,9 @@ export function ProjectResourcesEditor({
   baseBranchPlaceholder?: string;
   // Tells the host a clone is under way, from its folder pick to its answer, so it can hold Save and dismissal until the row lands.
   onBusyChange?: (busy: boolean) => void;
+  /* A line under a repository's row that stays shown while the row is
+     closed, such as Factory's GitHub account picker; null draws none. */
+  repositoryLine?: (resource: RepositoryResource) => ReactNode;
 }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -371,10 +375,12 @@ export function ProjectResourcesEditor({
             const commandsVisible = commandsOpen.has(resource.id);
             const phases = (['setup', 'validate', 'run'] as const).filter((phase) => (commandDrafts[`${resource.id}:${phase}`] ?? commandValue(resource.commands, phase)).trim());
             const commandsSummary = [resource.kind === 'repository' ? resource.default_branch : '', ...phases].filter(Boolean).join(' · ');
+            const line = resource.kind === 'repository' ? repositoryLine?.(resource) : null;
             return (
               <div className="code-project-resource" key={resource.id}>
                 {/* The row itself discloses the source's base branch and commands;
-                    the remove control sits beside it, outside the trigger. */}
+                    the remove control and the repository's line sit beside it,
+                    outside the trigger, since a button can't hold another. */}
                 <Collapsible
                   open={commandsVisible}
                   onOpenChange={() => toggleCommands(resource.id)}
@@ -423,6 +429,7 @@ export function ProjectResourcesEditor({
                       <Input size="sm" variant="mono" aria-label={t('projectResources.runAriaLabel')} value={commandDrafts[`${resource.id}:run`] ?? commandValue(resource.commands, 'run')} onChange={(value) => onCommandChange(resource.id, 'run', value)} placeholder="npm run dev" />
                     </label>
                 </Collapsible>
+                {line && <div className="code-project-resource__line">{line}</div>}
                 <Tooltip content={t('projectResources.remove')}>
                   <Button icon size="sm" variant="subtle" className="code-project-resource__remove" disabled={busy} aria-label={t('projectResources.removeAriaLabel', { name: resource.name })} onClick={() => {
                     onChange(resources.filter((item) => item.id !== resource.id));

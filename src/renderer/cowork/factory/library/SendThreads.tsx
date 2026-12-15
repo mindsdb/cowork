@@ -1,14 +1,52 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { TraySendRow } from '../../../../shared/factory-contract';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { TraySendRow, TraySendRowNote } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { stalledLine } from './sendStateWords';
 import type { ReaderTray } from './trayReader';
+import './tray.css';
 
 export function ThreadReply({ text }: { text: string }) {
   return <MarkdownContent reader text={text} size="dense" />;
+}
+
+/* A passage a thread quotes, with the note the user wrote on it, if any. */
+export type ThreadPassage = Pick<TraySendRowNote, 'note_id' | 'anchor' | 'note'>;
+
+export interface SendThreadCardProps {
+  sendId: string;
+  passages: readonly ThreadPassage[];
+  /* The text the send typed, shown in place of the passages. */
+  message?: string | null;
+  /* What sits between the passages and the reply, such as the Library's
+     line for a stalled send. */
+  status?: ReactNode;
+  /* The name the reply goes under. */
+  writer: string;
+  reply: string | null;
+  /* What follows the reply, such as the Library's version links. */
+  children?: ReactNode;
+}
+
+/* A send's thread card: each passage it quotes, over the user's note, or
+   the message the send typed, then the reply under its writer's name. The
+   Library's margin quotes a send's first passage, and a work item's
+   Activity quotes every passage the send carried. */
+export function SendThreadCard({ sendId, passages, message = null, status, writer, reply, children }: SendThreadCardProps) {
+  return <article tabIndex={-1} aria-label={passages[0]?.anchor.quote} data-send-thread={sendId} className="library-send-thread">
+    {message !== null ? <ThreadReply text={message} /> : passages.map(({ note_id, anchor, note }) => <Fragment key={note_id}>
+      <blockquote>{anchor.end_quote === null ? anchor.quote : `${anchor.quote}…${anchor.end_quote}`}</blockquote>
+      {note && <p className="m-0">{note}</p>}
+    </Fragment>)}
+    {status}
+    {reply && <div className="library-thread-answer">
+      <strong>{writer}</strong>
+      <ThreadReply text={reply} />
+    </div>}
+    {children}
+  </article>;
 }
 
 type Passage = NonNullable<TraySendRow['passages']>[number];
@@ -34,18 +72,13 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
       setResolving(false);
     }
   }
-  const quote = first.anchor;
   const savedVersion = send.answered_version;
-  return <article tabIndex={-1} aria-label={quote.quote} data-send-thread={send.send_id} className="library-send-thread">
-    <blockquote>{quote.end_quote === null ? quote.quote : `${quote.quote}…${quote.end_quote}`}</blockquote>
-    {(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
+  return <SendThreadCard sendId={send.send_id} passages={[{ note_id: first.note_id, anchor: first.anchor, note: null }]}
+    writer={send.agent_name} reply={send.reply}
+    status={(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
       <p data-stalled="" className={send.state === 'needs_attention' ? 'text-warning-text' : undefined}>
         {stalledLine(library, send, send.agent_name)}
-      </p>}
-    {send.reply && <div className="library-thread-answer">
-      <strong>{send.agent_name}</strong>
-      <ThreadReply text={send.reply} />
-    </div>}
+      </p>}>
     {savedVersion !== null && <button type="button" className="library-thread-version"
       onClick={() => tray.onOpenVersion?.(savedVersion)}>
       {library('versions.saved', { writer: send.agent_name, version: savedVersion })}
@@ -58,7 +91,7 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
       <Button size="sm" className="justify-self-end" disabled={!tray.connected || resolving} onClick={() => void resolve()}>
         {t('tray.sent.resolve')}
       </Button>}
-  </article>;
+  </SendThreadCard>;
 }
 
 const GAP = 8;

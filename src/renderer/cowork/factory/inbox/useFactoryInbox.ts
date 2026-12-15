@@ -12,6 +12,7 @@ import {
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
@@ -29,6 +30,10 @@ export interface InboxLoad {
   failed: boolean;
   /* The stream is down and the lists show what they last loaded. */
   stale: boolean;
+  /* The stream is open and the window has read the store since it opened:
+     what an answer, and any other write that opens or closes asks, waits
+     on. It is false before the first open too, while `stale` is not. */
+  live: boolean;
   /* When the lists last matched the store, in ms since the epoch. */
   syncedAt: number | null;
   /* Last read that may have changed a Library note without a new event. */
@@ -38,6 +43,9 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* How many frames named each work item, for a work item's page
+     (useWorkItemFrameCounts). Absent on a fixture load. */
+  workItemChanges?: WorkItemFrameCounter;
   /* How many times the event stream opened, each perhaps to a sidecar that
      restarted and forgot what the window told it (useFactoryAsks). Absent on
      a fixture load. */
@@ -168,10 +176,12 @@ function keyboardFocus(target: EventTarget): boolean {
 
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
-  const { asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage } =
-    useFactoryAsks(storeKey, { enabled, followInbox: true });
+  const {
+    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, epoch,
+    workItemChanges,
+  } = useFactoryAsks(storeKey, { enabled, followInbox: true });
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
   };
   const latestRef = useRef(latestSnapshot);
@@ -180,7 +190,6 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   useLayoutEffect(() => { asksRef.current = asks; }, [asks]);
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
-  const epoch = latestSnapshot?.epoch;
   const [chipsFor, setChipsFor] = useState<{ store: typeof store; chips: FilterChip[] } | null>(null);
   const chips = useMemo(() => (chipsFor?.store === store ? chipsFor.chips : []), [chipsFor, store]);
   const setChips = (next: FilterChip[]) => setChipsFor({ store, chips: next });

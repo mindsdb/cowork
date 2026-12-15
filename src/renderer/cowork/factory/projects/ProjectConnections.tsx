@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchFactoryProjectConnections, updateFactoryProjectConnections } from '../../api';
 import type { ConnectorConnection, FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
@@ -15,10 +16,18 @@ import { listedConnectionIdentity } from './typedShell';
 type Provider = 'github' | 'linear';
 type Changes = Partial<FactoryProjectConnections>;
 type Draft = FactoryProjectConnectionsPatch;
+type Bindings = FactoryProjectConnections['repository_connections'];
 
 function linearAccount(connections: FactoryProjectConnections['connections']) {
   const accounts = connections.filter((item) => item.provider === 'linear');
   return accounts.length === 1 ? accounts[0].name : null;
+}
+
+/** The picks that differ from the saved accounts, for repositories `resources` still lists and the read listed. */
+export function changedBindings(saved: Bindings, picks: Bindings | undefined, resources: ProjectResource[]): Bindings {
+  return Object.fromEntries(Object.entries(picks ?? {}).filter(([id, name]) =>
+    resources.some((row) => row.kind === 'repository' && row.id === id)
+      && Object.hasOwn(saved, id) && saved[id] !== name));
 }
 
 function settingsPatch(saved: FactoryProjectConnections, draft: Draft, conditionalWrites: boolean, resources: ProjectResource[]): Draft {
@@ -28,10 +37,8 @@ function settingsPatch(saved: FactoryProjectConnections, draft: Draft, condition
     !saved.connections.some((item) => item.provider === choice.provider && item.name === choice.name)))) {
     patch.connections = selected;
   }
-  const bindings = Object.entries(draft.repository_connections ?? {}).filter(([id, name]) =>
-    resources.some((row) => row.kind === 'repository' && row.id === id)
-      && Object.hasOwn(saved.repository_connections, id) && saved.repository_connections[id] !== name);
-  if (bindings.length) patch.repository_connections = Object.fromEntries(bindings);
+  const bindings = changedBindings(saved.repository_connections, draft.repository_connections, resources);
+  if (Object.keys(bindings).length) patch.repository_connections = bindings;
 
   if (draft.linear_team !== undefined) {
     const team = draft.linear_team?.trim().toUpperCase() || null;
@@ -44,7 +51,7 @@ function settingsPatch(saved: FactoryProjectConnections, draft: Draft, condition
   return patch;
 }
 
-function repositoryLabel(row: RepositoryResource, rows: RepositoryResource[]) {
+export function repositoryLabel(row: RepositoryResource, rows: RepositoryResource[]) {
   const name = row.repository || row.name;
   if (!rows.some((other) => other.id !== row.id && (other.repository || other.name).toLowerCase() === name.toLowerCase())) return name;
   const remote = row.source_url ?? '';
@@ -57,8 +64,15 @@ function repositoryLabel(row: RepositoryResource, rows: RepositoryResource[]) {
   }
 }
 
-function accountOptions(provider: Provider, inventory: ConnectorConnection[], selected: FactoryProjectConnections['connections']) {
-  const options = inventory.filter((item) => item.engine === provider).map((item) => ({
+export interface AccountOption {
+  value: string;
+  label: string;
+  disabled: boolean;
+  status?: ConnectorConnection['status'];
+}
+
+export function accountOptions(provider: Provider, inventory: ConnectorConnection[], selected: FactoryProjectConnections['connections']): AccountOption[] {
+  const options: AccountOption[] = inventory.filter((item) => item.engine === provider).map((item) => ({
     value: item.name,
     label: listedConnectionIdentity(item, inventory).subtitle || item.name,
     disabled: item.status === 'missing' || item.status === 'needs_reconnect',
@@ -71,6 +85,58 @@ function accountOptions(provider: Provider, inventory: ConnectorConnection[], se
     }
   }
   return options;
+}
+
+/* Why a picked account can't be used, or nothing while it can. */
+function unavailableHint(t: TFunction, account?: AccountOption) {
+  if (!account?.disabled) return undefined;
+  const status = account.status === 'needs_reconnect' ? t('code:connectors.status.reconnectNeeded') : t('code:connectors.status.notConnected');
+  return t('connections.accountUnavailable', { name: account.label, status, page: t('shell:sidebar.nav.connectApps') });
+}
+
+/**
+ * One repository's GitHub account picker: the Project's GitHub accounts, an
+ * empty choice that names what a launch uses when none is picked, and the
+ * warning look while two or more accounts leave the repository without one.
+ * The Projects view's Connections card and Factory's Project settings both
+ * draw it.
+ */
+export function RepositoryAccountField({ label, name, account, gitNames, gitAccounts, disabled, className, onChange }: {
+  label: ReactNode;
+  /** The repository's name, which names the picker. */
+  name: string;
+  /** The account picked for the repository; null or undefined for none. */
+  account: string | null | undefined;
+  /** The Project's GitHub account names. */
+  gitNames: string[];
+  /** The GitHub accounts as accountOptions lists them. */
+  gitAccounts: AccountOption[];
+  disabled?: boolean;
+  className?: string;
+  onChange: (account: string | null) => void;
+}) {
+  const { t } = useTranslation('factory');
+  const projectAccounts = gitAccounts.filter((option) => gitNames.includes(option.value));
+  const ambiguous = !account && gitNames.length > 1;
+  let empty = { value: '', label: t('connections.none') };
+  if (gitNames.length === 1) {
+    const only = projectAccounts[0];
+    empty = { value: '', label: only.disabled ? only.label : t('connections.useAccount', { name: only.label }) };
+  }
+  if (gitNames.length > 1) empty = { value: '', label: t('connections.pickGitHub') };
+  const options: SelectOption[] = [empty, ...projectAccounts];
+  if (account && !gitNames.includes(account)) options.push({ value: account, label: account, disabled: true });
+  let effectiveAccount = gitNames.length === 1 ? projectAccounts[0] : undefined;
+  if (account) {
+    effectiveAccount = gitAccounts.find((option) => option.value === account)
+      ?? { label: account, value: account, status: 'missing', disabled: true };
+  }
+  return <Field label={label} help={unavailableHint(t, effectiveAccount)} className={className}>
+    <Select size="sm" value={account ?? ''} ariaLabel={name} placeholder={empty.label} disabled={disabled || (!account && !gitNames.length)}
+      className={ambiguous ? 'border-warning [&_[data-placeholder]]:text-warning-text' : undefined}
+      options={options}
+      onValueChange={(value) => onChange(value || null)} />
+  </Field>;
 }
 
 export function ProjectConnections({ projectId, inventory, resources, revision, conditionalWrites, onRetryVersion, onSavingChange, onOpenApps }: {
@@ -133,7 +199,6 @@ export function ProjectConnections({ projectId, inventory, resources, revision, 
   const assignments = { ...saved.repository_connections, ...changes.repository_connections };
   const gitNames = selected.filter((item) => item.provider === 'github').map((item) => item.name);
   const gitAccounts = accountOptions('github', inventory, selected);
-  const projectAccounts = gitAccounts.filter((option) => gitNames.includes(option.value));
   const linearNames = selected.filter((item) => item.provider === 'linear').map((item) => item.name);
   const linearOptions = accountOptions('linear', inventory, selected);
   const rows = resources.filter((resource): resource is RepositoryResource =>
@@ -142,12 +207,7 @@ export function ProjectConnections({ projectId, inventory, resources, revision, 
   const appsPage = t('shell:sidebar.nav.connectApps');
   const savedTeam = linearAccount(selected) === linearAccount(saved.connections) ? saved.linear_team : null;
   const selectedTeam = changes.linear_team === undefined ? savedTeam : changes.linear_team;
-  const accountHint = (account?: ReturnType<typeof accountOptions>[number]) => {
-    if (!account?.disabled) return undefined;
-    const status = account.status === 'needs_reconnect' ? t('code:connectors.status.reconnectNeeded') : t('code:connectors.status.notConnected');
-    return t('connections.accountUnavailable', { name: account.label, status, page: appsPage });
-  };
-  const linearHint = linearNames.length === 1 ? accountHint(linearOptions.find((option) => option.value === linearNames[0])) : undefined;
+  const linearHint = linearNames.length === 1 ? unavailableHint(t, linearOptions.find((option) => option.value === linearNames[0])) : undefined;
   const edit = (fields: Changes) => {
     setSaveError('');
     setChanges((current) => {
@@ -207,27 +267,9 @@ export function ProjectConnections({ projectId, inventory, resources, revision, 
       </div>
       {rows.map((resource) => {
         const name = repositoryLabel(resource, rows);
-        const account = assignments[resource.id];
-        const ambiguous = !account && gitNames.length > 1;
-        let empty = noAccount;
-        if (gitNames.length === 1) {
-          const only = projectAccounts[0];
-          empty = { value: '', label: only.disabled ? only.label : t('connections.useAccount', { name: only.label }) };
-        }
-        if (gitNames.length > 1) empty = { value: '', label: t('connections.pickGitHub') };
-        const options: SelectOption[] = [empty, ...projectAccounts];
-        if (account && !gitNames.includes(account)) options.push({ value: account, label: account, disabled: true });
-        let effectiveAccount = gitNames.length === 1 ? projectAccounts[0] : undefined;
-        if (account) {
-          effectiveAccount = gitAccounts.find((option) => option.value === account)
-            ?? { label: account, value: account, status: 'missing', disabled: true };
-        }
-        return <Field key={resource.id} label={name} help={accountHint(effectiveAccount)} className="mt-3">
-          <Select size="sm" value={account ?? ''} ariaLabel={name} placeholder={empty.label} disabled={saving || (!account && !gitNames.length)}
-            className={ambiguous ? 'border-warning [&_[data-placeholder]]:text-warning-text' : undefined}
-            options={options}
-            onValueChange={(value) => edit({ repository_connections: { ...changes.repository_connections, [resource.id]: value || null } })} />
-        </Field>;
+        return <RepositoryAccountField key={resource.id} label={name} name={name} account={assignments[resource.id]}
+          gitNames={gitNames} gitAccounts={gitAccounts} disabled={saving} className="mt-3"
+          onChange={(account) => edit({ repository_connections: { ...changes.repository_connections, [resource.id]: account } })} />;
       })}
     </FieldSet>
     <FieldSet legend={t('connections.linear')}>

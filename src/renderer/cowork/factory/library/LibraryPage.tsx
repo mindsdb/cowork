@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { PanelRight } from 'lucide-react';
@@ -39,6 +39,7 @@ import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
+import { labelBlocks, type BlockLabel } from '../inbox/workItemView';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
@@ -277,6 +278,9 @@ interface WorkItemDescriptionProps {
   connected?: boolean;
   /** False for a to-do, which runs no agents: its edit line names the user alone. */
   agentsEdit?: boolean;
+  /* Labels the reader draws at the start of the blocks agents added, such
+     as "Build, 12 min ago:" (labelBlocks). */
+  blockLabels?: readonly BlockLabel[];
 }
 
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
@@ -287,10 +291,12 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
    Versions panel. The window keys the edit by note, so a new version can
    refresh its History without replacing the user's draft. */
 function Description({
-  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true,
+  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true, blockLabels,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
+  const pageBody = page?.body_markdown;
+  const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
   const links = useRef<AbortController | null>(null);
@@ -379,7 +385,7 @@ function Description({
               <div className={diff ? 'hidden' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
-              ? onOpenPage ? <MarkdownContent text={page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
+              ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
               : !error && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}

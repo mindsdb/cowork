@@ -6,7 +6,9 @@ import { factoryCountsOf, hasCount } from './counts';
 
 const inbox = (openAskCount: number, loaded: InboxSnapshot | null) => ({
   openAskCount,
-  load: { snapshot: loaded, loading: false, failed: false, stale: false, syncedAt: null, fileRead: 0, retry: () => {}, followUsage: () => () => {} },
+  load: {
+    snapshot: loaded, loading: false, failed: false, stale: false, live: true, syncedAt: null, fileRead: 0, retry: () => {}, followUsage: () => () => {},
+  },
 });
 
 describe('Factory counts', () => {

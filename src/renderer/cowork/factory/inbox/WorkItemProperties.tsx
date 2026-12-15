@@ -4,19 +4,24 @@
  * use, then Kind, which changes the kind while an agent's pick can still
  * change, then Mode, Branch, PR, Ticket and Created as text. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
- * for No priority. P and D open the two editors from the keyboard: the page
- * takes the keys, shows the card, and asks for the editor (`request`).
+ * for No priority. Due opens the month calendar (DueCalendar) in a popover
+ * under its button, and each pick saves at once. P and D open the two
+ * editors from the keyboard: the page takes the keys, shows the card, and
+ * asks for the editor (`request`).
  *
- * The two editors (usePropertyEditor, PriorityEditor, DueEditor and
- * PropertyEditorForms) also draw a to-do page's Priority and Due pills.
+ * The two editors (usePropertyEditor, PriorityEditor and DueEditor) and a
+ * failed write's line (PropertyEditorFailure) also draw a to-do page's
+ * Priority and Due pills.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Popover } from '@base-ui/react/popover';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
+import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { CalendarGlyph } from '../parts/glyphs';
+import { DueCalendar } from '../parts/DueCalendar';
 import { Icon } from '../../components/ui/Icon';
 import { patchWorkItem, retryable, type WorkItem } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
@@ -48,11 +53,9 @@ export interface PropertyEditor {
   busy: boolean;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
+  /* The Due calendar is open. */
   dateOpen: boolean;
-  /* Opens or closes the due date form, filled with the item's due date. */
-  openDate: (open: boolean) => void;
-  date: string;
-  setDate: (date: string) => void;
+  setDateOpen: (open: boolean) => void;
   failed: FailedPatch | null;
   apply: (patch: Patch) => Promise<void>;
   /* Opens the editor P or D asks for, unless a write is on its way. */
@@ -61,20 +64,15 @@ export interface PropertyEditor {
 
 export function usePropertyEditor(item: WorkItem): PropertyEditor {
   const [dateOpen, setDateOpen] = useState(false);
-  const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [failed, setFailed] = useState<FailedPatch | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  function openDate(open: boolean) {
-    setDate(item.due ?? '');
-    setDateOpen(open);
-  }
   function open(request: PropertyRequest) {
     if (busy) return;
     if (request === 'priority') setMenuOpen(true);
-    else openDate(true);
+    else setDateOpen(true);
   }
 
   async function apply(patch: Patch) {
@@ -107,7 +105,7 @@ export function usePropertyEditor(item: WorkItem): PropertyEditor {
     return () => document.removeEventListener('keydown', onKey, true);
   });
 
-  return { item, busy, menuOpen, setMenuOpen, dateOpen, openDate, date, setDate, failed, apply, open };
+  return { item, busy, menuOpen, setMenuOpen, dateOpen, setDateOpen, failed, apply, open };
 }
 
 /* The Priority menu on its button, which shows the level's mark and name. */
@@ -131,39 +129,49 @@ export function PriorityEditor({ editor, className, trailing }: { editor: Proper
     }))} />;
 }
 
-/* The Due button, which opens and closes the due date form. `label` is its
-   words, such as "Fri" or "Set due date"; `ariaLabel` names it where the
-   words alone don't say it is the due date. */
+/* The Due button, which opens and closes the month calendar (DueCalendar)
+   in Cowork's Popover, under the button from its left edge as the Priority
+   menu opens. A pick saves at once. The layer under it takes a press
+   anywhere else, which Electron's drag region would swallow. `label` is the
+   button's words, such as "Fri" or "Set due date"; `ariaLabel` names it
+   where the words alone don't say it is the due date. */
 export function DueEditor({ editor, className, label, ariaLabel, trailing }: {
   editor: PropertyEditor; className: string; label: string; ariaLabel?: string; trailing?: ReactNode;
 }) {
   const { t } = useTranslation('factoryInbox');
-  const { busy, dateOpen, openDate } = editor;
-  return <button type="button" className={className} disabled={busy} title={t('selection.setDue') + ' (D)'}
-    aria-keyshortcuts="D" aria-expanded={dateOpen} aria-label={ariaLabel} onClick={() => openDate(!dateOpen)}>
-    <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{label}{trailing}
-  </button>;
+  const now = useNow();
+  const { item, busy, dateOpen, setDateOpen, apply } = editor;
+  /* The calendar's focused day, which the popover focuses when it opens. */
+  const calendarDay = useRef<HTMLButtonElement>(null);
+  return <>
+    {dateOpen && <OutsidePressLayer data-testid="factory-due-outside" onPress={() => setDateOpen(false)} zIndex={89} />}
+    <Popover.Root open={dateOpen} onOpenChange={setDateOpen}>
+      <Popover.Trigger disabled={busy} className="data-[popup-open]:!bg-surface-2 data-[popup-open]:!text-ink"
+        render={<button type="button" className={className} title={t('selection.setDue') + ' (D)'}
+          aria-keyshortcuts="D" aria-label={ariaLabel}>
+          <Icon of={CalendarGlyph} size={14} className="factory-wi-props__icon" />{label}{trailing}
+        </button>} />
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
+          <Popover.Popup aria-label={t('fields.due')} initialFocus={calendarDay}
+            className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]">
+            <DueCalendar value={item.due} now={now} dayRef={calendarDay}
+              onPick={pick => { void apply({ due: pick }); }} onCancel={() => setDateOpen(false)} />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  </>;
 }
 
-/* The due date form while it is open, and a failed write's line, with Retry
-   when a later try can succeed. */
-export function PropertyEditorForms({ editor }: { editor: PropertyEditor }) {
+/* A failed write's line, with Retry when a later try can succeed. */
+export function PropertyEditorFailure({ editor }: { editor: PropertyEditor }) {
   const { t } = useTranslation('factoryInbox');
-  const { item, busy, dateOpen, date, setDate, failed, apply } = editor;
-  return <>
-    {dateOpen && <form className="factory-wi-props__form" onSubmit={event => {
-      event.preventDefault();
-      if (date) void apply({ due: date });
-    }}>
-      <Input type="date" size="sm" className="w-44" value={date} onChange={setDate} aria-label={t('selection.due')} />
-      <Button type="submit" size="sm" disabled={!date}>{t('selection.apply')}</Button>
-      {item.due && <Button size="sm" variant="subtle" onClick={() => { void apply({ due: null }); }}>{t('selection.clearDue')}</Button>}
-    </form>}
-    {failed && <div role="alert" className="factory-wi-props__form text-sm">
-      {t('priority' in failed.patch ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: item.title })}
-      {failed.retry && <Button size="sm" disabled={busy} onClick={() => { void apply(failed.patch); }}>{t('selection.retry')}</Button>}
-    </div>}
-  </>;
+  const { item, busy, failed, apply } = editor;
+  return failed && <div role="alert" className="factory-wi-props__form text-sm">
+    {t('priority' in failed.patch ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: item.title })}
+    {failed.retry && <Button size="sm" disabled={busy} onClick={() => { void apply(failed.patch); }}>{t('selection.retry')}</Button>}
+  </div>;
 }
 
 export interface WorkItemPropertiesProps {
@@ -230,6 +238,6 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
         </span>}
       </dd>
     </dl>
-    <PropertyEditorForms editor={editor} />
+    <PropertyEditorFailure editor={editor} />
   </>;
 }

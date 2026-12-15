@@ -140,7 +140,7 @@ interface PageProps {
 /* The to-do's page as Factory draws it: its key view, the page's keys and the lifecycle host that runs its actions. */
 function Page({ state, load = {}, onOpenPage, onOpenAgent }: PageProps) {
   const latest = state ? buildEntries(state) : [];
-  const inboxLoad: InboxLoad = { snapshot: state, loading: false, failed: false, stale: false, syncedAt: null, retry, ...load };
+  const inboxLoad: InboxLoad = { snapshot: state, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry, ...load };
   return <ToastProvider><FactoryWorkItemActions>
     <div data-factory-key-view="">
       <TodoPage entry={latest.find(entry => entry.item.id === ID)} load={inboxLoad} projectName={id => id === 'p1' ? 'general' : undefined}
@@ -191,6 +191,20 @@ describe("a to-do's page", () => {
     expect((await screen.findByText('S', { selector: 'kbd' })).parentElement).toHaveTextContent(/^Start workS$/);
   });
 
+  it("opens the month calendar from its Due pill, as the work item page's Due does, and saves a pick at once", async () => {
+    sidecar();
+    render(<Page state={withTodo()} />);
+    const due = within(page()).getByRole('button', { name: 'Due Tue' });
+    await userEvent.click(due);
+    const calendar = await screen.findByRole('dialog', { name: 'Due date' });
+    expect(within(calendar).getByRole('grid')).toHaveAccessibleName('December 2026');
+    expect(due).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(within(calendar).getByRole('button', { name: 'No due date' }));
+    const patch = vi.mocked(authFetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(new URL(String(patch?.[0])).pathname).toBe(`/api/v1/factory/work-items/${ID}`);
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ due: null });
+  });
+
   it('holds Drop and no Close under More, drops the to-do with no dialog, and Undo brings it back', async () => {
     const state = sidecar();
     render(<Page state={withTodo()} />);
@@ -231,6 +245,36 @@ describe("a to-do's page", () => {
     await userEvent.click(within(page()).getByRole('button', { name: 'Start work' }));
     expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: ID, title: TITLE }));
     expect(authFetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/(done|drop)$/), expect.anything());
+  });
+
+  /* WorkItemLifecycleHost's Mark done and Drop wait for the live stream, so
+     the page draws them disabled and says what they wait for. */
+  it('disables Mark done and Drop while the stream is down, says why, and sends nothing on a click, E or X', async () => {
+    const state = sidecar();
+    const view = render(<Page state={withTodo()} load={{ live: false }} />);
+    const markDone = within(page()).getByRole('button', { name: 'Mark done' });
+    expect(markDone).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(markDone);
+    expect(await screen.findByText('Mark done waits until Cowork reconnects.')).toBeVisible();
+    await userEvent.click(markDone);
+    await userEvent.click(within(page()).getByRole('button', { name: 'More actions' }));
+    const drop = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Drop' });
+    expect(drop).toHaveAttribute('aria-disabled', 'true');
+    expect(drop).toHaveAttribute('title', 'Drop waits until Cowork reconnects.');
+    await userEvent.click(drop);
+    await userEvent.keyboard('{Escape}');
+    const heading = within(page()).getByRole('heading', { name: TITLE });
+    fireEvent.keyDown(heading, { key: 'e' });
+    fireEvent.keyDown(heading, { key: 'x' });
+    await act(async () => {});
+    expect(state.posts).toEqual([]);
+    expect(lifecycleDialog()).toBeNull();
+    /* Once the stream is live again, Mark done runs. */
+    view.rerender(<Page state={withTodo()} />);
+    expect(markDone).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(markDone);
+    expect(await screen.findByText('Marked done: ' + TITLE)).toBeVisible();
+    expect(state.posts.map(post => post.path)).toEqual([`/factory/work-items/${ID}/done`]);
   });
 
   it("runs Mark done on E and Start work on S through the page's keys, and leaves them to the comment field", async () => {
@@ -391,11 +435,11 @@ describe("a to-do's page", () => {
 
   it('keeps the to-do it last loaded under the Reconnecting line while the connection is lost', async () => {
     sidecar();
-    const view = render(<Page state={withTodo()} load={{ stale: true, syncedAt: Date.parse('2026-12-04T11:41:00Z') }} />);
+    const view = render(<Page state={withTodo()} load={{ stale: true, live: false, syncedAt: Date.parse('2026-12-04T11:41:00Z') }} />);
     expect(screen.getByText('Reconnecting… as of 11:41 AM')).toBeVisible();
     expect(within(page()).getByRole('heading', { name: TITLE })).toBeVisible();
     expect(within(page()).getByText('To-do · general · added Tue')).toBeVisible();
-    view.rerender(<Page state={withTodo()} load={{ stale: true, syncedAt: null }} />);
+    view.rerender(<Page state={withTodo()} load={{ stale: true, live: false, syncedAt: null }} />);
     expect(screen.getByText('Reconnecting… showing the to-do as last loaded')).toBeVisible();
     view.rerender(<Page state={withTodo()} />);
     expect(screen.queryByText(/^Reconnecting/)).toBeNull();

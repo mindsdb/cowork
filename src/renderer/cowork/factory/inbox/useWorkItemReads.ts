@@ -1,8 +1,8 @@
 /*
  * The two reads a work item's page makes beyond the Inbox's snapshot: the
  * Library pages on the work item, which nest under their writers, and the
- * description's versions that agents saved, with the first line each added,
- * for Activity. Each reads again when the Inbox reports a Library file
+ * description's versions that agents saved, with the first line of each
+ * block each added, for Activity and the description's labels. Each reads again when the Inbox reports a Library file
  * change (`fileRead`), so a finding an agent saves shows with no reload.
  * A saved version never changes, so the page reads each version's body once
  * and then reads only the version list. A failed read keeps the last answer
@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listVersions, listWorkItemPages, readVersion, type PageSummary } from '../library/pages';
-import { firstAddedLine, type DescriptionChange } from './workItemView';
+import { addedBlocks, type DescriptionChange } from './workItemView';
 
 export interface Read<T> {
   value: T;
@@ -24,7 +24,7 @@ function useRetry(): [number, () => void] {
   return [attempt, useCallback(() => setAttempt(previous => previous + 1), [])];
 }
 
-/* How many of the description's newest versions Activity reads. */
+/* How many of the newest versions agents saved the page reads. */
 export const DESCRIPTION_VERSIONS = 20;
 
 export function useWorkItemPages(projectId: string, workItemId: string, fileRead: number | undefined): Read<PageSummary[]> {
@@ -43,11 +43,15 @@ export function useWorkItemPages(projectId: string, workItemId: string, fileRead
   return { value: current ? read.pages : [], failed: current && read.failed && read.pages.length === 0, retry };
 }
 
-/* The versions an agent saved, newest first, each with the first line it
-   added to the version before it. `saved` holds the bodies earlier reads
-   got, by page and version, and gains the ones this read gets. */
+/* The newest versions an agent saved, newest first, each with the first
+   line of each block it added to the version before it. The user's own
+   versions never count toward the cap. `saved` holds the bodies earlier
+   reads got, by page and version, and gains the ones this read gets. */
 async function descriptionChanges(pageId: string, signal: AbortSignal, saved: Map<string, string>): Promise<DescriptionChange[]> {
-  const versions = (await listVersions(pageId, signal)).slice(0, DESCRIPTION_VERSIONS);
+  const versions = (await listVersions(pageId, signal))
+    .filter(version => version.actor.kind === 'session')
+    .sort((a, b) => b.version - a.version)
+    .slice(0, DESCRIPTION_VERSIONS);
   const reads = new Map<number, Promise<string>>();
   const body = (version: number) => {
     const key = pageId + '\n' + version;
@@ -61,10 +65,10 @@ async function descriptionChanges(pageId: string, signal: AbortSignal, saved: Ma
     }
     return reads.get(version)!;
   };
-  return Promise.all(versions.filter(version => version.actor.kind === 'session').map(async version => {
+  return Promise.all(versions.map(async version => {
     const after = await body(version.version);
     const before = version.version > 1 ? await body(version.version - 1).catch(() => '') : '';
-    return { version, added: firstAddedLine(before, after) };
+    return { version, blocks: addedBlocks(before, after) };
   }));
 }
 

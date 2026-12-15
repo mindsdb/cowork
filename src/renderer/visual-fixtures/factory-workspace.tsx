@@ -7,7 +7,7 @@ import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample, markedDoneSamples
 import { SYNC_JOB_ID } from './factory-sample-ids';
 import {
   FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TodoCapture,
-  type WorkItemComment,
+  type TraySendList, type WorkItemComment, type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { CaptureDialog } from '../cowork/factory/capture/CaptureDialog';
 import { openCapture } from '../cowork/factory/capture/captureStore';
@@ -274,6 +274,14 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
   if (path.endsWith('/factory/state')) return answer(state);
+  /* No work item has history beyond the snapshot's: its page's Activity
+     shows the snapshot's launches and finishes. */
+  if (/\/factory\/work-items\/[^/]+\/events$/.test(path)) {
+    return answer({ items: [], as_of_seq: 0, epoch: state.epoch, more: false } satisfies WorkItemEventsPage);
+  }
+  if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) return answer({ sends: [] } satisfies TraySendList);
+  /* Outside the to-do boards, no work item has comments. */
+  if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   if (path.endsWith('/factory/answers')) {
     const sessionId = url.searchParams.get('session_id');
     const workItemId = url.searchParams.get('work_item_id');
@@ -520,7 +528,7 @@ function Fixture() {
       </main>
       {lifecycleBoard && <>
         <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
-        <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+        <OpenLifecycleBoard ready={inbox.load.live} />
       </>}
       {todoBoard && <>
         <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
