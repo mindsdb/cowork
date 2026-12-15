@@ -60,7 +60,8 @@ export async function launchNoteContinuation(
     }, connection.current);
     if (!connection.current()) return null;
     if (!result.ok) return replacement ? { ok: false, reason: 'launch_refused', refusal: result.refusal } : null;
-    if (result.agent.harness === 'codex_engine' || !result.agent.launchSeq || result.agent.sessionId === target.session_id) return null;
+    if (result.agent.harness === 'codex_engine' || result.agent.harness === 'anton' || !result.agent.launchSeq
+      || result.agent.sessionId === target.session_id) return null;
     if (result.agent.trustStep) return replacement ? { ok: false, reason: 'open_terminal', session_id: result.agent.sessionId } : null;
     return { sessionId: result.agent.sessionId, launchSeq: result.agent.launchSeq, turnSeq: 0 };
   } catch {

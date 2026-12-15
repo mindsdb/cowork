@@ -30,4 +30,24 @@ describe('GeneratedImageCard', () => {
     expect(screen.queryByText(/could not be shown/)).toBeNull();
     expect(screen.getByRole('img')).toHaveAttribute('alt', 'A picture at images/dog.png');
   });
+
+  /* A Factory agent saves into its own checkout, outside the project. */
+  it("reads an image outside the project through the agent session's worktree file route", () => {
+    render(<GeneratedImageCard image={image('/Users/me/wt/docs/arch.png')} projectName="acme" projectPath="/tmp/acme" worktreeSessionId="s/1" />);
+    expect(screen.getByRole('img').getAttribute('src'))
+      .toMatch(/^blob:.*\/api\/v1\/factory\/sessions\/s%2F1\/worktree-file\?path=%2FUsers%2Fme%2Fwt%2Fdocs%2Farch\.png$/);
+  });
+
+  it("reads a project image through the project's files route in an agent tab too", () => {
+    render(<GeneratedImageCard image={image('/tmp/acme/images/cat.png')} projectName="acme" projectPath="/tmp/acme" worktreeSessionId="s-1" />);
+    expect(screen.getByRole('img').getAttribute('src')).toMatch(/\/projects\/acme\/files-raw\/images\/cat\.png$/);
+  });
+
+  it('says an image outside the project could not be shown in a chat that is no agent tab, or for a `..` path', () => {
+    const view = render(card('/Users/me/wt/docs/arch.png'));
+    expect(screen.getByText(/could not be shown/)).toBeInTheDocument();
+    view.rerender(<GeneratedImageCard image={image('/Users/me/wt/../secret.png')} projectName="acme" projectPath="/tmp/acme" worktreeSessionId="s-1" />);
+    expect(screen.getByText(/could not be shown/)).toBeInTheDocument();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
 });

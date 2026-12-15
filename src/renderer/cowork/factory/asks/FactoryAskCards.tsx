@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactElement } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
-import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
@@ -197,12 +197,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     /* A kept Start that failed after its ask closed: a card says so under
        itself, and a row shows it as an error with the same note in Details.
        A row's refused check, branch or worktree is no error: the row says
-       Start is off, and Details holds the refusal. */
+       Start is off, and Details holds the refusal. A held refusal keeps the
+       card's composer, which shows its own note, so the card adds no second
+       copy. */
     const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
     const keptError = Boolean(failure?.failed || (refusal && refusalFailsStart(refusal))) && ask.state !== 'open';
     const keptNote = keptFailure ? <>
       {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
-      {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
+      {refusal && !isHeldRefusal(refusal) &&
         <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
           harness={ask.proposal?.harness} projectId={ask.project_id} />}
       {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
@@ -223,7 +225,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
-          layout={asRow ? 'row' : 'card'} keptError={asRow && keptError ? t('startBox.answerFailed') : null}
+          layout={asRow ? 'row' : 'card'} keptError={asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null}
           keptNote={asRow && keptFailure ? keptNote : undefined} onErrorChange={asRow ? error => errorChange(key, error) : undefined} />}
       {!asRow && keptFailure && keptNote}
     </div>;

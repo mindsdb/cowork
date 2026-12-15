@@ -205,6 +205,8 @@ export const REFUSAL_CODES = [
   'agent_writes_code',
   'no_repository_selected',
   'no_remote_repository',
+  'anton_git_source_unwritable',
+  'anton_port_name_not_supported',
   'work_item_not_found',
   'session_not_found',
   ...HELD_CODES,
@@ -263,6 +265,12 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
+}
+
+/* A port refusal can come from the go's HTTP header or the prepare route's
+   JSON body. Show the configured name only when it is a single identifier. */
+export function refusedPortName(value: unknown): string | null {
+  return typeof value === 'string' && /^\p{L}[\p{L}\p{N}_]{0,127}$/u.test(value) ? value : null;
 }
 
 export function validPorts(value: unknown): value is Record<string, number> {
