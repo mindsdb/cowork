@@ -1,16 +1,17 @@
+import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
-import { pickConnectWelcome } from './lib/connectWelcomes';
 import { connectSpecFor, desktopOnlyOffer, mayConnectThroughChat, toCustomConnectionRows } from './lib/customConnect';
 import { composerConnectorList } from './lib/composerConnectors';
 import { toDatasourceRows } from './lib/datasourceConnectionRows';
 import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
+import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -27,8 +28,8 @@ import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
-import { Button, EmptyState, Tooltip } from './components/ui';
+import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
+import { EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
@@ -36,6 +37,8 @@ import { composerPrefillHandler } from './lib/composerPrefill';
 import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
+import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
@@ -47,6 +50,7 @@ import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
 import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
 import { localFileAttachments } from './lib/localFileAttachments';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
 import TasksView from './views/TasksView';
 import ScheduleDetailView from './views/ScheduleDetailView';
@@ -70,6 +74,7 @@ import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
 import ComingSoonModal from './components/ComingSoonModal';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint/SharePointSetupModal';
+import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
@@ -94,6 +99,11 @@ import { getDocsEnabled } from '../lib/docsEnabled';
 import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
 import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
+import {
+  isPendingFileAttachment,
+  isReferenceOnlyAttachment,
+  resolveComposerAttachmentsForSend,
+} from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -112,6 +122,7 @@ import { useBootDecisions } from './hooks/useBootDecisions';
 import { usePendingDatasourceRefresh } from './hooks/usePendingDatasourceRefresh';
 import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
+import { useFirstRun } from './lib/firstRun';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useOnAnyFinished } from './hooks/useOnAnyFinished';
@@ -119,7 +130,7 @@ import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTrigge
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
 import { gaugeModelId } from './lib/usageGauge';
-import { usageTransitions, walletCanPay } from './lib/usageWarnings';
+import { usageBaseline, usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -140,13 +151,13 @@ import { shouldKeepAwake } from './lib/scheduleKeepAwake';
 import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
-         allocateConversationId, uploadAttachments, openBrowserAt,
+         allocateConversationId, openBrowserAt,
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
-         runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
+         runScheduleNow, fetchScheduleRuns, fetchDatasources,
+         renameConversation, deleteConversation, deleteConversationTurn, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
-         fetchSavedConnection, deleteDatasource, deletePickedFile,
+         deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
@@ -156,16 +167,14 @@ import { rebaseFigureSources } from './lib/figureSources';
 import { frameScheduler } from './lib/frameScheduler';
 import {
   stripStreaming,
-  reconcileTaskMessages,
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
   applySessionMessages,
   persistTurnState,
-  mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed } from './lib/artifactsStore';
+import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
 import { createLatestLoader, withArtifactChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
 import { OriginChatContext, checkOriginChat } from './lib/originChat';
@@ -173,14 +182,14 @@ import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels } from './lib/settingsTransform';
-import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
+import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
 import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
-import { offeredModelId, offeredModels } from './lib/modelPickerOptions';
+import { sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
@@ -207,9 +216,11 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './lib/voice/callWork';
+import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
+import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
-import { artifactsOnScreen } from './lib/voice/screenArtifacts';
+import { VoiceCallContext } from './lib/voice/voiceCallContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import {
@@ -299,20 +310,6 @@ function describeConnectFormState(state) {
     '[connect form state — Anton-only context, do not echo back]',
     ...lines,
   ].join('\n');
-}
-
-function isPendingFileAttachment(a) {
-  return !!(a && a.pendingFile instanceof File);
-}
-
-// Google-Drive-picked files aren't uploaded bytes — the agent reads them
-// directly via the connector's persisted `_picked_files` grant (see
-// cowork-server's harness integration_guidance), independent of any one
-// message. The chip is a visual confirmation only, so it must never be
-// resolved to an upload or sent as a real attachment id. Notion pages work the
-// same way: the agent reads them with its notion-fetch tool.
-function isReferenceOnlyAttachment(a) {
-  return !!(a && (a.source === 'gdrive' || a.source === 'notion'));
 }
 
 // Activation gate (ENG-736): fire from the chat send/reply terminal handlers,
@@ -517,32 +514,6 @@ export async function resolvePendingAnswer({ steps, conversationId, text, submit
   // later: release and send it, rather than silently swallowing the text.
   if (status) return { action: 'send', release: true, questionId: pending.question_id };
   return { action: 'consumed' };
-}
-
-async function resolveComposerAttachmentsForSend(projectName, sessionId, attachments) {
-  const list = Array.isArray(attachments) ? attachments : [];
-  const pending = list.filter(isPendingFileAttachment);
-  const reference = list.filter(isReferenceOnlyAttachment);
-  const rest = list.filter((a) => !isPendingFileAttachment(a) && !isReferenceOnlyAttachment(a));
-  if (pending.length) {
-    if (!projectName || !sessionId) {
-      throw new Error(tApp('attachments.needSavedConversation'));
-    }
-    if (String(sessionId).startsWith('tmp-')) {
-      throw new Error(tApp('attachments.waitForStart'));
-    }
-  }
-  let uploaded = [];
-  if (pending.length) {
-    const files = pending.map((p) => p.pendingFile);
-    uploaded = await uploadAttachments(files, { projectName, sessionId });
-  }
-  // `reference` chips ride along for display (so the sent message's chat
-  // history still shows which Drive files were relevant) but are excluded
-  // from attachmentIds — there is no backend attachment record for them.
-  const resolved = [...rest, ...uploaded];
-  const merged = [...resolved, ...reference];
-  return { merged, attachmentIds: resolved.map((x) => x.id), reference };
 }
 
 // Google-Drive-picked files carry no real attachment id (see
@@ -839,8 +810,9 @@ function AppCore() {
   const operateFromCallRef = useRef(null);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
-  // Queued messages the call waits on (lib/voice/callWork.js): the queue's
-  // drain and every queue write report to it.
+  // Queued messages something waits on (lib/voice/callWork.js): the voice
+  // call's requests, and a doc's "Edit with agent" (sendUntilTurnEnd). The
+  // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
   // Tasks the call's search_tasks found, by id, so open_task can open one
@@ -881,7 +853,36 @@ function AppCore() {
   // call, says a short line in it.
   const voicePrefs = useVoicePrefs();
   const voicePrefsSeenRef = useRef(null);
-  voicePrefsSeenRef.current = { voiceCall, voiceAvailable };
+  // After a ZDR refusal, voice stays hidden for that account and org until a fresh read says ZDR is off
+  // (lib/voice/zdrVoice.js); the scope is set where the account is known, below.
+  const [zdrLatch, setZdrLatch] = useState(null);
+  const zdrScopeRef = useRef(null);
+  const zdrLatchRef = useRef(null);
+  useEffect(() => { zdrLatchRef.current = zdrLatch; }, [zdrLatch]);
+  // Every settings read that carries `routing` (app data refresh, saves, availability) can lift it.
+  // `scope` is the account and org when the read started.
+  const noteZdrRead = useCallback((routing, startedAt, scope) => {
+    setZdrLatch((latch) => releaseZdrLatch(latch, routing, startedAt, scope));
+  }, []);
+  // ZDR known on ends a live call, with a line saying why (ENG-5272). An unreadable ZDR state only
+  // hides voice: the server refuses the next voice step if ZDR is on.
+  const { cutOff: cutOffCall } = voiceCall;
+  const endCallForZdr = useCallback((notice) => {
+    callBackRef.current = false;
+    setCallBackPending(false);
+    cutOffCall(notice);
+  }, [cutOffCall]);
+  const voiceZdrOn = zdrKnownOn(settings.routing);
+  useEffect(() => {
+    if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) endCallForZdr(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
+  }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
+  // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
+  const voiceZdrOff = jevOffForZdr(settings.routing);
+  const voiceZdrOffRef = useRef(voiceZdrOff);
+  useEffect(() => {
+    if (voiceZdrOffRef.current && !voiceZdrOff) readVoiceStatus();
+    voiceZdrOffRef.current = voiceZdrOff;
+  }, [voiceZdrOff, readVoiceStatus]);
   useEffect(() => subscribeVoicePrefs((prefs, { voiceChanged }) => {
     const { voiceCall: calling, voiceAvailable: canCall } = voicePrefsSeenRef.current;
     if (!prefs.enabled) {
@@ -1019,6 +1020,12 @@ function AppCore() {
     onFailed: () => setArtifactsLoaded(true),
   }));
   const reloadArtifacts = artifactsLoader.reload;
+  // The chat cards, the rail and open viewers read the shared store, not
+  // App's list: a turn can rename an artifact without creating one.
+  const reloadArtifactsAfterTurn = useCallback(() => {
+    reloadArtifacts();
+    revalidateArtifactsStore({ fresh: true }).catch(() => {});
+  }, [reloadArtifacts]);
   // A delete from any surface (the artifacts page, a chat's viewer or working
   // folder) must reach the sidebar count.
   useEffect(() => onArtifactDeleted((card) => {
@@ -1030,8 +1037,8 @@ function AppCore() {
       reloadArtifacts();
     }
   }), [artifactsLoader, reloadArtifacts]);
-  // A doc renamed in its editor, from any surface, retitles its card in the
-  // library and the sidebar.
+  // An artifact renamed from any surface, or a store load, retitles its card
+  // in the library and the sidebar.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
@@ -1079,6 +1086,7 @@ function AppCore() {
   const [settingsSection, setSettingsSection] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
+  const [teamsBotOpen, setTeamsBotOpen] = useState(false);
   const [customMcpOpen, setCustomMcpOpen] = useState(false);
   const [serverHelpOpen, setServerHelpOpen] = useState(false);
   // Pending delete confirm — task id whose delete is awaiting user
@@ -1295,6 +1303,18 @@ function AppCore() {
   // a stream that dies with no terminal pins the slot forever, so the in-flight
   // poll releases it once the server lists then stops listing the task.
   const staleReservationRef = useRef({ cid: null, misses: 0, seen: false, lastMissAt: 0 });
+  // Every stream site reserves its turn here. The tally above belongs to the
+  // turn before, and nothing cleared it when that turn ended: with no poll in
+  // between (the heartbeat stops once nothing is in flight), a follow-up in the
+  // same conversation inherited its `seen`. The poll then read this turn's
+  // registration lag as the previous turn vanishing, counted its events for
+  // nothing, and reaped the live stream at two misses: the indicator went, the
+  // next message started a second turn the server refused (ENG-5257).
+  const reserveStreamSlot = (cid) => {
+    activeStreamingTaskIdRef.current = cid;
+    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    staleReservationRef.current = { cid: null, misses: 0, seen: false, lastMissAt: 0 };
+  };
 
   // Serializes refreshInFlightSet so overlapping interval/focus polls can't
   // double-count a miss (see the wrapper below).
@@ -1395,8 +1415,19 @@ function AppCore() {
     refetchConversationMessages(cid);
   }), [hasLiveTurnHere, refetchConversationMessages]);
 
+  // The task list, refreshed in the background whenever someone is about to
+  // look at it, so work done in another window or on another device shows
+  // without waiting (ENG-5491). Throttled, one request at a time.
+  const refreshTaskList = useMemo(() => createTaskListRefresher(() => fetchSessions().then((data) => {
+    if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
+  })), []);
+
   const reconcileInFlight = useCallback(async () => {
+    const reservationAtStart = staleReservationRef.current;
     const items = await fetchInFlightList();
+    // Polls are serialized. A new reservation replaces the tally even for the
+    // same conversation, so this snapshot could mark a later turn as seen.
+    if (reservationAtStart !== staleReservationRef.current) return;
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
     // reports nothing" would clear inFlightSet and count a false miss, so two blips
     // could abort a healthy turn. Skip; the tally is preserved for the next poll.
@@ -1451,6 +1482,9 @@ function AppCore() {
       // message gets redirected into answering a gone run. Alias-aware so a
       // tmp->canonical pre-adoption id is cleared too.
       releaseLiveStepsWithAliases(streaming);
+      // The aborted stream's own terminal never runs: whatever waits on this
+      // turn's end (a voice call, a doc's locked blocks) hears it here.
+      reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
       // task idle, so no explicit markInFlightDone. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
@@ -1474,18 +1508,22 @@ function AppCore() {
       // refetch that conversation's messages so the UI catches up.
       const next = new Set(inFlightIds);
       const finished = finishedCids(prev, inFlightIds, activeStreamingTaskIdRef.current);
-      if (finished.length > 0) {
+      const started = startedCids(prev, inFlightIds);
+      if (finished.length > 0 || started.length > 0) {
         // Defer the refetch so we don't synchronously trigger a
         // re-render storm.
         setTimeout(() => {
           finished.forEach((cid) => {
             refetchConversationMessages(cid);
           });
+          // A turn that started or ended elsewhere moves its task in the list
+          // (or adds it, when it is new): refresh the list too (ENG-5491).
+          refreshTaskList({ force: true });
         }, 0);
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages]);
+  }, [abortStream, hasLiveTurnHere, refetchConversationMessages, refreshTaskList]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1525,10 +1563,18 @@ function AppCore() {
   // is evaluated at render time and would TDZ-throw otherwise.
   useEffect(() => {
     refreshInFlightSet();
-    const onFocus = () => { refreshInFlightSet(); };
+    // Coming back to the window (or to the tab, or to the phone app, where
+    // there is no window focus) is when work done elsewhere is looked for:
+    // refresh what is running and the task list (ENG-5491).
+    const onFocus = () => { refreshInFlightSet(); refreshTaskList(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [refreshInFlightSet]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshInFlightSet, refreshTaskList]);
 
   // Stray-drop guard: a file dropped OUTSIDE a registered dropzone would
   // otherwise make the (Electron) window navigate to / open the file.
@@ -1602,6 +1648,16 @@ function AppCore() {
       const arr = prev[taskId];
       if (!arr || !arr.some((q) => q.id === itemId)) return prev;
       return { ...prev, [taskId]: arr.map((q) => (q.id === itemId ? { ...q, ...patch } : q)) };
+    });
+  };
+  // A deleted chat's queued messages never run: they leave the queue, so
+  // whatever follows them to their turn (queueWatch) stops waiting.
+  const dropQueueOf = (taskId) => {
+    if (!messageQueueRef.current[taskId]) return;
+    updateMessageQueue((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
     });
   };
   const removeFromQueue = (taskId, itemId) => {
@@ -2209,9 +2265,9 @@ function AppCore() {
   // operator has since removed, runs on the operator's model instead of being
   // refused. Without it this is the identity, and api.js sends no model.
   const [pickerMode] = useState(modelPickerMode);
-  const sendableModelId = useCallback((id) => (
-    pickerMode === 'off' ? (id ?? null) : offeredModelId(id, offeredModels(models, settings.modelEnabled))
-  ), [pickerMode, models, settings.modelEnabled]);
+  const sendableModelId = useCallback((id) => sendableModelPick(id, {
+    pickerMode, models, modelEnabled: settings.modelEnabled, modelDisabledReasons: settings.modelDisabledReasons,
+  }), [pickerMode, models, settings.modelEnabled, settings.modelDisabledReasons]);
   const showCompare = useMemo(
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
@@ -2221,17 +2277,83 @@ function AppCore() {
   const availability = useRef(null);
   if (!availability.current) {
     availability.current = createAvailabilityRefresher({
-      fetch: (scope) => fetchRecommendedModels({ refresh: true, scope }),
+      // When the read started, so the ZDR latch lets go only on one past the server's cache.
+      fetch: async (scope) => {
+        const startedAt = Date.now();
+        const zdrScope = zdrScopeRef.current;
+        const data = await fetchRecommendedModels({ refresh: true, scope });
+        return data ? { data, startedAt, zdrScope } : null;
+      },
       // keepOrder: a menu may be open on this list. Skipping a no-op keeps App from re-rendering per poll.
-      apply: (data) => setSettings((prev) => {
-        const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
-        return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
-      }),
+      apply: ({ data, startedAt, zdrScope }) => {
+        noteZdrRead(data.routing, startedAt, zdrScope);
+        setSettings((prev) => {
+          const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+          return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+        });
+      },
     });
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
   const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
+  // A ZDR refusal (a turn, a call, dictation; noted in api.js) hides voice until a fresh read says
+  // ZDR is off, ends a live call and dictation, and refetches settings and voice status: now, once
+  // per burst, and again once the server's ZDR cache has expired.
+  useEffect(() => {
+    const reread = () => {
+      refreshMindsModels();
+      readVoiceStatus();
+    };
+    const refetch = oncePerGap(reread);
+    // Once the server's ZDR cache has expired; while voice is held off, a read that fails or says
+    // ZDR is unreadable tries again. Only the newest refusal's re-check (`generation`) reschedules.
+    let recheck = null;
+    let generation = 0;
+    let disposed = false;
+    const scheduleRecheck = (delay, failed, gen) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(async () => {
+        const scope = zdrScopeRef.current;
+        if (!zdrRecheckWanted(zdrLatchRef.current, scope, scope)) return;
+        readVoiceStatus();
+        const startedAt = Date.now();
+        const data = await fetchRecommendedModels({ refresh: true, scope: REFRESH_SCOPE.minds });
+        if (data) {
+          noteZdrRead(data.routing, startedAt, scope);
+          setSettings((prev) => {
+            const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+            return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+          });
+        }
+        if (disposed || gen !== generation || !zdrRecheckWanted(zdrLatchRef.current, scope, zdrScopeRef.current)) return;
+        const latch = data ? releaseZdrLatch(zdrLatchRef.current, data.routing, startedAt, scope) : zdrLatchRef.current;
+        if (!latch) return;
+        const early = zdrRecheckWait(latch, Date.now());
+        if (data && early > 0) { scheduleRecheck(early, failed, gen); return; }
+        // Known on: settings hide voice now, and a later read that says off lifts the hold.
+        if (latch.onSeenAt !== null) return;
+        const next = nextZdrRecheck(failed + 1);
+        if (next !== null) scheduleRecheck(next, failed + 1, gen);
+      }, delay);
+    };
+    const unsubscribe = onZdrRefusal((failure) => {
+      setZdrLatch(latchZdr(zdrScopeRef.current, Date.now()));
+      setVoiceZdrOff(true);
+      const calling = voicePrefsSeenRef.current?.voiceCall;
+      if (calling && zdrEndsCall(true, calling.phase)) {
+        endCallForZdr(zdrRefusalNotice(failure, i18n.t('voiceCall.endedZdr', { ns: 'chat' })));
+      }
+      refetch();
+      generation += 1;
+      scheduleRecheck(ZDR_RECHECK_MS, 0, generation);
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+      clearTimeout(recheck);
+    };
+  }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2245,13 +2367,17 @@ function AppCore() {
   const codeFixtureActive = import.meta.env.DEV
     && new URLSearchParams(window.location.search).has('codeFixture');
   const codeModeEnabled = codeFixtureActive || codeModeAccess.enabled;
+  // A new person's first visit, until their first task (ENG-5349): the
+  // sidebar starts as the rail and shows only what starting a task needs,
+  // the gallery opens, and New task drops the project picker and mode switch.
+  const firstRun = useFirstRun({ tasks, tasksStatus });
   // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
   // routes, and the derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow });
+  } = useSidebarNav({ isNarrow, firstRun });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2552,14 +2678,18 @@ function AppCore() {
   // send its first message) once; it says when it took it.
   const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  // A website link opens the gallery on its use case once Home has taken it;
+  // until then the gallery doesn't open by itself.
+  const [linkWaitingAtLoad] = useState(() => siteLinkWaiting());
   const gallery = useHomeGallery({
-    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
-    wanted: route === 'artifacts',
+    ...homeGalleryInputs({ route, workspaceMode: effectiveWorkspaceMode, isMobile }),
     // Not at phone width, in the browser as in the mobile app (ENG-4923):
     // the gallery is a desktop-sized way in, and a phone's Home has no room.
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
+    firstRun,
+    holdForLink: linkWaitingAtLoad,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
@@ -2610,7 +2740,9 @@ function AppCore() {
   // Never re-synced from settings after that: its whole point is that it
   // always tracks Settings live, server-side, without the renderer needing
   // to know the current planning/coding/router model.
-  const [selectedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  const [pickedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  // A pick ZDR now blocks shows and sends as Model Router, as a task's does; the pick comes back if ZDR goes off.
+  const selectedModel = shownModelPick(pickedModel, settings, MODEL_ROUTER);
   // Reasoning-effort pick for the home/new-task composer (ENG-1940) —
   // sibling state to selectedModel. '' means "no explicit pick, use the
   // model's (or account's) default effort" — never re-synced from
@@ -2740,14 +2872,17 @@ function AppCore() {
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
+    const settingsAskedAt = Date.now();
+    const settingsScope = zdrScopeRef.current;
     fetchSettings().then((data) => {
       if (data && typeof data === 'object') {
+        noteZdrRead(data.routing, settingsAskedAt, settingsScope);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
 
   useEffect(() => {
     refreshData();
@@ -2840,16 +2975,19 @@ function AppCore() {
   }, []);
 
   const saveSettings = useCallback(async (patch) => {
+    const savedAt = Date.now();
+    const savedScope = zdrScopeRef.current;
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
+    noteZdrRead(result.settings?.routing, savedAt, savedScope);
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
       setServerOnline(h.status === 'ok');
     });
     return result;
-  }, []);
+  }, [noteZdrRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -3015,8 +3153,7 @@ function AppCore() {
 
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
 
-    activeStreamingTaskIdRef.current = taskId;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(taskId);
     const ctrl = tailInFlight(taskId, {
       fromSeq: 0, // Replay from the start — the reducer is idempotent
                   // over text deltas, and from_seq=0 keeps the rebuild
@@ -3108,7 +3245,7 @@ function AppCore() {
           // Open the side panel if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // A reconnect tail also holds the shared stream slot, so a message
         // queued against any task while it ran must be drained here too —
         // otherwise it strands at "N queued · waiting for Anton" (ENG-1378).
@@ -3142,7 +3279,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -3214,16 +3351,28 @@ function AppCore() {
   // path.
   const selectTask = (id) => {
     if (sidebarPopout) setNavPopoutOpen(false);
+    // A doc waiting to dock beside another chat (one that never showed) is
+    // not brought up later, when that chat is opened for something else.
+    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
   };
+  // Nor once the person leaves the chat page before that chat showed.
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    lastRoute.current = route;
+  }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
-  // A preview's Open chat (lib/originChat): shows a chat, and says
-  // beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
+  // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
-    open: (id) => selectTaskRef.current(id),
+    open: (id, { dock } = {}) => {
+      if (dock) setDocToDock({ taskId: id, ...dock });
+      selectTaskRef.current(id);
+    },
     check: (id) => checkOriginChat(id, {
       tasks: tasksRef.current,
       deletedIds: deletedTaskIdsRef.current,
@@ -3416,220 +3565,6 @@ function AppCore() {
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
   // Leaving Connectors ends it, so it never replays on the next visit.
   if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
-  // Modify-existing-connection flow: same chat-task + form shape as
-  // handleConnectorPicked, but skips the picker (engine is known)
-  // and pre-fills every field the renderer is allowed to see —
-  // non-secrets verbatim from the vault, secrets as the
-  // `ANTON_VAULT_KEEP` sentinel. Saving via the existing submission
-  // path runs the server-side merge: any field still carrying the
-  // sentinel resolves to its prior on-disk value, so the user only
-  // re-types what they actually want to change.
-  const handleModifyConnection = async (connection) => {
-    if (!connection?.engine) return;
-    // Connector spec + saved record fetched in parallel — both feed
-    // into the injected form. The spec gives us field shape (types,
-    // labels, descriptions, secret flags); the saved record gives
-    // us the values to pre-fill.
-    const [full, savedRaw] = await Promise.all([
-      fetchConnector(connection.engine).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
-        return null;
-      }),
-      fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
-        return null;
-      }),
-    ]);
-    const saved = savedRaw || { fields: {}, secureKeys: [] };
-    const savedFields = saved.fields || {};
-
-    const label = full?.label || connection.engine;
-    const tempId = 'tmp-modify-' + Date.now();
-    const hasLiteralForm = !!(full && full.form);
-
-    setTasks((prev) => [{
-      id: tempId,
-      title: tApp('modify.taskTitle', { name: connection.name || label }),
-      subtitle: tApp('common.justNow'),
-      status: hasLiteralForm ? 'idle' : 'active',
-      messages: hasLiteralForm
-        ? [
-            {
-              role: 'assistant',
-              _kind: 'connect_intro',
-              connector: {
-                id: full.id,
-                label,
-                logo: full.form?.logo || full.logo,
-                logo_color: full.form?.logo_color || full.logo_color,
-              },
-              content: tApp('modify.taskTitle', { name: connection.name || label }),
-              // Modify-specific metadata so ChatView can render the
-              // intro card with Cancel + Disconnect actions instead
-              // of the plain "fill out the form" affordance.
-              _modify: true,
-              _engine: connection.engine,
-              _existing_name: connection.name,
-              _client_only: true,
-            },
-            {
-              role: 'assistant',
-              content: tApp('modify.body', { name: connection.name }),
-              _client_only: true,
-            },
-          ]
-        : [
-            {
-              role: 'assistant',
-              content: tApp('modify.intro', { name: connection.name || label }),
-              _client_only: true,
-            },
-          ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
-      model: selectedModel?.id || null,
-      reasoningEffort: selectedEffort || null,
-      attachments: [],
-    }, ...prev]);
-    setActiveTaskId(tempId);
-    setRoute('task');
-
-
-    if (hasLiteralForm) {
-      // Underscore-prefixed keys in the vault record are metadata
-      // stamps from previous saves (e.g. `_method`, `_connector_id`)
-      // — not user-typed inputs. Read what we need before filtering.
-      const savedMethodId = savedFields._method || null;
-      // Build the value map for actual user fields. Strip the meta
-      // stamps so they never render as form inputs.
-      const valueByName = Object.fromEntries(
-        Object.entries(savedFields).filter(([k]) => !k.startsWith('_'))
-      );
-
-      // Pure synthesis — the synthetic method's fields come from
-      // the saved record alone, with NO attribute borrowing from
-      // any spec method. The user's intent: "append a new option,
-      // not append to the attributes of an existing option". So we
-      // build each field from scratch using only what we know
-      // about the saved key — the key name (titlecased into a
-      // human label) and whether it was classified secret on save.
-      // The rendered form is exactly what's in the vault: same
-      // keys, no spec leakage, no surprise fields.
-      const niceLabel = (name) => String(name || '')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-      const syntheticFields = Object.keys(valueByName).map((k) => {
-        const isSecret = (saved.secureKeys || []).includes(k);
-        return {
-          name: k,
-          label: niceLabel(k),
-          type: isSecret ? 'password' : 'text',
-          secret: isSecret,
-          required: false,
-          default: valueByName[k],
-        };
-      });
-
-      const isMultiMethod = Array.isArray(full.form.methods) && full.form.methods.length > 0;
-      const matchedSpecMethod = isMultiMethod
-        ? (full.form.methods.find((m) => m && m.id === savedMethodId) || null)
-        : null;
-
-      let nextSpec;
-      if (isMultiMethod) {
-        // Synthesize a NEW method option with id `__edit_current__`.
-        // The original methods stay in the array untouched — the
-        // picker shows the synthetic *plus* every original, so the
-        // user can edit current values OR start fresh on any method.
-        //
-        // `_underlying_method` carries the saved method's real id
-        // through to submit. The form panel reads this and sends it
-        // as the `method` / `auth_method` to the server, so server-
-        // side validation accepts the submit (it sees a real id).
-        // OAuth submit_action / oauth metadata / actions are
-        // inherited from the matched original so the OAuth launch
-        // path still triggers when the original method was OAuth.
-        // When the saved method id no longer matches anything in
-        // the spec (renamed / removed in a connector update), we
-        // still publish the synthetic — `_underlying_method` is
-        // null and the submit falls through the agent's custom
-        // save path, which doesn't validate against the spec's
-        // method list.
-        const synthMethod = {
-          id: '__edit_current__',
-          label: tApp('modify.savedValuesLabel'),
-          description: tApp('modify.savedValuesDescription'),
-          fields: syntheticFields,
-          // No `submit_action` / `oauth` / `actions` inherited from
-          // any spec method — the synthetic stands on its own. The
-          // submit goes through the regular agent path; if the user
-          // wants to re-run OAuth (or any other launch flow), they
-          // click "Back to options" and pick the original method,
-          // which still has those affordances.
-          //
-          // Hidden marker — server-side validation rejects unknown
-          // method ids, so on submit the form panel sends the saved
-          // method's real id (resolved through `_underlying_method`)
-          // as the `method` / `auth_method`. Synthetic id stays
-          // local, used only for picker selection + state keying.
-          _underlying_method: matchedSpecMethod?.id || null,
-        };
-        nextSpec = {
-          ...full.form,
-          // ADD, don't replace. Synthetic at the front so the picker
-          // shows it first (and so `selected_method = __edit_current__`
-          // resolves to it on initial render).
-          methods: [synthMethod, ...full.form.methods],
-          selected_method: '__edit_current__',
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      } else {
-        // Single-method form — there's no method picker, so we just
-        // replace top-level fields with the synthetic ones. There's
-        // nothing to "go back to" anyway.
-        nextSpec = {
-          ...full.form,
-          fields: syntheticFields,
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      }
-      setDataVaultForm(tempId, nextSpec);
-      // Cache the spec on the connect_intro message so the bubble
-      // can re-publish it (re-open the panel) if the user closes
-      // the form and clicks the card.
-      setTasks((prev) => prev.map((t) => t.id !== tempId ? t : {
-        ...t,
-        messages: t.messages.map((m) =>
-          m && m._kind === 'connect_intro' ? { ...m, _form_spec: nextSpec } : m
-        ),
-      }));
-    } else {
-      // No registry entry — fall back to the chat-agent flow. Anton
-      // can still walk the user through the change.
-      Promise.resolve().then(() => sendFromApp(tApp('modify.chatRequest', { name: connection.name, label })));
-    }
-  };
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -3737,6 +3672,12 @@ function AppCore() {
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
+    // Microsoft Teams (Bot) saves no credential: its own panel takes the
+    // person's opt-in instead of a connect chat.
+    if (connector.id === TEAMS_BOT_ENGINE) {
+      setTeamsBotOpen(true);
+      return;
+    }
     // SharePoint saves only through its own routes, which check the key with
     // Microsoft first, so it opens its own form instead of a connect chat.
     if (connector.id === SHAREPOINT_ENGINE) {
@@ -3950,6 +3891,16 @@ function AppCore() {
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  // Voice for this account and org: served, settings don't report ZDR, and no ZDR refusal holds it off.
+  useEffect(() => {
+    zdrScopeRef.current = codeSkillScopeKey;
+    setZdrLatch((latch) => bindZdrLatch(latch, codeSkillScopeKey));
+  }, [codeSkillScopeKey]);
+  const zdrLatched = zdrLatchHolds(zdrLatch, codeSkillScopeKey);
+  const voiceOn = voiceServed(voiceAvailable, settings.routing) && !zdrLatched;
+  voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };
+  // Held off for ZDR (known on, or refused) stops a running dictation.
+  useEffect(() => { setVoiceZdrOff(voiceZdrOn || zdrLatched); }, [voiceZdrOn, zdrLatched]);
 
   // undefined (never a real accountId or the null of "signed out") so the
   // very first render always runs the check below at least once.
@@ -4107,6 +4058,10 @@ function AppCore() {
     refresh: refreshMindsModels,
   });
 
+  // What a send on Model Router runs, named under its pill.
+  const planningModelId = routerPlanningModel(settings);
+  const planningProviderType = effectiveRoleProvider(settings, 'planning');
+  const planningModelStored = !!effectiveRoleModel(settings, 'planning');
   // Picker metadata for the composer's model menu, passed as one bag so the
   // components in between don't grow a prop each. The composer groups rather than
   // App because ChatView builds its own single-item list, which stays ungrouped.
@@ -4114,9 +4069,9 @@ function AppCore() {
     modelProviders: settings.modelProviders,
     modelFamilies: settings.modelFamilies,
     modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
@@ -4126,9 +4081,13 @@ function AppCore() {
     modelEfforts: settings.modelEfforts,
     // The effort saved beside the planning model in Settings. A turn with no
     // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
+    // the server falls back to this one while the planning model is the one
+    // running, so the composer's effort pill reads it to show the level that
+    // will run.
     planningReasoningEffort: settings.planningReasoningEffort,
+    planningModel: planningModelId,
+    planningProvider: planningProviderType,
+    planningModelStored,
     onRefresh: refreshModelAvailability,
     /* While the MindsHub list is empty and App retries it (above), the
        composer's empty-catalog pill reads as loading, then as unavailable
@@ -4137,7 +4096,7 @@ function AppCore() {
     modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
     modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
     onRetryModels: refreshMindsModels,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
@@ -4185,7 +4144,7 @@ function AppCore() {
   const prevHubUsage = useRef(hubUsage);
   useEffect(() => {
     const before = prevHubUsage.current;
-    prevHubUsage.current = hubUsage;
+    prevHubUsage.current = usageBaseline(before, hubUsage);
     const streamingId = activeStreamingTaskIdRef.current;
     const providerType = hubUsageCtx.providerType;
     if (!streamingId || !usageTransitions(before, hubUsage, { providerType }).length) return;
@@ -4319,13 +4278,13 @@ function AppCore() {
     refreshSchedules().catch(() => {});
   }, [refreshSchedules]);
 
-  const attachmentProjectPath = currentTask?.projectPath || runnableSelectedProject?.path || null;
-  const attachmentProjectName = currentTask?.projectName || runnableSelectedProject?.name || null;
-  const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
-
   const handleAttachFiles = (files) => {
-    const list = localFileAttachments(files);
+    const { allowed, refused } = splitRefusedUploads(files);
+    if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
+    const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
+    // The composer numbers the images among these (lib/imageRefs).
+    return list;
   };
 
   // Mutes for a chat that does not exist yet (Home, Projects).
@@ -4766,8 +4725,7 @@ function AppCore() {
       registerStream(taskId, sessionCtrl);
       // Tag which task is mid-flight so reconcileTaskMessages can
       // tell legitimate running indicators from zombies on reload.
-      activeStreamingTaskIdRef.current = taskId;
-      activeStreamProducedRef.current = false; // fresh stream: no events yet
+      reserveStreamSlot(taskId);
       markInFlight(taskId);
     };
     // Before the session-start event, which clears the console attribution this reads.
@@ -4900,7 +4858,7 @@ function AppCore() {
           openStreamedForm(finalId, finalContent);
         }
         reportTurnDone([finalId, resolvedId, taskId], finalContent, finalId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(finalId);
@@ -4965,7 +4923,16 @@ function AppCore() {
     // defaults to the task on screen. opts.output and opts.docRequest are
     // this message's doc choices (see enqueueMessage); a drained message
     // brings the doc context it was sent with as opts.docContext.
+    // opts.onTurnEnd is called once this message's own turn is over (a doc's
+    // "Edit with agent" unlocks the blocks it asked about then).
     const targetTask = opts.targetTask || currentTask;
+    if (opts.onTurnEnd) {
+      const { onTurnEnd, ...rest } = opts;
+      return sendUntilTurnEnd({
+        taskId: targetTask?.id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: (onQueued, onStarting) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued, onStarting }),
+      });
+    }
     if (!targetTask) return false;
     const targetProject = projects.find((project) => project.id === targetTask.projectId);
     if (targetProject && !canRunProject(targetProject)) return false;
@@ -5148,9 +5115,10 @@ function AppCore() {
     // before our awaits resolve sees us as "in flight." That check reads this
     // conversation's own entry: another conversation's send may take the
     // shared slot before this stream registers.
-    activeStreamingTaskIdRef.current = id;
+    reserveStreamSlot(id);
     settingUpRef.current.add(id);
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    // The next turn to end here is this message's own (sendForOwnTurn).
+    opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
     // mid-stream. Marking immediately (rather than waiting for the
     // /in-flight-list poll to discover it) means reconcileTaskMessages
@@ -5440,7 +5408,7 @@ function AppCore() {
           openStreamedForm(resolvedId, finalContent);
         }
         reportTurnDone([resolvedId, id], finalContent, resolvedId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // Drain the next queued message now that the single stream slot is
         // free. Sweeps every task's queue (preferring this task for FIFO
         // order on its own follow-ups), not just the finishing task's — a
@@ -5498,7 +5466,7 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(request, [], { targetTask: existing, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
@@ -5641,6 +5609,9 @@ function AppCore() {
       return `Sent to ${agentLabel}${title ? ` in "${title}"` : ' in a new task'}. Tell the user in a few words that `
         + `${agentLabel} is on it and you'll get back to them when it's done. Don't wait for the answer.`;
     },
+    // A change to the artifact open on screen, asked the way its "Ask for a
+    // change" box asks: the viewer's own bar runs it, and the preview shows it.
+    change_artifact: async ({ request }) => changeArtifactOnScreen(request),
     queue_for_anton: async ({ request, task_id: taskId }) => {
       // The call's latest work: this one runs, and is said, after it.
       const ahead = callWorkRef.current.last();
@@ -5653,7 +5624,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, [], { targetTask: task, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
@@ -5840,8 +5811,9 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
-  // Counts the times the gallery's use case chip was cleared, so Home drops
-  // the use case from its box too (HomeView's useCaseClearRequest).
+  // Counts the times the person went back from the gallery's use case to the
+  // use cases, so Home drops the use case from its box too (HomeView's
+  // useCaseClearRequest).
   const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
   // Counts the times the person closed the gallery while it showed a use
   // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
@@ -5871,7 +5843,13 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
+      onClearMode={() => {
+        gallery.clearMode();
+        setUseCaseClearRequest((n) => n + 1);
+      }}
+      pickedStart={gallery.pickedStart}
+      onPickStart={gallery.pickStart}
+      onPickUseCase={gallery.openUseCase}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -5890,13 +5868,13 @@ function AppCore() {
   // The composers' dictate mic (ENG-4630): the call's lane, so only where live
   // voice is served through MindsHub, and not during a call, which holds the
   // microphone. Not tied to the voice agent setting: it only types.
-  const dictationAvailable = voiceAvailable && llmViaMindsHub(settings) && noCallRunning;
+  const dictationAvailable = voiceOn && llmViaMindsHub(settings) && noCallRunning;
   // Voice calls only where the LLM provider is MindsHub: the call runs on
   // MindsHub. With another provider every call button is hidden.
   const voiceOffered = llmViaMindsHub(settings) && voicePrefs.enabled;
   // A call back needs voice calls on.
-  callBackSeenRef.current = { canCallBack: voiceAvailable && voiceOffered };
-  const startVoiceCall = voiceAvailable && voiceOffered && noCallRunning
+  callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
+  const startVoiceCall = voiceOn && voiceOffered && noCallRunning
     ? () => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
@@ -5930,7 +5908,7 @@ function AppCore() {
       label: callBackPending ? tApp('voiceCall.callBackPending', { agent: agentLabel }) : tApp('voiceCall.call', { agent: agentLabel }),
       onClick: () => { if (voiceCall.phase === 'ended') voiceCall.dismiss(); startVoiceCall(); },
     };
-  } else if (voiceAvailable) {
+  } else if (voiceOn) {
     voiceCallShortcut = {
       label: tApp('voiceCall.anotherCall'),
       disabled: true,
@@ -5938,6 +5916,10 @@ function AppCore() {
   }
   // Where live voice isn't served (or not yet known), no call button shows.
   const composerVoiceCall = isMobile ? null : voiceCallShortcut;
+  // For the artifact viewer, which covers the floating card: the same button,
+  // and the card to show inside it while a call is up.
+  const voiceCallCard = voiceCall.phase !== 'idle' ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null;
+  const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -5996,7 +5978,10 @@ function AppCore() {
       targetTask,
       disabledConnections: next.disabledConnections,
       ...docChoices,
-    })).catch(() => {
+    })).then((sent) => {
+      // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
+      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+    }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
   };
@@ -6133,18 +6118,29 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [] }) => {
+  // `inBackground`: the doc's preview stays open and follows the turn itself
+  // (its ask bar mirrors the reply), so the chat is neither shown nor given
+  // the doc. `onChat(id, messages, message)` hears the chat, its messages so
+  // far and the text about to go out, before it does. `conversationId`: the
+  // chat an earlier ask from the same preview went to, which a doc with no
+  // chat of its own joins again rather than starting one per ask.
+  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  const editDocWithAgent = async ({
+    artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
+  }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
       fetchConversation: fetchSessionResult,
     });
+    const earlier = String(conversationId || '');
+    const chatId = target.id
+      || (earlier && tasksRef.current.some((t) => String(t.id || '') === earlier) ? earlier : '');
     // A listed chat this window has not read is read now: the turn about to
     // start keeps the route loader off it, so it would show without its history.
-    let chat = target.id ? (tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task) : null;
+    let chat = chatId ? (tasksRef.current.find((t) => String(t.id || '') === chatId) || target.task) : null;
     if (chat && (chat.messagesStatus === 'loading' || chat.messagesStatus === 'unavailable')) {
-      const read = await fetchSessionResult(target.id);
+      const read = await fetchSessionResult(chatId);
       chat = read.status === 'ok' ? { ...chat, ...read.task } : null;
     }
     if (!chat) {
@@ -6154,21 +6150,33 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      setDocToDock({ taskId: id, placeholderId, artifact });
-      return sendFromApp(message, {
-        project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      onChat?.(id, [], message);
+      return sendUntilTurnEnd({
+        taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: () => sendFromApp(message, {
+          project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+          background: inBackground,
+        }),
       });
     }
     const loaded = chat;
-    setTasks((prev) => (prev.some((t) => String(t.id || '') === target.id)
-      ? prev.map((t) => (String(t.id || '') === target.id ? loaded : t))
-      : [loaded, ...prev]));
+    // The record as listed needs no write: one in a running turn would lose
+    // the stream's updates made since it was read.
+    if (!tasksRef.current.includes(loaded)) {
+      setTasks((prev) => (prev.some((t) => String(t.id || '') === chatId)
+        ? prev.map((t) => (String(t.id || '') === chatId ? loaded : t))
+        : [loaded, ...prev]));
+    }
     // The `/c/:id` loader must not re-hydrate over the transcript we hold
     // while the turn is in flight; the flag drops when the turn completes, or
     // below when no turn starts.
-    markOptimisticConversation(target.id);
-    setDocToDock({ taskId: target.id, artifact });
-    selectTask(target.id);
+    markOptimisticConversation(chatId);
+    if (!inBackground) {
+      setDocToDock({ taskId: chatId, artifact });
+      selectTask(chatId);
+    }
+    onChat?.(chatId, loaded.messages || [], message);
     let started = false;
     try {
       // The chat's own connections: the composer's are still those of the
@@ -6176,10 +6184,10 @@ function AppCore() {
       // waiting on the agent's question, never taken as the answer to it.
       started = await handleSendInTask(message, attachments, {
         targetTask: loaded, docRequest, disabledConnections: loaded.disabledConnections ?? [], skipPendingAnswer: true,
-        holdsOptimistic: true,
+        holdsOptimistic: true, onTurnEnd,
       });
     } finally {
-      if (!started) clearOptimisticConversation(target.id);
+      if (!started) clearOptimisticConversation(chatId);
     }
     return started;
   };
@@ -6256,8 +6264,7 @@ function AppCore() {
       }));
     };
 
-    activeStreamingTaskIdRef.current = id;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(id);
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
     // Same superseded guard the other three stream sites carry, in the same
     // order: read → release → (`cancelled` bail, where the transport
@@ -6404,7 +6411,7 @@ function AppCore() {
         fetchDatasources()
           .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
           .catch(() => {});
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(resolvedId);
@@ -6558,6 +6565,7 @@ function AppCore() {
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       return;
     }
     try {
@@ -6566,6 +6574,7 @@ function AppCore() {
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       // Unpin only once the delete has really happened. Run in parallel, a
       // refused delete still committed the unpin server-side, and the
       // restored row came back silently unpinned across reloads.
@@ -7479,7 +7488,9 @@ function AppCore() {
   // on <main> and consumed by PageHeader / view headers.
   // A collapsed sidebar is a rail that still covers the traffic lights and
   // holds the expand control (ENG-4923), so it exposes neither.
-  const contentChromeExposed = sidebarPopout;
+  // A phone has neither: MobileShell's top bar sits above the content, so
+  // the inset there is only an empty band over the chat.
+  const contentChromeExposed = sidebarPopout && !isMobile;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -7493,9 +7504,16 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
+    // Opening the menu refreshes its chats in the background (ENG-5491).
+    onPeekTasks: refreshTaskList,
+    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+      <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
+        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
+    ) : null,
     route,
     currentTask,
-    selectedProject,
+    selectedProject: route === 'home' ? runnableSelectedProject : selectedProject,
     tasks,
     projects,
     scheduled,
@@ -7535,22 +7553,6 @@ function AppCore() {
     navLogo: look.logo,
     navLogoWide: look.logoSource === 'org',
     navTitleHidden: look.navTitleHidden,
-    // Mobile has no room for the desktop floating-toggle-row (bottom-right,
-    // over the FAB) — the theme toggle moves into the top bar, opposite the
-    // hamburger, and the coding-mode toggle is dropped entirely rather than
-    // hunting for a second spot.
-    theme,
-    showThemeToggle: appearanceSettings.showThemeToggle !== false
-      && ['menu', 'theme'].includes(displayToggleMode(appearanceSettings, look.lockedByOrg)),
-    /* Opens Display settings only when the corner button would; otherwise it
-       flips the theme. */
-    onToggleTheme: () => {
-      if (displayToggleMode(appearanceSettings, look.lockedByOrg) === 'menu') {
-        setThemeModalOpen(true);
-      } else {
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-      }
-    },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
     callPays: walletCanPay(hubUsage),
@@ -7717,6 +7719,7 @@ function AppCore() {
         } : { display: 'contents' }}
       >
         <Sidebar
+          firstRun={firstRun}
           tasks={tasks}
           notices={notices}
           showCompare={showCompare}
@@ -7724,6 +7727,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
           artifactsCount={artifacts.length}
@@ -7875,6 +7879,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            firstRun={firstRun}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -7884,7 +7889,7 @@ function AppCore() {
             onSelectTask={selectTask}
             onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
-            project={canRunProject(selectedProject) ? selectedProject : null}
+            project={runnableSelectedProject}
             onProjectChange={setSelectedProject}
             model={selectedModel}
             onModelChange={setSelectedModel}
@@ -7931,11 +7936,12 @@ function AppCore() {
             onGalleryPickHeld={gallery.holdPick}
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
-            onShowUseCase={gallery.available ? gallery.showFor : null}
-            onUseCaseCleared={gallery.clearMode}
+            {...homeGalleryProps(gallery)}
+            galleryOffered={gallery.offered}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}
+            onHoldUseCaseStart={gallery.showFor}
             codingModeEnabled={false}
           />
         ))}
@@ -7962,7 +7968,7 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock.artifact : null}
+            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
             onDocDocked={() => setDocToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
@@ -8510,6 +8516,8 @@ function AppCore() {
 
       {sharePointModals}
 
+      <TeamsBotModal open={teamsBotOpen} onClose={() => setTeamsBotOpen(false)} />
+
       <SharePointSetupModal
         open={sharePointSetupOpen}
         onClose={() => setSharePointSetupOpen(false)}
@@ -8814,9 +8822,11 @@ function AppCore() {
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
           <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
-            <CoworkProvider value={coworkValue}>
-              <CoworkRouterProvider router={routerRef.current} />
-            </CoworkProvider>
+            <VoiceCallContext.Provider value={voiceCallCtx}>
+              <CoworkProvider value={coworkValue}>
+                <CoworkRouterProvider router={routerRef.current} />
+              </CoworkProvider>
+            </VoiceCallContext.Provider>
           </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>

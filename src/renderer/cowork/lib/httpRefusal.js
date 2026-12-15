@@ -23,6 +23,12 @@ function firstText(...values) {
 }
 
 /**
+ * The code on an error raised when a request relayed by the main process
+ * never reached the local server, so there was no answer and no status.
+ */
+export const NO_SERVER_ANSWER_CODE = 'no_server_answer';
+
+/**
  * Reads a refused request's body text.
  *
  * The sentence comes from, in order: a string `detail` (FastAPI's HTTPException

@@ -54,5 +54,3 @@ export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
     </span>
   );
 }
-
-export default OrgIcon;

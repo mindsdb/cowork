@@ -6,7 +6,7 @@ import { useAccountUser } from '../../hooks/useAccountUser';
 import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { trackBillingOpened } from '../../lib/analytics';
-import { billingCopyKey, offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from '../../lib/billingLinks';
 import {
   USAGE_ACTIONS,
   usageActionUrl,
@@ -118,7 +118,7 @@ const AFTER_CAP_KEY = { true: 'usage.plan.afterCap', false: 'usage.plan.afterCap
 /* Settings → Usage's plan card for Plus and Pro (ENG-4186): which plan, when
    it renews or ends, the two window meters, and Upgrade or Manage. Free and
    no plan render no card: Free sees its allowance as before, plus Get Plus. */
-function PlanCard({ plan, upgrade, isBillingOwner = false }) {
+function PlanCard({ plan, upgrade, isBillingOwner = false, asksOwner = false }) {
   const { t } = useTranslation('settingsSystem');
   if (!isPaidPlan(plan)) return null;
   // Inside the mobile app the card shows the plan and its windows only: no
@@ -142,12 +142,17 @@ function PlanCard({ plan, upgrade, isBillingOwner = false }) {
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
       {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
-      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t(AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}</div>}
+      {windows && billing && (
+        <div className="text-[12px] text-ink-3 mt-1">
+          {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
+          {t(balanceOff && asksOwner ? 'usage.plan.afterCapBalanceOffMember' : AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}
+        </div>
+      )}
       {/* The way to the setting the line above names (ENG-4707). */}
-      {(upgrade.eligible || balanceOff) && (
+      {(upgrade.eligible || (balanceOff && !asksOwner)) && (
         <div className="flex flex-wrap gap-2 mt-3">
-          {balanceOff && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
-          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff ? 'default' : 'primary'} />}
+          {balanceOff && !asksOwner && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
+          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff && !asksOwner ? 'default' : 'primary'} />}
           {upgrade.eligible && <Button
             variant="default"
             size="sm"
@@ -225,14 +230,17 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
   );
 }
 
-function autoTopUpLine(t, auto) {
-  if (!auto?.enabled) return { text: t(billingCopyKey('usage.autoTopUp.off')), tone: 'text-ink-3' };
+// A member gets the line with no instruction, as in lowBalanceLine.
+function autoTopUpLine(t, auto, asksAdmin = false, may = () => true) {
+  // Only someone who may take the step is told to: the others get the plain line.
+  const key = (k, action) => (asksAdmin || !may(action) ? `${k}Mobile` : billingCopyKey(k));
+  if (!auto?.enabled) return { text: t(key('usage.autoTopUp.off', 'setUpAutoTopUp')), tone: 'text-ink-3' };
   const target = auto.rechargeToUsd != null ? formatUsd(auto.rechargeToUsd) : null;
   const floor = auto.thresholdUsd != null ? formatUsd(auto.thresholdUsd) : null;
   const rule = target && floor ? t('usage.autoTopUp.rule', { target, floor }) : t('usage.autoTopUp.on');
   switch (auto.status) {
     case 'payment_failed':
-      return { text: t(billingCopyKey('usage.autoTopUp.paymentFailed')), tone: 'text-danger-text' };
+      return { text: t(key('usage.autoTopUp.paymentFailed', 'updatePaymentMethod')), tone: 'text-danger-text' };
     case 'cap_reached':
       return { text: t('usage.autoTopUp.capReached', { rule }), tone: 'text-warning-text' };
     case 'pending_action':
@@ -243,11 +251,14 @@ function autoTopUpLine(t, auto) {
 }
 
 // Mirrors the usage bar's balance_low copy, so "turn on" only shows when auto top up is off.
-function lowBalanceLine(t, auto) {
-  if (!auto?.enabled) return t(billingCopyKey('usage.low.off'));
+// A member gets the line with no instruction: the card asks an admin below it.
+function lowBalanceLine(t, auto, asksAdmin = false, may = () => true) {
+  const key = (k) => (asksAdmin ? `${k}Mobile` : billingCopyKey(k));
+  // Someone who may add funds but not turn on auto top up is told only to add funds.
+  if (!auto?.enabled) return t(key(may('setUpAutoTopUp') ? 'usage.low.off' : 'usage.low.other'));
   if (auto.status === 'ok') return t('usage.low.ok');
   if (auto.status === 'pending_action') return t('usage.low.pending');
-  return t(billingCopyKey('usage.low.other'));
+  return t(key('usage.low.other'));
 }
 
 function spentLabel(t, spend) {
@@ -259,13 +270,16 @@ function spentLabel(t, spend) {
   return t('usage.balance.spentThisPeriod');
 }
 
-function BalanceCard({ balance, auto, spend, isBillingOwner, upgrade = null }) {
+function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgrade = null }) {
+  // Each wallet action needs its own permission; a member holds none of them.
+  const asksAdmin = asksAdminForFunds(usage);
+  const may = (key) => mayTakeBillingAction(usage, key);
   const { t } = useTranslation('settingsSystem');
   if (!balance) return null;
   const empty = isBalanceEmpty(balance);
   const low = !empty && balance.alert === 'low';
   const amountTone = empty ? 'text-danger-text' : low ? 'text-warning-text' : 'text-ink';
-  const autoLine = autoTopUpLine(t, auto);
+  const autoLine = autoTopUpLine(t, auto, asksAdmin, may);
   return (
     <div className={CARD}>
       <div className="flex items-center justify-between gap-3 mb-1">
@@ -277,9 +291,9 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, upgrade = null }) {
       <div className={`text-[26px] font-semibold tabular-nums leading-tight ${amountTone}`}>{formatUsd(balance.usd)}</div>
       <div className="text-[12px] text-ink-3 mt-1">
         {empty
-          ? t(billingCopyKey('usage.balance.empty'))
+          ? t(asksAdmin ? 'usage.balance.emptyMobile' : billingCopyKey('usage.balance.empty'))
           : low
-            ? lowBalanceLine(t, auto)
+            ? lowBalanceLine(t, auto, asksAdmin, may)
             : t('usage.balance.usedBy')}
       </div>
       {spend && (
@@ -289,15 +303,22 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, upgrade = null }) {
         </div>
       )}
       <div className={`text-[12px] mt-3 ${autoLine.tone}`}>{autoLine.text}</div>
-      {!isBillingOwner && offersBilling() && (
+      {/* A member can't add funds or change auto top up: they're asked to get an admin to, with no buttons for it. */}
+      {asksAdmin && offersBilling() && (
+        <div className="text-[12px] text-ink-3 mt-2">
+          {may('setUpAutoTopUp') && !auto?.enabled && auto?.status !== 'payment_failed' ? `${t('usage.balance.askAdmin')} ${t('usage.balance.autoTopUpYouCan')}` : t('usage.balance.askAdmin')}
+        </div>
+      )}
+      {/* Only when the read can't say what this viewer may do. */}
+      {!billingAccessOf(usage) && !isBillingOwner && offersBilling() && (
         <div className="text-[12px] text-ink-3 mt-2">{t('usage.balance.notOwner')}</div>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
         {upgrade && <UpgradeButton upgrade={upgrade} tier="plus" />}
-        <ActionButton action={USAGE_ACTIONS.addFunds} isBillingOwner={isBillingOwner} variant="primary" />
+        {may('addFunds') && <ActionButton action={USAGE_ACTIONS.addFunds} isBillingOwner={isBillingOwner} variant="primary" />}
         {auto?.status === 'payment_failed'
-          ? <ActionButton action={USAGE_ACTIONS.updatePaymentMethod} isBillingOwner={isBillingOwner} />
-          : <ActionButton action={auto?.enabled ? USAGE_ACTIONS.manageAutoTopUp : USAGE_ACTIONS.setUpAutoTopUp} isBillingOwner={isBillingOwner} />}
+          ? may('updatePaymentMethod') && <ActionButton action={USAGE_ACTIONS.updatePaymentMethod} isBillingOwner={isBillingOwner} />
+          : may('setUpAutoTopUp') && <ActionButton action={auto?.enabled ? USAGE_ACTIONS.manageAutoTopUp : USAGE_ACTIONS.setUpAutoTopUp} isBillingOwner={isBillingOwner} />}
       </div>
     </div>
   );
@@ -351,7 +372,7 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
   } else {
     body = (
       <>
-        <PlanCard plan={upgrade.plan} upgrade={upgrade} isBillingOwner={!!usage?.isBillingOwner} />
+        <PlanCard plan={upgrade.plan} upgrade={upgrade} isBillingOwner={!!usage?.isBillingOwner} asksOwner={asksOwnerForPlan(usage)} />
         {!paidPlan && (
           <FreeTokensCard
             free={usage.freeTokens}
@@ -366,6 +387,7 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
             auto={usage.autoTopUp}
             spend={usage.creditSpend}
             isBillingOwner={usage.isBillingOwner}
+            usage={usage}
             upgrade={freePlan && !freeCardShown ? upgrade : null}
           />
         )}

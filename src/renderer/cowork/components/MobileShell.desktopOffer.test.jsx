@@ -102,8 +102,19 @@ it('shows no "Desktop" pill on the Code row (ENG-4923)', () => {
 describe('the round button (ENG-4923)', () => {
   const call = { label: 'Call Anton', onClick: vi.fn() };
 
+  it('keeps Voice in the Home header and creation inside the drawer', () => {
+    const onNewProject = vi.fn();
+    render(<MobileShell {...baseProps} callShortcut={call} callPays onNewProject={onNewProject}>content</MobileShell>);
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Call Anton' })).not.toHaveTextContent('Call Anton');
+    expect(document.querySelector('.mshell__fab')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New project' }));
+    expect(onNewProject).toHaveBeenCalledOnce();
+  });
+
   it('starts a voice call when the wallet can pay for one, and the top bar drops its own', () => {
-    render(<MobileShell {...baseProps} callShortcut={call} callPays>content</MobileShell>);
+    render(<MobileShell {...baseProps} route="projects" callShortcut={call} callPays>content</MobileShell>);
     const buttons = screen.getAllByRole('button', { name: 'Call Anton' });
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveClass('mshell__fab--call');
@@ -112,10 +123,26 @@ describe('the round button (ENG-4923)', () => {
     expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
   });
 
+  it('keeps Voice in the project detail header before, during, and after editing', () => {
+    render(
+      <MobileShell {...baseProps} route="projects" selectedProject={{ name: 'General' }} callShortcut={call} callPays>
+        <textarea aria-label="Message" />
+      </MobileShell>,
+    );
+    const header = within(screen.getByRole('banner'));
+    const field = screen.getByRole('textbox');
+    const voice = header.getByRole('button', { name: call.label });
+    act(() => field.focus());
+    expect(header.getByRole('button', { name: call.label })).toBe(voice);
+    act(() => field.blur());
+    expect(header.getByRole('button', { name: call.label })).toBe(voice);
+    expect(document.querySelector('.mshell__fab')).toBeNull();
+  });
+
   // ENG-5288: with the keyboard up, the button sat on the composer's Send.
   it('tucks away while a text field has focus, with the call in the top bar meanwhile', () => {
     render(
-      <MobileShell {...baseProps} callShortcut={call} callPays>
+      <MobileShell {...baseProps} route="projects" callShortcut={call} callPays>
         <textarea aria-label="Message" />
       </MobileShell>,
     );
@@ -130,14 +157,14 @@ describe('the round button (ENG-4923)', () => {
   });
 
   it('tucks away the New task button while typing too', () => {
-    render(<MobileShell {...baseProps}><input aria-label="Search" /></MobileShell>);
+    render(<MobileShell {...baseProps} route="projects"><input aria-label="Search" /></MobileShell>);
     expect(document.querySelector('.mshell__fab')).not.toBeNull();
     act(() => screen.getByRole('textbox', { name: 'Search' }).focus());
     expect(document.querySelector('.mshell__fab')).toBeNull();
   });
 
   it('stays New task without credits for voice', () => {
-    render(<MobileShell {...baseProps} callShortcut={call}>content</MobileShell>);
+    render(<MobileShell {...baseProps} route="projects" callShortcut={call}>content</MobileShell>);
     expect(screen.getByRole('button', { name: 'Call Anton' })).not.toHaveClass('mshell__fab--call');
     expect(document.querySelector('.mshell__fab')).not.toBeNull();
     expect(document.querySelector('.mshell__fab--call')).toBeNull();

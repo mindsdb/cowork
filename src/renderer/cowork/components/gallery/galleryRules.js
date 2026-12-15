@@ -40,6 +40,36 @@ export function forgetGallerySettled(storage = globalThis.localStorage) {
   }
 }
 
+/* Whether the person last left the column open or closed (ENG-5349), so it
+   comes back the way they left it. '1' open, '0' closed, nothing before
+   their first choice. */
+export const GALLERY_OPEN_KEY = 'cowork.gallery.open';
+
+/** The saved choice: true (open), false (closed), or null before any. */
+export function readGalleryOpen(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(GALLERY_OPEN_KEY);
+    return saved === '1' ? true : saved === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeGalleryOpen(open, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(GALLERY_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts this visit.
+  }
+}
+
+/**
+ * Whether Home opens the column by itself: the way the person last left it,
+ * and before any choice of theirs, open on a first visit (no task yet) and
+ * closed otherwise (ENG-5106's default).
+ */
+export const opensByItself = ({ saved = null, firstRun = false } = {}) => (saved ?? firstRun);
+
 /** "About 3 minutes" style run time, or null when unknown. */
 export function runMinutes(seconds) {
   if (seconds == null) return null;

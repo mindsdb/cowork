@@ -288,6 +288,10 @@ jobs:
             echo "::error::cowork-server $VERSION, the floor this build would bake, does not watch the launch pipe: its cowork/app_secret.py lacks 'stdin_held_open'. Rerun once a cowork-server release that does is on PyPI."
             exit 1
           fi
+          if ! unzip -p "$WHEEL" cowork/app_secret.py | grep -F 'CONNECTOR_SECRETS_CAPABILITY = "connector-secrets-stdin"' > /dev/null; then
+            echo "::error::The minimum server for this Mac build must support private connector credentials on stdin."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Baking cowork-server floor $VERSION (build_kind=$BUILD_KIND)"
 

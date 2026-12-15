@@ -93,7 +93,7 @@ const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
 
 const hubUsage = (freeTokens) => ({
   reachable: true,
-  isBillingOwner: false,
+  isBillingOwner: true,
   freeTokens,
   balance: { usd: 0, canConsume: false, hasToppedUp: false, alert: 'depleted' },
   autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },
@@ -336,5 +336,78 @@ describe('credit links open the add-credits dialog for a billing owner', () => {
     await user.click(screen.getByRole('button', { name: 'Top up your balance' }));
 
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(url));
+  });
+});
+
+describe('a member who cannot add funds', () => {
+  const member = { reachable: true, isBillingOwner: false, walletCanConsume: false, freeTokens: { limit: 100, used: 100, remaining: 0, resetsAt: inHours(3) } };
+  const LINKS = [/Top up balance/, /Add funds/, /Top up your balance/];
+  const noLinks = () => { for (const name of LINKS) expect(screen.queryByRole('button', { name })).toBeNull(); };
+
+  it.each([
+    ['no-credits', { kind: 'no_credits' }],
+    ['spent-allowance', { kind: 'allowance_used', resetAt: inHours(3) }],
+    ['daily-fuse', { kind: 'paused', resetAt: inHours(6) }],
+  ])('is asked to get an admin to add funds on the %s notice, with no link to pay', (_label, notice) => {
+    render(<MindsProbeNotice notice={notice} usage={member} isBillingOwner={false} />);
+    expect(screen.getByText(/Ask an admin of your organization to add funds/)).toBeInTheDocument();
+    noLinks();
+  });
+
+  it('gets no Add funds link on the plan-limit notice when the wallet is empty, and an owner does', () => {
+    const empty = { balance: { usd: 0, canConsume: false, alert: 'depleted' } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty }} isBillingOwner={false} />);
+    expect(screen.queryByRole('button', { name: /Add funds/ })).toBeNull();
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty, isBillingOwner: true }} isBillingOwner />);
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
+  it('asks an owner to turn on balance use under a model outside the plan with balance use off, with no links', () => {
+    const plusOff = {
+      ...member,
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false },
+    };
+    const hint = (usage, asksAdmin) => (
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked asksAdmin={asksAdmin} />
+      </HubUsageContext.Provider>
+    );
+    const { unmount } = render(hint(plusOff, true));
+    expect(screen.getByText("Claude Opus 5 isn't in your plan, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.")).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+    render(hint({ ...plusOff, isBillingOwner: true }, false));
+    expect(screen.getByRole('button', { name: /balance use/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add funds/i })).toBeInTheDocument();
+  });
+
+  it('asks an owner to turn on balance use on the plan-limit notice, with no link for it', () => {
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, balance: { usd: 12, canConsume: true }, walletCanConsume: true }} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /balance use/ })).toBeNull();
+  });
+
+  it('asks a role that may add funds itself only for the setting, and keeps its Add funds links', () => {
+    const topUpOnly = { ...member, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={topUpOnly} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+    unmount();
+    render(
+      <HubUsageContext.Provider value={{ usage: topUpOnly, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText(/^Claude Opus 5 isn't in your plan\. Ask an owner of your organization to turn on balance use\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
+  it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {
+    render(<UnavailableModelHint label="Claude Opus 5" asksAdmin />);
+    expect(screen.getByText('Claude Opus 5 needs credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    noLinks();
   });
 });

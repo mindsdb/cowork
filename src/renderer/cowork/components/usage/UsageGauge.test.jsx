@@ -61,6 +61,32 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. This model isn't in your plan/ })).toBeInTheDocument();
   });
 
+  it('names the plan limit, not an allowance, while the balance pays past a used-up limit', () => {
+    renderRail(plusRead(100, 40, 30));
+    expect(screen.getByRole('button', { name: /Paying from your balance · \$30\.00 left\. Your plan limit: more available at / })).toBeInTheDocument();
+  });
+
+  it('keeps the free allowance\'s own name while the balance pays past it', () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 100, remaining: 0, resetsAt: SOON },
+      balance: { usd: 18.6, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
+  it('keeps the free allowance\'s name when auth sends Free its session and weekly windows', () => {
+    const read = plusRead(100, 40, 18.6);
+    renderRail({ ...read, plan: { ...read.plan, tier: 'free' } });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
   it('draws nothing on an own model key', () => {
     renderRail(plusRead(10, 10), { providerType: 'openai' });
     expect(screen.queryByRole('button')).toBeNull();
@@ -118,11 +144,11 @@ describe('UsageGaugeRail', () => {
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('upgrade')).toBe('pro');
   });
 
-  it('offers no plan to a member of a shared organization, and asks an owner when a task would stop', async () => {
+  it('offers no plan to a member of a shared organization, and asks an admin when a task would stop', async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
-    renderRail(plusRead(100, 40));
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
@@ -211,12 +237,18 @@ describe('UsageGaugeRail: boot and team billing owners', () => {
     expect(screen.queryByRole('button', { name: /Couldn't load usage/ })).toBeNull();
   });
 
-  it("does not ask a team organization's billing owner to have an owner add funds", async () => {
+  it("asks a member of someone else's personal organization to have an admin add funds", async () => {
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+  });
+
+  it("does not ask a team organization's billing owner to have an admin add funds", async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
     renderRail({ ...plusRead(100, 40), isBillingOwner: true });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     await screen.findByText('Your Plus plan');
-    expect(screen.queryByText('Ask an owner of your organization to add funds.')).toBeNull();
+    expect(screen.queryByText('Ask an admin of your organization to add funds.')).toBeNull();
   });
 
   it('counts opens of the failed state and its retries', async () => {
@@ -342,10 +374,19 @@ describe('UsageGauge with balance use off (ENG-4707)', () => {
     [0, 'Ask an owner of your organization to turn on balance use and add funds.'],
   ])('asks an owner of a shared organization for the setting (balance %s)', async (usd, line) => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
-    renderRail({ ...offRead(100, usd), isBillingOwner: false });
+    renderRail({ ...offRead(100, usd), isBillingOwner: false, walletCanConsume: usd > 0 });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText(line)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
+  });
+
+  it('asks a role that may add funds itself only for the setting, even with an empty balance', async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...offRead(100, 0), isBillingOwner: false, walletCanConsume: false,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false } });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByText(/and add funds/)).toBeNull();
   });
 
   it('offers no Use balance while the balance can pay', async () => {

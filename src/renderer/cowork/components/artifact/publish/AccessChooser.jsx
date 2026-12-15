@@ -19,7 +19,7 @@
 //   <AccessChooser value={draft} onChange={setDraft} />
 //   // on confirm: publish(buildAccessPayload(draft))
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useInsertionEffect } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import Ico from '../../Icons';
 import { Tooltip } from '../../ui';
@@ -396,13 +396,21 @@ export function AccessChooser({
   showEditor = true,
   chosenDesc = '',
   website = false,
+  // `listed` shows every choice as a card, Only me last, instead of the
+  // dropdown card, so no choice hides behind the one already picked.
+  listed = false,
+  // An element the people field's suggestions must stop above, such as the
+  // panel's footer, so its Share button stays in view.
+  menuBoundaryRef = null,
 }) {
   const { t } = useTranslation('artifacts');
   const draft = value;
   // Several patches can land in one event, so each builds on the last rather
   // than on this render's draft.
   const latest = useRef(draft);
-  latest.current = draft;
+  useInsertionEffect(() => {
+    latest.current = draft;
+  });
   const set = (patch) => {
     latest.current = { ...latest.current, ...patch };
     onChange?.(latest.current);
@@ -425,6 +433,7 @@ export function AccessChooser({
     emailsOnly: !orgSharing,
     orgName,
     teamsState: orgSharing ? sharing.teams || null : null,
+    menuBoundaryRef,
   };
 
   const specificPeople = ACCESS_LABELS.specificPeople;
@@ -468,6 +477,24 @@ export function AccessChooser({
       value: AUDIENCE_CHOICE.WEBSITE, icon: ACCESS_LABELS.website.icon(16), title: ACCESS_LABELS.website.title, desc: ACCESS_LABELS.website.desc,
     },
   ].filter(Boolean);
+
+  if (listed) {
+    return (
+      <AudiencePanel
+        ariaLabel={ariaLabel ?? t('publish.whoCanAccess')}
+        value={draft.mode}
+        onValueChange={(m) => set({ mode: m })}
+        options={[
+          ...options.filter((option) => option.value !== AUDIENCE_CHOICE.PRIVATE),
+          ...options.filter((option) => option.value === AUDIENCE_CHOICE.PRIVATE),
+        ]}
+        specificValue={AUDIENCE_CHOICE.SPECIFIC}
+        recipients={recipients}
+      >
+        {draft.keepOrgAllowed && <OrgAlsoHasAccessNote />}
+      </AudiencePanel>
+    );
+  }
 
   return (
     <AccessDropdown

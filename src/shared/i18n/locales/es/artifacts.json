@@ -83,7 +83,7 @@
     "shareFailed": "No se pudo permitir que dupliquen esta app.",
     "stopped": "{who} ya no puede duplicarla.",
     "stopFailed": "No se pudo detener.",
-    "done": "{who} ya puede duplicarla. La encontrará en \"{section}\" en su página de Artefactos en vivo, con tu correo.",
+    "done": "{who} ya puede duplicarla. La encontrará en \"{section}\" en su página de Artefactos, con tu correo.",
     "whoCanDuplicate": "Quién puede duplicarla",
     "oneColleague": "Un colega",
     "colleagueEmail": "Correo del colega",
@@ -398,7 +398,21 @@
       "listWithheld": "Solo los equipos y las personas con quienes se comparte"
     },
     "websiteAddress": "Dirección del sitio",
-    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo."
+    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo.",
+    "whoShouldSee": "¿Quién debería verlo?",
+    "tryAgain": "Reintentar",
+    "emailPeople": "{count, plural, one {Enviar el enlace por correo a esta persona} other {Enviar el enlace por correo a estas # personas}}",
+    "result": {
+      "shared": "Compartido.",
+      "sharedEmailed": "{more, plural, =0 {Compartido. {names} recibió un correo con el enlace.} one {Compartido. {names} y 1 persona más recibieron un correo con el enlace.} other {Compartido. {names} y # personas más recibieron un correo con el enlace.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Compartido, pero no se pudo enviar el correo a {names}. Envíales el enlace tú mismo.} one {Compartido, pero no se pudo enviar el correo a {names} y 1 persona más. Envíales el enlace tú mismo.} other {Compartido, pero no se pudo enviar el correo a {names} y # personas más. Envíales el enlace tú mismo.}}"
+    },
+    "copyWarning": {
+      "title": "Solo tú puedes abrir este enlace",
+      "body": "A quien se lo envíes se le pedirá que inicie sesión y luego verá que no tiene acceso. Primero elige quién debería verlo.",
+      "chooseWho": "Elegir quién",
+      "copyForMyself": "Copiar para mí"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {La vista previa informó # error} other {La vista previa informó # errores}}",
@@ -433,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Mostrar en Finder",
+    "downloadPageOnly": "Descargar solo la página",
     "showInFolder": "Mostrar en la carpeta",
     "cannotEdit": "Este artefacto no se puede editar aquí",
     "refreshForEditing": "Actualiza el artefacto para cargar las herramientas de edición",
@@ -447,10 +462,13 @@
     "moreWaysToOpen": "Más formas de abrir",
     "artifactActions": "Acciones del artefacto",
     "moreActions": "Más acciones",
+    "deleteOwnerOnlyHint": "Solo el dueño",
     "reloadPreview": "Recargar vista previa",
     "close": "Cerrar",
     "unsharedChangesHint": "El enlace compartido muestra una versión anterior. Usa Actualizar en Compartir para publicar los cambios.",
-    "reviewUnsharedHint": "Revisa y publica los cambios que el enlace compartido aún no muestra"
+    "reviewUnsharedHint": "Revisa y publica los cambios que el enlace compartido aún no muestra",
+    "renameArtifact": "Cambiar el nombre del artefacto: {title}",
+    "artifactName": "Nombre del artefacto"
   },
   "body": {
     "previewWatermark": "Vista previa",
@@ -532,7 +550,11 @@
     "frontendInsteadOfLive": "Esta vista previa muestra la app con los datos con los que se creó.",
     "openLiveApp": "Abrir la app en vivo",
     "publishedRevisionNote": "Publicado. La página en vivo ya muestra la revisión {number}.",
-    "publishedNote": "Publicado. La página en vivo está al día."
+    "publishedNote": "Publicado. La página en vivo está al día.",
+    "renameLinkFailed": "Nombre guardado, pero no se pudo actualizar el título del enlace compartido.",
+    "renameLinkUnsupported": "Nombre guardado. Este publicador mantiene el título propio de la página en el enlace compartido.",
+    "renameRetry": "Reintentar",
+    "renameFailed": "No se pudo cambiar el nombre del artefacto: {message}"
   },
   "artifactsView": {
     "sort": {
@@ -556,7 +578,7 @@
     "ownerOnlyDelete": "Solo el dueño del artefacto puede eliminarlo.",
     "deleted": "Eliminado.",
     "deleteFailed": "No se pudo eliminar: {message}",
-    "title": "Artefactos en vivo",
+    "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
     "duplicated": "Se duplicó en tu proyecto General.",
     "search": "Buscar artefactos",
@@ -732,8 +754,7 @@
     "placeholderChat": "Pregunta sobre este artefacto o cámbialo…",
     "openInChat": "Abrir en el chat",
     "needsAnswer": "Necesita tu respuesta en el chat",
-    "workingInChat": "Trabajando en el chat…",
-    "sentToChat": "Enviado al chat.",
+    "workingOnIt": "Trabajando en ello…",
     "chatStopped": "El turno del chat se detuvo antes de responder.",
     "resolveThread": {
       "question": "¿Marcar el comentario como resuelto?",
@@ -897,6 +918,7 @@
     "addCredits": "Añadir créditos",
     "errors": {
       "creditsRequired": "Añade créditos para recopilar análisis de visitantes.",
+      "creditsRequiredMember": "El análisis de visitantes necesita créditos. Pide a un administrador de tu organización que agregue fondos.",
       "trackingOff": "Activa primero el análisis de visitantes.",
       "saveFailed": "No se pudo guardar el ajuste."
     }
@@ -906,6 +928,9 @@
     "sourceHint": "Cambia el texto y el diseño de la página",
     "commentsHint": "Deja comentarios y revísalos",
     "statsHint": "Quién lo vio y durante cuánto tiempo",
+    "askChange": "Editar",
+    "askChangeHint": "Pide un cambio",
+    "voiceHint": "Pide cambios por voz",
     "commentsOpen": "Comentarios, {count} abiertos",
     "openChat": "Abrir chat",
     "openChatHint": "Cierra la vista previa y ve al chat donde se creó",

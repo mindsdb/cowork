@@ -48,6 +48,7 @@
     "deletedBlocks": "{count, plural, other {블록 #개를 삭제했습니다}}",
     "cantUndo": "실행 취소할 수 없습니다. 그 후에 내용이 변경되었습니다.",
     "cantRedo": "다시 실행할 수 없습니다. 그 후에 문서가 변경되었습니다.",
+    "blockLocked": "변경할 수 없습니다: 에이전트가 그 블록을 편집하고 있습니다.",
     "editTooBig": "편집 내용이 너무 커서 저장할 수 없습니다. 문서에는 저장된 내용이 표시됩니다.",
     "editFailed": "편집 내용을 저장하지 못했습니다. 문서에는 저장된 내용이 표시됩니다.",
     "imageFailed": "이미지를 추가하지 못했습니다",
@@ -123,6 +124,7 @@
     "addBelow": "{block} 아래에 블록 추가",
     "options": "{block} 옵션",
     "optionsMenu": "블록 옵션",
+    "agentEditing": "에이전트가 이 블록을 편집하고 있습니다",
     "startWriting": "작성을 시작하거나 /를 입력하여 블록을 추가하세요",
     "typeSlash": "/를 입력하여 블록 추가",
     "markDone": "완료로 표시",
@@ -206,10 +208,16 @@
       "area": "영역형",
       "donut": "도넛형"
     },
+    "view": {
+      "label": "보기",
+      "chart": "차트",
+      "data": "데이터"
+    },
+    "labelColumn": "레이블",
     "inUnit": "단위: {unit}",
     "followsTable": "표가 바뀌면 함께 업데이트됨",
     "showTable": "원본 표 표시",
-    "makeTable": "데이터를 표로 변환",
+    "editsTable": "여기에서 편집하면 이 문서의 표가 바뀝니다.",
     "tableGone": "이 차트의 표가 더 이상 이 탭에 없습니다.",
     "noColumn": "원본 표에 ‘{column}’ 열이 없습니다.",
     "noNumbers": "아직 그릴 숫자가 없습니다.",

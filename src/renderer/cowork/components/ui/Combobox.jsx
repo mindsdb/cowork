@@ -260,7 +260,10 @@ export function Combobox({
                         title={item.title ?? (typeof item.label === 'string' ? (item.note ? `${item.label} (${item.note})` : item.label) : undefined)}
                         className={cn(
                           'grid items-center gap-[6px]',
-                          (item.icon || item.tag || item.action) ? 'grid-cols-[16px_1fr_auto]' : 'grid-cols-[16px_1fr]',
+                          // A row with a `detail` keeps its short name whole
+                          // and lets the detail take, and give up, the room.
+                          item.detail ? 'grid-cols-[16px_auto_minmax(0,1fr)]'
+                            : (item.icon || item.tag || item.action) ? 'grid-cols-[16px_1fr_auto]' : 'grid-cols-[16px_1fr]',
                           'w-[calc(100%-8px)] mx-[4px] px-[10px] py-[7px] rounded-[5px]',
                           'text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border',
                           'data-[highlighted]:bg-surface-2',
@@ -278,8 +281,16 @@ export function Combobox({
                           {item.label}
                           {item.note && <span className="text-ink-4"> ({item.note})</span>}
                         </span>
-                        {(item.icon || item.tag || item.action) && (
-                          <span className="shrink-0 flex items-center gap-[6px]">
+                        {(item.icon || item.tag || item.action || item.detail) && (
+                          <span className={cn('flex items-center gap-[6px]', item.detail ? 'min-w-0 justify-end' : 'shrink-0')}>
+                            {/* What the row stands for right now (Model
+                                Router: the model it will run), quiet beside
+                                its name, ending in an ellipsis if long. */}
+                            {item.detail && (
+                              <span className={cn('min-w-0 truncate text-[12px]', item.detailWarning ? 'text-warning-text' : 'text-ink-4')}>
+                                {item.detail}
+                              </span>
+                            )}
                             {item.tag && (
                               <span className="rounded-full border border-line px-[7px] py-[1px] text-[10.5px] leading-[15px] text-ink-4 select-none">
                                 {item.tag}

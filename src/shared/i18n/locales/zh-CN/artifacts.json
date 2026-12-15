@@ -83,7 +83,7 @@
     "shareFailed": "无法允许对方复制此应用。",
     "stopped": "{who} 已无法再复制此应用。",
     "stopFailed": "无法停止。",
-    "done": "{who} 现在可以复制此应用了。对方可在其“实时产物”页面的“{section}”下找到它，旁边附有你的电子邮件地址。",
+    "done": "{who} 现在可以复制此应用了。对方可在其“产物”页面的“{section}”下找到它，旁边附有你的电子邮件地址。",
     "whoCanDuplicate": "谁可以复制",
     "oneColleague": "一位同事",
     "colleagueEmail": "同事的电子邮件地址",
@@ -398,7 +398,21 @@
       "listWithheld": "仅限分享给的团队和人员"
     },
     "websiteAddress": "网站地址",
-    "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。"
+    "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。",
+    "whoShouldSee": "要给谁看？",
+    "tryAgain": "重试",
+    "emailPeople": "{count, plural, other {通过电子邮件将链接发给这 # 人}}",
+    "result": {
+      "shared": "已共享。",
+      "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}",
+      "sharedNotEmailed": "{more, plural, =0 {已共享，但发给{names}的电子邮件未能发出。请自行将链接发给对方。} other {已共享，但发给{names}等另外#人的电子邮件未能发出。请自行将链接发给对方。}}"
+    },
+    "copyWarning": {
+      "title": "只有你能打开此链接",
+      "body": "你发送给的任何人都会被要求登录，然后被告知无权访问。请先选择要给谁看。",
+      "chooseWho": "选择对象",
+      "copyForMyself": "仅为自己复制"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, other {预览报告了 # 个错误}}",
@@ -433,6 +447,7 @@
   },
   "header": {
     "showInFinder": "在 Finder 中显示",
+    "downloadPageOnly": "仅下载页面",
     "showInFolder": "在文件夹中显示",
     "cannotEdit": "无法在此处编辑此产物",
     "refreshForEditing": "刷新产物以加载编辑工具",
@@ -447,10 +462,13 @@
     "moreWaysToOpen": "更多打开方式",
     "artifactActions": "产物操作",
     "moreActions": "更多操作",
+    "deleteOwnerOnlyHint": "仅所有者",
     "reloadPreview": "重新加载预览",
     "close": "关闭",
     "unsharedChangesHint": "分享链接显示的是较早的版本。请在“分享”中使用“更新”来发布这些更改。",
-    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改"
+    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改",
+    "renameArtifact": "重命名工件：{title}",
+    "artifactName": "工件名称"
   },
   "body": {
     "previewWatermark": "预览",
@@ -532,7 +550,11 @@
     "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
     "openLiveApp": "打开实时应用",
     "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
-    "publishedNote": "已发布。已发布的页面已是最新。"
+    "publishedNote": "已发布。已发布的页面已是最新。",
+    "renameLinkFailed": "名称已保存，但无法更新共享链接的标题。",
+    "renameLinkUnsupported": "名称已保存。此发布方会在共享链接上保留页面自身的标题。",
+    "renameRetry": "重试",
+    "renameFailed": "无法重命名工件：{message}"
   },
   "artifactsView": {
     "sort": {
@@ -556,7 +578,7 @@
     "ownerOnlyDelete": "只有产物所有者可以删除它。",
     "deleted": "已删除。",
     "deleteFailed": "删除失败：{message}",
-    "title": "实时产物",
+    "title": "产物",
     "subtitle": "{agent} 生成的文档、仪表板和代码。要获取页面或文档的网页链接，请打开它并选择“分享”。",
     "duplicated": "已复制到你的“General”项目。",
     "search": "搜索产物",
@@ -732,8 +754,7 @@
     "placeholderChat": "询问或修改此产物…",
     "openInChat": "在聊天中打开",
     "needsAnswer": "需要你在聊天中回答",
-    "workingInChat": "正在聊天中处理…",
-    "sentToChat": "已发送到聊天。",
+    "workingOnIt": "正在处理…",
     "chatStopped": "聊天轮次在回答前停止了。",
     "resolveThread": {
       "question": "将评论标记为已解决？",
@@ -897,6 +918,7 @@
     "addCredits": "添加额度",
     "errors": {
       "creditsRequired": "添加额度后才能收集访客分析。",
+      "creditsRequiredMember": "收集访客分析需要额度。请让你所在组织的管理员充值。",
       "trackingOff": "请先开启访客分析。",
       "saveFailed": "无法保存设置。"
     }
@@ -906,6 +928,9 @@
     "sourceHint": "修改页面上的文字和布局",
     "commentsHint": "留下并查看反馈",
     "statsHint": "谁看过以及看了多久",
+    "askChange": "编辑",
+    "askChangeHint": "请求修改",
+    "voiceHint": "用语音请求修改",
     "commentsOpen": "评论，{count} 条待处理",
     "openChat": "打开聊天",
     "openChatHint": "关闭预览并前往创建它的聊天",

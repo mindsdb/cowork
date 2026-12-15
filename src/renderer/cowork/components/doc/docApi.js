@@ -87,6 +87,10 @@ export async function uploadDocImage(projectRef, artifactId, file) {
   return (await res.json()).src;
 }
 
+/** `{ markdown, html }` for blocks the editor copies, written by the server's serializer. */
+export const fetchDocClipboard = (projectRef, artifactId, { tab, blocks, rev }) =>
+  call(`${docPath(projectRef, artifactId)}/clipboard`, { method: 'POST', body: JSON.stringify({ tab, blocks, rev }) });
+
 /** The doc's Markdown, for "Copy as Markdown". */
 export async function fetchDocMarkdown(projectRef, artifactId) {
   const res = await authFetch(`${BASE}${docPath(projectRef, artifactId)}/export?format=md`);

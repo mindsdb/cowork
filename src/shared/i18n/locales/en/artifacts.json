@@ -83,7 +83,7 @@
     "shareFailed": "Couldn't let them duplicate this app.",
     "stopped": "{who} can no longer duplicate it.",
     "stopFailed": "Couldn't stop that.",
-    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Live Artifacts page, with your email.",
+    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Artifacts page, with your email.",
     "whoCanDuplicate": "Who can duplicate it",
     "oneColleague": "One colleague",
     "colleagueEmail": "Colleague's email",
@@ -398,7 +398,21 @@
       "listWithheld": "Only the teams and people it's shared with"
     },
     "websiteAddress": "Website address",
-    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it."
+    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it.",
+    "whoShouldSee": "Who should see it?",
+    "tryAgain": "Try again",
+    "emailPeople": "{count, plural, one {Email this person a link} other {Email these # people a link}}",
+    "result": {
+      "shared": "Shared.",
+      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Shared, but the email to {names} didn't go out. Send them the link yourself.} one {Shared, but the email to {names} and 1 other didn't go out. Send them the link yourself.} other {Shared, but the email to {names} and # others didn't go out. Send them the link yourself.}}"
+    },
+    "copyWarning": {
+      "title": "Only you can open this link",
+      "body": "Anyone you send it to will be asked to sign in, then told they don't have access. Choose who should see it first.",
+      "chooseWho": "Choose who",
+      "copyForMyself": "Copy for myself"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {The preview reported # error} other {The preview reported # errors}}",
@@ -433,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Show in Finder",
+    "downloadPageOnly": "Download page only",
     "showInFolder": "Show in folder",
     "cannotEdit": "This artifact cannot be edited here",
     "refreshForEditing": "Refresh the artifact to load editing tools",
@@ -447,10 +462,13 @@
     "moreWaysToOpen": "More ways to open",
     "artifactActions": "Artifact actions",
     "moreActions": "More actions",
+    "deleteOwnerOnlyHint": "Owner only",
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",
-    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet"
+    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet",
+    "renameArtifact": "Rename artifact: {title}",
+    "artifactName": "Artifact name"
   },
   "body": {
     "previewWatermark": "Preview",
@@ -532,7 +550,11 @@
     "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
     "openLiveApp": "Open the live app",
     "publishedRevisionNote": "Published. The live page now shows revision {number}.",
-    "publishedNote": "Published. The live page is up to date."
+    "publishedNote": "Published. The live page is up to date.",
+    "renameLinkFailed": "Name saved, but the shared link title couldn't be updated.",
+    "renameLinkUnsupported": "Name saved. This publisher keeps the page's own title on the shared link.",
+    "renameRetry": "Retry",
+    "renameFailed": "Couldn't rename the artifact: {message}"
   },
   "artifactsView": {
     "sort": {
@@ -556,7 +578,7 @@
     "ownerOnlyDelete": "Only the artifact owner can delete it.",
     "deleted": "Deleted.",
     "deleteFailed": "Delete failed: {message}",
-    "title": "Live Artifacts",
+    "title": "Artifacts",
     "subtitle": "Documents, dashboards, and code {agent} produces. To get a web link for a page or document, open it and choose Share.",
     "duplicated": "Duplicated into your General project.",
     "search": "Search artifacts",
@@ -732,8 +754,7 @@
     "placeholderChat": "Ask about or change this artifact…",
     "openInChat": "Open in chat",
     "needsAnswer": "Needs your answer in the chat",
-    "workingInChat": "Working in the chat…",
-    "sentToChat": "Sent to the chat.",
+    "workingOnIt": "Working on it…",
     "chatStopped": "The chat turn stopped before it answered.",
     "resolveThread": {
       "question": "Mark the comment as resolved?",
@@ -897,6 +918,7 @@
     "addCredits": "Add credits",
     "errors": {
       "creditsRequired": "Add credits to collect viewer analytics.",
+      "creditsRequiredMember": "Viewer analytics need credits. Ask an admin of your organization to add funds.",
       "trackingOff": "Turn on viewer analytics first.",
       "saveFailed": "Could not save the setting."
     }
@@ -906,6 +928,9 @@
     "sourceHint": "Change text and layout on the page",
     "commentsHint": "Leave and review feedback",
     "statsHint": "Who viewed and for how long",
+    "askChange": "Edit",
+    "askChangeHint": "Ask for a change",
+    "voiceHint": "Ask for changes by voice",
     "commentsOpen": "Comments, {count} open",
     "openChat": "Open chat",
     "openChatHint": "Close the preview and go to the chat this was made in",

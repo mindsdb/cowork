@@ -83,9 +83,8 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
   return {
     tasks: tasksFor(project, tasks).length,
     memories: memCount ?? 0,
-    schedules: project?.shared ? 0 : (scheduled || []).filter((s) =>
-      (s.project || s.projectName) === project?.name,
-    ).length,
+    schedules: project?.shared || !project?.id ? 0
+      : (scheduled || []).filter((s) => s.projectId === project.id).length,
     artifacts: artCount ?? 0,
   };
 }

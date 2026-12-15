@@ -114,6 +114,7 @@ const SPACE = new RegExp(SPACE_CLASS);
 const PUNCT = /[\p{P}\p{S}]/u; // CommonMark's Unicode punctuation
 const CHIP_HEAD = new RegExp(`\\{\\{${SPACE_CLASS}*(date|status|user)${SPACE_CLASS}*:`, 'y');
 const LINK_HEAD = /\]\((?:https?:\/\/|mailto:)/y;
+// eslint-disable-next-line no-control-regex -- CommonMark ends a bare address at a control character
 const HREF_END = /[)\x00-\x20\x7f]/g; // where CommonMark ends an address not in <…>
 const HREF_ESCAPE = new RegExp(`\\\\(${ESCAPABLE})`, 'g');
 const [EM, STRONG, STRIKE] = [['<em>', '</em>'], ['<strong>', '</strong>'], ['<s>', '</s>']];
@@ -342,7 +343,8 @@ export function inlineToPlain(text) {
   return new DOMParser().parseFromString(inlineToHtml(text), 'text/html').body.textContent || '';
 }
 
-function escapeMd(text) {
+/** Plain text as inline Markdown: its marks escaped. */
+export function escapeMd(text) {
   let s = String(text).replace(/\\/g, '\\\\').replace(/\*/g, '\\*').replace(/`/g, '\\`')
     .replace(/~~/g, '\\~\\~').replace(/\{\{/g, '\\{{')
     // Only an underscore that could open or close emphasis: one inside a word
@@ -376,6 +378,7 @@ function wrap(inner, mark) {
 // A backslash is escaped, since an escape in the address is read as the character.
 function linkTarget(href) {
   return href.replace(/\\/g, '\\\\').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
+    // eslint-disable-next-line no-control-regex -- percent-encodes control characters in the address
     .replace(/[\x00-\x1f\x7f]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 
@@ -394,6 +397,13 @@ function serializeNode(node) {
   if (isBold(el)) inner = wrap(inner, '**');
   if ((el.tagName === 'DIV' || el.tagName === 'P') && el.previousSibling) inner = '\n' + inner;
   return inner;
+}
+
+/** Inline Markdown of what a DOM range holds. */
+export function rangeToInline(range) {
+  const wrap = document.createElement('div');
+  wrap.appendChild(range.cloneContents());
+  return htmlToInline(wrap);
 }
 
 /** A contentEditable's DOM (or a fragment of it) → inline Markdown. */
@@ -460,7 +470,7 @@ export function toIsoDate(value) {
 }
 
 /** A column name as names are compared: case and runs of spaces don't count. */
-const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+export const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * The table a chart draws from: its recorded id, else the nearest table above it
@@ -490,7 +500,7 @@ export function sourceForTable(table) {
   return { table: table.id, x: x.name, y: y.length ? y : table.columns.filter((c) => c !== x).slice(0, 1).map((c) => c.name) };
 }
 
-/** A chart's labels and series, from its own data or live from its source table. */
+/** A chart's labels and series, from its own data or live from its source table (`columns`: the ones it draws). */
 export function chartData(block, tab) {
   const src = block.source;
   if (!src) return { labels: block.x || [], series: block.series || [], table: null };
@@ -500,11 +510,9 @@ export function chartData(block, tab) {
   const xcol = byName.get(normName(src.x));
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
   const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
-  const series = (src.y || [])
-    .map((name) => byName.get(normName(name)))
-    .filter(Boolean)
-    .map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
-  return { labels, series, table };
+  const ycols = (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean);
+  const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
+  return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
 }
 
 // ─── Local ops (optimistic) ─────────────────────────────────────────────
@@ -555,7 +563,7 @@ function syncStatusOptions(table) {
 // (or 0) is the end, since a model fills 0 into every field it is offered.
 // The editor thinks in array positions; these two convert.
 export const opIndex = (position) => position + 1;
-const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
+export const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
 
 export function applyLocal(doc, ops, { tab: tabId } = {}) {
   const work = structuredClone(doc);
@@ -694,6 +702,21 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
     }
   }
   return work;
+}
+
+/**
+ * `ops` with each update whose `set` is a function given what that makes of
+ * the block as it now is, and left out when it makes null or the block is
+ * gone. A field that sends more than itself (a chart's cell sends all of the
+ * chart's numbers) uses it to build on every edit before its own.
+ */
+export function settleOps(doc, ops, { tab: tabId } = {}) {
+  return ops.flatMap((op) => {
+    if (op.op !== 'update' || typeof op.set !== 'function') return [op];
+    const block = findTab(doc, op.tab || tabId)?.blocks.find((b) => b.id === op.id);
+    const set = block && op.set(block);
+    return set ? [{ ...op, set }] : [];
+  });
 }
 
 // What only the server can work out: applyLocal leaves the copy as it is for

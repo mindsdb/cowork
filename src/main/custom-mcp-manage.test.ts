@@ -13,14 +13,25 @@ vi.mock('electron', () => ({ session: { defaultSession: { resolveProxy: async ()
 vi.mock('./cowork-home', () => ({ buildKind: () => 'dev' }));
 vi.mock('./keychain-fallback', () => ({ getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() }));
 
-const keychain = vi.hoisted(() => ({ entries: new Map<string, string>(), failDelete: false }));
+/** `onGet` runs before a read answers and `onDelete` after a delete, so a test can interleave two switches. */
+const keychain = vi.hoisted(() => ({
+  entries: new Map<string, string>(),
+  failDelete: false,
+  onGet: null as null | ((account: string) => Promise<void>),
+  onDelete: null as null | ((account: string) => Promise<void>),
+}));
 vi.mock('keytar', () => ({
   default: {
-    getPassword: async (_svc: string, account: string) => keychain.entries.get(account) ?? null,
+    getPassword: async (_svc: string, account: string) => {
+      await keychain.onGet?.(account);
+      return keychain.entries.get(account) ?? null;
+    },
     setPassword: async (_svc: string, account: string, password: string) => { keychain.entries.set(account, password); },
     deletePassword: async (_svc: string, account: string) => {
       if (keychain.failDelete) throw new Error('locked');
-      return keychain.entries.delete(account);
+      const had = keychain.entries.delete(account);
+      await keychain.onDelete?.(account);
+      return had;
     },
     findCredentials: async () => [...keychain.entries].map(([account, password]) => ({ account, password })),
   },
@@ -120,6 +131,8 @@ async function seed(parts: { tools?: string[]; refresh?: string | null } = {}) {
 }
 
 beforeEach(() => {
+  keychain.onGet = null;
+  keychain.onDelete = null;
   run.root = ROOT;
   run.customMcp = true;
   run.generation = 'run-1';
@@ -223,6 +236,30 @@ describe('tools', () => {
     expect(server.held.get(ID)?.allowed_tools).toEqual(['search']);
   });
 
+  it('runs a second switch after the first, so it never reads the list the first is replacing', async () => {
+    const first = Array.from({ length: 200 }, (_, i) => `one_${i}`);
+    const second = Array.from({ length: 200 }, (_, i) => `two_${i}`);
+    await seed({ tools: Array.from({ length: 200 }, (_, i) => `tool_${i}`) });
+    const oldPiece = [...keychain.entries.keys()].find((account) => account.includes('|tools#') && account.endsWith('#0'))!;
+    let oldPiecesGone!: () => void;
+    const removed = new Promise<void>((resolve) => { oldPiecesGone = resolve; });
+    let oldReads = 0;
+    keychain.onGet = async (account) => {
+      // A second read of the old list waits until the first switch has removed it.
+      if (account === oldPiece && ++oldReads === 2) await removed;
+    };
+    let deletes = 0;
+    keychain.onDelete = async (account) => {
+      if (account.includes('|tools#') && ++deletes === 2) oldPiecesGone();
+    };
+
+    const answers = await Promise.all([setCustomTools({ id: ID, tools: first }), setCustomTools({ id: ID, tools: second })]);
+
+    expect(answers).toEqual([{ ok: true, tools: first }, { ok: true, tools: second }]);
+    expect(JSON.parse((await readPart(ROOT, ID, 'tools'))!)).toEqual(second);
+    expect(server.held.get(ID)?.allowed_tools).toEqual(second);
+  });
+
   it('refuses to switch tools on a connection without a usable keychain list', async () => {
     await seed();
     keychain.entries.delete([...keychain.entries.keys()].find((account) => account.endsWith('|tools'))!);
@@ -232,6 +269,46 @@ describe('tools', () => {
 });
 
 describe('reconnect', () => {
+  const INITIALIZE_RESULT = { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'Tracker', version: '1' } };
+
+  it('reports success for a server with no login that still answers as MCP, as JSON or as an event stream', async () => {
+    await seed();
+    const asJson = loginServer({ [`POST ${SERVER_URL}`]: { status: 200, headers: { 'content-type': 'application/json' }, json: { jsonrpc: '2.0', id: 1, result: INITIALIZE_RESULT } } });
+    expect(await reconnectCustom({ id: ID }, asJson.deps)).toEqual({ ok: true });
+
+    const stream = `data: ${JSON.stringify({ jsonrpc: '2.0', id: 1, result: INITIALIZE_RESULT })}\n\n`;
+    const asStream = loginServer().deps;
+    asStream.fetchFn = async () => new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    expect(await reconnectCustom({ id: ID }, asStream)).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['an HTML page', { status: 200, headers: { 'content-type': 'text/html' } }],
+    ['plain JSON', { status: 200, headers: { 'content-type': 'application/json' }, json: { ok: true } }],
+    ['an empty body', { status: 200, headers: { 'content-type': 'application/json' } }],
+    ['a JSON-RPC error with no result', { status: 200, headers: { 'content-type': 'application/json' }, json: { jsonrpc: '2.0', id: 1, error: { code: -1, message: 'x' } } }],
+  ] satisfies Array<[string, Answer]>)('fails with not_mcp when the address now answers 200 with %s', async (_name, answer) => {
+    await seed();
+    const { deps, authorize } = loginServer({ [`POST ${SERVER_URL}`]: answer });
+
+    expect(await reconnectCustom({ id: ID }, deps)).toMatchObject({ ok: false, code: 'not_mcp' });
+
+    expect(authorize).not.toHaveBeenCalled();
+    expect(await readPart(ROOT, ID, 'refresh')).toBe('RT-old');
+    expect(server.records.has(ID)).toBe(true);
+  });
+
+  it.each([500, 503])('fails with unreachable when the address answers %i, and keeps the connection', async (status) => {
+    await seed();
+    const { deps, authorize } = loginServer({ [`POST ${SERVER_URL}`]: { status } });
+
+    expect(await reconnectCustom({ id: ID }, deps)).toMatchObject({ ok: false, code: 'unreachable' });
+
+    expect(authorize).not.toHaveBeenCalled();
+    expect(await readPart(ROOT, ID, 'refresh')).toBe('RT-old');
+    expect(server.records.has(ID)).toBe(true);
+  });
+
   it('names the login hosts first and opens nothing', async () => {
     await seed();
     const { deps, authorize } = loginServer();

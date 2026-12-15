@@ -9,7 +9,8 @@ import { __resetDraftsForTests } from '../lib/draftStore';
 vi.mock('../api', async (importOriginal) => ({ ...(await importOriginal()), fetchSkills: vi.fn(async () => []) }));
 
 // Base UI pickers are not drivable in happy-dom; a native select stands in.
-vi.mock('../components/ModelSelect.jsx', () => ({
+vi.mock('../components/ModelSelect.jsx', async (importOriginal) => ({
+  ...(await importOriginal()),
   default: ({ value, onValueChange, options, ariaLabel }) => (
     <select aria-label={ariaLabel} value={value} onChange={(e) => onValueChange(e.target.value)}>
       <option value="">—</option>

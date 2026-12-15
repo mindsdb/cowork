@@ -400,6 +400,28 @@ describe('UserMenu — organization picker', () => {
     expect(footer).not.toContain("hazem@example.com's organization");
   });
 
+  it('keeps the branded name in the footer and switcher when a partial membership listing arrives', () => {
+    const owner = { ...user, org: 'Personal', orgId: PERSONAL.id, orgIsPersonal: true };
+    const menu = () => (
+      <ToastProvider>
+        <OrgBrandingNameContext.Provider value="Northwind">
+          <UserMenu user={owner} />
+        </OrgBrandingNameContext.Provider>
+      </ToastProvider>
+    );
+    const { rerender } = render(menu());
+    const footer = () => screen.getByRole('button', { name: /Hazem Ahmed/ });
+    expect(footer()).toHaveTextContent('Northwind');
+
+    const partial = { ...PERSONAL, displayName: 'Personal' };
+    withOrgs([ACME, partial], partial);
+    rerender(menu());
+    expect(footer()).toHaveTextContent('Northwind');
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Northwind/ })).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /acme.example/ })).toBeInTheDocument();
+  });
+
   it("shows each organization's own icon, else its initial", () => {
     const icon = `https://${AUTH_IMAGE_HOST}/v1/organizations/org-acme/branding/icon?v=1`;
     const globex = { id: 'org-globex', name: 'globex.example', displayName: 'Globex', isPersonal: false, iconUrl: 'https://images.globex.com/icon.png' };
