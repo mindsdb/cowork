@@ -616,8 +616,11 @@ export default function Composer({
 
   // True once the picked model isn't valid for Claude Code: nothing picked,
   // Model Router or a router model (both hidden under this harness).
+  const routerMeta = { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders };
   const needsClaudeCodeModel = isClaudeCode && (!model?.id || model.id === MODEL_ROUTER_ID
-    || isRouterModel(model.id, { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders }));
+    || isRouterModel(model.id, routerMeta));
+  // A router saved as the Coding model can't run Claude Code either, so it's no fallback.
+  const claudeCodeFallback = isRouterModel(codingModelDefault, routerMeta) ? null : codingModelDefault;
 
   // Falls back to the account's configured Coding model (Settings → Model
   // Router → Coding model) so switching to Claude Code with no MindsHub
@@ -625,19 +628,19 @@ export default function Composer({
   // unlaunchable — used both to keep the pill in sync (effect below) and
   // as a same-tick safety net in handleSend, in case Send fires before
   // that effect's onModelChange round-trips back down as a prop.
-  const effectiveModelId = (needsClaudeCodeModel && codingModelDefault) ? codingModelDefault : model?.id;
+  const effectiveModelId = (needsClaudeCodeModel && claudeCodeFallback) ? claudeCodeFallback : model?.id;
 
   // Sync the visible pill: without this, the picker would show blank (or
   // a stale Model Router label) even though handleSend is about to send
   // the Coding model default underneath it.
   useEffect(() => {
-    if (!needsClaudeCodeModel || !codingModelDefault) return;
-    const found = modelPickerOptions.find((o) => o.value === codingModelDefault);
-    onModelChange({ id: codingModelDefault, name: found?.label || codingModelDefault });
+    if (!needsClaudeCodeModel || !claudeCodeFallback) return;
+    const found = modelPickerOptions.find((o) => o.value === claudeCodeFallback);
+    onModelChange({ id: claudeCodeFallback, name: found?.label || claudeCodeFallback });
     // onModelChange intentionally omitted: some callers (ChatView) pass a
     // fresh closure every render, which would refire this every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsClaudeCodeModel, codingModelDefault, modelPickerOptions]);
+  }, [needsClaudeCodeModel, claudeCodeFallback, modelPickerOptions]);
 
   // The overlay is absolutely positioned with `inset: 0`, so it follows
   // the shell (which sizes to the textarea) with no height bookkeeping here.
