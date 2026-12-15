@@ -42,7 +42,7 @@ class Stream extends EventTarget {
 const CLAUDE = 'Answer on work item 00000012 (general). Read it with work_item_get for 00000012-0000-4000-8000-000000000012, and load your Factory skills general and '
   + 'answer-question (in Claude Code, cowork-factory:general and cowork-factory:answer-question) and follow them.';
 const CODEX = 'Answer on work item 00000012 (general). Read it with work_item_get for 00000012-0000-4000-8000-000000000012.';
-const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX };
+const HEADS: Record<StartHarness, string> = { claude_code: CLAUDE, codex_engine: CLAUDE, codex_tab: CODEX, anton: CLAUDE };
 const NOTE = '\nCheck the release notes first.';
 const LABELS = { claude_code: 'Claude · your sign-in', codex_tab: 'Codex · your sign-in' } as const;
 /* With no Codex engine in this shell, the menu names the user's own Codex plainly. */
@@ -174,6 +174,25 @@ describe("a hand-off's Start on a harness its card didn't open on", () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(host.launch.mock.calls[1].slice(0, 2)).toEqual(['gate-12', 'retry']);
     expect(screen.queryByText('The launch request changed. Check the picks and click Start to try again.')).toBeNull();
+  });
+
+  /* A held refusal keeps its card's composer, whose note offers Retry; the
+     retained card adds no second copy of it. */
+  it.each([
+    ['an unconfirmed Anton start', 'anton_start_unconfirmed', 'Cowork couldn’t confirm whether Anton started. Retry to check this same start.'],
+    ['a busy branch folder', 'worktree_busy', 'Another agent is working in this branch’s folder. Start when it’s idle.'],
+  ] as const)('shows one note with Retry for %s', async (_case, code, note) => {
+    sidecar(handoff('claude_code'), false);
+    host.launch.mockResolvedValue({ ok: false, refusal: { code } });
+    await openInbox();
+    await screen.findByRole('textbox', { name: 'Start line' });
+    const start = screen.getByRole('button', { name: /^Start$/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
   });
 
   /* A lost response after the sidecar committed the go: the recovery reads

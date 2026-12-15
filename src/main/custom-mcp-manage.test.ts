@@ -13,14 +13,25 @@ vi.mock('electron', () => ({ session: { defaultSession: { resolveProxy: async ()
 vi.mock('./cowork-home', () => ({ buildKind: () => 'dev' }));
 vi.mock('./keychain-fallback', () => ({ getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() }));
 
-const keychain = vi.hoisted(() => ({ entries: new Map<string, string>(), failDelete: false }));
+/** `onGet` runs before a read answers and `onDelete` after a delete, so a test can interleave two switches. */
+const keychain = vi.hoisted(() => ({
+  entries: new Map<string, string>(),
+  failDelete: false,
+  onGet: null as null | ((account: string) => Promise<void>),
+  onDelete: null as null | ((account: string) => Promise<void>),
+}));
 vi.mock('keytar', () => ({
   default: {
-    getPassword: async (_svc: string, account: string) => keychain.entries.get(account) ?? null,
+    getPassword: async (_svc: string, account: string) => {
+      await keychain.onGet?.(account);
+      return keychain.entries.get(account) ?? null;
+    },
     setPassword: async (_svc: string, account: string, password: string) => { keychain.entries.set(account, password); },
     deletePassword: async (_svc: string, account: string) => {
       if (keychain.failDelete) throw new Error('locked');
-      return keychain.entries.delete(account);
+      const had = keychain.entries.delete(account);
+      await keychain.onDelete?.(account);
+      return had;
     },
     findCredentials: async () => [...keychain.entries].map(([account, password]) => ({ account, password })),
   },
@@ -120,6 +131,8 @@ async function seed(parts: { tools?: string[]; refresh?: string | null } = {}) {
 }
 
 beforeEach(() => {
+  keychain.onGet = null;
+  keychain.onDelete = null;
   run.root = ROOT;
   run.customMcp = true;
   run.generation = 'run-1';
@@ -221,6 +234,30 @@ describe('tools', () => {
     await seed();
     expect(await setCustomTools({ id: ID, ...body })).toMatchObject({ ok: false, code: 'invalid_request' });
     expect(server.held.get(ID)?.allowed_tools).toEqual(['search']);
+  });
+
+  it('runs a second switch after the first, so it never reads the list the first is replacing', async () => {
+    const first = Array.from({ length: 200 }, (_, i) => `one_${i}`);
+    const second = Array.from({ length: 200 }, (_, i) => `two_${i}`);
+    await seed({ tools: Array.from({ length: 200 }, (_, i) => `tool_${i}`) });
+    const oldPiece = [...keychain.entries.keys()].find((account) => account.includes('|tools#') && account.endsWith('#0'))!;
+    let oldPiecesGone!: () => void;
+    const removed = new Promise<void>((resolve) => { oldPiecesGone = resolve; });
+    let oldReads = 0;
+    keychain.onGet = async (account) => {
+      // A second read of the old list waits until the first switch has removed it.
+      if (account === oldPiece && ++oldReads === 2) await removed;
+    };
+    let deletes = 0;
+    keychain.onDelete = async (account) => {
+      if (account.includes('|tools#') && ++deletes === 2) oldPiecesGone();
+    };
+
+    const answers = await Promise.all([setCustomTools({ id: ID, tools: first }), setCustomTools({ id: ID, tools: second })]);
+
+    expect(answers).toEqual([{ ok: true, tools: first }, { ok: true, tools: second }]);
+    expect(JSON.parse((await readPart(ROOT, ID, 'tools'))!)).toEqual(second);
+    expect(server.held.get(ID)?.allowed_tools).toEqual(second);
   });
 
   it('refuses to switch tools on a connection without a usable keychain list', async () => {

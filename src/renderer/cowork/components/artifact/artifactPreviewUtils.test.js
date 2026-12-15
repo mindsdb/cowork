@@ -238,10 +238,8 @@ describe('injectDraftBaseHref', () => {
  */
 function mountGuardedDocument(bodyHtml) {
   const iframe = document.createElement('iframe');
+  iframe.srcdoc = `<!doctype html><html><body>${bodyHtml}</body></html>`;
   document.body.appendChild(iframe);
-  iframe.contentDocument.open();
-  iframe.contentDocument.write(`<!doctype html><html><body>${bodyHtml}</body></html>`);
-  iframe.contentDocument.close();
   new iframe.contentWindow.Function(DRAFT_FRAGMENT_GUARD_SCRIPT)();
   return iframe;
 }
