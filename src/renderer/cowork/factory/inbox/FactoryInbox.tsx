@@ -2,9 +2,10 @@
  * The Inbox's main area: every work item, or one work item's page. A second
  * click on a row that is already open shows the same page again, since the
  * view holds one work item id, never a stack of copies. A work item's page
- * shows its first agent's proposal, its agents' questions, Claude Code's
- * prompts and the agents' requests to end. The list shows the coordinator's
- * questions, plans and requests to end, which belong to no work item.
+ * shows its first agent's proposal, its agents' questions, the prompts of
+ * its Claude Code and Codex tabs, and the agents' requests to end. The list
+ * shows the coordinator's questions, plans and requests to end, which belong
+ * to no work item.
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';

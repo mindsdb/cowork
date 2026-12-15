@@ -109,7 +109,7 @@ function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot
 function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, streamOpens: 0,
       retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
   });
 }
@@ -121,8 +121,8 @@ function returned(more: Partial<ReturnedText> = {}): ReturnedText {
   };
 }
 
-/* The line under the panel's box. */
-const footLine = () => screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer [role="status"]:last-child');
+/* The send's line under the panel's box. */
+const footLine = () => screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer > p[role="status"]');
 /* The coordinator runs: its chat shows its messages area, empty here. */
 const runs = async () => expect(await screen.findByText('No messages yet.')).toBeVisible();
 
@@ -151,7 +151,7 @@ beforeEach(() => {
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}) };
   });
 });
@@ -175,6 +175,7 @@ describe('with no coordinator', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
     expect(harness.parentElement).toContainElement(screen.getByRole('combobox', { name: 'Model' }));
     expect(harness.parentElement).not.toHaveClass('flex-wrap');
+    expect(screen.queryByText(/keeps its model and effort/)).toBeNull();
 
     await userEvent.click(harness);
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
@@ -582,7 +583,7 @@ describe('with a running coordinator', () => {
     })];
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
-      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}),
     }));
     render(<CoordinatorPanel {...props} />);
@@ -603,6 +604,33 @@ describe('with a running coordinator', () => {
     expect(readCoordinator).toHaveBeenCalledOnce();
     act(() => storeMoved?.());
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
+  });
+
+  it('says why its picks are off while it runs', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByText('Coordinator keeps its model and effort while it runs.')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+  });
+
+  it('says nothing about running picks once it has stopped', async () => {
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped });
+    render(<CoordinatorPanel {...props} />);
+    await screen.findByText('No messages yet.');
+    expect(screen.queryByText('Coordinator keeps its model and effort while it runs.')).toBeNull();
+  });
+
+  it('shows the picks it runs on, from its row, in place of the panel’s own', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator',
+      pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } })] }));
+    render(<CoordinatorPanel {...props} />);
+    await runs();
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toBeDisabled();
+    expect(model).toHaveTextContent('Opus 5.5');
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
   });
 
   it('types Send into its tab through the send queue, empties the box, and says how it went', async () => {

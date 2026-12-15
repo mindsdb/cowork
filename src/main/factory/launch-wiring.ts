@@ -32,6 +32,8 @@ import {
   PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
+import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
+import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
   type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
@@ -61,6 +63,7 @@ import {
   type FactoryEditScope,
 } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
+import { ChatDraftStore, dropStoreChatDrafts } from './chat-drafts';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
@@ -91,7 +94,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
-import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
+import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
@@ -492,6 +495,10 @@ function record(value: unknown): value is Record<string, unknown> {
 /* The longest project id the window's checks may name. */
 const PROJECT_ID_MAX_CHARS = 255;
 
+function validProjectId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= PROJECT_ID_MAX_CHARS;
+}
+
 /* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
 function isAskId(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && value.length <= ASK_ID_MAX_CHARS;
@@ -552,7 +559,7 @@ function expandCheckouts(checkouts: readonly CodexCheckout[], home: string): Cod
 /* The project and agent the window's checks run for, or null when either is
    malformed. */
 export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
-  if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
+  if (!record(value) || !validProjectId(value.projectId)) return null;
   if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
   return { projectId: value.projectId, flowAgent: value.flowAgent };
 }
@@ -564,6 +571,7 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
   return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.hostedProjectId === undefined || validProjectId(value.hostedProjectId))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
@@ -591,7 +599,8 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
 
 /* The window's StoppedLaunch: a launch seq and a hosted harness. */
 function isStoppedLaunch(value: unknown): value is StoppedLaunch {
-  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness);
+  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness)
+    && (value.hostedProjectId === undefined || (value.harness === 'claude_code' && validProjectId(value.hostedProjectId)));
 }
 
 /* An optional private config directory as the sidecar's HostedTabSpawned takes it:
@@ -789,12 +798,18 @@ export function createAppFactoryLauncher(
       mainCheckoutRoot: root,
       managedDir: managedSettingsDir(),
     }),
-    telemetryChoice: async (env) => {
-      const read = await readTelemetryChoice({
-        tabEnv: env,
-        configDir: claudeConfigLocations(env, homedir()).configDir,
-        managedDir: managedSettingsDir(),
-      });
+    telemetryChoice: async (env, projectId) => {
+      const sources = { tabEnv: env, configDir: claudeConfigLocations(env, homedir()).configDir, managedDir: managedSettingsDir() };
+      if (projectId) {
+        try {
+          const home = activeAccountDataRoot();
+          const dir = home && hostedClaudeConfigDir(home, projectId);
+          return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
+        } catch {
+          return TELEMETRY_WHEN_UNREADABLE;
+        }
+      }
+      const read = await readTelemetryChoice(sources);
       return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
     },
     writeFolder: writeSessionFolder,
@@ -822,11 +837,14 @@ export function createAppFactoryLauncher(
       if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir, proxyPort);
+      const personalDir = claudeConfigLocations(env, homedir()).configDir;
+      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
+        tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
+      }, configDir);
       const lease = await hosted.mint(sessionId, sessionId, proxyPort);
-      const hostedEnv = { ...env };
       applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
-      return { lease, env: hostedEnv };
+      return { lease, env: hostedEnv, telemetryChoice };
     },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
@@ -849,7 +867,10 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
-    agentEnded: (sessionId, resumable) => { void sendQueue?.agentEnded(sessionId, resumable); },
+    agentEnded: (sessionId, resumable, comesBack) => {
+      void sendQueue?.agentEnded(sessionId, resumable);
+      if (!comesBack) dropFactoryChatDraft(sessionId);
+    },
     claudeProcessesChanged,
   });
 }
@@ -1115,7 +1136,9 @@ export function registerFactoryLaunchHandlers(
     if (!isStoppedLaunch(launch)) return { ok: false, reason: 'not_found' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.resumeStopped(sessionId, { launchSeq: launch.launchSeq, harness: launch.harness });
+    const result = await launcher.resumeStopped(sessionId, {
+      launchSeq: launch.launchSeq, harness: launch.harness, ...(launch.hostedProjectId && { hostedProjectId: launch.hostedProjectId }),
+    });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
@@ -1244,6 +1267,41 @@ export function registerFactorySendQueueHandlers(
   ));
 }
 
+/* A hosted agent's unsent Chat text (chat-drafts.ts), read and written only
+   by the main window's top frame, on a document that still matches the
+   running store. A read that fails, or a caller that may not ask, answers
+   `failed`, and the window then writes nothing over the file. A write keeps
+   nothing for an agent this run saw end for good (`endedForGood`, the
+   launcher's): its text went with its end, and a write the window sent
+   before it heard of the end must not bring it back. */
+export function registerFactoryChatDraftHandlers(
+  store: Pick<ChatDraftStore, 'read' | 'write'>, mainWindow: () => BrowserWindow | null,
+  endedForGood: (sessionId: string) => boolean, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const failed = { kind: 'failed' } as const;
+  ipcMain.handle(IPC.FACTORY_CHAT_DRAFT_READ, (event, sessionId: unknown): ChatDraftRead => {
+    if (!trusted(event) || typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return failed;
+    try {
+      return { kind: 'read', text: store.read(sessionId) };
+    } catch (error) {
+      diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_read_failed', error);
+      return failed;
+    }
+  });
+  ipcMain.handle(IPC.FACTORY_CHAT_DRAFT_WRITE, (event, sessionId: unknown, text: unknown): boolean => {
+    if (!trusted(event) || typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId) || typeof text !== 'string') return false;
+    if (endedForGood(sessionId)) return false;
+    try {
+      store.write(sessionId, text);
+      return true;
+    } catch (error) {
+      diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_write_failed', error);
+      return false;
+    }
+  });
+}
+
 /* The send queue's snapshot, pushed to the main window while its document
    belongs to the current store. */
 export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): (snapshot: SendQueueSnapshot) => void {
@@ -1274,6 +1332,8 @@ let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
+/* The signed-in store's unsent Chat text. */
+const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
 /* The protected sidecar, for the store whose document the main window shows.
    The connection stops being current when the window, its document, the store
@@ -1380,6 +1440,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
   registerFactorySendQueueHandlers(queue, mainWindow);
+  registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => currentLauncher.endedForGood(sessionId));
 }
 
 /* A send record's new state, from the `send_record.changed` event: the send
@@ -1430,6 +1491,35 @@ export async function restoreFactoryAgents(): Promise<void> {
    Delete records… (FactoryLauncher's forgetExitedTerminals). */
 export function forgetExitedFactoryTerminals(sessionId: string): void {
   launcher?.forgetExitedTerminals(sessionId);
+}
+
+/* Drops one agent's unsent Chat text in the current store: when it ended for
+   good, and once the sidecar deleted its records. A failure leaves the
+   text, with a diagnostic. */
+export function dropFactoryChatDraft(sessionId: string): void {
+  try {
+    chatDrafts.drop(sessionId);
+  } catch (error) {
+    diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_drop_failed', error);
+  }
+}
+
+/* The stores whose Done agents' unsent Chat text this run dropped. */
+const doneChatDraftsDropped = new Set<string>();
+
+/* Drops the unsent Chat text of each agent whose row is Done in the store at
+   `storeRoot`, at the store's first snapshot in this run, since an agent can
+   reach Done without this run seeing it end, as when a restore gives up or
+   the agent ended in an earlier run. A failure leaves the text, with a
+   diagnostic, and the store's next snapshot tries again. */
+export function dropDoneFactoryChatDrafts(storeRoot: string, sessions: readonly NotificationSession[]): void {
+  if (doneChatDraftsDropped.has(storeRoot)) return;
+  try {
+    dropStoreChatDrafts(storeRoot, new Set(sessions.filter((session) => session.state === 'done').map((session) => session.session_id)));
+    doneChatDraftsDropped.add(storeRoot);
+  } catch (error) {
+    diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_drafts_done_drop_failed', error);
+  }
 }
 
 /* Drops the kept Terminal output of each of `owner`'s exited Claude Code tabs

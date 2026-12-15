@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { MarkdownContent } from '../markdown/MarkdownContent';
+import { MarkdownContent, MarkdownPlainText } from '../markdown/MarkdownContent';
 import { trimCopiedSelection } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -15,11 +15,13 @@ export const USER_CLAMP_MAX_PX = 176;
  *
  * `children` replaces the message body for turns that render as a card
  * instead of text (such as an artifact repair handoff); those are not clamped.
+ * `verbatim` shows the message as the plain text it is, in the same type.
  * Styles live in globals.css (`.user-turn*`).
  */
 export function UserTurn({
   content,
   children,
+  verbatim = false,
   footer,
   attachments,
   actions,
@@ -29,6 +31,10 @@ export function UserTurn({
 }: {
   content: string;
   children?: ReactNode;
+  /** Show `content` as written, its spaces and line breaks kept, never read
+   *  as Markdown or HTML: text that never went through the composer, such
+   *  as a prompt typed into a hosted agent's terminal (Factory's Chat). */
+  verbatim?: boolean;
   /** Inside the bubble, under the message: a chip such as the artifact a
    *  message from the viewer's chat bar was about (ENG-4227). */
   footer?: ReactNode;
@@ -72,13 +78,17 @@ export function UserTurn({
               className={clamped ? 'user-turn-clamp user-turn-clamp--faded' : undefined}
               style={clamped ? { maxHeight: USER_CLAMP_MAX_PX } : undefined}
             >
-              {/* The same markdown pipeline as answers, so fences, emphasis and
+              {/* Verbatim text keeps every character, `<draft>` included,
+                  in the markdown body's type and with its clamp. Otherwise
+                  the same markdown pipeline as answers, so fences, emphasis and
                   lists typed in the composer render. Forms and charts are off:
                   a special fence typed by the user must not trigger renderers
                   reserved for assistant output. Single newlines stay line
                   breaks: the reader typed them with Shift+Enter or pasted
                   them, and CommonMark would join the lines into one. */}
-              <MarkdownContent text={content} variant="user" softBreaks enableForms={false} enableCharts={false} />
+              {verbatim
+                ? <MarkdownPlainText>{content}</MarkdownPlainText>
+                : <MarkdownContent text={content} variant="user" softBreaks enableForms={false} enableCharts={false} />}
             </div>
           )}
           {!custom && overflowing && (

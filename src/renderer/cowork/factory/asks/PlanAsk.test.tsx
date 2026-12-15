@@ -225,6 +225,21 @@ describe("a Claude Code agent's own plan", () => {
     expect(within(over).getByRole('button', { name: 'Approve plan' })).toBeDisabled();
   });
 
+  it('says why its answers are off while an earlier ask holds the plan, in the card and on its line, where Approve plan reads it', () => {
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    agentPage({ ...plan, queue_blocked: true });
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    for (const name of ['Approve plan', 'Keep planning']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(EARLIER);
+    }
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
+    const line = screen.getByRole('article', { name: 'Build’s plan is ready · Add retry to the sync job' });
+    expect(within(line).getByText(EARLIER)).toBeVisible();
+    expect(within(line).getByRole('button', { name: 'Approve plan' })).toBeDisabled();
+    expect(within(line).getByRole('button', { name: 'Approve plan' })).toHaveAccessibleDescription(EARLIER);
+  });
+
   it('closes into its line on Escape without answering, and Open the plan brings the card back', async () => {
     agentPage();
     await userEvent.type(screen.getByRole('textbox', { name: 'Add your input (optional)' }), 'Keep this{Escape}');
@@ -365,6 +380,31 @@ describe("a Claude Code agent's own plan as its row", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan-1', { decision: 'plan_accepted', note: 'Run the migration first.' });
   });
 
+  it('says why Approve plan is off in place of the input’s line while an earlier ask holds the plan', async () => {
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    const view = render(rows([plan], { inAgentView: true }));
+    const details = await openDetails('Plan Build’s plan is ready');
+    await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
+    await closeDetails();
+    view.rerender(rows([{ ...plan, queue_blocked: true }], { inAgentView: true }));
+    const group = askRow('Plan Build’s plan is ready');
+    expect(within(group).getByText(EARLIER)).toBeVisible();
+    expect(within(group).queryByText('With your input')).toBeNull();
+    expect(within(group).getByRole('button', { name: /Approve plan/ })).toBeDisabled();
+    expect(within(group).getByRole('button', { name: /Approve plan/ })).toHaveAccessibleDescription(EARLIER);
+    const queuedDetails = await openDetails('Plan Build’s plan is ready');
+    expect(queuedDetails.getByText(EARLIER)).toBeVisible();
+    const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
+    for (const name of ['Keep planning', 'Approve plan']) {
+      expect(within(foot).getByRole('button', { name })).toBeDisabled();
+      expect(within(foot).getByRole('button', { name })).toHaveAccessibleDescription(EARLIER);
+    }
+    await closeDetails();
+    view.rerender(rows([plan], { inAgentView: true }));
+    expect(within(askRow('Plan Build’s plan is ready')).getByText('With your input')).toBeVisible();
+    expect(within(askRow('Plan Build’s plan is ready')).queryByText(EARLIER)).toBeNull();
+  });
+
   it('shares the input between two copies, as the work item page draws its asks in Overview and again in Activity', async () => {
     render(<><div data-testid="overview">{rows([plan])}</div><div data-testid="activity">{rows([plan])}</div></>);
     const overview = within(screen.getByTestId('overview'));
@@ -497,6 +537,24 @@ describe("a Claude Code agent's own question as its row", () => {
       options: ['1 s', '2 s', '4 s', '8 s', '16 s'].map(label => ({ label, description: null })) }] };
     view.rerender(rows([five], { inAgentView: true }));
     expect(rowButtons(askRow(/^Question Back off/))).toEqual(['Answer', 'Details']);
+  });
+
+  it('points a queued question’s choices and Answer at the note that names the earlier ask', () => {
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    const queued: FactoryAsk = { ...question, queue_blocked: true };
+    const view = render(rows([queued], { inAgentView: true }));
+    const group = askRow(/^Question Back off/);
+    expect(within(group).getByText(EARLIER)).toBeVisible();
+    for (const name of ['Exponential', 'Every 30 s']) {
+      expect(within(group).getByRole('button', { name })).toBeDisabled();
+      expect(within(group).getByRole('button', { name })).toHaveAccessibleDescription(EARLIER);
+    }
+    const multi: FactoryAsk = { ...queued, questions: [{ ...question.questions[0], multi_select: true }] };
+    view.rerender(rows([multi], { inAgentView: true }));
+    expect(within(askRow(/^Question Back off/)).getByRole('button', { name: 'Answer' })).toHaveAccessibleDescription(EARLIER);
+    /* Once the question is free, a choice reads its own description again. */
+    view.rerender(rows([question], { inAgentView: true }));
+    expect(within(askRow(/^Question Back off/)).getByRole('button', { name: 'Exponential' })).toHaveAccessibleDescription('Wait 1, 2 and 4 s.');
   });
 });
 

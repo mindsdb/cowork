@@ -94,7 +94,10 @@ export async function bringCoordinator(projectId: string, step: CoordinatorStep,
   try {
     if (step.kind === 'resume') {
       const { session } = step;
-      const result = await factoryLaunch.resumeStopped?.(session.session_id, { launchSeq: session.launch_seq, harness: session.harness });
+      const result = await factoryLaunch.resumeStopped?.(session.session_id, {
+        launchSeq: session.launch_seq, harness: session.harness,
+        ...(session.launch_mode === 'mindshub' && { hostedProjectId: projectId }),
+      });
       return result !== undefined && (result.ok || result.reason === 'running');
     }
     const held = heldCoordinatorStart(projectId);

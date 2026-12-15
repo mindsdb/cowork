@@ -112,6 +112,7 @@ export async function createStartWorkItem(body: FactoryStartRequest, signal: Abo
   if (!response.ok) throw createRefusal(response.status, await response.text(), project);
   const result = await response.json().catch(() => null);
   if (!result || typeof result.id !== 'string' || !result.id
-    || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id) throw new StartRequestError(t('startBox.createFailed'));
-  return { id: result.id, proposal_ask_id: result.proposal_ask_id };
+    || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id
+    || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+  return { id: result.id, proposal_ask_id: result.proposal_ask_id, last_seq: result.last_seq };
 }

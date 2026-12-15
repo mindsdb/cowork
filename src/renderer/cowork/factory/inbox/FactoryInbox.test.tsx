@@ -27,7 +27,10 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -219,6 +222,47 @@ describe('the side bar', () => {
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ decision: 'sign_off', opened_seq: 39 }]);
+  });
+
+  it('leaves a sign-off unanswered by plain keys after a close check opened over its row is cancelled', async () => {
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    state.open_asks = [handoff];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
+        return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
+          open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+      }
+      return original(url, init);
+    });
+    /* The page with the app's work item shortcuts and close check. */
+    function WithKeys() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <>
+        <main data-factory-key-view=""><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemLifecycleHost storeKey="account-1" inbox={inbox} showPending />}
+        <FactoryKeysHost inbox={inbox} pageVisible />
+      </>;
+    }
+    render(<ToastProvider><FactoryWorkItemActions><WithKeys /></FactoryWorkItemActions></ToastProvider>);
+    await openStream();
+    await userEvent.click((await screen.findAllByRole('button', { name: /A asks/ }))[0]);
+    await screen.findByRole('button', { name: 'Sign off' });
+    /* A moves to the sign-off's row, and E opens the close's check over it. */
+    await userEvent.keyboard('a');
+    const row = document.querySelector<HTMLElement>('[data-factory-ask="signoff"]')!;
+    expect(row).toHaveFocus();
+    await userEvent.keyboard('e');
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter} ');
+    expect(calls.mock.calls.filter(([url]) => String(url).endsWith('/answer'))).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   });
 
   it('refreshes the open description after an outside edit at the same event cursor', async () => {
@@ -433,6 +477,24 @@ describe('the side bar', () => {
 
   /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
      row for it, unlike an MCP coordinator's question (above). */
+  it('leaves the asks of a work item reminded later out of the open-ask count', async () => {
+    state = snapshot({
+      work_items: [workItem(1, { id: workItemUuid(1), snoozed_until: new Date(NOW + 3_600_000).toISOString() }),
+        workItem(2, { id: workItemUuid(2) })],
+      open_asks: [ask('reminded', { work_item_id: workItemUuid(1), opened_seq: 40 }),
+        ask('shown', { work_item_id: workItemUuid(2), opened_seq: 41 })],
+    });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return null;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+  });
+
   it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
     state = snapshot({ open_asks: [ask('anton-coordinator', {
       kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -751,7 +813,7 @@ describe('the side bar', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
   });
 
-  it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
+  it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
     state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
     state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: workItemUuid(2), summary: 'Run this check?' }));
     const target = { kind: 'agent' as const, workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
@@ -759,8 +821,9 @@ describe('the side bar', () => {
     render(<Window target={target} onOpen={onOpen} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
-    if (harness === 'claude_code') {
+    /* A hosted agent, Claude Code's or a Codex tab's, opens on its page above
+       its Terminal; the engine's ask stays on the work item's page. */
+    if (harness !== 'codex_engine') {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
       expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
@@ -782,11 +845,20 @@ describe('the side bar', () => {
       expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
     });
 
-    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
-      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+    it("opens a Codex tab agent for a held or tab-only permission its page shows, and the work item's page for its agent question", () => {
       const codex = known();
       codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
-      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const hook = { harness: 'codex_tab', source: 'hook' } as const;
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['inbox'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['tab'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ kind: 'question', source: 'mcp', expiry_effect: 'no_answer' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const engine = known();
+      engine.sessions = engine.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
+      expect(notificationOpensAgent(target, engine, [clicked()])).toBe(false);
       const gone = known();
       gone.work_items = gone.work_items.filter(item => item.id !== workItemUuid(2));
       expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
@@ -849,6 +921,22 @@ describe('the side bar', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
     /* The user's answer is the user's last action on A, so A, changed last, leads. */
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
+  });
+
+  it("puts a New row's cyan dot in its state dot's place and its line under the title, and leaves a reminded item out", async () => {
+    state.unread = [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 39, unread_reason: 'ask.permission.command',
+      unread_params: { agent: 'build', target: 'npm test' } }];
+    state.work_items[2] = { ...state.work_items[2], snoozed_until: new Date(NOW + 3_600_000).toISOString() };
+    render(<Window />);
+    const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
+    expect(within(needs).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(needs.querySelector('.factory-dot')).toBeNull();
+    expect(within(needs).getByText('Build asks to run npm test')).toHaveClass('factory-new-line');
+    expect(needs.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
+    const running = within(group('In progress')).getByRole('button');
+    expect(within(running).queryByRole('img', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Idle' })).toBeNull();
   });
 
   it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
@@ -1545,6 +1633,49 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* Z on a row that J reached, and a pick from the keyboard: the menu puts
+     focus back on the row, whose list holds what it showed before the write. */
+  it('takes a row reminded from the keyboard out of the list once the snapshot holds the reminder', async () => {
+    const reminded = workItemUuid(1);
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    /* The PUT answers when the test lets it, so focus is checked while the write is in flight. */
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith(`/factory/work-items/${reminded}/snooze`) && init?.method === 'PUT') {
+        await answered;
+        const { until } = JSON.parse(String(init.body)) as { until: string };
+        const updated = { ...state.work_items[0], snoozed_until: until, updated_at: new Date(NOW).toISOString() };
+        state = { ...state, as_of_seq: state.as_of_seq + 1, work_items: [updated, ...state.work_items.slice(1)] };
+        return json(updated);
+      }
+      return prior(url, init);
+    });
+    function RemindWindow() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <ToastProvider><FactoryWorkItemActions>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemRemindHost inbox={inbox} />}
+      </FactoryWorkItemActions></ToastProvider>;
+    }
+    render(<RemindWindow />);
+    const main = screen.getByRole('main');
+    await within(main).findByRole('button', { name: 'A asks' });
+    await openStream();
+    const list = main.querySelector<HTMLElement>('[data-work-item-list-focus]')!;
+    await act(async () => { list.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', reminded);
+    await userEvent.keyboard('z');
+    await screen.findByRole('menu', { name: 'Remind me later' });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    /* The pick puts focus back on the row, so the list holds what it showed. */
+    expect(document.activeElement?.closest('[data-work-item-id]')).toHaveAttribute('data-work-item-id', reminded);
+    answer();
+    await waitFor(() => expect(state.work_items[0].snoozed_until).toBe(new Date(NOW + 6 * 3_600_000).toISOString()));
+    await waitFor(() => expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull());
   });
 
   it('opens on Open, counts each tab, and lists a done work item under Done and All but not Open', async () => {

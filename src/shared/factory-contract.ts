@@ -319,11 +319,14 @@ export interface AnswerReceipt {
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
    no one answered: the engine's own closes, a Stop, a quit, a lost hold, and
-   the session events that end the agent's wait. The ask card labels each one
-   (withdrawalLabels in src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+   the session events that end the agent's wait. It also holds the reason a
+   pr_create_draft call writes when it withdraws an older Claude Code hook ask
+   for the same draft, because the agent's retry raised a newer one that
+   answers the call. The ask card labels each one (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
-  'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed',
+  'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
@@ -333,6 +336,53 @@ export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
    start too, which makesBranch (src/shared/factory-branch.ts) adds. */
 export const CODE_FIRST_FLOW_AGENTS = ['build', 'debug'] as const satisfies readonly FlowAgent[];
 export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
+
+/* Mirrored as DRAFT_PR_AGENTS in cowork-server's cowork/factory/draft_prs.py
+   and as DraftPrAgent in cowork/factory/ask_records.py. The agents that call
+   pr_create_draft, which a draft PR ask names as its asker. */
+export const DRAFT_PR_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
+export type DraftPrAgent = (typeof DRAFT_PR_AGENTS)[number];
+
+/* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
+   draft PR ask's push and PR: Allow once pushes `head` to `repo`
+   (owner/name) and opens a draft PR into `base` whose title is `title` and
+   whose body is publishedBody(). When the branch already has an open PR, the
+   allow pushes `head` and returns that PR, whose title and body stay as they
+   were. `merge_after` names the work item's PRs that merge first, as
+   owner/name#number, and `agent` is the work item's agent that asks. Desktop
+   main's OS banner reads it from the ask's opening event, and the window's
+   card from the snapshot's ask. */
+export interface DraftPr {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  merge_after: string[];
+  agent: DraftPrAgent;
+  /* The Depends-On lines the sidecar adds after `body`, after a blank line
+     when `body` isn't empty. Missing when it adds none. */
+  published_body_tail?: string;
+}
+
+/* The body a PR that Allow once opens gets, as draft_prs.py's
+   _push_and_open writes it: the agent's body as written, then its tail. */
+export function publishedBody(draft: DraftPr): string {
+  return draft.body + (draft.published_body_tail ?? '');
+}
+
+/* `value` as a draft PR, or null when it has another shape. The sidecar's
+   model takes any string in each text field, defaults `merge_after` to an
+   empty list, and leaves `published_body_tail` off when it is empty. */
+export function readDraftPr(value: unknown): DraftPr | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail } = value as Record<string, unknown>;
+  if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
+    || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
+    || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
+    || (tail !== undefined && typeof tail !== 'string')) return null;
+  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}) };
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    The agents a work item's first Start launches: PR review for a pr_review
@@ -365,6 +415,15 @@ export const SESSION_STATES = [
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
 
+/* The latest Library page an agent's session wrote with library_write, as the
+   Agents snapshot's row carries it in cowork-server's
+   SnapshotSessionRow.latest_page (cowork/factory/schemas.py): null while it
+   wrote none. A resume card or an archived page doesn't count. */
+export interface AgentLatestPage {
+  readonly page_id: string;
+  readonly title: string;
+}
+
 /* The coordinator works for its whole Cowork project, on no work item, and
    every other agent works on one. The sidecar's GoCheckAnswer and its
    worktree PrepareRequest refuse any other pairing. */
@@ -395,8 +454,24 @@ export const COWORK_MCP_SERVER = 'cowork';
 /* Mirrored in cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV),
    which cowork/factory/mcp_bridge.py repeats. The variable every hosted
    Claude Code tab gets, naming its session folder, so the shared local-scope
-   `cowork` entry's cowork-mcp, which has no argument, finds the session. */
+   `cowork` entry's cowork-mcp, which has no argument, finds the session. A
+   Codex tab's launch and resume set it in the `cowork_hooks` entry's own
+   environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
+
+/* Mirrored in cowork-server's cowork/factory/mcp_bridge.py
+   (HOOKS_PERMISSION_TOOL["name"]). The one tool of `cowork-mcp hooks`,
+   which a Codex tab's PermissionRequest hook calls on the `cowork_hooks`
+   entry. The bridge answers any other name as an unknown tool, so the hook
+   fails and no card opens. */
+export const CODEX_PERMISSION_TOOL = 'permission_request';
+
+/* Mirrored in cowork-server's cowork/factory/codex_hook_inputs.py
+   (BeforeTool.tool_name). The tool through which Codex asks the user a
+   question in Plan mode. A Codex tab's PreToolUse hook fires for it alone,
+   and the sidecar opens its question ask with this name as the summary
+   (_open_question in cowork/factory/codex_hook_adapter.py). */
+export const CODEX_QUESTION_TOOL = 'request_user_input';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
@@ -992,6 +1067,178 @@ export const SESSION_CLOSE_CHECK_PATH = '/api/v1/factory/sessions/{session_id}/c
    POST the user's Cancel on an agent's own request to end: the agent keeps
    running. */
 export const SESSION_CLOSE_KEEP_PATH = '/api/v1/factory/sessions/{session_id}/close-request/keep';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET one session's stored chat events, a page at a time, as a
+   SessionEventsPage: `?after=<seq>` (a bare seq, 0 by default) and
+   `?limit=<n>` (1 to SESSION_EVENTS_MAX_LIMIT, SESSION_EVENTS_DEFAULT_LIMIT by
+   default). The route takes the bearer token as the stream does, and no
+   window proof. In the Factory desktop it answers 401
+   `signed_in_account_required` while the window is signed out, which the
+   Chat reads as a failed read, and 404 `session_not_found` for a session the
+   signed-in owner has no row of, which the Chat reads as unavailable
+   (src/renderer/cowork/factory/agent/useSessionEvents.ts). */
+export const SESSION_EVENTS_PATH = '/api/v1/factory/sessions/{session_id}/events';
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export const SESSION_EVENTS_DEFAULT_LIMIT = 200;
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export const SESSION_EVENTS_MAX_LIMIT = 500;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   PUT a running hosted agent's model, effort and Ultracode from its Chat's
+   composer, as a SessionPicksWrite, behind the window proof and the
+   signed-in assertion, as the default-picks and kind-of-work PUTs go. The
+   agent takes them at its next resume. It answers the saved SessionPicks,
+   401 `signed_in_account_required` while the window is signed out, 403
+   from the window proof, 404 `session_not_found` for a session the
+   signed-in owner has no row of, 409 SESSION_PICKS_LOCKED for an agent
+   whose picks the Chat can't change, 422 SESSION_PICKS_EFFORT_REQUIRED for
+   Ultracode with no level to ride on, and the standard 422 for a body the
+   sidecar's model refuses. */
+export const SESSION_PICKS_PATH = '/api/v1/factory/sessions/{session_id}/picks';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   for an agent whose picks the Chat can't change. That is a codex_tab,
+   codex_engine or anton session, whose picks keep their own paths; a Done
+   agent, whose row takes no event; a Claude Code agent with no hosted tab
+   row; a Claude Code agent whose newest launch is open with no process
+   registered yet, a brief window during its spawn; and a coordinator whose
+   newest launch is open, whose picks stay as they are while it runs. The
+   Chat shows each as locked picks, not as a failed save. */
+export const SESSION_PICKS_LOCKED = 'picks_locked';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 422 detail
+   for a write that turns on or keeps Ultracode while the next resume would
+   pass no --effort, since desktop main passes Ultracode only beside
+   --effort. The Chat asks the user to pick an effort. */
+export const SESSION_PICKS_EFFORT_REQUIRED = 'effort_required';
+
+/* Mirrored as SessionPicksWrite in cowork-server's
+   cowork/factory/schemas.py. The composer sends its whole pick: a null
+   model keeps the agent's model, and a null effort is Default effort, which
+   the next resume passes as no --effort. The sidecar refuses a field it
+   doesn't name, a malformed body, and an effort Claude Code doesn't take
+   (ClaudeStartEffort), with the standard 422. */
+export interface SessionPicksWrite {
+  readonly model: string | null;
+  readonly effort: ClaudeEffortLevel | null;
+  readonly ultracode: boolean;
+}
+
+/* Mirrored as SessionPicks in cowork-server's cowork/factory/schemas.py:
+   the picks the agent takes at its next resume. */
+export interface SessionPicks {
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
+   SESSION_EVENTS_PATH serves, and the only stream frames the Chat keeps. */
+export const SESSION_EVENT_KINDS = ['turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started'] as const;
+export type SessionEventKind = (typeof SESSION_EVENT_KINDS)[number];
+
+/* Mirrored as TurnOpener in cowork-server's
+   cowork/factory/measurement_contracts.py: what opened a turn. */
+export const TURN_OPENERS = ['user', 'mail', 'peer_message', 'task_notification', 'resume', 'wrap_up', 'start_line'] as const;
+export type TurnOpener = (typeof TURN_OPENERS)[number];
+
+/* Mirrored as PromptSpan.origin in cowork-server's cowork/factory/events.py:
+   where a range of a prompt's text came from. */
+export const PROMPT_SPAN_ORIGINS = ['typed', 'pasted', 'tray_fence', 'start_line', 'mail', 'subagent'] as const;
+export type PromptSpanOrigin = (typeof PROMPT_SPAN_ORIGINS)[number];
+
+/* A field the append cut, as `partial_fields` names it on a chat event: a
+   turn.started's `prompt`, a turn.ended's `reply`, and a tool.used's `input`
+   and `output`. Redaction alone never names a field. */
+export type SessionEventCutField = 'prompt' | 'reply' | 'input' | 'output';
+
+/* Mirrored as PromptSpan in cowork-server's cowork/factory/events.py. */
+export interface PromptSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly origin: PromptSpanOrigin;
+}
+
+/* The fields the Chat reads of each kind's `data`, mirrored from
+   TurnStartedData, ToolUsedData, TurnEndedData, CompactedData and
+   ConversationStartedData in cowork-server's cowork/factory/events.py. The
+   sidecar leaves a flag out while it is false, so a missing flag reads as
+   false here. */
+export interface TurnStartedData {
+  readonly turn_index: number;
+  readonly opened_by: TurnOpener;
+  /* null for a turn Cowork saw without its prompt, as from Claude Code's agent view. */
+  readonly prompt: string | null;
+  readonly spans: readonly PromptSpan[];
+  /* 'compact' for a turn a /compact ran; null for a prompt's turn. */
+  readonly command: 'compact' | null;
+}
+
+export interface ToolUsedData {
+  readonly tool_name: string;
+  readonly tool_use_id: string | null;
+  /* The turn the sidecar placed the call in, as it places an otel row; null
+     for a hook row, which takes the turn the newest turn.started opened. */
+  readonly turn_index: number | null;
+  readonly success: boolean;
+  readonly input: unknown;
+  readonly output: string | null;
+  /* A subagent's or a teammate's step. */
+  readonly from_agent: boolean;
+  readonly measurement_source: 'hook' | 'otel' | null;
+}
+
+export interface TurnEndedData {
+  readonly turn_index: number;
+  readonly reason: string;
+  readonly reply: string | null;
+  readonly historical: boolean;
+  /* The sidecar's end of a turn no hook confirmed. */
+  readonly phantom: boolean;
+  /* The sidecar's end of a turn whose prompt went back into the input. */
+  readonly restored: boolean;
+}
+
+export interface CompactedData {
+  readonly trigger: string;
+}
+
+export interface ConversationStartedData {
+  readonly opened_by: string;
+}
+
+/* The envelope fields the Chat reads of a stored event, as both the
+   SESSION_EVENTS_PATH item and the stream's frame carry them. A row stored
+   before the cut marks carries no `partial_fields`, which reads as []. */
+interface SessionEventEnvelope {
+  readonly seq: number;
+  readonly at: string;
+  readonly session_id: string;
+  readonly harness: string | null;
+  /* The producer, such as `hook`, `otel` or `agent_view`. */
+  readonly source: string;
+  readonly prompt_id: string | null;
+  readonly partial_fields: readonly SessionEventCutField[];
+}
+
+export type SessionEvent =
+  | SessionEventEnvelope & { readonly kind: 'turn.started'; readonly data: TurnStartedData }
+  | SessionEventEnvelope & { readonly kind: 'tool.used'; readonly data: ToolUsedData }
+  | SessionEventEnvelope & { readonly kind: 'turn.ended'; readonly data: TurnEndedData }
+  | SessionEventEnvelope & { readonly kind: 'compacted'; readonly data: CompactedData }
+  | SessionEventEnvelope & { readonly kind: 'conversation.started'; readonly data: ConversationStartedData };
+
+/* Mirrored in cowork-server as the answer of SESSION_EVENTS_PATH. `items`
+   are the session's events of SESSION_EVENT_KINDS with after < seq <=
+   as_of_seq, in seq order. `as_of_seq` is the store's last seq when the read
+   ran, and `epoch` the stream's epoch from the same read. `more` says rows
+   remain: ask again from the last item's seq. Once it is false, follow the
+   stream from `<epoch>:<as_of_seq>`. */
+export interface SessionEventsPage {
+  readonly items: readonly SessionEvent[];
+  readonly as_of_seq: number;
+  readonly epoch: number;
+  readonly more: boolean;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    DELETE one agent's records, from its row in Agents. The sidecar answers
@@ -2233,6 +2480,90 @@ export interface AgentViewAnswer {
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 
+/* The codes of an Inbox entry's New line. Mirrored as NewLineCode in
+   cowork-server's cowork/factory/inbox_new.py, which decides which events
+   mark an entry New. The `factoryInbox` catalogs hold each code's text under
+   `newLine.<code>`. */
+export const INBOX_NEW_LINE_CODES = [
+  'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
+  'ask.draft_pr',
+  'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
+  'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
+  'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
+  'notes_answered', 'reminder_due',
+] as const;
+export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
+
+/* A New line's values, mirrored as NewLineParams in cowork-server's
+   cowork/factory/inbox_new.py. The sidecar leaves out each value it has
+   none of. The window names an agent by its flow agent's label. */
+export interface InboxNewLineParams {
+  readonly agent?: FlowAgent;
+  readonly other_agent?: FlowAgent;
+  /* A permission's command, path, host or tool, a Reaches other people
+     ask's action, or the branch a draft PR ask pushes. */
+  readonly target?: string;
+  /* The repository, as owner/name, that a draft PR ask opens its PR on. */
+  readonly repo?: string;
+  readonly summary?: string;
+  readonly number?: number;
+  readonly checks?: readonly string[];
+  readonly part?: string;
+  readonly count?: number;
+}
+
+/* One New Inbox entry, as the snapshot's `unread` lists it. Mirrored as
+   UnreadEntry in cowork-server's cowork/factory/inbox_new.py. The snapshot
+   lists an entry only while its mark is above its read point
+   (marked_seq > last_read_seq). */
+export interface UnreadEntry {
+  /* The work item's ID. */
+  readonly entry_key: string;
+  readonly last_read_seq: number;
+  readonly unread_reason: InboxNewLineCode;
+  readonly unread_params: InboxNewLineParams;
+  readonly marked_seq: number;
+}
+
+/* The window's Inbox writes, served by cowork-server's
+   cowork/factory/inbox_routes.py, which mirrors each body. Opening a work
+   item posts WorkItemReadRequest to the read route, which answers 204. The
+   window reports the agents whose page is in view with InboxInViewReport,
+   answered with 204. Remind me later puts WorkItemSnoozeRequest, answered
+   with the updated work item. */
+export const FACTORY_WORK_ITEM_READ_PATH = '/api/v1/factory/work-items/{work_item_id}/read';
+export const FACTORY_INBOX_IN_VIEW_PATH = '/api/v1/factory/inbox/in-view';
+export const FACTORY_WORK_ITEM_SNOOZE_PATH = '/api/v1/factory/work-items/{work_item_id}/snooze';
+
+export interface WorkItemReadRequest {
+  /* The seq through which the user has seen the entry: the snapshot's, the
+     entry's mark when that is newer, or the Start receipt's `last_seq`. */
+  readonly through_seq: number;
+}
+
+export interface InboxInViewReport {
+  /* The agent sessions whose page is the shown view of a visible pane while
+     Factory is the picked mode. */
+  readonly session_ids: readonly string[];
+}
+
+export interface WorkItemSnoozeRequest {
+  /* When the work item comes back, in ISO 8601 with an offset; null clears
+     the reminder. */
+  readonly until: string | null;
+}
+
+/* The snooze route's refusals, each in `detail` with its status: a reminder
+   on a done, dropped or combined work item, and a time more than 60 seconds
+   past or more than 365 days ahead. A null `until` always clears. */
+export const WORK_ITEM_SNOOZE_REFUSAL_STATUS = { work_item_closed: 409, until_out_of_range: 422 } as const;
+export type WorkItemSnoozeRefusal = keyof typeof WORK_ITEM_SNOOZE_REFUSAL_STATUS;
+
+export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnoozeRefusal {
+  return typeof value === 'string' && Object.hasOwn(WORK_ITEM_SNOOZE_REFUSAL_STATUS, value);
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
    Project's extra folders, the folders outside the Project that its agents
    may read and write, and PUT (Save) replaces the whole list. The go check
@@ -2638,6 +2969,9 @@ export interface FactoryStartRequest {
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;
+  /* The seq of the create's last event, which the window posts as the new
+     work item's read point, so its own opening never marks it New. */
+  readonly last_seq: number;
 }
 
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
@@ -2764,6 +3098,8 @@ export interface FactoryCoordinatorSession {
   /* The newest launch's seq, which a resume names. */
   readonly launch_seq: number;
   readonly harness: HostedHarness;
+  /* The registered Claude process's payer. Earlier sidecars omit it. */
+  readonly launch_mode?: 'own_login' | 'mindshub' | null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

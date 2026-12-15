@@ -22,7 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
-import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
+import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, dropFactoryChatDraft, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
 import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
@@ -732,12 +732,15 @@ function createWindow() {
      500 that says its cleanup failed after the commit, the kept Terminal
      output of that agent's exited Claude Code tab goes too, since it can
      replay what the records held (sessionRecordsDeleted in
-     server-token-listener.ts). A tab still running keeps its output. */
+     server-token-listener.ts). A tab still running keeps its output. The
+     agent's unsent Chat text goes with its records. */
   mainWindow.webContents.session.webRequest.onCompleted(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
     (details) => {
       const sessionId = sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort });
-      if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);
+      if (sessionId === null) return;
+      forgetExitedFactoryTerminals(sessionId);
+      dropFactoryChatDraft(sessionId);
     },
   );
 

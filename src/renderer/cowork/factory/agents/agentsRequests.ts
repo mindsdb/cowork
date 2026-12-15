@@ -11,15 +11,17 @@
  */
 import {
   RECORDS_DELETE_CLEANUP_FAILED, RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_REFUSALS, SESSION_CLOSE_CHECK_PATH,
-  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type RecordsDeleteRefusal,
+  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type DraftPr, type RecordsDeleteRefusal,
 } from '../../../../shared/factory-contract';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE } from '../../api';
+import { parseDraftPr } from '../asks/types';
 import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record } from '../health/parseHelpers';
 import { count } from '../inbox/inboxModel';
+import { announceRecordsDelete } from '../records/recordsDeletes';
 import { isAgentHarness, type AgentsPreferences } from './agentsModel';
 
 /* cowork-server's window routes. */
@@ -77,11 +79,15 @@ export async function saveAgentsPreferences(changes: Partial<AgentsPreferences>)
   return preferences(await response.json());
 }
 
-/* One ask End agent would withdraw. */
+/* One ask End agent would withdraw. Mirrors CloseCheckAsk in
+   cowork-server's cowork/factory/session_end.py. */
 export interface CloseCheckAsk {
   ask_id: string;
   kind: string;
   summary: string;
+  /* A draft PR ask's push and PR, from which the confirm words the ask's
+     question in the window's language; missing on every other ask. */
+  draft_pr?: DraftPr;
 }
 
 /* What is still open on an agent, so End agent's confirm can name it.
@@ -108,7 +114,8 @@ function closeCheck(body: unknown): CloseCheck {
       const item = record(value);
       if (typeof item.ask_id !== 'string' || typeof item.kind !== 'string'
         || typeof item.summary !== 'string') throw new MalformedBody();
-      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary };
+      const draftPr = parseDraftPr(item.draft_pr);
+      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary, ...(draftPr && { draft_pr: draftPr }) };
     }),
     running_turn: check.running_turn,
     background_tasks: count(check.background_tasks),
@@ -174,16 +181,22 @@ async function recordsRefusal(response: Response): Promise<DeleteRecordsFailure>
    the confirm that sent it, so only its time bound aborts it. Desktop main
    sees the answer too, and once the records are gone, on a 204 or on the 500
    whose ERROR_CODE_HEADER names RECORDS_DELETE_CLEANUP_FAILED, it drops the
-   kept Terminal output of the agent's exited Claude Code tab
-   (sessionRecordsDeleted in src/main/server-token-listener.ts). */
+   kept Terminal output of the agent's exited Claude Code tab and the agent's
+   unsent Chat text (sessionRecordsDeleted in
+   src/main/server-token-listener.ts). The announcement says the delete
+   committed on those same two answers. Whatever it answers, the agent's Chat
+   reads its history again from the start, since even a failed delete may
+   have removed the rows (records/recordsDeletes.ts). */
 export async function deleteRecords(sessionId: string): Promise<DeleteRecordsResult> {
+  let result: DeleteRecordsResult;
   try {
     const response = await authFetch(BASE + recordsPath(sessionId), {
       method: 'DELETE', signal: AbortSignal.timeout(RECORDS_DELETE_TIMEOUT_MS),
     });
-    if (response.status === 204) return { ok: true };
-    return { ok: false, reason: await recordsRefusal(response) };
+    result = response.status === 204 ? { ok: true } : { ok: false, reason: await recordsRefusal(response) };
   } catch {
-    return { ok: false, reason: 'failed' };
+    result = { ok: false, reason: 'failed' };
   }
+  announceRecordsDelete({ kind: 'agent', sessionId, committed: result.ok || result.reason === RECORDS_DELETE_CLEANUP_FAILED });
+  return result;
 }

@@ -9,7 +9,6 @@
     "changesTitle": "Scartare le modifiche locali?",
     "changesHelp": "Factory ritira l’albero di lavoro gestito e ne conserva i file nella cartella di recupero retained-worktrees. La pulizia può eliminare il ramo locale anche se contiene commit non inviati. I rami remoti non vengono mai modificati.",
     "stopAgent": "Arresta {name}",
-    "stopNowAgent": "Arresta subito {name}",
     "keep": "Lascia in esecuzione",
     "closeAnyway": "Chiudi comunque",
     "dropAnyway": "Scarta comunque",
@@ -81,6 +80,7 @@
     "cannotClose": "L’azione Chiudi non è disponibile per {titles}.",
     "cannotDrop": "L’azione Scarta non è disponibile per {titles}.",
     "cannotCloseOrDrop": "Le azioni Chiudi e Scarta non sono disponibili per {titles}.",
+    "cannotRemind": "L’azione Ricordamelo più tardi non è disponibile per {titles}.",
     "row": "Seleziona {title}",
     "all": "Selezione: {selected} su {total}",
     "count": "Selezione: {count}",
@@ -512,6 +512,7 @@
         "question": "{agent} ti fa una domanda",
         "permission": "{agent} chiede il tuo permesso",
         "reachesPeople": "{agent} chiede prima di contattare persone",
+        "draftPr": "{agent} chiede di eseguire il push di {head} e aprire una bozza di PR su {repo}",
         "sessionClose": "{agent} chiede di terminare",
         "other": "{agent} ti chiede"
       }
@@ -605,5 +606,74 @@
       "set_kind": "{ago, select, now {Annullata proprio ora.} other {Annullata {time} fa.}} È di nuovo di tipo {kind}.",
       "no_kind": "{ago, select, now {Annullata proprio ora.} other {Annullata {time} fa.}} È di nuovo senza tipo."
     }
+  },
+  "newLine": {
+    "label": "Nuovo",
+    "ask": {
+      "permission": {
+        "command": "{agent} chiede di eseguire {target}",
+        "file_write": "{agent} chiede di modificare {target}",
+        "network": "{agent} chiede di raggiungere {target}",
+        "tool": "{agent} chiede di usare {target}"
+      },
+      "question": "{agent} ti fa una domanda",
+      "plan_review": "Il piano di {agent} è pronto",
+      "next_agent": "{agent} ha finito. Tocca a {other_agent}.",
+      "next_agent_final": "{agent} ha finito",
+      "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
+      "sign_off": "{agent} chiede la tua approvazione",
+      "reaches_people": "{agent} chiede di: {target}",
+      "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}"
+    },
+    "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
+    "waiting": "{agent} ti sta aspettando",
+    "report": {
+      "findings": "Nuova scoperta: {summary}",
+      "plan": "Nuovo piano: {summary}",
+      "answer": "Nuova risposta: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} aperta",
+      "merged": "PR #{number} unita",
+      "closed": "PR #{number} chiusa"
+    },
+    "ci": {
+      "failing": "CI non riuscita: {checks}",
+      "passing_again": "La CI passa di nuovo"
+    },
+    "part": {
+      "done": "Parte {part} completata",
+      "failed": "Parte {part} non riuscita"
+    },
+    "failed": "{agent} non è riuscito",
+    "interrupted": "{agent} è stato interrotto",
+    "resume_needed": "{agent} può riprendere, apri la sua scheda",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# messaggio trattenuto finché non riprende} other {# messaggi trattenuti finché non riprende}}",
+      "loop_stopped": "{agent} e {other_agent} si sono scritti {count, plural, one {# volta} other {# volte}} di fila, quindi i loro messaggi sono stati fermati",
+      "permission_class": "{agent}: {count, plural, one {# messaggio trattenuto} other {# messaggi trattenuti}} · una regola ha bloccato il risveglio"
+    },
+    "notes_answered": "{agent} ha risposto alle tue note",
+    "reminder_due": "È scaduto il tuo promemoria",
+    "unnamed": {
+      "permission": "{agent} chiede un’autorizzazione",
+      "reachesPeople": "{agent} chiede di contattare altre persone",
+      "findings": "Nuova scoperta",
+      "plan": "Nuovo piano",
+      "answer": "Nuova risposta",
+      "ciFailing": "CI non riuscita",
+      "trustPending": "Rispondi alla richiesta di fiducia nel terminale dell’agente",
+      "loopStopped": "{agent} e un altro agente si sono scritti {count, plural, one {# volta} other {# volte}} di fila, quindi i loro messaggi sono stati fermati"
+    }
+  },
+  "reminder": {
+    "today": "Oggi, {time}",
+    "tomorrow": "Domani, {time}",
+    "chip": "Promemoria impostato · {time}",
+    "clear": "Rimuovi promemoria",
+    "failed": "Impossibile impostare il promemoria. Riprova.",
+    "clearFailed": "Impossibile rimuovere il promemoria. Riprova.",
+    "closed": "Impossibile impostare il promemoria: {count, plural, one {{titles} è chiuso} other {{titles} sono chiusi}}.",
+    "outOfRange": "Impossibile impostare il promemoria: scegli un orario tra adesso e un anno da oggi."
   }
 }

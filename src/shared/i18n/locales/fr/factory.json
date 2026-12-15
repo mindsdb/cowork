@@ -334,6 +334,11 @@
       "memory_change": "Modification de la mémoire",
       "session_close": "Terminer l’agent"
     },
+    "draftPr": {
+      "question": "Pousser {head} et ouvrir une PR brouillon sur {repo} vers {base} ?",
+      "mergesAfter": "Fusionnée après {prs}",
+      "agentLine": "{agent} a terminé ses tâches et les tests passent. Rien n’atteint GitHub tant que vous ne l’autorisez pas."
+    },
     "states": {
       "open": "Ouverte",
       "sent": "Envoyée",
@@ -346,6 +351,7 @@
       "restarted": "Cowork a redémarré",
       "expired": "Expirée",
       "terminal": "Répondez dans son terminal",
+      "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
       "denied": "Refusé par vous",
       "remembered": "Règle approuvée par vous",
       "timeUp": "Délai écoulé",
@@ -360,6 +366,7 @@
       "engineWithdrew": "Le moteur a retiré la demande",
       "engineFailed": "Cowork n’a pas pu lancer l’approbation",
       "questionCanceled": "Le moteur a annulé la question",
+      "superseded": "Remplacée par une demande plus récente",
       "planRevised": "Le plan a été révisé",
       "conversationChanged": "La conversation a changé",
       "notStarted": "Non démarré",
@@ -378,6 +385,10 @@
       "toolOn": "Utiliser {tool} sur {values} ?"
     },
     "stillAsksInTerminal": "Claude Code demande toujours une réponse dans son terminal.",
+    "codexOutsideSandbox": "Codex pourrait l’exécuter hors de son bac à sable.",
+    "codexTabQuestion": "Codex pose une question dans son terminal",
+    "earlierAskFirst": "Répondez d’abord à la demande précédente de {agent}.",
+    "earlierAskFirstUnknown": "Répondez d’abord à la demande précédente de l’agent.",
     "reconnecting": "Reconnexion à Cowork…",
     "expiry": {
       "model_told": "À l’expiration du délai, l’agent est informé de l’absence de réponse.",
@@ -712,7 +723,61 @@
     "resumeSkillUnavailableYours": "Reprise impossible : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis reprenez l’agent.",
     "resumeSkillUnavailableTeam": "Reprise impossible : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
     "resumeSkillUnavailableManaged": "Reprise impossible : {skill}, l’une des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue, ou le dossier des compétences gérées ne peut pas être lu. Demandez à votre administrateur de corriger le problème, ou désactivez la compétence pour vous dans la bibliothèque de compétences, puis reprenez l’agent.",
-    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent."
+    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
+    "chatView": {
+      "loading": "Chargement de la discussion de cet agent…",
+      "loadFailed": "Impossible de charger la discussion de cet agent.",
+      "empty": "Aucun prompt pour l’instant. Ce que vous tapez dans le terminal s’affiche ici.",
+      "trustQuestion": "Si Claude Code demande si vous approuvez ce dossier, la question s’affiche dans le terminal.",
+      "reconnecting": "Reconnexion… cette discussion à jour à {time}",
+      "degraded": {
+        "agentView": "vue du chat indisponible : suivi depuis la vue des agents de Claude Code",
+        "telemetry": "vue du chat indisponible : suivi par la télémétrie"
+      },
+      "lines": {
+        "wrapUp": "Arrêter a demandé à {agent} d’écrire sa note",
+        "unseenPrompt": "Un tour que Cowork a vu sans son prompt",
+        "mail": "Un e-mail a ouvert ce tour",
+        "peerMessage": "Le message d’un autre agent a ouvert ce tour",
+        "taskNotification": "Une notification de tâche a ouvert ce tour",
+        "resume": "La reprise de la session a ouvert ce tour"
+      },
+      "tray": "Depuis le panier de la Bibliothèque",
+      "subagent": "sous-agent",
+      "searchIn": "{pattern} dans {path}",
+      "terminalReply": "les réponses s’affichent dans le terminal",
+      "compacted": "Contexte compacté",
+      "newConversation": "Nouvelle conversation",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Réponse de {agent}",
+      "notes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
+        "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal."
+      },
+      "composer": {
+        "placeholder": "Message à {agent}",
+        "nextResume": "{agent} appliquera ceci à sa prochaine reprise.",
+        "picksFailed": "Impossible d’enregistrer les choix de {agent}. Réessayez.",
+        "picksLocked": "Cowork ne peut pas modifier le modèle ni l’effort de {agent}.",
+        "picksHeld": "{agent} garde son modèle et son effort tant qu’il s’exécute.",
+        "picksEffortRequired": "Choisissez un effort pour utiliser Ultracode.",
+        "picksNotFound": "Impossible d’enregistrer les choix de {agent} : Cowork ne trouve pas cet agent dans ce compte.",
+        "picksRefused": "Impossible d’enregistrer les choix de {agent} : Claude Code n’accepte pas ce modèle ou cet effort.",
+        "draftUnread": "Impossible de charger votre texte non envoyé pour {agent}. Cowork ne conservera pas ce que vous tapez ici après un redémarrage."
+      }
+    }
   },
   "quitDialog": {
     "title": "Quitter Cowork ?",
@@ -1469,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub n’a pas pu démarrer",
-    "costPending": "Claude · MindsHub sera disponible lorsque Cowork pourra enregistrer le modèle et le coût de chaque requête.",
+    "costPending": "Lors de la tentative précédente, Cowork n’a pas pu enregistrer le modèle et le coût de chaque requête. Le nouvel essai utilise le compte de facturation sélectionné.",
     "nothingRan": "Aucun agent n’a démarré. Aucune clé n’a été placée dans le terminal.",
     "updateDesktop": "Mettez à jour l’application de bureau Cowork pour lancer Claude sur MindsHub.",
     "ownSignIn": "Utiliser votre propre compte"

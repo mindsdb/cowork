@@ -334,6 +334,11 @@
       "memory_change": "记忆变更",
       "session_close": "结束智能体"
     },
+    "draftPr": {
+      "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
+      "mergesAfter": "在 {prs} 之后合并",
+      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。"
+    },
     "states": {
       "open": "待处理",
       "sent": "已发送",
@@ -346,6 +351,7 @@
       "restarted": "Cowork 已重启",
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
+      "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
       "denied": "你已拒绝",
       "remembered": "你已批准此规则",
       "timeUp": "时间已到",
@@ -360,6 +366,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
       "notStarted": "未启动",
@@ -378,6 +385,10 @@
       "toolOn": "对 {values} 使用 {tool}？"
     },
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
+    "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
+    "codexTabQuestion": "Codex 正在其终端中提问",
+    "earlierAskFirst": "请先答复 {agent} 之前的请求。",
+    "earlierAskFirstUnknown": "请先答复该智能体之前的请求。",
     "reconnecting": "正在重新连接 Cowork…",
     "expiry": {
       "model_told": "超时后，智能体将收到未获答复的通知。",
@@ -712,7 +723,61 @@
     "resumeSkillUnavailableYours": "无法恢复：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后恢复。",
     "resumeSkillUnavailableTeam": "无法恢复：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后恢复。",
     "resumeSkillUnavailableManaged": "无法恢复：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后恢复。",
-    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。"
+    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。",
+    "chatView": {
+      "loading": "正在加载此智能体的聊天…",
+      "loadFailed": "无法加载此智能体的聊天。",
+      "empty": "还没有提示词。你在终端中输入的内容会显示在这里。",
+      "trustQuestion": "如果 Claude Code 询问是否信任此文件夹，该问题会显示在终端中。",
+      "reconnecting": "正在重新连接… 聊天截至 {time}",
+      "degraded": {
+        "agentView": "聊天视图不可用：正通过 Claude Code 的智能体视图查看",
+        "telemetry": "聊天视图不可用：正通过遥测查看"
+      },
+      "lines": {
+        "wrapUp": "“停止”已让 {agent} 写下它的笔记",
+        "unseenPrompt": "Cowork 看到了这一轮，但没有看到它的提示词",
+        "mail": "一封邮件开启了这一轮",
+        "peerMessage": "另一个智能体的消息开启了这一轮",
+        "taskNotification": "一条任务通知开启了这一轮",
+        "resume": "恢复会话开启了这一轮"
+      },
+      "tray": "来自资料库托盘",
+      "subagent": "子智能体",
+      "searchIn": "{path} 中的 {pattern}",
+      "terminalReply": "回复显示在终端中",
+      "compacted": "上下文已压缩",
+      "newConversation": "新对话",
+      "outline": {
+        "title": "提示词"
+      },
+      "reply": "{agent} 的回复",
+      "notes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中：在终端中按 Ctrl+O。",
+        "inputCut": "显示此输入的开头。其余内容在终端中：在终端中按 Ctrl+O。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "codexNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",
+        "inputCut": "显示此输入的开头。其余内容在终端中。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中。"
+      },
+      "composer": {
+        "placeholder": "给 {agent} 发消息",
+        "nextResume": "{agent} 会在下次恢复时采用这些设置。",
+        "picksFailed": "无法保存 {agent} 的选择。请重试。",
+        "picksLocked": "Cowork 无法更改 {agent} 的模型或推理强度。",
+        "picksHeld": "{agent} 运行期间，模型和推理强度保持不变。",
+        "picksEffortRequired": "请选择推理强度以使用 Ultracode。",
+        "picksNotFound": "无法保存 {agent} 的选择：Cowork 在此账户中找不到这个代理。",
+        "picksRefused": "无法保存 {agent} 的选择：Claude Code 不支持此模型或推理强度。",
+        "draftUnread": "无法加载你给 {agent} 的未发送文本。重启后，Cowork 不会保留你在这里输入的内容。"
+      }
+    }
   },
   "quitDialog": {
     "title": "退出 Cowork？",
@@ -1469,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
-    "costPending": "当 Cowork 能够记录每个请求的模型和费用时，即可使用 Claude · MindsHub。",
+    "costPending": "上次尝试时，Cowork 无法记录每个请求的模型和费用。重试时将使用所选的付款账户。",
     "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
     "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
     "ownSignIn": "使用自己的账号登录"

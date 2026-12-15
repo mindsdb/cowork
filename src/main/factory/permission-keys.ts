@@ -326,6 +326,21 @@ export function claudeConfigLocations(env: Readonly<Record<string, string | unde
   return { home, configDir, globalConfigFile, pluginsDir };
 }
 
+/* `env` with CLAUDE_CONFIG_DIR set so that Claude Code uses `configDir` as
+   its config folder, as claudeConfigLocations() reads it. An environment
+   that already gives `configDir` comes back as it is. The default folder,
+   ~/.claude under the environment's home, takes no CLAUDE_CONFIG_DIR: naming
+   it there moves Claude Code's global config from ~/.claude.json to
+   ~/.claude/.claude.json, which holds none of the user's sign-in, onboarding
+   or trusted folders. */
+export function withClaudeConfigDir(env: Readonly<Record<string, string>>, configDir: string, homeDir: string): Readonly<Record<string, string>> {
+  if (claudeConfigLocations(env, homeDir).configDir === configDir) return env;
+  const moved: Record<string, string> = { ...env };
+  delete moved.CLAUDE_CONFIG_DIR;
+  if (configDir !== join(envHome(env, homeDir), '.claude')) moved.CLAUDE_CONFIG_DIR = configDir;
+  return moved;
+}
+
 /* The user's settings file in their config folder. */
 export function userSettingsFile(configDir: string): string {
   return join(configDir, 'settings.json');

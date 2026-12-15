@@ -117,7 +117,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         {coordinator && <BaseTabs.Panel value="messages" className="factory-coordinator-page__panel factory-mail-panel">
           <AgentMessages key={JSON.stringify([chat.storeKey, projectId, inbox.load.snapshot?.epoch, coordinator.session_id])}
             sessionId={coordinator.session_id} name={coordinator.name} agent={coordinator}
-            active={active && section === 'messages'} chatIsTerminal={false} openConversation={() => setPicked('chat')} />
+            active={active && section === 'messages'} openConversation={() => setPicked('chat')} />
         </BaseTabs.Panel>}
       </BaseTabs.Root>
     </div>

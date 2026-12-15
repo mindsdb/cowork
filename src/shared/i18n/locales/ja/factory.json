@@ -399,6 +399,11 @@
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了"
     },
+    "draftPr": {
+      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "mergesAfter": "{prs} の後にマージされます",
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
@@ -411,6 +416,7 @@
       "restarted": "Coworkが再起動しました",
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
+      "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
       "remembered": "あなたがルールを承認しました",
       "timeUp": "時間切れ",
@@ -425,6 +431,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
       "notStarted": "未開始",
@@ -443,6 +450,10 @@
       "toolOn": "{values} に {tool} を使用しますか？"
     },
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
+    "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
+    "codexTabQuestion": "Codex が自身のターミナルで質問しています",
+    "earlierAskFirst": "先に{agent}の以前のリクエストに回答してください。",
+    "earlierAskFirstUnknown": "先にエージェントの以前のリクエストに回答してください。",
     "reconnecting": "Coworkに再接続しています…",
     "expiry": {
       "model_told": "時間切れになると、回答がなかったことがエージェントに通知されます。",
@@ -777,7 +788,61 @@
     "resumeSkillUnavailableYours": "再開できませんでした: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再開してください。",
     "resumeSkillUnavailableTeam": "再開できませんでした: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再開してください。",
     "resumeSkillUnavailableManaged": "再開できませんでした: 所属組織の管理スキル「{skill}」が8 MBを超えているか読み取れない、または管理スキルのフォルダーを読み取れません。管理者に修正を依頼するか、スキルライブラリでそのスキルを自分だけオフにしてから、再開してください。",
-    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。"
+    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。",
+    "chatView": {
+      "loading": "このエージェントのチャットを読み込み中…",
+      "loadFailed": "このエージェントのチャットを読み込めませんでした。",
+      "empty": "まだプロンプトはありません。ターミナルに入力した内容がここに表示されます。",
+      "trustQuestion": "Claude Codeがこのフォルダーを信頼するかどうかを尋ねる場合、その質問はターミナルに表示されます。",
+      "reconnecting": "再接続中… {time}時点のチャット",
+      "degraded": {
+        "agentView": "チャットビューは利用不可: Claude Codeのエージェントビューから監視しています",
+        "telemetry": "チャットビューは利用不可: テレメトリから監視しています"
+      },
+      "lines": {
+        "wrapUp": "停止により{agent}にメモの作成を依頼しました",
+        "unseenPrompt": "Coworkがプロンプトなしで検知したターン",
+        "mail": "メールがこのターンを開始しました",
+        "peerMessage": "別のエージェントのメッセージがこのターンを開始しました",
+        "taskNotification": "タスク通知がこのターンを開始しました",
+        "resume": "セッションの再開がこのターンを開始しました"
+      },
+      "tray": "ライブラリのトレイから",
+      "subagent": "サブエージェント",
+      "searchIn": "{path} 内の {pattern}",
+      "terminalReply": "返答はターミナルに表示されます",
+      "compacted": "コンテキストを圧縮しました",
+      "newConversation": "新しい会話",
+      "outline": {
+        "title": "プロンプト"
+      },
+      "reply": "{agent}の返答",
+      "notes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "answerLength": "Coworkは回答の長さだけを保存しています。回答はターミナルにあります。",
+        "commandNotStored": "Coworkはこのコマンドとその出力を保存していません。どちらもターミナルにあります。"
+      },
+      "codexNotes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。"
+      },
+      "composer": {
+        "placeholder": "{agent}にメッセージ",
+        "nextResume": "{agent}は次回の再開時にこれを適用します。",
+        "picksFailed": "{agent}の選択を保存できませんでした。もう一度お試しください。",
+        "picksLocked": "Coworkは{agent}のモデルと推論の強度を変更できません。",
+        "picksHeld": "{agent}の実行中は、モデルと推論の強度は変わりません。",
+        "picksEffortRequired": "Ultracodeを使うには推論の強度を選んでください。",
+        "picksNotFound": "{agent}の選択を保存できませんでした。Coworkはこのアカウントでこのエージェントを見つけられません。",
+        "picksRefused": "{agent}の選択を保存できませんでした。Claude Codeはこのモデルまたは推論の強度に対応していません。",
+        "draftUnread": "{agent}への未送信のテキストを読み込めませんでした。ここに入力した内容は、再起動後には保持されません。"
+      }
+    }
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -1469,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
-    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "costPending": "前回の試行では、Cowork はリクエストごとのモデルと費用を記録できませんでした。再試行には選択した請求先が使われます。",
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"

@@ -1,5 +1,6 @@
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import {
@@ -140,6 +141,15 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
+  };
+}
+
+/* The preload's `factoryChatDrafts` member (preload.ts): a hosted agent's
+   unsent Chat text, which desktop main keeps per session. */
+export function factoryChatDraftsBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryChatDraftsBridge {
+  return {
+    read: (sessionId) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_READ, sessionId),
+    write: (sessionId, text) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_WRITE, sessionId, text),
   };
 }
 

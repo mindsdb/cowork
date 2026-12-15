@@ -9,7 +9,6 @@
     "changesTitle": "丢弃本地更改？",
     "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
-    "stopNowAgent": "立即停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
     "dropAnyway": "仍然放弃",
@@ -81,6 +80,7 @@
     "cannotClose": "无法关闭 {titles}。",
     "cannotDrop": "无法放弃 {titles}。",
     "cannotCloseOrDrop": "无法关闭或放弃 {titles}。",
+    "cannotRemind": "无法为 {titles} 设置稍后提醒。",
     "row": "选择{title}",
     "all": "已选 {selected} 项，共 {total} 项",
     "count": "已选 {count} 项",
@@ -512,6 +512,7 @@
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
@@ -605,5 +606,74 @@
       "set_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又是 {kind} 了。",
       "no_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又没有类型了。"
     }
+  },
+  "newLine": {
+    "label": "新",
+    "ask": {
+      "permission": {
+        "command": "{agent} 请求运行 {target}",
+        "file_write": "{agent} 请求编辑 {target}",
+        "network": "{agent} 请求访问 {target}",
+        "tool": "{agent} 请求使用 {target}"
+      },
+      "question": "{agent} 向你提了一个问题",
+      "plan_review": "{agent} 的计划已准备好",
+      "next_agent": "{agent} 已完成。接下来是 {other_agent}。",
+      "next_agent_final": "{agent} 已完成",
+      "next_agent_ended": "{agent} 已结束，未进行交接",
+      "sign_off": "{agent} 请求你的批准",
+      "reaches_people": "{agent} 请求：{target}",
+      "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR"
+    },
+    "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "waiting": "{agent} 正在等你",
+    "report": {
+      "findings": "新发现：{summary}",
+      "plan": "新计划：{summary}",
+      "answer": "新回答：{summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} 已打开",
+      "merged": "PR #{number} 已合并",
+      "closed": "PR #{number} 已关闭"
+    },
+    "ci": {
+      "failing": "CI 失败：{checks}",
+      "passing_again": "CI 已重新通过"
+    },
+    "part": {
+      "done": "部分 {part} 已完成",
+      "failed": "部分 {part} 失败"
+    },
+    "failed": "{agent} 失败了",
+    "interrupted": "{agent} 被中断了",
+    "resume_needed": "{agent} 可以继续，请打开它的标签页",
+    "mail": {
+      "stopped": "{agent}：{count, plural, other {# 条消息已暂存，等待其继续}}",
+      "loop_stopped": "{agent} 和 {other_agent} 连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止",
+      "permission_class": "{agent}：{count, plural, other {# 条消息已暂存}} · 一条规则阻止了唤醒"
+    },
+    "notes_answered": "{agent} 回复了你的笔记",
+    "reminder_due": "你的提醒时间到了",
+    "unnamed": {
+      "permission": "{agent} 请求权限",
+      "reachesPeople": "{agent} 请求联系其他人",
+      "findings": "新发现",
+      "plan": "新计划",
+      "answer": "新回答",
+      "ciFailing": "CI 失败",
+      "trustPending": "请在智能体的终端中回应信任提示",
+      "loopStopped": "{agent} 和另一个智能体连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止"
+    }
+  },
+  "reminder": {
+    "today": "今天 {time}",
+    "tomorrow": "明天 {time}",
+    "chip": "稍后提醒 · {time}",
+    "clear": "清除提醒",
+    "failed": "无法设置提醒，请重试。",
+    "clearFailed": "无法清除提醒，请重试。",
+    "closed": "无法设置提醒：{count, plural, other {{titles} 已关闭}}。",
+    "outOfRange": "无法设置提醒：请选择从现在起一年内的时间。"
   }
 }

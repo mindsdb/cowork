@@ -334,6 +334,11 @@
       "memory_change": "Memory change",
       "session_close": "End agent"
     },
+    "draftPr": {
+      "question": "Push {head} and open a draft PR on {repo} into {base}?",
+      "mergesAfter": "Merges after {prs}",
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
@@ -346,6 +351,7 @@
       "restarted": "Cowork restarted",
       "expired": "Expired",
       "terminal": "Answer in its terminal",
+      "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
       "remembered": "Rule approved by you",
       "timeUp": "Time is up",
@@ -360,6 +366,7 @@
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
+      "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
       "notStarted": "Not started",
@@ -378,6 +385,10 @@
       "toolOn": "Use {tool} on {values}?"
     },
     "stillAsksInTerminal": "Claude Code still asks in its Terminal.",
+    "codexOutsideSandbox": "Codex may run it outside its sandbox.",
+    "codexTabQuestion": "Codex asks a question in its Terminal",
+    "earlierAskFirst": "Answer {agent}’s earlier ask first.",
+    "earlierAskFirstUnknown": "Answer the agent’s earlier ask first.",
     "reconnecting": "Reconnecting to Cowork…",
     "expiry": {
       "model_told": "When time runs out, the agent is told that no answer came.",
@@ -712,7 +723,61 @@
     "resumeSkillUnavailableYours": "Couldn’t resume: {skill}, a skill in your Skills library, is over 8 MB or can’t be read. Fix it or turn it off in the Skills library, then resume.",
     "resumeSkillUnavailableTeam": "Couldn’t resume: {skill}, a skill from the team skill source {source}, is over 8 MB or can’t be read. Fix it in that source, or take it off this project in Code’s Skills Library, then resume.",
     "resumeSkillUnavailableManaged": "Couldn’t resume: {skill}, one of your organization’s managed skills, is over 8 MB or can’t be read, or the managed skills folder can’t be read. Ask your administrator to fix it, or turn the skill off for yourself in the Skills library, then resume.",
-    "resumeTeamSourcesUnreadable": "Couldn’t resume: Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them, then resume."
+    "resumeTeamSourcesUnreadable": "Couldn’t resume: Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them, then resume.",
+    "chatView": {
+      "loading": "Loading this agent’s chat…",
+      "loadFailed": "Couldn’t load this agent’s chat.",
+      "empty": "No prompts yet. What you type in the Terminal shows here.",
+      "trustQuestion": "If Claude Code asks whether to trust this folder, the question shows in the Terminal.",
+      "reconnecting": "Reconnecting… this chat as of {time}",
+      "degraded": {
+        "agentView": "chat view unavailable: watching from Claude Code’s agent view",
+        "telemetry": "chat view unavailable: watching from telemetry"
+      },
+      "lines": {
+        "wrapUp": "Stop asked {agent} to write its note",
+        "unseenPrompt": "A turn Cowork saw without its prompt",
+        "mail": "Mail opened this turn",
+        "peerMessage": "Another agent’s message opened this turn",
+        "taskNotification": "A task notification opened this turn",
+        "resume": "Resuming the session opened this turn"
+      },
+      "tray": "From the Library tray",
+      "subagent": "subagent",
+      "searchIn": "{pattern} in {path}",
+      "terminalReply": "replies show in the terminal",
+      "compacted": "Context compacted",
+      "newConversation": "New conversation",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "{agent}’s reply",
+      "notes": {
+        "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal: press Ctrl+O there.",
+        "inputCut": "Showing the start of this input. The rest is in the Terminal: press Ctrl+O there.",
+        "promptCut": "Showing the first 8,192 characters of this prompt. The rest is in the Terminal: press Ctrl+O there.",
+        "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal: press Ctrl+O there.",
+        "answerLength": "Cowork keeps only the answer’s length. The answer is in the Terminal.",
+        "commandNotStored": "Cowork didn’t store this command or its output. They’re in the Terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal.",
+        "inputCut": "Showing the start of this input. The rest is in the Terminal.",
+        "promptCut": "Showing the first 8,192 characters of this prompt. The rest is in the Terminal.",
+        "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal."
+      },
+      "composer": {
+        "placeholder": "Message {agent}",
+        "nextResume": "{agent} takes this at its next resume.",
+        "picksFailed": "Couldn’t save {agent}’s picks. Try again.",
+        "picksLocked": "Cowork can’t change {agent}’s model or effort.",
+        "picksHeld": "{agent} keeps its model and effort while it runs.",
+        "picksEffortRequired": "Pick an effort to use Ultracode.",
+        "picksNotFound": "Couldn’t save {agent}’s picks: Cowork can’t find this agent in this account.",
+        "picksRefused": "Couldn’t save {agent}’s picks: Claude Code doesn’t take this model or effort.",
+        "draftUnread": "Couldn’t load your unsent text for {agent}. Cowork won’t keep what you type here after a restart."
+      }
+    }
   },
   "quitDialog": {
     "title": "Quit Cowork?",
@@ -1469,7 +1534,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
-    "costPending": "Claude · MindsHub will be available when Cowork can record the model and cost of each request.",
+    "costPending": "Cowork couldn’t record the model and cost of each request on the previous attempt. Retry uses the selected payer.",
     "nothingRan": "No agent started. No key was put in the terminal.",
     "updateDesktop": "Update the Cowork desktop app to start Claude on MindsHub.",
     "ownSignIn": "Use your own sign-in"

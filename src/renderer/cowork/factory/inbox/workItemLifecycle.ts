@@ -1,18 +1,29 @@
+import type { DraftPr } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
+import { parseDraftPr } from '../asks/types';
 import { MalformedBody, record, text } from '../health/parseHelpers';
 
 import type { LifecycleOperation } from './workItemLifecycleJournal';
 
 export type CloseAction = 'done' | 'drop';
 type ScopedFinding = { work_item_id: string };
-export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | 'now' | null }
+export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | null }
+/* An open ask the close withdraws. Mirrors OpenAsk in cowork-server's
+   cowork/factory/lifecycle_contracts.py. */
+export interface CheckedAsk extends ScopedFinding {
+  ask_id: string;
+  summary: string;
+  /* A draft PR ask's push and PR, from which the close dialog words the
+     ask's question in the window's language; missing on every other ask. */
+  draft_pr?: DraftPr;
+}
 export interface CloseCheck {
   kind: 'transition' | 'cleanup' | 'stale';
   closed: boolean;
   dropped: boolean;
   needs_confirm: boolean;
   results: { id: string; title: string; state: string; updated_at: string }[];
-  open_asks: (ScopedFinding & { ask_id: string; summary: string })[];
+  open_asks: CheckedAsk[];
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
   unpushed_branches: (ScopedFinding & { repo: string; branch: string })[];
@@ -34,6 +45,16 @@ function resultItems(body: Record<string, unknown>) {
   return strings(body.results, ['id', 'title', 'state', 'updated_at']);
 }
 
+function checkedAsks(value: unknown): CheckedAsk[] {
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value.map(entry => {
+    const { work_item_id, ask_id, summary, draft_pr } = record(entry);
+    if (typeof work_item_id !== 'string' || typeof ask_id !== 'string' || typeof summary !== 'string') throw new MalformedBody();
+    const draftPr = parseDraftPr(draft_pr);
+    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }) };
+  });
+}
+
 function checkedAgents(value: unknown): CheckedAgent[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value.map(entry => {
@@ -41,7 +62,7 @@ function checkedAgents(value: unknown): CheckedAgent[] {
     const seq = row.launch_seq;
     if (seq !== null && (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq <= 0)) throw new MalformedBody();
     const capability = row.stop_capability;
-    if (capability !== null && capability !== 'graceful' && capability !== 'now') throw new MalformedBody();
+    if (capability !== null && capability !== 'graceful') throw new MalformedBody();
     return { stop_capability: capability, work_item_id: text(row.work_item_id), session_id: text(row.session_id),
       name: text(row.name), harness: text(row.harness), launch_seq: seq };
   });
@@ -54,7 +75,7 @@ function closeCheck(value: unknown): CloseCheck {
   return {
     kind: body.kind, closed: body.closed, dropped: body.dropped, needs_confirm: body.needs_confirm,
     results: resultItems(body),
-    open_asks: strings(body.open_asks, ['work_item_id', 'ask_id', 'summary']),
+    open_asks: checkedAsks(body.open_asks),
     running_agents: checkedAgents(body.running_agents),
     uncommitted_files: strings(body.uncommitted_files, ['work_item_id', 'repo', 'branch', 'path']),
     unpushed_branches: strings(body.unpushed_branches, ['work_item_id', 'repo', 'branch']),

@@ -1,7 +1,7 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, type AnswerRefusal, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
+  proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type DraftPr, type EnginePermissionMode, type HarnessEffort,
   type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
   type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
@@ -231,6 +231,8 @@ export interface FactoryAsk {
   /** On a card in the snapshot's `recent_change_cards`: the indexes of the
       applied rows whose field still holds the applied value, whose Undo shows. */
   undo_available?: number[];
+  /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
+  draft_pr?: DraftPr | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -368,6 +370,24 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
+/** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
+export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
+
+export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
+  return ask.kind === 'reaches_people' && ask.draft_pr != null;
+}
+
+/** A sidecar answer's draft PR, or null for an ask that carries none. A
+ * draft PR of another shape (readDraftPr) throws MalformedBody, so a
+ * contract drift shows as a load error, never as a card whose Allow once
+ * pushes what it doesn't show. */
+export function parseDraftPr(value: unknown): DraftPr | null {
+  if (value === null || value === undefined) return null;
+  const draft = readDraftPr(value);
+  if (!draft) throw new MalformedBody();
+  return draft;
+}
+
 /** A proposal for Claude Code. */
 export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>;
 
@@ -492,6 +512,10 @@ export function isAgentQuestion(ask: FactoryAsk): boolean {
   return ask.source === 'mcp' && ask.kind === 'question' && ask.expiry_effect === 'no_answer';
 }
 
+/** A Codex tab's Plan mode question, which desktop main's ask notifier reads
+    by the same shared check. */
+export { isCodexTabQuestion } from '../../../../shared/factory-notifications';
+
 /** An approval or question from a Codex · MindsHub agent's own broker. Its
     Chat shows the same ask on the engine's native card. */
 export function isEngineAsk(ask: FactoryAsk): boolean {
@@ -530,7 +554,7 @@ export function isHookQuestion(ask: FactoryAsk): boolean {
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask));
+    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -613,8 +637,15 @@ export interface ChangeAnswer {
   items: ChangeChoice[];
 }
 
+/** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
+ * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
+ * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
+ * refuses send_back and a note on a draft PR ask. */
+export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+  | DraftPrAnswer
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

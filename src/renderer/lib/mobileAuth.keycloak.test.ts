@@ -114,3 +114,33 @@ describe('mobile adapter with keycloak-js', () => {
     expect(authenticate).not.toHaveBeenCalled();
   });
 });
+
+describe('web sign-out with keycloak-js', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('posts the ID token in a form body, never in the URL, and returns to the same page', async () => {
+    const page = 'https://cowork.mindshub.ai/';
+    const client = new Keycloak({ url: KEYCLOAK_URL, realm: 'mindsdb', clientId: 'public-client' });
+    // The web options as-is, minus the login redirect on load.
+    expect(await client.init({ ...keycloakInitOptions(page, null), onLoad: undefined })).toBe(false);
+    const idToken = fakeJwt({ sub: 'user-1' });
+    client.idToken = idToken;
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+
+    await client.logout({ redirectUri: page });
+
+    expect(submit).toHaveBeenCalledTimes(1);
+    const form = submit.mock.contexts[0] as HTMLFormElement;
+    expect(form.method.toUpperCase()).toBe('POST');
+    expect(form.getAttribute('action')).toBe(`${REALM_URL}/protocol/openid-connect/logout`);
+    const fields = Object.fromEntries(new FormData(form));
+    expect(fields).toStrictEqual({
+      id_token_hint: idToken,
+      client_id: 'public-client',
+      post_logout_redirect_uri: page,
+    });
+  });
+});

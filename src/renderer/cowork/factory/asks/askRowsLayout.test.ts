@@ -1,7 +1,10 @@
-// The agent page's and the work item page's open asks show as rows (AskRow).
-// happy-dom does no layout, so lock the source invariants: four rows show
-// and a fifth scrolls, the scrollbar then always shows, a row keeps one line,
-// and the agent's info line keeps one line with ⓘ at its end.
+/* The agent page's and the work item page's open asks show as rows (AskRow).
+   happy-dom does no layout, so lock the source invariants: four rows show
+   and a fifth scrolls, the scrollbar then always shows, a row keeps one line,
+   the agent's info line keeps one line with ⓘ at its end, and a draft PR
+   card above the rows keeps the board's line height, scrolls a long body in
+   its own box and keeps its buttons on the bottom edge of the box that
+   scrolls it. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -71,6 +74,32 @@ describe('the rows of open asks', () => {
     expect(text.get('white-space')).toBe('nowrap');
     expect(text.get('text-overflow')).toBe('ellipsis');
   });
+
+  /* A Codex tab's sandbox line beside the buttons runs up to 67 characters in
+     German. A note with no width of its own grows only into the room the
+     line leaves, up to its own length, so the command the row's Allow once
+     allows keeps its whole width, and the note ends with … when cut. Its
+     indent takes the row's gap before it, which its negative margin gives
+     back, so a note with no room costs the line no pixel either. Measured
+     in headless Chromium with Inter, at 405 to 1100 px in English, German
+     and pt-BR, a row cuts its line no more with the note than without it. */
+  it("gives way before the row's line with a note beside its buttons, ending with … when cut", () => {
+    const note = declarations(asks, '.factory-ask-row__note');
+    expect(note.get('flex')).toBe('999 1 0');
+    expect(note.get('min-width')).toBe('0');
+    expect(note.get('max-width')).toBe('max-content');
+    const gap = declarations(asks, '.factory-ask-row').get('gap');
+    expect(gap).toBe('10px');
+    expect(note.get('margin-inline-start')).toBe('-' + gap);
+    expect(note.get('text-indent')).toBe(gap);
+    expect(note.get('overflow')).toBe('hidden');
+    expect(note.get('white-space')).toBe('nowrap');
+    expect(note.get('text-overflow')).toBe('ellipsis');
+    /* The size and color of the row's state note, which it shows in place of. */
+    const state = declarations(asks, '.factory-ask-row__off, .factory-ask-row__state');
+    expect(note.get('font-size')).toBe(state.get('font-size'));
+    expect(note.get('color')).toBe(declarations(asks, '.factory-ask-row__state').get('color'));
+  });
 });
 
 describe("the agent's info line", () => {
@@ -83,5 +112,51 @@ describe("the agent's info line", () => {
     expect(text.get('overflow')).toBe('hidden');
     expect(text.get('text-overflow')).toBe('ellipsis');
     expect(declarations(agentPage, '.factory-agent__about').get('flex')).toBe('none');
+  });
+});
+
+describe('a draft PR card above the rows', () => {
+  it("draws its text and its question at the board's line height", () => {
+    expect(asks).toContain('.factory-ask--draft-pr,\n.factory-ask--draft-pr .code-decision-tray__question {');
+    expect(declarations(asks, '.factory-ask--draft-pr .code-decision-tray__question').get('line-height')).toBe('1.5');
+  });
+
+  /* Deny and Allow once sit centered beside the text, so a body with no
+     height of its own would push them out of view. */
+  it('scrolls a long body in its own box, with its own line breaks', () => {
+    const body = declarations(asks, '.factory-ask__pr-body');
+    expect(body.get('max-height')).toBe('18rem');
+    expect(body.get('overflow-y')).toBe('auto');
+    expect(body.get('overscroll-behavior')).toBe('contain');
+    expect(body.get('white-space')).toBe('pre-wrap');
+    /* Every Factory card's tray zeroes its paragraphs' margins, so the gap's rule must be more specific. */
+    expect(declarations(asks, '.factory-ask .code-decision-tray p').get('margin')).toBe('0');
+    expect(declarations(asks, '.factory-ask--draft-pr .factory-ask__pr-body > p + p').get('margin-top')).toBe('10px');
+  });
+
+  /* A narrow card wraps Deny and Allow once under the whole text, which can
+     put them below the agent tab's cards box. Neither the card nor its tray
+     may scroll, so the buttons stick to the edge of the box that does. */
+  it('keeps Deny and Allow once on the bottom edge of the box that scrolls the card', () => {
+    expect(declarations(asks, '.factory-ask--draft-pr').get('overflow')).toBe('clip');
+    const tray = declarations(asks, '.factory-ask--draft-pr > .code-decision-tray');
+    expect(tray.get('max-height')).toBe('none');
+    expect(tray.get('overflow')).toBe('visible');
+    const sticky = '.factory-ask--draft-pr .code-decision-tray__actions:last-child';
+    const actions = declarations(asks, sticky);
+    expect(actions.get('position')).toBe('sticky');
+    expect(actions.get('bottom')).toBe('0');
+    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface-0))');
+    /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
+    expect(actions.get('flex-grow')).toBe('1');
+    expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');
+    /* It has the specificity of every Factory card's static rule, so it wins only by coming after it. */
+    const everyCard = '.factory-ask .code-decision-tray__actions:last-child';
+    expect(declarations(asks, everyCard).get('position')).toBe('static');
+    expect(asks.indexOf(`\n${sticky} {`)).toBeGreaterThan(asks.indexOf(`\n${everyCard} {`));
+  });
+
+  it('draws the title a step above the body in the light theme', () => {
+    expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask__pr-title').get('color')).toBe('var(--ink)');
   });
 });

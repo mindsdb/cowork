@@ -1,9 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TraySendRow, TraySendState } from '../../../../shared/factory-contract';
 import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { ListGroup } from '../../components/collection';
 import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import type { FactoryAsk } from '../asks/types';
@@ -23,7 +24,7 @@ const cost: SessionCost = {
 function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
   return <ListGroup aria-label="Agents">
     <AgentRow agent={row} workItemTitle="Fix the flaky login test" cost={undefined} showCost={false} asks={0} now={NOW} models={undefined}
-      onEnd={vi.fn()} onDeleteRecords={vi.fn()} {...props} />
+      artifacts={[]} onEnd={vi.fn()} onDeleteRecords={vi.fn()} onOpenPage={vi.fn()} onOpenArtifact={vi.fn()} {...props} />
   </ListGroup>;
 }
 
@@ -426,12 +427,13 @@ describe("an Agents row's Stop now and Force stop", () => {
     expect(stop).toHaveBeenLastCalledWith('w1', false, false);
   });
 
-  /* An Anton agent can't write its note yet, so its menu offers no Stop. */
-  it('offers an Anton agent Open, Stop now, End agent and a disabled Delete records… while it works, waits on the user or idles, and Stop now stops it', async () => {
+  /* The sidecar delivers an Anton agent's wrap-up to its chat, so its menu
+     offers Stop as every other agent's does. */
+  it('offers an Anton agent Open, Stop, Stop now, End agent and a disabled Delete records… while it works, waits on the user or idles, and Stop now stops it', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     for (const [group, state] of [['working', 'working'], ['needs_you', 'needs_you'], ['idle', 'idle']] as const) {
       const view = render(rowOf({ ...answer, group, state, line_code: state }));
-      expect(await menuItems('Answer'), state).toEqual(['Open', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
+      expect(await menuItems('Answer'), state).toEqual(['Open', 'Stop', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
       expect(screen.getByRole('menuitem', { name: 'Delete records… (once it stops)' }), state).toHaveAttribute('aria-disabled', 'true');
       await userEvent.click(screen.getByRole('menuitem', { name: 'Stop now' }));
       expect(stop).toHaveBeenLastCalledWith('a1', false, false);
@@ -576,6 +578,16 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
   });
 
+  it('asks a working Anton agent to write its note and stop, as any other agent', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    render(rowOf({ ...answer, group: 'working', state: 'working', line_code: 'working' }));
+    const menu = await openMenu('Answer');
+    expect(within(menu).getByRole('menuitem', { name: 'Stop' })).toHaveAccessibleDescription(STOP_HINT);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }));
+    expect(stop).toHaveBeenCalledExactlyOnceWith('a1');
+    expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
+  });
+
   it('says a Stop desktop main refused, or could not send, failed', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('IPC unavailable'));
     render(rowOf({ ...build, group: 'idle', state: 'idle', line_code: 'idle' }));
@@ -628,6 +640,101 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(within(row).getByText(text)).toBeVisible();
     await userEvent.click(within(row).getByRole('button', { name: 'Stop now' }));
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
+  });
+});
+
+describe("an Anton row's page and artifacts", () => {
+  const PROGRESS_INK = 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]';
+  const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+  const working = { ...answer, group: 'working' as const, state: 'working' as const, line_code: 'working' as const, latest_page: page };
+  const row = () => document.querySelector<HTMLElement>('[data-session-id="a1"]')!;
+  const card = (n: number, title: string): ArtifactViewerArtifact => ({
+    id: n.toString(16).padStart(32, '0'), path: `/general/.anton/artifacts/${n}/index.html`, title, type: 'html-app',
+    originConversationId: 'a1',
+  });
+
+  it.each([
+    ['working', working],
+    ['idle', { ...working, group: 'idle' as const, state: 'idle' as const, line_code: 'idle' as const }],
+  ])('reads "Wrote a page: <title> · Open" on its second line while it is %s, and Open shows the page', async (_state, anton) => {
+    const onOpenPage = vi.fn();
+    const onOpenAgent = vi.fn();
+    render(rowOf(anton, { onOpenPage, onOpenAgent }));
+    const open = within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' });
+    const line = open.closest<HTMLElement>('.factory-agents__line')!;
+    expect(line).toHaveTextContent(/^Wrote a page: Retry limits in our other jobs · Open$/);
+    expect(line).toHaveClass(PROGRESS_INK);
+    expect(line.closest('.factory-row__detail')).not.toBeNull();
+    await userEvent.click(open);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
+    /* Open is the row's own control, so the press opens no agent page. */
+    expect(onOpenAgent).not.toHaveBeenCalled();
+  });
+
+  it('shows the page in the other pane with Cmd or Ctrl held, as a finding does', () => {
+    const onOpenPage = vi.fn();
+    render(rowOf(working, { onOpenPage }));
+    fireEvent.click(within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' }), { metaKey: true });
+    fireEvent.click(within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' }), { ctrlKey: true });
+    expect(onOpenPage.mock.calls.map(([, otherPane]) => otherPane)).toEqual([true, true]);
+  });
+
+  it('keeps its one line while its session wrote no page', () => {
+    render(rowOf({ ...working, latest_page: null }));
+    expect(row()).not.toHaveTextContent('Wrote a page');
+    expect(row().querySelector('.factory-row__detail')).toBeNull();
+  });
+
+  it.each([
+    ['needs you', { group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, null],
+    ['starting', { group: 'working', state: 'starting', line_code: 'starting' }, 'Starting…'],
+    ['stopping', { group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }, 'Stopping… writing its note'],
+    ['stopped', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' }, 'Stopped, no note'],
+    ['interrupted', { group: 'stopped', state: 'interrupted', line_code: 'interrupted' },
+      'Interrupted when Cowork closed, in the middle of a step'],
+    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, 'Failed'],
+    ['ended', { group: 'ended', state: 'done', line_code: 'chat_deleted' }, 'Its chat was deleted'],
+  ] as const)('keeps its own line, not the page, while it is %s', (_name, fields, text) => {
+    render(rowOf({ ...working, ...fields }));
+    expect(row()).not.toHaveTextContent('Wrote a page');
+    /* With no artifact of its chat, it names none. */
+    expect(row()).not.toHaveTextContent('Artifacts:');
+    expect(within(row()).queryByRole('button', { name: 'Open Retry limits in our other jobs' })).toBeNull();
+    if (text) expect(within(row()).getByText(text)).toBeVisible();
+    else expect(row().querySelector('.factory-row__detail')).toBeNull();
+  });
+
+  it("names no page on another harness's row", () => {
+    render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working', latest_page: page }));
+    expect(document.querySelector('[data-session-id="n1"]')).not.toHaveTextContent('Wrote a page');
+  });
+
+  it('links each artifact its chat made on a line of its own, under the page, and a link opens that artifact', async () => {
+    const onOpenArtifact = vi.fn();
+    const onOpenAgent = vi.fn();
+    const dashboard = card(1, 'Sync dashboard');
+    render(rowOf(working, { artifacts: [dashboard, card(2, 'Retry report')], onOpenArtifact, onOpenAgent }));
+    const link = within(row()).getByRole('button', { name: 'Sync dashboard' });
+    const line = link.closest<HTMLElement>('.factory-agents__line')!;
+    expect(line).toHaveTextContent(/^Artifacts: Sync dashboard · Retry report$/);
+    expect(line).toHaveClass('text-ink-2');
+    const pageLine = within(row()).getByRole('button', { name: 'Open Retry limits in our other jobs' }).closest('.factory-agents__line')!;
+    expect(pageLine).not.toBe(line);
+    expect(pageLine.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(link);
+    expect(onOpenArtifact).toHaveBeenCalledExactlyOnceWith(dashboard);
+    expect(onOpenAgent).not.toHaveBeenCalled();
+  });
+
+  it('grows a second line for its artifacts alone, and keeps its menu button when the line comes', () => {
+    const view = render(rowOf({ ...working, latest_page: null }));
+    const menu = screen.getByRole('button', { name: 'More for Answer' });
+    menu.focus();
+    expect(row().querySelector('.factory-row__detail')).toBeNull();
+    view.rerender(rowOf({ ...working, latest_page: null }, { artifacts: [card(1, 'Sync dashboard')] }));
+    expect(row().querySelector('.factory-row__detail')).toHaveTextContent(/^Artifacts: Sync dashboard$/);
+    expect(screen.getByRole('button', { name: 'More for Answer' })).toBe(menu);
+    expect(menu).toHaveFocus();
   });
 });
 
@@ -875,6 +982,14 @@ describe('an Agents row while the agent reads a tray send', () => {
   it('follows the send alone, never the writer’s own state', () => {
     render(withSends([traySend('s1', 'read', { read_at: minutesAgo(12) })], idle));
     expect(screen.getByText('Working on your notes, from the tray · 12 min')).toBeVisible();
+  });
+
+  it('takes the place of the page an Anton agent wrote last', () => {
+    const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+    const anton: InboxAgent = { ...answer, group: 'working', state: 'working', line_code: 'working', latest_page: page };
+    render(withSends([traySend('s1', 'read', { session_id: 'a1', read_at: minutesAgo(4) })], anton));
+    expect(screen.getByText('Working on your notes, from the tray · 4 min')).toBeVisible();
+    expect(screen.queryByText(/Wrote a page/)).toBeNull();
   });
 
   it('keeps a stop under way, with Stop now, over the tray line', () => {

@@ -48,7 +48,9 @@ import {
 } from './codex-config';
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
-import { autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
+import {
+  autoModeDisabled, claudeConfigLocations, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir, type ClaudePermissionKeys,
+} from './permission-keys';
 import {
   buildMcpConfig,
   buildPluginManifest,
@@ -328,7 +330,7 @@ export interface FactoryLauncherDeps {
   readonly releaseWorktrees: (sessionId: string, launchSeq?: number) => Promise<ReleaseResult>;
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
-  readonly telemetryChoice: (env: Readonly<Record<string, string>>) => Promise<TelemetryChoice>;
+  readonly telemetryChoice: (env: Readonly<Record<string, string>>, hostedProjectId?: string) => Promise<TelemetryChoice>;
   readonly writeFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderWrite>;
   /* Rewrites a relaunched agent's existing folder in place, or makes it
      when it is missing (rewriteSessionFolder in session-files.ts). */
@@ -356,7 +358,7 @@ export interface FactoryLauncherDeps {
   readonly inferenceIdentityReady?: () => boolean;
   readonly prepareHostedClaude?: (request: {
     sessionId: string; projectId: string; cwd: string; env: Readonly<Record<string, string>>;
-  }) => Promise<{ lease: TerminalToken; env: Readonly<Record<string, string>> }>;
+  }) => Promise<{ lease: TerminalToken; env: Readonly<Record<string, string>>; telemetryChoice: TelemetryChoice }>;
   readonly importHostedTranscript?: (input: {
     projectId: string; cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
   }) => Promise<void>;
@@ -376,11 +378,14 @@ export interface FactoryLauncherDeps {
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
   /* Called when the session's current tab ended outside a quit or a stop
-     that keeps its row, with `resumable` as ended() computes it, and when
-     End agent ended the agent, with false, once the sidecar recorded the
-     end. The send queue (send-queue.ts) keeps a resumable agent's items and
-     drains the others. A call may repeat for one end. */
-  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
+     that keeps its row, with `resumable` as ended() computes it and
+     `comesBack` as comesBack() reads the tab, and when End agent ended the
+     agent, with both false, once the sidecar recorded the end. The send
+     queue (send-queue.ts) keeps a resumable agent's items and drains the
+     others. The Chat's unsent text (chat-drafts.ts) stays while the agent
+     comes back, as a trust step's Start again brings it back, and goes
+     otherwise. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean, comesBack: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -475,6 +480,10 @@ export interface FactoryLauncher {
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
   agents(): HostedAgentInfo[];
+  /* Whether the current scope's tab of the session exited and its agent
+     doesn't come back (comesBack): no restore, Resume or trust step's Start
+     again waits for it. False while this run holds no such tab. */
+  endedForGood(sessionId: string): boolean;
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Ends the agent for good after the user's confirm: the sidecar records the
      end first, then a hosted agent's process stops and its worktrees go.
@@ -547,6 +556,8 @@ export interface FactoryLauncher {
 }
 
 export interface RelaunchOptions {
+  /** Project profile of a previous Claude · MindsHub launch. */
+  readonly hostedProjectId?: string;
   /* An explicit note confirmation authorizes only its observed launch, while
      the window still owns the connection it confirmed with. */
   readonly confirmationCurrent?: () => boolean;
@@ -600,6 +611,7 @@ const HOLDER_BUSY: WorktreeCallRefused = { kind: 'refused', status: 409, error: 
 
 interface HostedTab {
   readonly scope: string;
+  readonly hostedProjectId?: string;
   /* null for a relaunch, which no ask started. */
   readonly askId: string | null;
   frozen?: boolean;
@@ -762,7 +774,7 @@ interface Registration {
   readonly launchSeq: number;
   hashes: TokenHashes;
   inference?: TerminalToken;
-  hosted?: boolean;
+  hostedProjectId?: string;
   generation: string | null;
   sending?: Promise<boolean>;
 }
@@ -929,7 +941,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      with the store each belongs to. Memory only: the folder never goes to
      disk or a log. */
   const extraFolderNotices = new Map<string, { readonly scope: string; readonly folder: string }>();
-  const mindsHubNotices = new Map<string, MindsHubNotice & { scope: string; intent: RelaunchIntent }>();
+  const mindsHubNotices = new Map<string, MindsHubNotice & { scope: string; intent: RelaunchIntent; hostedProjectId?: string }>();
   let inferenceEpoch = 0;
   let awaitingCredentialHandoff = false;
   let stopping = false;
@@ -991,18 +1003,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function hostedEnvironment(
-    r: Registration, projectId: string | null | undefined, cwd: string, env: Readonly<Record<string, string>>, epoch: number,
+    r: Registration, projectId: string | null | undefined, cwd: string, env: Readonly<Record<string, string>>, epoch: number, telemetry: TelemetryChoice,
   ): Promise<Readonly<Record<string, string>>> {
     if (epoch !== inferenceEpoch || !projectId || !deps.prepareHostedClaude) throw new MindsHubLaunchError('MindsHub access is unavailable.');
     if (awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false) throw new MindsHubLaunchError('MindsHub is not connected.');
     try {
-      const { lease, env: hostedEnv } = await deps.prepareHostedClaude({ sessionId: r.sessionId, projectId, cwd, env });
+      const { lease, env: hostedEnv, telemetryChoice } = await deps.prepareHostedClaude({ sessionId: r.sessionId, projectId, cwd, env });
       if (epoch !== inferenceEpoch || awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false
           || deps.currentScope() !== r.scope || registrations.get(r.sessionId) !== r) {
         await lease.revoke();
         throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
       }
-      r.hosted = true;
+      // A changed profile must not send Cowork's token to another collector
+      // or leave the launch receipt claiming a different telemetry route.
+      if ((deps.sidecarPort() === null ? 'user_exporter' : telemetryChoice) !== telemetry) {
+        await lease.revoke();
+        throw new MindsHubLaunchError('The telemetry settings changed during launch. Retry to use the current settings.');
+      }
+      r.hostedProjectId = projectId;
       r.inference = lease;
       if (r.sending) await r.sending;
       if (epoch !== inferenceEpoch || r.inference !== lease) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
@@ -1383,7 +1401,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
-    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable, comesBack(tab));
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -1401,6 +1419,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !quitting && !resumable && !tab.keptForStartAgain)),
       persist(tab),
     ]).then(() => {});
+  }
+
+  /* Whether an exited tab's agent comes back: a tab that stopped for a quit,
+     a stop that keeps its row or a relaunch comes back with the next start,
+     one whose process exited alone offers Resume, and a trust step that
+     exited alone offers Start again. */
+  function comesBack(tab: HostedTab): boolean {
+    return tab.exit?.quitting === true || tab.info.resumable === true || tab.keptForStartAgain === true;
   }
 
   function trackStop(sessionId: string, stop: Promise<void>): Promise<void> {
@@ -1437,8 +1463,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (releaseAfter) await release(tab.info.sessionId, tab.scope, tab.launchSeq);
   }
 
-  async function launchTelemetry(env: Readonly<Record<string, string>>): Promise<TelemetryChoice> {
-    const read = await deps.telemetryChoice(env);
+  async function launchTelemetry(env: Readonly<Record<string, string>>, hostedProjectId?: string): Promise<TelemetryChoice> {
+    const read = await deps.telemetryChoice(env, hostedProjectId);
     return read === 'cowork' && deps.sidecarPort() !== null ? 'cowork' : 'user_exporter';
   }
 
@@ -1686,7 +1712,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         (telemetry.choice === 'cowork' && telemetry.sidecarPort !== deps.sidecarPort())) {
       throw new LaunchStepFailed('tokens_failed');
     }
-    if (registration.hosted && !registration.inference) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+    if (registration.hostedProjectId && !registration.inference) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
     const host = deps.forkPtyHost();
     spawn.forked(host);
     const buffer = new TerminalBuffer();
@@ -1715,18 +1741,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     host.start({ cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env, cols: INITIAL_COLS, rows: INITIAL_ROWS });
     const pid = await started;
     /* A saved key may change between fork and the child's started receipt. */
-    if (registration.hosted && !registration.inference) {
+    if (registration.hostedProjectId && !registration.inference) {
       throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
     }
     const spawnedAt = Date.now();
     // Use the environment passed to this PTY, including MindsHub's profile override on both launch and resume.
     const claudeConfigDir = spawn.info.harness === 'codex_tab' ? null : claudeConfigLocations(spawn.env, homedir()).configDir;
     const processEnv = { ...spawn.env };
-    if (registration.hosted) delete processEnv.ANTHROPIC_AUTH_TOKEN;
+    if (registration.hostedProjectId) delete processEnv.ANTHROPIC_AUTH_TOKEN;
     const tab: HostedTab = {
       scope, askId: spawn.askId, openedSeq: spawn.openedSeq, info: { ...spawn.info, running: true, exitCode: null }, host, buffer,
       cliExited, launchSeq: spawn.launchSeq, rowState: 'pending', launchEnded: false, visible: spawn.visible,
-      savedVisible: spawn.visible, exit: null, exitSaved: false,
+      savedVisible: spawn.visible, exit: null, exitSaved: false, hostedProjectId: registration.hostedProjectId,
       row: { ...spawn.row, pid, ...(claudeConfigDir && sidecarTakesConfigDir(claudeConfigDir) && { claude_config_dir: claudeConfigDir }) },
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
@@ -2059,7 +2085,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return launchResult(spawned.tab);
         }
         const tabEnv = answer.launch_mode === 'mindshub'
-          ? await hostedEnvironment(registration, answer.project_id, working.path, agentEnv, epoch) : agentEnv;
+          ? await hostedEnvironment(registration, answer.project_id, working.path, agentEnv, epoch, telemetryChoice) : agentEnv;
         const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
         const permissionKeysRequest: PermissionKeysRequest = {
           workingFolder: working.path,
@@ -2288,7 +2314,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       codex = start.start;
     }
-    const telemetry = codex ? codex.telemetry : await launchTelemetry(env);
+    const telemetry = codex ? codex.telemetry : await launchTelemetry(env, options.hostedProjectId);
     if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
     if (branch) {
       const refused = await prepareBranch(branch);
@@ -2350,7 +2376,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     endedSessions.add(sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
-    deps.agentEnded?.(sessionId, false);
+    deps.agentEnded?.(sessionId, false, false);
     extraFolderNotices.delete(sessionId);
     mindsHubNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
@@ -2376,7 +2402,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          out, so they go. The release names no launch: a relaunch whose
          answer was lost may have written a newer one than this run knows,
          and the sidecar resolves the launch the end closed. */
-      if (tab.exit?.quitting || tab.info.resumable || tab.keptForStartAgain) {
+      if (comesBack(tab)) {
         tab.keptForStartAgain = false;
         clearResume(tab);
         await release(sessionId, tab.scope);
@@ -2545,7 +2571,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        asks for a Resume, which the sidecar answers for a trust step with the
        trust step again, so the go's start line stays owed. */
     const intent = options.intent === 'start_again' && codexRead !== undefined && codexRead.hooks !== 'trusted' ? 'resume' : options.intent;
-    const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env);
+    const hostedProjectId = options.launchMode === 'own_login' ? undefined : options.hostedProjectId ?? currentTab(sessionId)?.hostedProjectId;
+    const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env, hostedProjectId);
     if (!active()) return refused('unavailable');
     const ask = (seq: number) => deps.client.relaunch(sessionId, {
       intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
@@ -2579,7 +2606,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!relaunched.ok) {
       if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {
         const reason = relaunched.no.code;
-        mindsHubNotices.set(sessionId, { sessionId, scope, launchSeq: seq, launchMode: 'mindshub', intent, reason });
+        mindsHubNotices.set(sessionId, { sessionId, scope, launchSeq: seq, launchMode: 'mindshub', intent, reason, hostedProjectId });
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: reason };
       }
@@ -2689,11 +2716,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.exit) return no('exited');
         return { ok: true };
       }
-      const personalEnv = answer.launch_mode === 'own_login' && answer.claude_config_dir
-        ? { ...withPorts.env, CLAUDE_CONFIG_DIR: answer.claude_config_dir } : withPorts.env;
+      /* An own-login resume runs in the Claude profile its launch recorded,
+         which holds its conversation and which the sidecar reads its mail
+         wake receipts from (feedback_origin in cowork-server's
+         cowork/factory/claude_hook_adapter.py). The settings reads and the
+         sideload take the same profile. */
+      const profile = answer.launch_mode === 'own_login' ? answer.claude_config_dir : undefined;
+      const profileEnv = profile ? withClaudeConfigDir(env, profile, homedir()) : env;
       const tabEnv = answer.launch_mode === 'mindshub'
-        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch) : personalEnv;
-      const settingsEnv = tabEnv.CLAUDE_CONFIG_DIR ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : env;
+        ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice)
+        : profile ? withClaudeConfigDir(withPorts.env, profile, homedir()) : withPorts.env;
+      const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : profileEnv;
       // Only the first personal process after an explicit switch receives the source project.
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
@@ -2703,7 +2736,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
-        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, profileEnv);
       assertActive();
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools,
@@ -2773,7 +2806,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
       if (end !== 'ended' && error instanceof MindsHubLaunchError) {
         mindsHubNotices.set(sessionId, {
-          scope, sessionId, launchSeq: answer.launch_seq, intent,
+          scope, sessionId, launchSeq: answer.launch_seq, intent, hostedProjectId: answer.harness === 'claude_code' ? answer.project_id : undefined,
           launchMode: answer.harness === 'claude_code' && answer.launch_mode === 'own_login' ? 'own_login' : 'mindshub', reason: error.message,
         });
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
@@ -2922,6 +2955,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       catch (error) { return error instanceof WorktreeBusy ? HOLDER_BUSY : WORKTREE_UNREACHABLE; }
     },
     agents() { return [...tabs.values()].filter((tab) => tab.rowState === 'confirmed' && tab.scope === deps.currentScope()).map((tab) => tab.info); },
+    endedForGood(sessionId) {
+      const tab = currentTab(sessionId);
+      return tab !== undefined && !tab.info.running && !comesBack(tab);
+    },
     page(sessionId, after) { return currentTab(sessionId)?.buffer.page(after) ?? null; },
     forgetExitedTerminals(sessionId) {
       const scope = deps.currentScope();
@@ -3135,7 +3172,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await ended(tab, null, 'relaunch');
         if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
       }
-      return relaunch(sessionId, { intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode });
+      return relaunch(sessionId, {
+        intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode,
+        hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
+      });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {
       awaitingCredentialHandoff = beforeCredentialHandoff;
@@ -3194,7 +3234,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         || newestSeq(sessionId, tab.launchSeq) !== newestSeq(sessionId, launch.launchSeq))) {
         return { ok: false, reason: 'not_found' };
       }
-      return relaunch(sessionId, { intent: 'resume', harness: launch.harness, announce: true, seq: launch.launchSeq });
+      return relaunch(sessionId, { intent: 'resume', harness: launch.harness, announce: true, seq: launch.launchSeq,
+        hostedProjectId: launch.hostedProjectId });
     },
     extraFoldersUnavailable() {
       const scope = deps.currentScope();

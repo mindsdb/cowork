@@ -2,7 +2,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
-import { authFetch } from '../../api';
+import { authFetch, fetchArtifactsStrict } from '../../api';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
@@ -12,7 +13,7 @@ import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { AgentsPreferences } from './agentsModel';
 import { FactoryAgentsView, todayTotal } from './FactoryAgentsView';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('../../api', () => ({ authFetch: vi.fn(), fetchArtifactsStrict: vi.fn(), BASE: 'http://localhost/api/v1' }));
 const launch = vi.hoisted(() => ({
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(
     async () => ({ ok: true })),
@@ -116,6 +117,7 @@ beforeEach(() => {
   launch.endAgent.mockClear().mockImplementation(async () => ({ ok: true }));
   launch.stopAll.mockClear().mockImplementation(async () => true);
   launch.stopAllNow.mockClear().mockImplementation(async () => true);
+  vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/factory/state')) return json(state, stateStatus);
@@ -151,6 +153,8 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const onOpenCoordinator = vi.fn();
+const onOpenPage = vi.fn();
+const onOpenArtifact = vi.fn();
 
 function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
@@ -158,7 +162,7 @@ function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, model
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
   return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
-    canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
+    onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} harnessFilter={harnessFilter} />;
 }
 
@@ -561,12 +565,12 @@ describe('the Agents list', () => {
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await screen.findByText(/^Reconnecting… states as of /)).toBeVisible();
     expect(screen.getByText('Each row keeps its last state.')).toBeVisible();
-    /* ST-Lists: the first line sits in a filled bar behind a gray dot, and
-       the rows line sits under the bar as plain text. */
+    /* ST-Lists: the first line sits in a filled bar behind a dot in the
+       Idle dot's muted ink, and the rows line sits under the bar as plain text. */
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent(/^Reconnecting… states as of /);
     expect(bar).toHaveClass('rounded-[7px]', 'px-2', 'py-[5px]', 'text-[11.5px]', 'text-ink-3');
-    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-ink-4');
+    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-[color:var(--factory-ink-idle)]');
     expect(bar).not.toHaveTextContent('Each row keeps its last state.');
     expect(screen.getByText('Each row keeps its last state.')).toHaveClass('text-[12px]', 'text-ink-3');
     expect(document.querySelector('.factory-agents__alerts')).toContainElement(bar);
@@ -1308,5 +1312,108 @@ describe("the Agents list's row menu", () => {
     const dialog = await screen.findByRole('dialog', { name: 'End Start work?' });
     expect(within(dialog).getByText(/start a new Start work from its page/)).toBeVisible();
     expect(await within(dialog).findByText('start-work-12b is mid-turn.')).toBeVisible();
+  });
+});
+
+describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
+  const card = (n: number, title: string, chat: string): ArtifactViewerArtifact => ({
+    id: n.toString(16).padStart(32, '0'), path: `/general/.anton/artifacts/${n}/index.html`, title, type: 'html-app',
+    originConversationId: chat,
+  });
+  const dashboard = card(1, 'Sync dashboard', 'a1');
+  const report = card(2, 'Retry report', 'a2');
+  /* The user's own artifacts from other chats, one older than provenance, and
+     one a Claude Code agent's session names. */
+  const others = [card(3, 'Q3 plan', 'chat-from-last-week'), card(4, 'Old notes', ''), card(5, 'Login notes', 'n1')];
+  const anton = (sessionId: string, workItem: number, fields: Partial<InboxAgent> = {}) => agent(sessionId, workItemUuid(workItem), {
+    name: 'answer-' + sessionId, flow_agent: 'answer', harness: 'anton', pick: { model: 'claude-sonnet-5-5' }, ...fields,
+  });
+  /* A row's artifacts line: the line that holds its links. */
+  const links = (sessionId: string) => row(sessionId).querySelector('.factory-agents__link')?.closest('.factory-agents__line') ?? null;
+
+  it("links only each Anton agent's own artifacts, reads its project's list once, and opens a link in Cowork's Artifacts view", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2), anton('a2', 3, { group: 'idle', state: 'idle', line_code: 'idle' }));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([others[0], dashboard, others[1], report, others[2]]);
+    await loaded();
+    await waitFor(() => expect(within(row('a1')).getByRole('button', { name: 'Sync dashboard' })).toBeVisible());
+    expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard$/);
+    expect(links('a2')).toHaveTextContent(/^Artifacts: Retry report$/);
+    expect(links('n1')).toBeNull();
+    expect(document.querySelector('.factory-agents')).not.toHaveTextContent(/Q3 plan|Old notes|Login notes/);
+    expect(fetchArtifactsStrict).toHaveBeenCalledExactlyOnceWith({ projectId: 'p1' });
+
+    await userEvent.click(within(row('a1')).getByRole('button', { name: 'Sync dashboard' }));
+    expect(onOpenArtifact).toHaveBeenCalledExactlyOnceWith(dashboard);
+  });
+
+  it('reads no list without an Anton agent, and none for an Anton coordinator', async () => {
+    state = board();
+    state.sessions[0] = { ...state.sessions[0], harness: 'anton' };
+    await loaded();
+    expect(fetchArtifactsStrict).not.toHaveBeenCalled();
+  });
+
+  it("reads the list again when an Anton agent changes state, never on another agent's change, and keeps it when a read fails", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([dashboard]);
+    await loaded();
+    await openStream();
+    await waitFor(() => expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard'));
+
+    await frame({ ...state, as_of_seq: 41, sessions: state.sessions.map(session => (session.session_id === 'n1'
+      ? { ...session, group: 'working', state: 'working', line_code: 'working' } : session)) });
+    await waitFor(() => expect(names('Working')).toContain('n1'));
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline'));
+    await frame({ ...state, as_of_seq: 42, sessions: state.sessions.map(session => (session.session_id === 'a1'
+      ? { ...session, group: 'idle', state: 'idle', line_code: 'idle' } : session)) });
+    await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(names('Idle')).toContain('a1'));
+    expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard');
+
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([dashboard, report, card(6, 'Retry chart', 'a1')]);
+    await frame({ ...state, as_of_seq: 43, sessions: state.sessions.map(session => (session.session_id === 'a1'
+      ? { ...session, group: 'working', state: 'working', line_code: 'working' } : session)) });
+    await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/));
+  });
+
+  it('reads the list again once the service answers again after a read failed, though no Anton agent changed state', async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([dashboard]);
+    const view = render(<Window />);
+    await screen.findByRole('list', { name: 'Needs you' });
+    await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(links('a1')).toBeNull();
+
+    view.rerender(<Window serverOnline={false} />);
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+    view.rerender(<Window />);
+    await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard$/));
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists an Anton row's artifact links as one list a screen reader names", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([dashboard, card(6, 'Retry chart', 'a1')]);
+    await loaded();
+    const list = await waitFor(() => within(row('a1')).getByRole('list', { name: 'Artifacts:' }));
+    expect(within(list).getAllByRole('listitem').map(item => within(item).getByRole('button').textContent))
+      .toEqual(['Sync dashboard', 'Retry chart']);
+    expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/);
+  });
+
+  it("opens the page an Anton agent wrote from its row's line", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2, { latest_page: { page_id: 'page-7', title: 'Retry limits in our other jobs' } }));
+    await loaded();
+    expect(row('a1')).toHaveTextContent('Wrote a page: Retry limits in our other jobs · Open');
+    await userEvent.click(within(row('a1')).getByRole('button', { name: 'Open Retry limits in our other jobs' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
   });
 });
