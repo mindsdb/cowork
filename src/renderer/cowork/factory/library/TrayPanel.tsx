@@ -17,7 +17,7 @@ import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { StaleBar } from '../StaleBar';
 import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, useReasonWords, type QueueAct } from '../queue/QueuedItem';
-import { isHoldReason } from '../queue/queueModel';
+import { isHoldReason, REASON_LINES, reasonLine } from '../queue/queueModel';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
   fileName, handleSession, isOpenSend, quoteContext, trayAgentName, writerSession, writerWatchCause, type TrayRecipient,
@@ -375,7 +375,7 @@ function SendFooter({ tray, writer, onSend }: SendFooterProps) {
         harness takes no tray send yet. */}
     {writer.kind === 'none' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.none')}</p>}
     {writer.kind === 'unsupported' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.laterHarness')}</p>}
-    {!tray.connected && <p className="m-0 font-body text-[12.5px] text-ink-2">{t('tray.sendWaits')}</p>}
+    {!tray.connected && <p className="m-0 font-body text-[12px] leading-[18px] text-ink-3">{t('tray.sendWaits')}</p>}
   </div>;
 }
 
@@ -582,7 +582,12 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
   const waits = !returned && !typing && (send.state === 'queued' || (send.state === 'sending' && item !== null));
   const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
   const reason = waits ? queuedReason(send, item) : null;
-  const why = useReasonWords(reason, agent, writerWatchCause(session), item?.screen ?? null);
+  const watchCause = writerWatchCause(session);
+  const sentence = useReasonWords(reason, agent, watchCause, item?.screen ?? null);
+  /* A plain reason continues the board's "Queued: waits for your answer in
+     Build"; a reason that tells the user what to do keeps its sentences. */
+  const why = reason && isPlainReason(reason) && reasonLine(reason, watchCause, item?.screen ?? null) === REASON_LINES[reason]
+    ? t('tray.sent.states.queuedReasons.' + reason, { agent }) : sentence;
   const stalled = !returned && retryable(send);
   const retryError = tray.retryError(send.send_id);
   const state = returned ? t(returned, { agent })
@@ -603,7 +608,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
     {!returned && send.state === 'answered' && Boolean(send.passages?.length) && <>
-      {send.reply && <div className="min-w-0 border-0 border-s-2 border-solid border-line ps-2">
+      {send.reply && <div className="min-w-0 border-0 border-s-2 border-solid border-line-2 ps-2">
         <ThreadReply text={send.reply} />
       </div>}
       {send.answered_version !== null && <p className="m-0 text-[12.5px] text-ink-2">
@@ -624,6 +629,13 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
+}
+
+/* The hold reasons the tray's Queued line words as a short continuation
+   (tray.sent.states.queuedReasons). */
+const PLAIN_REASONS = ['needs_you', 'no_input_state', 'stopped', 'writer_paused'] as const;
+function isPlainReason(reason: SendHoldReason): reason is typeof PLAIN_REASONS[number] {
+  return (PLAIN_REASONS as readonly SendHoldReason[]).includes(reason);
 }
 
 /* Why a queued send waits: desktop main's queue's reason, or the sends

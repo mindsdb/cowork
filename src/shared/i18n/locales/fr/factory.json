@@ -1093,7 +1093,13 @@
         "answered": "Répondu",
         "resolved": "Résolu",
         "queued": "En file",
-        "queuedWhy": "En file : {reason}"
+        "queuedWhy": "En file : {reason}",
+        "queuedReasons": {
+          "needs_you": "attend votre réponse dans {agent}",
+          "no_input_state": "attend que {agent} puisse recevoir du texte",
+          "stopped": "attend la reprise de {agent}",
+          "writer_paused": "attend tant que Factory met {agent} en pause"
+        }
       },
       "notDelivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Vos notes sont de retour dans le panier.",
       "resolve": "Résoudre",

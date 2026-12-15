@@ -81,8 +81,8 @@ interface UseReaderTrayArgs {
   bodyRef: RefObject<HTMLDivElement | null>;
 }
 
-function placementKey(byNote: ReadonlyMap<string, TrayPlacement>): string {
-  return JSON.stringify(Array.from(byNote));
+function placementKey(byNote: ReadonlyMap<string, TrayPlacement>, sent: ReadonlyMap<string, number>): string {
+  return JSON.stringify([Array.from(byNote), Array.from(sent)]);
 }
 
 /* A range's place in the scroll container, for the toolbar above it and the
@@ -184,6 +184,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       const pendingRange = open && (open.outcome === 'found' || open.outcome === 'moved')
         ? offsetsToRange(segments, open) : null;
       const sent: NumberedMark[] = [];
+      const sentLines = new Map<string, number>();
       firstRanges = new Map();
       for (const send of sends ?? []) {
         if (send.state === 'returned' || send.page_id !== pageId) continue;
@@ -194,6 +195,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
           const sentAnchor = { ...passage.anchor, block_line: passage.line, version: passage.resolved_version };
           const placed = resolveAnchor(sentAnchor, rendered);
           const range = 'start' in placed ? offsetsToRange(segments, placed) : null;
+          if ('start' in placed) sentLines.set(passage.note_id, placed.line);
           if (range) sent.push({ range, number: passage.number, sent: true });
           if (index === 0) firstRanges.set(send.send_id, range);
         });
@@ -201,10 +203,10 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       layer.paint(marks.map(mark => mark.range), pendingRange, sent.map(mark => mark.range));
       numbered = [...marks, ...sent];
       placeNumbers();
-      const key = placementKey(byNote);
+      const key = placementKey(byNote, sentLines);
       if (key !== reported) {
         reported = key;
-        latest.current?.onPlaced({ pageId, version, byNote });
+        latest.current?.onPlaced({ pageId, version, byNote, sent: sentLines });
       }
     };
     paint();

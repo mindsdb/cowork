@@ -41,6 +41,9 @@ export interface TrayPlacements {
   pageId: string;
   version: number;
   byNote: ReadonlyMap<string, TrayPlacement>;
+  /* The source line of each open send's passage the reader found on this
+     version, by note id, which a Retry carries (TrayRetry.notes). */
+  sent: ReadonlyMap<string, number>;
 }
 
 export const CONTEXT_CHARS = 48;

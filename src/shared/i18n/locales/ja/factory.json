@@ -1158,7 +1158,13 @@
         "answered": "回答済み",
         "resolved": "解決済み",
         "queued": "送信待ち",
-        "queuedWhy": "送信待ち：{reason}"
+        "queuedWhy": "送信待ち：{reason}",
+        "queuedReasons": {
+          "needs_you": "{agent} であなたの応答を待っています",
+          "no_input_state": "{agent} がテキストを受け取れるようになるまで待ちます",
+          "stopped": "{agent} が再開するまで待ちます",
+          "writer_paused": "Factory が {agent} を一時停止している間は待ちます"
+        }
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
       "resolve": "解決済みにする",

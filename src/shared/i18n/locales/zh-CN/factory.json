@@ -1093,7 +1093,13 @@
         "answered": "已回答",
         "resolved": "已解决",
         "queued": "排队中",
-        "queuedWhy": "排队中：{reason}"
+        "queuedWhy": "排队中：{reason}",
+        "queuedReasons": {
+          "needs_you": "等待你在 {agent} 中回应",
+          "no_input_state": "等待 {agent} 可以接收文本",
+          "stopped": "等待 {agent} 恢复",
+          "writer_paused": "Factory 暂停 {agent} 期间等待"
+        }
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
       "resolve": "标为已解决",

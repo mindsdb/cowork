@@ -3319,13 +3319,15 @@ describe("the window's request", () => {
 
   it("reads a Retry's request, and refuses one with a field out of type", () => {
     expect(readTrayRetryRequest({ ...RETRY, extra: 1 })).toEqual(RETRY);
-    for (const bad of [{ ...RETRY, sendId: '' }, { ...RETRY, sessionId: 'tab-1' }, { ...RETRY, pageId: 7 }, { ...RETRY, noteCount: 0 }, { ...RETRY, noteCount: 201 }]) {
+    for (const bad of [{ ...RETRY, sendId: '' }, { ...RETRY, sessionId: 'tab-1' }, { ...RETRY, pageId: 7 }, { ...RETRY, noteCount: 0 }, { ...RETRY, noteCount: 201 },
+      { ...RETRY, notes: undefined }, { ...RETRY, notes: [{ note_id: 'tn_1', resolved_version: 0, line: 7 }] },
+      { ...RETRY, notes: [{ note_id: 'tn_1', resolved_version: 4, line: 0 }] }]) {
       expect(readTrayRetryRequest(bad)).toBeNull();
     }
   });
 });
 
-const RETRY = { sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2 };
+const RETRY = { sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2, notes: [{ note_id: 'tn_1', resolved_version: 4, line: 7 }] };
 
 describe('Retry and Ask again', () => {
   it('makes attempt ids the release pattern takes', () => {
@@ -3338,7 +3340,10 @@ describe('Retry and Ask again', () => {
     const posts = calls.filter((call) => RETRY_PATH.test(call.path));
     expect(posts).toEqual([expect.objectContaining({
       method: 'POST', path: '/api/v1/factory/library/tray/sends/ts_1/retry',
-      body: { screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}` },
+      body: {
+        screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}`,
+        notes: [{ note_id: 'tn_1', resolved_version: 4, line: 7 }],
+      },
     })]);
     expect(posts[0].headers).toMatchObject({ 'x-cowork-app-secret': 'secret-1' });
     expect(terminal?.written.join('')).toContain('Notes on the intro (ts_1):');

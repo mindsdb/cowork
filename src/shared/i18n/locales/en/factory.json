@@ -1093,7 +1093,13 @@
         "answered": "Answered",
         "resolved": "Resolved",
         "queued": "Queued",
-        "queuedWhy": "Queued: {reason}"
+        "queuedWhy": "Queued: {reason}",
+        "queuedReasons": {
+          "needs_you": "waits for your answer in {agent}",
+          "no_input_state": "waits until {agent} can take text",
+          "stopped": "waits until {agent} resumes",
+          "writer_paused": "waits while Factory pauses {agent}"
+        }
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",

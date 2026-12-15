@@ -96,7 +96,7 @@ export function VersionHistory({
   return <>
     {!connected && versions && loadedAt !== null && <>
       <StaleBar>{t('history.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>
-      <p className="m-0 font-body text-[12.5px] text-ink-2">{t('history.restoreWaits')}</p>
+      <p className="m-0 font-body text-[12px] leading-[18px] text-ink-3">{t('history.restoreWaits')}</p>
     </>}
     {failed ? <div role="alert" className="grid justify-items-start gap-2">
       <span className="font-body text-[12.5px] font-medium text-danger">{t('history.loadError')}</span>
