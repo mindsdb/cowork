@@ -1497,6 +1497,26 @@ describe('the factory launch contract with the sidecar', () => {
     }
   }, 30_000);
 
+  it.skipIf(!sidecar)("reads a plan estimate and closed work item hours from the paired sidecar's snapshot", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.schemas import FactoryState, SnapshotWorkItem, TodayTotals',
+      'at = "2026-12-14T12:00:00Z"',
+      'card = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", project_id="p1", source="hook",',
+      '    agent_name="Build", summary="ExitPlanMode", work_item_id="open", harness="claude_code",',
+      '    estimate_text="3 to 6 h after the go", repeatedly_asking=False, repeatedly_asking_until=None,',
+      '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
+      'done = SnapshotWorkItem(id="closed", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
+      '    state="done", closed_reason="done", took_hours=4.5, first_estimate_high_hours=4,',
+      '    created_at=at, updated_at=at, changed_seq=2)',
+      'print(FactoryState(as_of_seq=2, epoch=1, open_asks=[card], work_items=[done], today=TodayTotals(since=at)).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const state = parseInboxSnapshot(JSON.parse(output));
+    expect(state.open_asks[0].estimate_text).toBe('3 to 6 h after the go');
+    expect(state.work_items[0].took_hours).toBe(4.5);
+    expect(state.work_items[0].first_estimate_high_hours).toBe(4);
+  }, 30_000);
+
   /* The Inbox parses the whole snapshot at once, so one card it refuses hides
      every card. The sidecar's own snapshot model must give a repository fact
      on a rule card, open and recently saved, and an outside edit of a
@@ -2709,6 +2729,7 @@ describe('the factory launch contract with the sidecar', () => {
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
+    took_hours: null, first_estimate_high_hours: 4,
   } satisfies Required<WorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;

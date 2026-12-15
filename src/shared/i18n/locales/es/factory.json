@@ -442,6 +442,7 @@
       "fixReady": "El plan de corrección de {agent} está listo",
       "readyNoAgent": "Hay un plan listo",
       "effort": "Esfuerzo para la compilación: {effort}",
+      "estimate": "Estimación: {text}",
       "input": "Añade tu comentario (opcional)",
       "keys": "Tab pasa de un botón a otro · Esc lo cierra sin responder",
       "openPlan": "Abrir el plan",

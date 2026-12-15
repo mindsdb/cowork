@@ -506,6 +506,7 @@
       "fixReady": "{agent}의 수정 계획이 준비되었습니다",
       "readyNoAgent": "계획이 준비되었습니다",
       "effort": "빌드 추론 강도: {effort}",
+      "estimate": "예상 시간: {text}",
       "input": "의견 추가(선택)",
       "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
       "openPlan": "계획 열기",

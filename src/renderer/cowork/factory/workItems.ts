@@ -81,6 +81,9 @@ export interface WorkItem {
   updated_at: string;
   outcome?: 'open' | 'accepted' | 'abandoned' | 'merged' | 'combined';
   finished_at?: string | null;
+  /** Snapshot of working hours at Close and the first estimate's upper bound. */
+  took_hours?: number | null;
+  first_estimate_high_hours?: number | null;
   pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
 }

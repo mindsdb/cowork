@@ -13,7 +13,7 @@
  */
 import { useId, type ReactNode } from 'react';
 import {
-  CalendarX, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
+  CalendarX, Check, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
@@ -63,20 +63,39 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
   overdue: CircleAlert, today: CalendarGlyph, thisWeek: CalendarGlyph, none: CalendarX,
 };
 
-/* What a row's time column says: how long it has waited or run, the day it
-   went idle, was added or closed. Older work items use the last
-   update when the snapshot has no recorded finish time. */
+/* The ICU number format shows up to three decimal places. Keep a positive
+   duration below half the smallest displayed unit distinguishable from zero. */
+function measuredHours(t: Translate, hours: number): string {
+  const smallestDisplayedHour = 0.001;
+  if (hours > 0 && hours < smallestDisplayedHour / 2) {
+    return t('time.lessThanHours', { count: smallestDisplayedHour });
+  }
+  return t('time.hours', { count: hours });
+}
+
+/* The time column shows a closed work item's working hours and first estimate
+   when available. Older items use their finish date or last update. */
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
-  /* A reminded work item shows on All alone, and says why it left Open. */
-  if (entry.remindedUntil) return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
+  if (entry.remindedUntil && entry.standing !== 'done') return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
     case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
     case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
     case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
     case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
-    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} />;
+    case 'done': {
+      const { item_type, took_hours, first_estimate_high_hours } = entry.item;
+      const finish = day(entry.item.finished_at ?? entry.item.updated_at);
+      if (item_type === 'todo' || took_hours == null) return <PartTime kind="done" value={finish} />;
+      const took = measuredHours(t, took_hours);
+      const label = first_estimate_high_hours == null
+        ? t('row.took', { took })
+        : t('row.tookWithEstimate', { took, estimate: measuredHours(t, first_estimate_high_hours) });
+      return <span className="factory-time factory-work-took" title={label + ' · ' + finish}>
+        <Icon of={Check} size={12} className="factory-time__icon" /><span>{label}</span>
+      </span>;
+    }
     case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
     case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
   }
@@ -130,7 +149,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
       item.prs.length > 0 && <PrChip prs={item.prs} />,
     ]}
     due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
-    time={<span className="inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
+    time={<span className="factory-work-row-time inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
       {canReopen && <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>}
     </span>}
   />;
