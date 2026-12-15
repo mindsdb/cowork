@@ -329,6 +329,7 @@
     "font": {
       "label": "フォント",
       "inter": "Inter",
+      "nunito": "Nunito",
       "sans": "Sans",
       "mono": "等幅"
     },

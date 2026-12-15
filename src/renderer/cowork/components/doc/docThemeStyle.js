@@ -19,6 +19,7 @@ export const TOKEN_MIX = Object.freeze({
 // face; mono is the app's own token, since the app bundles JetBrains Mono.
 export const FONT_STACKS = Object.freeze({
   inter: 'Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
+  nunito: 'Nunito,Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
   sans: 'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',
   mono: 'var(--font-mono)',
 });

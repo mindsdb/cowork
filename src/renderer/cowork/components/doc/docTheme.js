@@ -4,7 +4,7 @@
 // what the two share.
 import { contrastRatio } from '../../../lib/customTheme';
 
-export const FONTS = ['inter', 'sans', 'mono'];
+export const FONTS = ['inter', 'nunito', 'sans', 'mono'];
 export const TAB_POSITIONS = ['left', 'right', 'top'];
 export const PAGE_WIDTH_MIN = 480;
 export const PAGE_WIDTH_MAX = 1600;

@@ -329,6 +329,7 @@
     "font": {
       "label": "Fuente",
       "inter": "Inter",
+      "nunito": "Nunito",
       "sans": "Sans",
       "mono": "Mono"
     },

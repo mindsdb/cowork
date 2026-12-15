@@ -13,7 +13,7 @@ import {
 const FIXTURE_BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/doc-themes/doc_themes.json'));
 const shared = JSON.parse(FIXTURE_BYTES);
 // The same digest is pinned in cowork-server's tests/test_docs_theme.py.
-const FIXTURE_SHA256 = '2785f326462c38fd73d998892a79557ec58ff49a278064474c01cc36f8ce541b';
+const FIXTURE_SHA256 = 'c38ec2034c68a53a880e6fe70c115dc6509692e4998b1aede6f9f7da813c3d9d';
 
 const DARK = { name: 'Dark', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' };
 const BEL = String.fromCharCode(7);

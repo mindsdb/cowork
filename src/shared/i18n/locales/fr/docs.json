@@ -329,6 +329,7 @@
     "font": {
       "label": "Police",
       "inter": "Inter",
+      "nunito": "Nunito",
       "sans": "Sans",
       "mono": "Mono"
     },

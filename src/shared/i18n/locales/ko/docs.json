@@ -329,6 +329,7 @@
     "font": {
       "label": "글꼴",
       "inter": "Inter",
+      "nunito": "Nunito",
       "sans": "Sans",
       "mono": "고정폭"
     },

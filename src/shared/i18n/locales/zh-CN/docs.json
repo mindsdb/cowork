@@ -329,6 +329,7 @@
     "font": {
       "label": "字体",
       "inter": "Inter",
+      "nunito": "Nunito",
       "sans": "无衬线",
       "mono": "等宽"
     },

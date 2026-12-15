@@ -4,7 +4,7 @@
     {"name": "Light", "font": "inter", "text": "#1f2328", "background": "#ffffff", "pageWidth": 760, "tabs": "left"},
     {"name": "Dark", "font": "inter", "text": "#e6e6e6", "background": "#1e1f22", "pageWidth": 760, "tabs": "left"}
   ],
-  "fonts": ["inter", "sans", "mono"],
+  "fonts": ["inter", "nunito", "sans", "mono"],
   "tabs": ["left", "right", "top"],
   "pageWidth": {"min": 480, "max": 1600, "full": 0},
   "widthPresets": {"narrow": 640, "normal": 760, "wide": 1000, "full": 0},
