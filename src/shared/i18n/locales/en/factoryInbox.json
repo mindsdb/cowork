@@ -52,7 +52,7 @@
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
     "note": "Note on the selected text",
-    "togglePanel": "Open or close the right panel",
+    "togglePanel": "Show or hide Details",
     "sendTray": "Send the tray’s notes",
     "oldestAsk": "Open the oldest ask",
     "hideSidebar": "Hide the side bar",
@@ -73,7 +73,7 @@
     "back": "Back",
     "forward": "Forward",
     "closePane": "Close the split view",
-    "split": "Split to the right",
+    "split": "Split view",
     "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
     "newTerminal": "New terminal tab",
@@ -162,7 +162,8 @@
     "minutes": "{count} min",
     "hours": "{count} h",
     "days": "{count} d",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "today, {time}"
   },
   "load": {
     "loading": "Loading the Inbox…",
@@ -480,7 +481,6 @@
     },
     "findings": {
       "list": "Findings notes, newest first",
-      "today": "today, {time}",
       "rowBy": "{title}, a findings note by {agent}, {date}",
       "row": "{title}, a findings note, {date}"
     },

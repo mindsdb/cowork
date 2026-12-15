@@ -52,7 +52,7 @@
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
     "note": "Anotar el texto seleccionado",
-    "togglePanel": "Abrir o cerrar el panel derecho",
+    "togglePanel": "Mostrar u ocultar los detalles",
     "sendTray": "Enviar las notas de la bandeja",
     "oldestAsk": "Abrir la solicitud más antigua",
     "hideSidebar": "Ocultar la barra lateral",
@@ -73,7 +73,7 @@
     "back": "Atrás",
     "forward": "Adelante",
     "closePane": "Cerrar la vista dividida",
-    "split": "Dividir hacia la derecha",
+    "split": "Vista dividida",
     "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
@@ -162,7 +162,8 @@
     "minutes": "{count} min",
     "hours": "{count} h",
     "days": "{count} d",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "hoy, {time}"
   },
   "load": {
     "loading": "Cargando la bandeja de entrada…",
@@ -480,7 +481,6 @@
     },
     "findings": {
       "list": "Notas de hallazgos, las más recientes primero",
-      "today": "hoy, {time}",
       "rowBy": "{title}, una nota de hallazgos de {agent}, {date}",
       "row": "{title}, una nota de hallazgos, {date}"
     },

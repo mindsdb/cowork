@@ -977,7 +977,7 @@
     "projectSettings": "Impostazioni del progetto"
   },
   "workspace": {
-    "splitRight": "Dividi a destra",
+    "splitView": "Vista divisa",
     "inboxOptions": "Opzioni di Posta in arrivo",
     "closeSplit": "Chiudi la vista divisa",
     "resizePanes": "Ridimensiona i riquadri",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "Viste del coordinatore",
     "details": "Dettagli",
-    "showDetails": "Mostra dettagli",
-    "hideDetails": "Nascondi dettagli",
     "load": {
       "title": "Carico",
       "headline": "{count, plural, one {# agente in esecuzione} other {# agenti in esecuzione}}",

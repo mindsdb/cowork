@@ -52,7 +52,7 @@
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
     "note": "Notiz zum ausgewählten Text",
-    "togglePanel": "Rechten Bereich öffnen oder schließen",
+    "togglePanel": "Details ein- oder ausblenden",
     "sendTray": "Notizen der Ablage senden",
     "oldestAsk": "Älteste Anfrage öffnen",
     "hideSidebar": "Seitenleiste ausblenden",
@@ -73,7 +73,7 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "closePane": "Geteilte Ansicht schließen",
-    "split": "Nach rechts teilen",
+    "split": "Geteilte Ansicht",
     "otherPane": "Link im anderen Bereich öffnen",
     "toggleTerminal": "Terminal ein- oder ausblenden",
     "newTerminal": "Neuer Terminal-Tab",
@@ -162,7 +162,8 @@
     "minutes": "{count} Min.",
     "hours": "{count} Std.",
     "days": "{count} Tg.",
-    "hoursMinutes": "{hours} Std. {minutes} Min."
+    "hoursMinutes": "{hours} Std. {minutes} Min.",
+    "todayAt": "heute, {time}"
   },
   "load": {
     "loading": "Posteingang wird geladen…",
@@ -480,7 +481,6 @@
     },
     "findings": {
       "list": "Erkenntnisnotizen, neueste zuerst",
-      "today": "heute, {time}",
       "rowBy": "{title}, eine Erkenntnisnotiz von {agent}, {date}",
       "row": "{title}, eine Erkenntnisnotiz, {date}"
     },

@@ -977,7 +977,7 @@
     "projectSettings": "项目设置"
   },
   "workspace": {
-    "splitRight": "向右拆分",
+    "splitView": "拆分视图",
     "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "协调者视图",
     "details": "详细信息",
-    "showDetails": "显示详细信息",
-    "hideDetails": "隐藏详细信息",
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",

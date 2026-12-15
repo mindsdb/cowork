@@ -977,7 +977,7 @@
     "projectSettings": "Configurações do projeto"
   },
   "workspace": {
-    "splitRight": "Dividir à direita",
+    "splitView": "Visualização dividida",
     "inboxOptions": "Opções da Caixa de entrada",
     "closeSplit": "Fechar a visualização dividida",
     "resizePanes": "Redimensionar painéis",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "Visualizações do coordenador",
     "details": "Detalhes",
-    "showDetails": "Mostrar detalhes",
-    "hideDetails": "Ocultar detalhes",
     "load": {
       "title": "Carga",
       "headline": "{count, plural, one {# agente em execução} other {# agentes em execução}}",

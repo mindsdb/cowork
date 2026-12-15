@@ -977,7 +977,7 @@
     "projectSettings": "Project settings"
   },
   "workspace": {
-    "splitRight": "Split to the right",
+    "splitView": "Split view",
     "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "Coordinator views",
     "details": "Details",
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
     "load": {
       "title": "Load",
       "headline": "{count, plural, one {# agent running} other {# agents running}}",

@@ -399,7 +399,7 @@ test('Merge whose versions fail to load keeps focus after a click, so Cmd-S with
 });
 
 for (const [name, control] of [
-  ['the right panel\'s toggle', (page: Page) => button(page, 'Right panel')],
+  ['the right panel\'s toggle', (page: Page) => button(page, 'Details')],
   ['the pressed Edit', (page: Page) => option(page, 'Edit')],
 ] as const) {
   test(`${name} keeps focus after a click, so Cmd-S with no other click saves the draft`, async ({ page }) => {
@@ -573,7 +573,7 @@ for (const { locale, library, shell, frame, panelOpen, failure, line, lines } of
   },
   {
     locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, failure: null,
-    line: jaLibrary.edit.saved.replace('{version}', '6'), lines: 1,
+    line: jaLibrary.edit.saved.replace('{version}', '6'), lines: 2,
   },
 ] as const) {
   const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
@@ -630,6 +630,42 @@ for (const { locale, library, shell, frame, panelOpen, failure, line, lines } of
       expect(x).toBeGreaterThanOrEqual(main.x + 22 - 0.5);
       expect(x + width).toBeLessThanOrEqual(right(main) - 22 + 0.5);
     }
+  });
+}
+
+/* Read and Edit share one text column, as R8-Editor-Wide-v2 draws it: the
+   editor's box takes the left edge and the width of Read's column, with no
+   maximum of its own, and its top where Read's text starts, 14 px into
+   the column. The outline lists the editor's headings where Read's sits. A pane beside the 360 px right panel gives a 733 px main
+   column, where the outline is 160 px, and a 1,213 px one, where it is
+   230 px. */
+for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 230 }]) {
+  test(`Edit's box takes Read's text column, and the outline stays beside it, in a ${frame} px pane beside the right panel`, async ({ page }) => {
+    await page.goto(`/?editor=login&frame=${frame}x782`);
+    await expect(page.locator('.library-reader')).toBeVisible();
+    const outline = page.getByRole('navigation', { name: 'On this page' });
+    const entries = () => outline.getByRole('button').allTextContents();
+    const main = await box(page.locator('.library-page__col'));
+    const column = await box(page.locator('.library-reader-column'));
+    const readOutline = await box(outline);
+    const readEntries = await entries();
+    expect(main.width).toBe(frame - 360);
+    expect(readOutline.width).toBe(rail);
+    expect(column.x - main.x).toBe(22);
+    expect(column.width).toBe(frame - 360 - 22 - 40 - rail);
+
+    await option(page, 'Edit').click();
+    await expect(editorBox(page)).toBeFocused();
+    const editColumn = await box(page.locator('.library-page-edit'));
+    const editor = await box(page.locator('.library-page-edit .cm-editor'));
+    expect(editColumn.x).toBe(column.x);
+    expect(editColumn.width).toBe(column.width);
+    expect(editor.x).toBe(column.x);
+    expect(editor.width).toBe(column.width);
+    expect((await box(page.locator('.library-page-edit > :last-child > :first-child'))).y).toBe(column.y + 14);
+    expect(await box(outline)).toEqual(readOutline);
+    expect(await entries()).toEqual(readEntries);
+    await expect(outline.locator('[aria-current="location"]')).toHaveText(readEntries[0]);
   });
 }
 

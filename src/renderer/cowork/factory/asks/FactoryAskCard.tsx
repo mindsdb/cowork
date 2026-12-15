@@ -37,7 +37,7 @@ import { useAskDraft } from './askDrafts';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
-import { pickParts, type Translate } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { isAntonReopenReason } from '../../../../shared/factory-contract';
@@ -328,14 +328,6 @@ function historyKind(ask: FactoryAsk, t: Translate): string {
   return t('asks.kinds.' + ask.kind);
 }
 
-/* "1:14 AM" today, and "Dec 12, 1:14 AM" on another day. */
-function historyTime(at: string): string {
-  const date = new Date(at);
-  const today = new Date().toDateString() === date.toDateString();
-  return date.toLocaleString(currentLocale(), today ? { hour: 'numeric', minute: '2-digit' }
-    : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
 /* The go record of a next-agent ask whose Start started its agent: the go
    check claimed a session for it, which a reopened ask clears. A go that a
    setup refusal holds keeps the card's Retry, and a go that never launched
@@ -418,6 +410,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
+  /* When the card first drew, which a history row's date reads from. */
+  const [drawnAt] = useState(Date.now);
   const [folded, setFolded] = useState(false);
   /* Escape or the summary button folded a Claude Code agent's plan into its
      line, or Open the plan unfolded it: the card that draws next takes the
@@ -1112,7 +1106,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
-        <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
+        <time className="factory-answer__time" dateTime={at} title={dateTitle(at, currentLocale())}>{dayLabel(at, drawnAt, currentLocale())}</time>
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
@@ -1142,7 +1136,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             </div>}
           </div>
           <footer className="factory-answer__footer">
-            <time dateTime={at}>{historyTime(at)}</time>
+            <time dateTime={at} title={dateTitle(at, currentLocale())}>{dayLabel(at, drawnAt, currentLocale())}</time>
             <div>{note}</div>
             {chip}
           </footer>

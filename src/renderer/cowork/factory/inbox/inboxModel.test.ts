@@ -101,9 +101,11 @@ describe('the side bar groups', () => {
     ]);
     expect(needsYou.map(entry => sideBarTime(inbox, entry, NOW, 'en'))).toEqual(['waiting in its terminal 5 min', 'waiting 2 min']);
     expect(needsYou.map(entry => stateLabel(inbox, entry, NOW, 'en'))).toEqual(['Needs you · 5 min', 'Needs you · 2 min']);
-    /* The side bar's part draws a wait in a terminal and a wait on an ask alike; the row's line says where. */
+    /* The side bar's part draws a wait in a terminal and a wait on an ask alike; the row's line says where. Its hover
+       is the wait's full date and time. */
     expect(needsYou.map(entry => sideBarTimePart(inbox, entry, NOW, 'en'))).toEqual([
-      { kind: 'waiting', value: '5 min' }, { kind: 'waiting', value: '2 min' },
+      { kind: 'waiting', value: '5 min', title: expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 11:55\sAM$/) },
+      { kind: 'waiting', value: '2 min', title: expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/) },
     ]);
   });
 
@@ -113,7 +115,9 @@ describe('the side bar groups', () => {
     expect(sideBarTimePart(inbox, needs, NOW, 'en')).toMatchObject({ kind: 'waiting' });
     expect(sideBarTimePart(inbox, running, NOW, 'en')).toMatchObject({ kind: 'running' });
     expect(sideBarTimePart(inbox, idle, NOW, 'en')).toMatchObject({ kind: 'idle' });
-    expect(sideBarTimePart(inbox, todo, NOW, 'en')).toEqual({ words: expect.stringMatching(/^added /) });
+    expect(sideBarTimePart(inbox, todo, NOW, 'en')).toEqual({
+      words: expect.stringMatching(/^added today, 2:00\sAM$/), title: expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 2:00\sAM$/),
+    });
     expect(sideBarTimePart(inbox, { ...running, standing: 'done' }, NOW, 'en')).toBeNull();
   });
 

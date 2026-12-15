@@ -14,7 +14,7 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
+import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -322,7 +322,7 @@ export interface StateTime {
 export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
   const since = agent.state_since;
   const word = stateWord(t, agent);
-  const title = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(since));
+  const title = dateTitle(since, locale);
   const elapsed = now - Date.parse(since);
   let time: string;
   if (agent.records_deleted) time = t('time.recordsDeleted');

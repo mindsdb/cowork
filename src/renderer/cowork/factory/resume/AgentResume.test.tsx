@@ -5,6 +5,7 @@ import type { ResumePreview, ResumeTarget } from '../../../../shared/factory-res
 import { factoryLaunch } from '../../../platform/host';
 import { AgentResumeProvider, useAgentResume } from './AgentResume';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
+import { minutesAgo, NOW } from '../inbox/inboxFixtures';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 
 const stoppedAt = '2026-12-13T16:32:00Z';
@@ -33,6 +34,8 @@ function offer(preview: ResumePreview) {
   return { read, send };
 }
 const open = () => userEvent.click(screen.getByRole('button', { name: 'Open resume' }));
+/* The clock time on the test runner's clock, since its time zone varies: "6:56 AM". */
+const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 afterEach(() => vi.restoreAllMocks());
 
 describe('reviewing and confirming a stopped agent', () => {
@@ -100,6 +103,29 @@ describe('reviewing and confirming a stopped agent', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
     expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
     expect(done).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("dates each note's byline by its day, with the full date and time on hover", async () => {
+    /* The clock reads the fixtures' NOW, Friday, December 4, 2026, so the coordinator wrote its note today and Build wrote its note on Tuesday. */
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      const today = minutesAgo(4);
+      const tuesday = '2026-12-01T12:00:00Z';
+      offer({ ...pair, agent: { ...writer, note: { ...writer.note!, written_at: tuesday } },
+        coordinator: { ...coordinator, note: { ...coordinator.note!, written_at: today } } });
+      render(<Trigger />);
+      await open();
+      const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+      const coordinatorTime = dialog.getByTitle('coord-main').querySelector('time');
+      const buildTime = dialog.getByText(/Edited outside Cowork/).querySelector('time');
+      expect(coordinatorTime?.textContent).toBe('today, ' + clock(today));
+      expect(coordinatorTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Friday, December 4, 2026(?:,| at) ${clock(today)}$`)));
+      expect(buildTime?.textContent).toBe('Tue, Dec 1');
+      expect(buildTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Tuesday, December 1, 2026(?:,| at) ${clock(tuesday)}$`)));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows the coordinator first, stages only a changed section and discards a canceled edit', async () => {

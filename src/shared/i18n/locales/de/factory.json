@@ -977,7 +977,7 @@
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitRight": "Nach rechts teilen",
+    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",
     "details": "Details",
-    "showDetails": "Details einblenden",
-    "hideDetails": "Details ausblenden",
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",

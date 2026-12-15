@@ -977,7 +977,7 @@
     "projectSettings": "Paramètres du projet"
   },
   "workspace": {
-    "splitRight": "Scinder à droite",
+    "splitView": "Vue scindée",
     "inboxOptions": "Options de la boîte de réception",
     "closeSplit": "Fermer la vue scindée",
     "resizePanes": "Redimensionner les volets",
@@ -1608,8 +1608,6 @@
   "coordinatorPage": {
     "views": "Vues du coordinateur",
     "details": "Détails",
-    "showDetails": "Afficher les détails",
-    "hideDetails": "Masquer les détails",
     "load": {
       "title": "Charge",
       "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",

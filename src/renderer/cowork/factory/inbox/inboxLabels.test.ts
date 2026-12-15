@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
-import { calendarDate, closedLabel, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate } from './inboxLabels';
+import {
+  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate,
+} from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
 
@@ -36,6 +38,100 @@ describe('dueDayLabel', () => {
 describe('calendarDate', () => {
   it('writes the local date as a due date is written', () => {
     expect(calendarDate(NOW)).toBe('2026-12-04');
+  });
+});
+
+/* Tuesday 15 December 2026, at 9:30 PM local time. */
+const TUESDAY_EVENING = new Date(2026, 11, 15, 21, 30).getTime();
+
+/* An ISO time from a local date and time, so the tests hold in any timezone. */
+function localTime(year: number, month: number, day: number, hour = 12, minute = 0): string {
+  return new Date(year, month, day, hour, minute).toISOString();
+}
+
+describe('dayLabel', () => {
+  it('reads a time on the same calendar day as "today" and its clock time, morning or evening', () => {
+    expect(dayLabel(localTime(2026, 11, 15, 0, 1), TUESDAY_EVENING, 'en')).toMatch(/^today, 12:01\sAM$/);
+    expect(dayLabel(localTime(2026, 11, 15, 9, 2), TUESDAY_EVENING, 'en')).toMatch(/^today, 9:02\sAM$/);
+    expect(dayLabel(localTime(2026, 11, 15, 21, 2), TUESDAY_EVENING, 'en')).toMatch(/^today, 9:02\sPM$/);
+    // A later time the same day, as a skewed clock writes, is still today.
+    expect(dayLabel(localTime(2026, 11, 15, 21, 45), TUESDAY_EVENING, 'en')).toMatch(/^today, 9:45\sPM$/);
+  });
+
+  it.each([
+    [1, 'Mon, Dec 14'],
+    [2, 'Sun, Dec 13'],
+    [3, 'Sat, Dec 12'],
+    [4, 'Fri, Dec 11'],
+    [5, 'Thu, Dec 10'],
+    [6, 'Wed, Dec 9'],
+  ] as const)('reads %i calendar days back as the weekday and the date, %s', (daysBack, label) => {
+    expect(dayLabel(localTime(2026, 11, 15 - daysBack, 21, 2), TUESDAY_EVENING, 'en')).toBe(label);
+  });
+
+  it('counts calendar days on the clock, not 24-hour spans', () => {
+    // Six days back at an earlier hour is more than six 24-hour spans ago, and keeps its weekday.
+    expect(dayLabel(localTime(2026, 11, 9, 9, 2), TUESDAY_EVENING, 'en')).toBe('Wed, Dec 9');
+    // A minute before midnight is yesterday, seen two minutes later.
+    expect(dayLabel(localTime(2026, 11, 14, 23, 59), new Date(2026, 11, 15, 0, 1).getTime(), 'en')).toBe('Mon, Dec 14');
+    // Seven days back at a later hour is under seven 24-hour spans ago, and reads the date alone.
+    expect(dayLabel(localTime(2026, 11, 8, 23, 59), TUESDAY_EVENING, 'en')).toBe('Dec 8');
+  });
+
+  it('reads seven days back and older days of this year as the month and day', () => {
+    expect(dayLabel(localTime(2026, 11, 8, 21, 2), TUESDAY_EVENING, 'en')).toBe('Dec 8');
+    expect(dayLabel(localTime(2026, 11, 5), TUESDAY_EVENING, 'en')).toBe('Dec 5');
+    expect(dayLabel(localTime(2026, 0, 2), TUESDAY_EVENING, 'en')).toBe('Jan 2');
+  });
+
+  it('adds the year to a day of another year, in the weekday form across New Year too', () => {
+    expect(dayLabel(localTime(2025, 11, 5), TUESDAY_EVENING, 'en')).toBe('Dec 5, 2025');
+    expect(dayLabel(localTime(2026, 11, 30, 21, 2), new Date(2027, 0, 2, 10).getTime(), 'en')).toBe('Wed, Dec 30, 2026');
+  });
+
+  it('reads a time on a later day than now, as a skewed clock writes, as its date and never a weekday', () => {
+    expect(dayLabel(localTime(2026, 11, 16, 0, 10), TUESDAY_EVENING, 'en')).toBe('Dec 16');
+    expect(dayLabel(localTime(2026, 11, 18), TUESDAY_EVENING, 'en')).toBe('Dec 18');
+    expect(dayLabel(localTime(2027, 0, 3), TUESDAY_EVENING, 'en')).toBe('Jan 3, 2027');
+  });
+
+  it('writes the weekday, the month and the year in the given language', () => {
+    // ICU versions differ on the abbreviation's period, so match either.
+    expect(dayLabel(localTime(2026, 11, 12, 21, 2), TUESDAY_EVENING, 'de')).toMatch(/^Sa\.?, 12\. Dez\.?$/);
+    expect(dayLabel(localTime(2026, 11, 5), TUESDAY_EVENING, 'de')).toMatch(/^5\. Dez\.?$/);
+    expect(dayLabel(localTime(2025, 11, 5), TUESDAY_EVENING, 'de')).toMatch(/^5\. Dez\.? 2025$/);
+  });
+
+  it('words today in the given language, whatever language the app is in', async () => {
+    const evening = localTime(2026, 11, 15, 21, 2);
+    await changeLocale('de');
+    try {
+      expect(dayLabel(evening, TUESDAY_EVENING, 'en')).toMatch(/^today, 9:02\sPM$/);
+    } finally {
+      await changeLocale('en');
+    }
+    // The switch to German left its catalog loaded.
+    expect(dayLabel(evening, TUESDAY_EVENING, 'de')).toBe('heute, 21:02');
+  });
+});
+
+describe('dateTitle and dayTitle', () => {
+  const evening = localTime(2026, 11, 12, 21, 2);
+
+  it('writes the full date and time for a hover, in the given language', () => {
+    // ICU versions differ on the word that joins the date and the time, so match a comma too.
+    expect(dateTitle(evening, 'en')).toMatch(/^Saturday, December 12, 2026(?:,| at) 9:02\sPM$/);
+    expect(dateTitle(evening, 'de')).toMatch(/^Samstag, 12\. Dezember 2026(?:,| um) 21:02$/);
+  });
+
+  it("writes a day heading's full date with no time, in the given language", () => {
+    expect(dayTitle(evening, 'en')).toBe('Saturday, December 12, 2026');
+    expect(dayTitle(evening, 'de')).toBe('Samstag, 12. Dezember 2026');
+  });
+
+  it('reads a time that does not parse as Invalid Date rather than throwing', () => {
+    expect(dateTitle('not a time', 'en')).toBe('Invalid Date');
+    expect(dayTitle('not a time', 'en')).toBe('Invalid Date');
   });
 });
 

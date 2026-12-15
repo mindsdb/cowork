@@ -1660,6 +1660,21 @@ describe('a History row', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
   });
 
+  it('dates the row and its Details by the day the ask closed, with the full date and time on hover', async () => {
+    /* A Friday evening, three days after the ask closed. */
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T22:41:00Z'));
+    chip({ ...hookPlan, decision: 'plan_accepted' });
+    const full = expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 9:31\sAM$/);
+    const rowTime = screen.getByRole('listitem').querySelector('.factory-answer__time');
+    expect(rowTime).toHaveTextContent(/^Tue, Dec 1$/);
+    expect(rowTime).toHaveAttribute('title', full);
+    await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    const footerTime = screen.getByRole('dialog').querySelector('.factory-answer__footer time');
+    expect(footerTime).toHaveTextContent(/^Tue, Dec 1$/);
+    expect(footerTime).toHaveAttribute('title', full);
+  });
+
   it("names a Claude Code agent's own question by its text, or its count, never the tool", () => {
     const hookQuestion = { ...question, source: 'hook', summary: 'AskUserQuestion', decision: 'Three' } satisfies FactoryAsk;
     chip(hookQuestion);

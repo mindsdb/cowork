@@ -36,6 +36,7 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -493,7 +494,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
    coordinator's name show on hover and to a screen reader. */
 function ReplyLine({ reply, sender }: { reply: FactoryCoordinatorReply; sender: string }) {
   const { t } = useTranslation('factory');
-  const time = new Date(reply.sent_at).toLocaleString(currentLocale());
+  const time = dateTitle(reply.sent_at, currentLocale());
   return <li className="flex max-w-[94%] flex-col gap-2">
     <p className="m-0 text-[12px] font-semibold text-ink-3" title={t('coordinator.replyFrom', { sender: reply.sender, time })}>
       {sender}<span className="sr-only"> {reply.sender} <time dateTime={reply.sent_at}>{time}</time></span>

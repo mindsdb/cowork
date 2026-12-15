@@ -6,7 +6,8 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { agentTitle } from '../agents/agentsLabels';
-import { clockTime } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
 
@@ -25,6 +26,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   editing: boolean; canEdit: boolean; busy: boolean; onEdit: () => void; onFinish: (value?: string) => void;
 }) {
   const { t, i18n } = useTranslation('factoryAgents');
+  const now = useNow();
   const name = agentTitle(t, target);
   const note = target.note;
   const heading = useId();
@@ -52,8 +54,8 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
       <p className="resume-note__byline" title={note.writer_kind === 'session' ? note.writer_name ?? undefined : undefined}>
         {note.writer_kind === 'external' ? t('resumeNote.outside') : note.writer_kind === 'user' ? t('resumeNote.byYou')
           : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name : note.writer_name })}
-        {' · '}<time dateTime={note.written_at} title={new Date(note.written_at).toLocaleString(i18n.language)}>
-          {clockTime(note.written_at, i18n.language)}
+        {' · '}<time dateTime={note.written_at} title={dateTitle(note.written_at, i18n.language)}>
+          {dayLabel(note.written_at, now, i18n.language)}
         </time>{' · '}{t('resumeNote.version', { version: note.version })}
       </p>
       {note.changed_since_stop && <p className="resume-note__changed">{t('resumeNote.changed')}</p>}

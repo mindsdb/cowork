@@ -29,7 +29,7 @@ import Button from '../../components/ui/Button';
 import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
-import { clockTime, dayLabel } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -172,7 +172,7 @@ function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: ChatEntryP
         <UserTurn className="code-user-turn" content={item.text} verbatim turnId={`chat-${item.seq}`} />
         <p className="factory-chat__prompt-foot">
           {item.tray && <><span>{t('agent.chatView.tray')}</span> <span className="factory-chat__prompt-dot" aria-hidden="true">·</span> </>}
-          <span>{clockTime(item.at, i18n.language)}</span>
+          <span title={dateTitle(item.at, i18n.language)}>{dayLabel(item.at, now, i18n.language)}</span>
         </p>
         {notes}
       </div>;
@@ -194,7 +194,9 @@ function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: ChatEntryP
       return <article className="code-agent-message factory-chat__reply" data-seq={item.seq}
         aria-label={t('agent.chatView.reply', { agent: agentName })}>
         <MarkdownContent text={item.text} id={`chat-reply-${item.seq}`} complete animateStreamingWords={false} />
-        <p className="factory-chat__time"><PartTime kind="done" value={dayLabel(item.at, now, i18n.language)} /></p>
+        <p className="factory-chat__time">
+          <PartTime kind="done" value={dayLabel(item.at, now, i18n.language)} title={dateTitle(item.at, i18n.language)} />
+        </p>
         {notes}
       </article>;
     case 'terminal_reply':

@@ -77,15 +77,23 @@
 }
 
 /* The page's own failures, such as Mark unread's and Archive's, under the
-   title row in Read and in Edit, as wide as the editor's column. The line
-   takes no room while it holds none. */
+   title row in Read and in Edit, and Edit's column, which holds the editor's
+   box, take the text column (reader-contents.css): the main column's 22 px
+   edge, then every pixel up to the 40 px gutter before the outline. So the
+   text keeps its place as the page switches between Read and Edit. The
+   failure line takes no room while it holds none. */
+.library-page-lines, .library-page-edit {
+  box-sizing: border-box;
+  width: calc(100cqi - var(--library-outline) - 62px);
+  margin-inline-start: 22px;
+}
 .library-page-lines {
   display: grid;
   flex: none;
   gap: 8px;
-  max-width: 700px;
-  padding: 4px 22px 0;
+  padding-top: 4px;
 }
+.library-page-edit { flex: none; margin-inline-end: 40px; }
 .library-page-lines:empty {
   display: none;
 }

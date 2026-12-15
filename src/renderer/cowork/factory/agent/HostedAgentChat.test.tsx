@@ -194,6 +194,21 @@ describe("a hosted agent's Chat", () => {
     expect(screen.getByText('Review says hi')).toBeVisible();
   });
 
+  /* AT is Saturday 12 December 2026 at 3:04 PM, three days before the clock below. */
+  it("shows a reply's day under it, with the full date and time on hover", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-15T12:00:00Z'));
+    try {
+      history({ events: [started(1, { prompt: 'Fix the flake' }), ended(2, 'Fixed it.')] });
+      render(<HostedAgentChat {...props} />);
+      const time = screen.getByRole('article', { name: 'Build’s reply' }).querySelector('.factory-chat__time .factory-time');
+      expect(time?.querySelector(':scope > span[aria-hidden="true"]')).toHaveTextContent(/^Sat, Dec 12$/);
+      expect(time?.getAttribute('title')).toMatch(/^Saturday, December 12, 2026(?:,| at) 3:04\sPM$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a prompt as the text it is, never as Markdown or HTML', () => {
     const prompt = 'Open its sign-off with step_done(summary=<draft>), as start-work says.\n'
       + '  Keep <script>alert(1)</script> and **these stars**,\n\nand the blank line.';
@@ -404,17 +419,25 @@ describe("a hosted agent's Prompts rail", () => {
     expect(entries()).toHaveLength(4);
   });
 
-  it("shows each prompt's time under its bubble, after the tray's mark for a tray prompt", () => {
-    history({ events: [atMinute(started(1, { prompt: 'Typed here' }), 1), atMinute(started(2, { prompt: 'From my notes', spans: TRAY_SPAN }), 33)] });
-    const view = render(<HostedAgentChat {...props} />);
-    const foot = (seq: number) => view.container.querySelector(`[data-seq="${seq}"] .factory-chat__prompt-foot`) as HTMLElement;
-    expect(foot(1)).toHaveTextContent(/^3:01\sPM$/);
-    expect(foot(2)).toHaveTextContent(/^From the Library tray · 3:33\sPM$/);
-    expect(within(foot(2)).getByText('·')).toHaveAttribute('aria-hidden', 'true');
-    /* Under the bubble, not inside it. */
-    for (const seq of [1, 2]) {
-      expect(foot(seq).previousElementSibling).toHaveClass('user-turn');
-      expect(view.container.querySelector(`[data-seq="${seq}"] .user-turn-bubble`)).not.toHaveTextContent(/PM|Library tray/);
+  /* The prompts are at 3:01 and 3:33 PM on Saturday 12 December 2026, the clock's day. */
+  it("shows each prompt's day and time under its bubble, after the tray's mark for a tray prompt, with the full date and time on hover", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-12T18:00:00Z'));
+    try {
+      history({ events: [atMinute(started(1, { prompt: 'Typed here' }), 1), atMinute(started(2, { prompt: 'From my notes', spans: TRAY_SPAN }), 33)] });
+      const view = render(<HostedAgentChat {...props} />);
+      const foot = (seq: number) => view.container.querySelector(`[data-seq="${seq}"] .factory-chat__prompt-foot`) as HTMLElement;
+      expect(foot(1)).toHaveTextContent(/^today, 3:01\sPM$/);
+      expect(foot(2)).toHaveTextContent(/^From the Library tray · today, 3:33\sPM$/);
+      expect(within(foot(1)).getByText(/^today/)).toHaveAttribute('title', expect.stringMatching(/^\w+day, \w+ \d+, \d{4}(?:,| at) 3:01\sPM$/));
+      expect(within(foot(2)).getByText('·')).toHaveAttribute('aria-hidden', 'true');
+      /* Under the bubble, not inside it. */
+      for (const seq of [1, 2]) {
+        expect(foot(seq).previousElementSibling).toHaveClass('user-turn');
+        expect(view.container.querySelector(`[data-seq="${seq}"] .user-turn-bubble`)).not.toHaveTextContent(/PM|Library tray/);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

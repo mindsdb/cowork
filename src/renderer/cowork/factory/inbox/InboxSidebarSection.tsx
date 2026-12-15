@@ -168,7 +168,7 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
           {newLine ? <NewLineText text={newLine} />
             : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
           {time && <span className="ml-auto shrink-0 whitespace-nowrap">
-            {'kind' in time ? <PartTime kind={time.kind} value={time.value} /> : <span className="factory-time">{time.words}</span>}
+            {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}
           </span>}
         </span>
       </span>

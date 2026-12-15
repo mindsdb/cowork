@@ -10,10 +10,12 @@
  * hidden text, "Waiting 34 min", and the icon and value it shows are hidden
  * from it.
  *
- * The caller formats the value: "34 min" from duration(), "9:52 AM" or
- * "Mon" from dayLabel(), or "Fri" from dueDayLabel(), all in
- * inbox/inboxLabels.ts. In a dense row, the time sits in the row's time
- * column (factory-row__time), right-aligned in 86px.
+ * The caller formats the value: "34 min" from duration(), "today, 9:52 AM",
+ * "Sat, Dec 12" or "Dec 5" from dayLabel(), or "Fri" from dueDayLabel(), all
+ * in inbox/inboxLabels.ts. A caller that passes a title, such as the full
+ * date and time from dateTitle(), shows it on hover. In a dense row, the
+ * time sits in the row's time column (factory-row__time), right-aligned in
+ * 112px.
  */
 import { Check, CircleX, GitMerge, Hourglass, LoaderCircle, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -40,12 +42,14 @@ const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
 export interface PartTimeProps {
   kind: PartTimeKind;
   value: string;
+  /* The hover's words, such as "Saturday, December 12, 2026 at 9:02 PM". */
+  title?: string;
 }
 
-export function PartTime({ kind, value }: PartTimeProps) {
+export function PartTime({ kind, value, title }: PartTimeProps) {
   const { t } = useTranslation('factory');
   return (
-    <span className={cn('factory-time', kind === 'dueToday' && 'factory-time--due-today')}>
+    <span className={cn('factory-time', kind === 'dueToday' && 'factory-time--due-today')} title={title}>
       <Icon of={TIME_ICONS[kind]} size={12} className="factory-time__icon" />
       <span aria-hidden="true">{value}</span>
       <span className="sr-only">{t('parts.time.' + kind, { value })}</span>

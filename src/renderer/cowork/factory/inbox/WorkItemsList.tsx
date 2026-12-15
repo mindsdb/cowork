@@ -32,7 +32,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, closedLabel, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
+import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -69,16 +69,18 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
+  /* The full date and time, on the time's hover. */
+  const title = (at: string) => dateTitle(at, i18n.language);
   /* A reminded work item shows on All alone, and says why it left Open. */
   if (entry.remindedUntil) return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
-    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
-    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
-    case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
-    case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
-    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} />;
-    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
-    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
+    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'idle': return <PartTime kind="idle" value={day(entry.since)} title={title(entry.since)} />;
+    case 'todos': return <span className="factory-time factory-time--words" title={title(entry.since)}>{t('row.added', { day: day(entry.since) })}</span>;
+    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} title={title(entry.item.finished_at ?? entry.item.updated_at)} />;
+    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
+    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
   }
 }
 
