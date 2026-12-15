@@ -11,8 +11,6 @@ export function SettingsGroup(props: {
   children?: ReactNode;
   collapsible?: boolean;
   defaultCollapsed?: boolean;
-  /** The boards' plain card on desktop: a 14px title in the text color, over plain rows. */
-  plain?: boolean;
 }): ReactNode;
 
 export function Section(props: {
@@ -20,8 +18,6 @@ export function Section(props: {
   subtitle?: ReactNode;
   notice?: ReactNode;
   children?: ReactNode;
-  /** A plain card's row on desktop: the control at the right of a 340px column, centered on the row. */
-  plain?: boolean;
 }): ReactNode;
 
 export function SettingsSectionPanel(props: {

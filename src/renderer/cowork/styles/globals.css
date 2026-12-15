@@ -3392,10 +3392,6 @@ body[data-theme="dark"] .mshell__drawer-title {
 .settings-provider-row + .settings-provider-row {
   border-top: 1px solid var(--border-subtle);
 }
-/* A plain card's rows part on the card's raised surface color, as the boards' plain card draws them. */
-.settings-section--plain + .settings-section--plain {
-  border-top-color: var(--surface-2);
-}
 
 /* Wider mobile (large phone / small tablet): a section whose sole control is
    a Switch or ToggleGroup re-forms the desktop "title | control" row instead

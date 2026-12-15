@@ -13,10 +13,8 @@ export const SettingsLayoutContext = createContext({ mobile: false });
 
 // A titled card shared by settings pages. Keeping it in the canonical layout
 // module lets focused settings sections live outside the already-large parent
-// view without copying desktop/mobile chrome. `plain` draws the boards' plain
-// card on desktop: its title in the row text's color at 14px, and rows that
-// take their own padding (a plain Section).
-export function SettingsGroup({ title, description = null, children, collapsible = false, defaultCollapsed = false, plain = false }) {
+// view without copying desktop/mobile chrome.
+export function SettingsGroup({ title, description = null, children, collapsible = false, defaultCollapsed = false }) {
   const { mobile } = useContext(SettingsLayoutContext);
   const [collapsed, setCollapsed] = useState(collapsible && defaultCollapsed);
   const headingClass = 'section-label m-0';
@@ -42,15 +40,6 @@ export function SettingsGroup({ title, description = null, children, collapsible
       </div>
     );
   }
-  if (plain) {
-    return (
-      <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden px-[18px] py-0.5">
-        <h2 className="mt-[14px] mx-0 mb-0.5 p-0 text-[14px] leading-[1.5] font-semibold text-ink">{heading}</h2>
-        {description && !collapsed && <p className="m-0 pb-1.5 text-sm text-ink-3">{description}</p>}
-        {!collapsed && children}
-      </div>
-    );
-  }
   return (
     <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden">
       <h2 className={`${headingClass} pt-[14px] px-[18px] ${collapsed ? 'pb-[14px]' : 'pb-0'}`}>{heading}</h2>
@@ -60,11 +49,7 @@ export function SettingsGroup({ title, description = null, children, collapsible
   );
 }
 
-// A settings row: the title and its line on the left, the control on the
-// right. `plain` is the row of a plain SettingsGroup on desktop: a 340px
-// control column with the control at its right edge, both centered on the
-// row, 13px above and below, and the boards' 13.5px title over a 12.5px line.
-export function Section({ title, subtitle, notice, children, plain = false }) {
+export function Section({ title, subtitle, notice, children }) {
   const { mobile } = useContext(SettingsLayoutContext);
   // A section whose sole control is a Switch or ToggleGroup is compact enough
   // to keep the desktop "title left / control right" row on wider mobile
@@ -74,18 +59,6 @@ export function Section({ title, subtitle, notice, children, plain = false }) {
   // phones still stack everything.
   const kids = Children.toArray(children);
   const compact = kids.length === 1 && (kids[0]?.type === Switch || kids[0]?.type === ToggleGroup);
-  if (plain && !mobile) {
-    return (
-      <div className={`settings-section settings-section--plain${compact ? ' settings-section--inline' : ''} grid grid-cols-[1fr_340px] gap-0 py-[13px] items-center`}>
-        <div className="min-w-0">
-          <h3 className="m-0 p-0 text-[13.5px] font-semibold text-ink leading-[1.5]">{title}</h3>
-          {subtitle && <div className="text-[12.5px] leading-[1.5] text-ink-3 mt-0.5">{subtitle}</div>}
-          {notice && <div className="mt-2">{notice}</div>}
-        </div>
-        <div className="flex min-w-0 items-center justify-end gap-1.5">{children}</div>
-      </div>
-    );
-  }
   return (
     <div className={`settings-section${compact ? ' settings-section--inline' : ''} grid grid-cols-[1fr_320px] gap-0 py-4 items-start`}>
       {/* On mobile the grid collapses to one column (see the settings media
