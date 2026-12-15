@@ -3111,7 +3111,8 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
       'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
       'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
-      'library_folder_agent_config',
+      'library_folder_agent_config', 'library_folder_images_read_only', 'library_folder_images_link',
+      'library_folder_images_not_a_folder', 'library_folder_image_exists',
     ]);
   });
 
@@ -3120,11 +3121,13 @@ describe('the Library folder contract with the sidecar', () => {
     type Carrying<Extra extends string> = Extract<LibraryFolderRefused, Record<Extra, unknown>>['error'];
     expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
     expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
-    expectTypeOf<Carrying<'path'>>().toEqualTypeOf<'library_folder_file_exists' | 'library_folder_page_file_unkept'>();
+    expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
+      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'>();
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
       | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
-      | 'library_folder_unwritable'>();
+      | 'library_folder_unwritable' | 'library_folder_images_read_only' | 'library_folder_images_link'
+      | 'library_folder_images_not_a_folder'>();
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
@@ -3161,6 +3164,10 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_unwritable' },
       { error: 'library_folder_too_many_entries', limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT },
       { error: 'library_folder_page_file_unkept', path: 'findings/b.md' },
+      { error: 'library_folder_images_read_only' },
+      { error: 'library_folder_images_link' },
+      { error: 'library_folder_images_not_a_folder' },
+      { error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
     ] satisfies LibraryFolderRefused[];
     const source = [
       'import json, sys',

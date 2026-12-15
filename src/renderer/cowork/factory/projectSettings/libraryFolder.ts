@@ -80,6 +80,7 @@ export function parseRefusal(detail: unknown): LibraryFolderRefused {
       return { error, limit: count(fields.limit) };
     case 'library_folder_file_exists':
     case 'library_folder_page_file_unkept':
+    case 'library_folder_image_exists':
       return { error, path: text(fields.path) };
     default:
       return { error };

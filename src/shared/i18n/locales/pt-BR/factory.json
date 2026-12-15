@@ -584,7 +584,11 @@
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la ou escolha outra pasta.",
         "unwritable": "O Cowork não consegue salvar arquivos nesta pasta. Verifique se o Cowork tem permissão para gravar nela ou escolha outra pasta.",
         "tooManyEntries": "Esta pasta tem mais de {limit, number} arquivos e pastas. Escolha uma pasta menor, como as notas de um projeto.",
-        "pageFileUnkept": "O Cowork não consegue ler o arquivo de uma página anterior, {path}, para copiá-lo aqui. Abra essa página na biblioteca e tente novamente."
+        "pageFileUnkept": "O Cowork não consegue ler o arquivo de uma página anterior, {path}, para copiá-lo aqui. Abra essa página na biblioteca e tente novamente.",
+        "imagesReadOnly": "O Cowork não consegue copiar as imagens coladas do projeto para a pasta images desta pasta. Verifique se o Cowork tem permissão para gravar nela ou escolha outra pasta.",
+        "imagesLink": "A pasta images desta pasta, onde o Cowork copiaria as imagens coladas do projeto, é um link. Substitua o link por uma pasta ou escolha outra pasta.",
+        "imagesNotAFolder": "Esta pasta contém um arquivo chamado images, onde o Cowork copiaria as imagens coladas do projeto. Mova esse arquivo ou escolha outra pasta.",
+        "imageExists": "Esta pasta já contém {path}, onde o Cowork copiaria uma imagem colada. Mova esse arquivo ou escolha outra pasta."
       },
       "lookRefusals": {
         "notFound": "O Cowork não encontra esta pasta. Coloque-a de volta no lugar e procure arquivos novos outra vez.",

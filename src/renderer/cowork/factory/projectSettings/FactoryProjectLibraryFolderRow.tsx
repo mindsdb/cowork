@@ -67,6 +67,11 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
       return t('projectSettings.libraryFolder.refusals.tooManyEntries', { limit: refusal.limit });
     case 'library_folder_page_file_unkept':
       return t('projectSettings.libraryFolder.refusals.pageFileUnkept', { path: shortPagePath(refusal.path) });
+    case 'library_folder_images_read_only': return t('projectSettings.libraryFolder.refusals.imagesReadOnly');
+    case 'library_folder_images_link': return t('projectSettings.libraryFolder.refusals.imagesLink');
+    case 'library_folder_images_not_a_folder': return t('projectSettings.libraryFolder.refusals.imagesNotAFolder');
+    case 'library_folder_image_exists':
+      return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
   }
 }
 

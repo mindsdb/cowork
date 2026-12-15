@@ -380,6 +380,14 @@ describe('the Library folder row', () => {
       'This folder holds over 200,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
     ['library_folder_page_file_unkept', { path: PAGE_FILE },
       'Cowork can’t read an earlier page’s file, findings/2026-12-04-clock-test-pg_….md, to copy it here. Open that page in the Library, then try again.'],
+    ['library_folder_images_read_only', {},
+      'Cowork can’t copy the project’s pasted images into this folder’s images folder. Check that Cowork may write to it, or pick another folder.'],
+    ['library_folder_images_link', {},
+      'This folder’s images folder, where Cowork would copy the project’s pasted images, is a link. Replace the link with a folder, or pick another folder.'],
+    ['library_folder_images_not_a_folder', {},
+      'This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.'],
+    ['library_folder_image_exists', { path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
+      'This folder already holds images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png, where Cowork would copy a pasted image. Move that file or pick another folder.'],
   ];
 
   it.each(refusals)('shows %s as one error line under the row, keeps the picked folder and leaves Save on', async (code, extras, line) => {

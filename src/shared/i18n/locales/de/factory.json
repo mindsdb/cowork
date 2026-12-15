@@ -584,7 +584,11 @@
         "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, oder wählen Sie einen anderen Ordner.",
         "unwritable": "Cowork kann in diesem Ordner keine Dateien speichern. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
         "tooManyEntries": "Dieser Ordner enthält mehr als {limit, number} Dateien und Ordner. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
-        "pageFileUnkept": "Cowork kann die Datei einer früheren Seite, {path}, nicht lesen, um sie hierher zu kopieren. Öffnen Sie diese Seite in der Bibliothek und versuchen Sie es dann erneut."
+        "pageFileUnkept": "Cowork kann die Datei einer früheren Seite, {path}, nicht lesen, um sie hierher zu kopieren. Öffnen Sie diese Seite in der Bibliothek und versuchen Sie es dann erneut.",
+        "imagesReadOnly": "Cowork kann die eingefügten Bilder des Projekts nicht in den Ordner images dieses Ordners kopieren. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
+        "imagesLink": "Der Ordner images in diesem Ordner, wohin Cowork die eingefügten Bilder des Projekts kopieren würde, ist ein Link. Ersetzen Sie den Link durch einen Ordner oder wählen Sie einen anderen Ordner.",
+        "imagesNotAFolder": "Dieser Ordner enthält eine Datei namens images, wohin Cowork die eingefügten Bilder des Projekts kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
+        "imageExists": "Dieser Ordner enthält bereits {path}, wohin Cowork ein eingefügtes Bild kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner."
       },
       "lookRefusals": {
         "notFound": "Cowork findet diesen Ordner nicht. Verschieben Sie ihn zurück und suchen Sie dann erneut nach neuen Dateien.",

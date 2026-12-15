@@ -1510,21 +1510,40 @@ export const LIBRARY_FOLDER_REFUSALS = [
      Claude Code's config folder answers library_folder_memory_folder, which
      the sidecar checks first. */
   'library_folder_agent_config',
+  /* Save copies the project's pasted images to images/ in the picked folder,
+     so this code and the next three come only while the project has one; the
+     same folder saves for a project with no paste. Here the sidecar may not
+     write in images/, which is read-only or locked, though the pages could be
+     saved. */
+  'library_folder_images_read_only',
+  /* images in the picked folder is a link. */
+  'library_folder_images_link',
+  /* images in the picked folder is a file, a FIFO or a socket rather than a
+     folder. */
+  'library_folder_images_not_a_folder',
+  /* A pasted image's name in images/ holds something other than that very
+     image: another image, a part-written copy, a link, a folder or a file the
+     sidecar may not read. The refusal's path is images/<name>. */
+  'library_folder_image_exists',
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
 /* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
    extras each code carries: the project whose folder overlaps; the limit the
    folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
-   or a page's relative path, where an earlier page would be copied or whose
-   file Save can't copy. */
+   or a relative path: where an earlier page or a pasted image would be
+   copied, or the page whose file Save can't copy. */
 export type LibraryFolderRefused =
   | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
   | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
-  | { readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept'; readonly path: string }
+  | {
+    readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists';
+    readonly path: string;
+  }
   | { readonly error: Exclude<LibraryFolderRefusal,
     | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
-    | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'> };
+    | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
+    | 'library_folder_image_exists'> };
 
 /* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
    the project keeps its pages in Cowork's data folder, else the absolute path

@@ -584,7 +584,11 @@
         "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.",
         "unwritable": "Cowork can’t save files in this folder. Check that Cowork may write to it, or pick another folder.",
         "tooManyEntries": "This folder holds over {limit, number} files and folders. Pick a smaller folder, such as one project’s notes.",
-        "pageFileUnkept": "Cowork can’t read an earlier page’s file, {path}, to copy it here. Open that page in the Library, then try again."
+        "pageFileUnkept": "Cowork can’t read an earlier page’s file, {path}, to copy it here. Open that page in the Library, then try again.",
+        "imagesReadOnly": "Cowork can’t copy the project’s pasted images into this folder’s images folder. Check that Cowork may write to it, or pick another folder.",
+        "imagesLink": "This folder’s images folder, where Cowork would copy the project’s pasted images, is a link. Replace the link with a folder, or pick another folder.",
+        "imagesNotAFolder": "This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.",
+        "imageExists": "This folder already holds {path}, where Cowork would copy a pasted image. Move that file or pick another folder."
       },
       "lookRefusals": {
         "notFound": "Cowork can’t find this folder. Move it back, then look for new files again.",

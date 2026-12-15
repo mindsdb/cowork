@@ -70,6 +70,11 @@ describe("the Library folder's answers", () => {
       .toEqual({ error: 'library_folder_too_many_entries', limit: 200_000 });
     expect(parseRefusal({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' }))
       .toEqual({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' });
+    expect(parseRefusal({ error: 'library_folder_images_read_only' })).toEqual({ error: 'library_folder_images_read_only' });
+    expect(parseRefusal({ error: 'library_folder_images_link' })).toEqual({ error: 'library_folder_images_link' });
+    expect(parseRefusal({ error: 'library_folder_images_not_a_folder' })).toEqual({ error: 'library_folder_images_not_a_folder' });
+    expect(parseRefusal({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' }))
+      .toEqual({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' });
   });
 
   it.each([
@@ -81,6 +86,7 @@ describe("the Library folder's answers", () => {
     ['an entry refusal with a fractional limit', { error: 'library_folder_too_many_entries', limit: 1.5 }],
     ['an unkept page refusal without its path', { error: 'library_folder_page_file_unkept' }],
     ['an unkept page refusal with an empty path', { error: 'library_folder_page_file_unkept', path: '' }],
+    ['an image refusal without its path', { error: 'library_folder_image_exists' }],
     ['a string', 'library_folder_link'],
   ])('refuses %s', (_label, detail) => {
     expect(() => parseRefusal(detail)).toThrow(MalformedBody);
