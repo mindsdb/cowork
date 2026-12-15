@@ -3665,14 +3665,26 @@ export interface WorkItemSuggestion {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the route the
    window PUTs the default harness's model menu to, whose ids are the only
-   models `work_item_suggest` takes. The sidecar keeps the newest list per
-   user and answers 204, or 422 for a body it can't read. */
+   models `work_item_suggest` takes, and whose levels the sidecar maps a
+   suggestion's depth with. The sidecar keeps the newest menu per user and
+   answers 204, or 422 for a body it can't read. */
 export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
 
+/* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
 export interface FactoryModelMenu {
   /* The default harness, as the Start box names it. */
   readonly harness: StartHarness;
-  readonly models: readonly string[];
+  /* The models the harness's menu lists, in the menu's order. */
+  readonly models: readonly FactoryModelMenuEntry[];
+}
+
+/* One model of the menu, with the levels the Start box's effort menu offers
+   for it, lowest first: the catalog's levels for the model, or the levels
+   the window knows for its own defaults. Empty where the window doesn't know
+   the model's levels. */
+export interface FactoryModelMenuEntry {
+  readonly id: string;
+  readonly efforts: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py and

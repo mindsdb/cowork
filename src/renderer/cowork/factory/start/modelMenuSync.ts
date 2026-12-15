@@ -1,11 +1,15 @@
 /*
- * Tells the sidecar which model ids the default harness's model menu lists,
- * since the coordinator's `work_item_suggest` takes only a model from that
- * menu and the sidecar keeps no catalog of its own. The menu is the Start
- * box's Claude Code menu (claudeMenuModelIds), the first harness the Start
- * box launches on this build. The window sends it whenever the catalog
- * loads or changes, and again each time the event stream opens, since the
- * stream may open on a sidecar that restarted.
+ * Tells the sidecar which models the default harness's model menu lists,
+ * and the effort levels the Start box offers for each, since the
+ * coordinator's `work_item_suggest` takes only a model from that menu and
+ * the sidecar keeps no catalog of its own: it maps a suggestion's depth with
+ * the model's levels, as the window does (coordinatorSuggestion.ts). The
+ * menu is the Start box's Claude Code menu (claudeMenuModelIds), the first
+ * harness the Start box launches on this build, and each model's levels are
+ * the ones its effort menu offers (startEffortLevels), empty where the
+ * window doesn't know them. The window sends it whenever the catalog loads
+ * or changes, and again each time the event stream opens, since the stream
+ * may open on a sidecar that restarted.
  */
 import { useEffect } from 'react';
 import { FACTORY_MODEL_MENU_PATH, type FactoryModelMenu } from '../../../../shared/factory-contract';
@@ -15,13 +19,19 @@ import { authFetch } from '../../api';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { factoryRouteUrl } from '../factoryRead';
 import { SUGGESTION_HARNESS } from './coordinatorSuggestion';
-import { claudeMenuModelIds, type StartCatalog } from './StartPicks';
+import { claudeMenuModelIds, startEffortLevels, type StartCatalog } from './StartPicks';
 
 const LOGGER = 'renderer.factory';
 
-/* The body the menu's PUT carries. */
+/* The body the menu's PUT carries: each model with the levels the Start
+   box's effort menu offers for it on the default harness. */
 export function modelMenu(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): FactoryModelMenu {
-  return { harness: SUGGESTION_HARNESS, models: claudeMenuModelIds(models, meta) };
+  return {
+    harness: SUGGESTION_HARNESS,
+    models: claudeMenuModelIds(models, meta).map(id => ({
+      id, efforts: [...startEffortLevels({ harness: SUGGESTION_HARNESS, model: id, effort: null, ultracode: false }, meta)],
+    })),
+  };
 }
 
 /* True when the sidecar stored the menu (204). A refusal or a failed send is
@@ -40,7 +50,8 @@ export async function putModelMenu(menu: FactoryModelMenu): Promise<boolean> {
 }
 
 /* Sends the menu while Factory is on and the shell runs Claude Code tabs:
-   once for each list of ids, and again at each stream open (`streamOpens`). */
+   once for each list of models and levels, and again at each stream open
+   (`streamOpens`). */
 export function useModelMenuSync({ enabled, models, modelMeta, streamOpens }: StartCatalog & {
   enabled: boolean;
   streamOpens: number | undefined;

@@ -104,6 +104,7 @@ import {
   type FactoryCoordinator,
   type FactoryCoordinatorSession,
   type FactoryModelMenu,
+  type FactoryModelMenuEntry,
   type WorkItemSuggestion,
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
@@ -597,7 +598,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
     expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
-    expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly string[] }>();
+    expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
+    expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
     expect(SUGGESTION_DEPTHS).toEqual(['lean', 'thorough']);
     expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at'>();
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
@@ -2298,12 +2300,18 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   /* The model menu's PUT body, validated by the model of the route's own
-     body, with the same fields: the sidecar answers 422 for a body that
-     breaks it, and serves the route on PUT. */
+     body, with the same fields in the body and in each model: the sidecar
+     answers 422 for a body that breaks it, such as one that names bare ids,
+     and serves the route on PUT. Each model carries its effort levels, empty
+     where the window doesn't know them. */
   it.skipIf(!sidecar)("accepts the model menu body the window sends on the paired sidecar's PUT route, and refuses a malformed one", () => {
-    const menu = { harness: 'claude_code', models: ['claude-opus-5-5', 'claude-sonnet-5-5'] } satisfies FactoryModelMenu;
+    const menu = { harness: 'claude_code', models: [
+      { id: 'claude-opus-5-5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      { id: 'claude-sonnet-5-5', efforts: ['low', 'medium', 'high'] },
+      { id: 'claude-haiku-5-5', efforts: [] },
+    ] } satisfies FactoryModelMenu;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'import json, sys',
+      'import json, sys, typing',
       'from pydantic import TypeAdapter, ValidationError',
       'from cowork.factory.launch_routes import FACTORY_PREFIX',
       'from cowork.factory.router import router',
@@ -2315,15 +2323,18 @@ describe('the factory launch contract with the sidecar', () => {
       'adapter = TypeAdapter(model)',
       'adapter.validate_python(menu)',
       'assert set(menu) == set(model.model_fields), tuple(model.model_fields)',
+      'entry = typing.get_args(model.model_fields["models"].annotation)[0]',
+      'assert all(set(item) == set(entry.model_fields) for item in menu["models"]), tuple(entry.model_fields)',
       'def refused(body):',
       '    try:',
       '        adapter.validate_python(body)',
       '    except ValidationError:',
       '        return True',
       '    return False',
-      'print(json.dumps([methods, refused({"harness": "claude_code"}), refused({"harness": "claude_code", "models": "opus"})]))',
+      'print(json.dumps([methods, refused({"harness": "claude_code"}), refused({"harness": "claude_code", "models": "opus"}),',
+      '  refused({"harness": "claude_code", "models": ["claude-opus-5-5"]})]))',
     ].join('\n')], { input: JSON.stringify([FACTORY_MODEL_MENU_PATH, menu]), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([expect.arrayContaining(['PUT']), true, true]);
+    expect(JSON.parse(output)).toEqual([expect.arrayContaining(['PUT']), true, true, true]);
   }, 30_000);
 
   /* The Work settings' body, validated by the sidecar model that carries it
