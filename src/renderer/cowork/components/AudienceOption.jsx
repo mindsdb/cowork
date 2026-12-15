@@ -87,5 +87,3 @@ export function AudienceOption({ editor = null, editorTestId, ...card }) {
     </div>
   );
 }
-
-export default AudienceOption;

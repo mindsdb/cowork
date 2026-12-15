@@ -1,19 +1,23 @@
 import { X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
-  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
-  type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
+  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
+import { useToastManager } from '../../components/ui/Toast';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
 import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
 import { flowFor } from '../flow';
+import { markWorkItemRead } from '../workItems';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
 import { useBranchLine } from './useBranchLine';
@@ -21,10 +25,12 @@ import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartRequestError } from './startRequest';
+import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
+
+const LOGGER = 'renderer.factory';
 
 interface ProjectChoice { id: string; name: string; display_name?: string | null }
 interface StartDraft {
@@ -44,6 +50,20 @@ interface StartDraft {
    *  that action sets it. The draft drops it when its text stops naming the
    *  page or its project changes, and nothing typed brings it back. */
   updatePageId?: string;
+  /** The Draft to-do whose Start opened this draft, which the Start turns
+   *  into a work item in place. Only a to-do's Start sets it. The box names it
+   *  above the text, where × drops it. The draft also drops it when its text
+   *  is cleared or replaced whole, when its project changes, and when the
+   *  sidecar no longer finds the to-do. */
+  workItemId?: string;
+  /** The to-do's title, which the box names the to-do by. */
+  todoTitle?: string;
+  /** The to-do's note version the seed's text was read from. The Start sends
+   *  it with the to-do, so the sidecar keeps a newer note edit beside it. */
+  noteBaseVersion?: number;
+  /** The text the to-do's seed put in. A later Start on the same to-do
+   *  replaces a text still equal to it, and keeps one the user edited. */
+  seedText?: string;
 }
 
 function freshDraft(projectId: string | null): StartDraft {
@@ -57,19 +77,37 @@ function draftStorageKey(storeKey: string, standalone: boolean): string {
   return (standalone ? 'factory.startTab.' : 'factory.startBox.') + storeKey;
 }
 
-/** What "Update it with an agent" puts in the Start box: the page's address as
- *  the text, the page's project, and the page itself as the grant. */
-export interface PageUpdateSeed {
+/** What an opening puts in the Start tab's box: its text and project, and
+ *  either a Library page as the grant or a Draft to-do to start in place. */
+interface StartTabSeed {
   projectId: string;
   text: string;
+  updatePageId?: string;
+  workItemId?: string;
+  todoTitle?: string;
+  noteBaseVersion?: number;
+}
+
+/** What "Update it with an agent" puts in the Start box: the page's address as
+ *  the text, the page's project, and the page itself as the grant. */
+export interface PageUpdateSeed extends StartTabSeed {
   updatePageId: string;
 }
 
-/** How "Update it with an agent" opened the Start box. `unsaved` holds the
- *  draft the seed made when the session's storage refused it: the box mounted
- *  for this opening opens on that draft instead of the storage's. */
+/** What a to-do's Start puts in the Start box: the to-do's note as the text,
+ *  or its title when it has no note page, its project, the to-do itself and
+ *  its title, and the note version the text was read from. */
+export interface TodoStartSeed extends StartTabSeed {
+  workItemId: string;
+  todoTitle: string;
+}
+
+/** How "Update it with an agent" or a to-do's Start opened the Start tab's
+ *  box. `unsaved` holds the draft the seed made when the session's storage
+ *  refused it: the box mounted for this opening opens on that draft instead
+ *  of the storage's. */
 export interface PageUpdateOpening {
-  seed: PageUpdateSeed;
+  seed: StartTabSeed;
   unsaved: StartDraft | null;
   /** Counts the window's openings, so each one mounts a new form, even in a
    *  Start tab already on the page's project. */
@@ -83,13 +121,23 @@ const shownOpenings = new WeakSet<PageUpdateOpening>();
 const takenFocusRequests = new WeakSet<StartFocusRequest>();
 let openings = 0;
 
-function seededDraft(seed: PageUpdateSeed): StartDraft {
-  return { ...freshDraft(seed.projectId), text: seed.text, updatePageId: seed.updatePageId };
+function seededDraft(seed: StartTabSeed): StartDraft {
+  const draft = { ...freshDraft(seed.projectId), text: seed.text, updatePageId: seed.updatePageId };
+  return seed.workItemId === undefined ? draft : {
+    ...draft, workItemId: seed.workItemId, todoTitle: seed.todoTitle, noteBaseVersion: seed.noteBaseVersion, seedText: seed.text,
+  };
 }
 
-/** A page grant lasts only while the text still holds the page's address. */
-function keepingPage(draft: StartDraft): StartDraft {
-  return { ...draft, updatePageId: keptUpdatePage(draft.text, draft.updatePageId) };
+/** The draft without the to-do it would start. */
+function withoutTodo(draft: StartDraft): StartDraft {
+  return { ...draft, workItemId: undefined, todoTitle: undefined, noteBaseVersion: undefined, seedText: undefined };
+}
+
+/** A page grant lasts only while the text still holds the page's address,
+ *  and a to-do only while the text holds anything. */
+function keptBindings(draft: StartDraft): StartDraft {
+  const kept = { ...draft, updatePageId: keptUpdatePage(draft.text, draft.updatePageId) };
+  return kept.workItemId !== undefined && !kept.text.trim() ? withoutTodo(kept) : kept;
 }
 
 /** Saves the draft for the next Start box of its store, or forgets an empty
@@ -106,15 +154,19 @@ function storeDraft(key: string, draft: StartDraft): boolean {
 
 /**
  * Puts the seed in the store's Start tab draft for the Start tab that mounts
- * next, and answers how that tab's box opens. Unsent text stays after the page's
- * address, and so do its picks when it is on the page's project. A draft that
- * holds a request, or a receipt whose first agent holds no setup, is replaced:
- * a work item its request created stays in the Inbox. A draft whose first
- * agent holds a setup stays as it is, as Start another keeps it, and the
- * answer is null. Nothing is sent: the user still picks a kind and clicks
- * Start.
+ * next, and answers how that tab's box opens. For a page's grant, unsent text
+ * stays after the seed's text, and so do its picks when it is on the seed's
+ * project. A to-do's Start opens on its own text alone, since the Start saves
+ * that text as the to-do's note: only a draft of the same to-do whose text
+ * the user edited stays as it is, with the note version it was read from, and
+ * any other draft gives way. Each seed replaces the page grant and the to-do
+ * the draft held. A draft that holds a request, or a receipt whose first
+ * agent holds no setup, is replaced: a work item its request created stays in
+ * the Inbox. A draft whose first agent holds a setup stays as it is, as Start
+ * another keeps it, and the answer is null. Nothing is sent: the user still
+ * clicks Start.
  */
-export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
+async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageUpdateOpening | null> {
   const key = draftStorageKey(storeKey, true);
   const saved = readDraft(key, seed.projectId);
   if (saved.receipt) {
@@ -125,12 +177,42 @@ export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed
       return null;
     }
   }
-  const typed = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
-  let text = seed.text;
-  if (typed) text = typed.text.includes(seed.text) ? typed.text : seed.text + '\n\n' + typed.text;
-  const kept = typed && typed.projectId === seed.projectId ? typed : seededDraft(seed);
-  const draft = keepingPage({ ...kept, text, updatePageId: seed.updatePageId });
+  const unsent = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
+  let draft: StartDraft;
+  if (seed.workItemId !== undefined) {
+    const edited = unsent && unsent.workItemId === seed.workItemId && unsent.text !== unsent.seedText ? unsent : null;
+    draft = edited ? { ...edited, todoTitle: seed.todoTitle } : seededDraft(seed);
+  } else {
+    const typed = unsent && unsent.workItemId === undefined ? unsent : null;
+    const text = typed && !typed.text.includes(seed.text) ? seed.text + '\n\n' + typed.text : typed?.text ?? seed.text;
+    const kept = typed && typed.projectId === seed.projectId ? typed : seededDraft(seed);
+    draft = { ...kept, text, updatePageId: seed.updatePageId };
+  }
+  draft = keptBindings(draft);
   return { seed, unsaved: storeDraft(key, draft) ? null : draft, number: ++openings };
+}
+
+/** "Update it with an agent": the page's address, project and grant. */
+export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
+  return seedStartTab(storeKey, seed);
+}
+
+/** A to-do's Start: its note, its project, and the to-do. */
+export function seedTodoDraft(storeKey: string, seed: TodoStartSeed): Promise<PageUpdateOpening | null> {
+  return seedStartTab(storeKey, seed);
+}
+
+/* The mounted Start boxes, each told when a to-do it may start is removed. */
+const removedTodoListeners = new Set<(workItemId: string) => void>();
+
+/** Clears the store's Start tab draft that would start the to-do
+ *  `workItemId`, after Undo removed that to-do, in the storage and in each
+ *  mounted box. A draft whose request was already sent stays as it is. */
+export function forgetTodoDraft(storeKey: string, workItemId: string): void {
+  const key = draftStorageKey(storeKey, true);
+  const saved = readDraft(key, null);
+  if (saved.workItemId === workItemId && !saved.request && !saved.receipt) storeDraft(key, freshDraft(saved.projectId));
+  for (const listener of removedTodoListeners) listener(workItemId);
 }
 
 /** The draft the storage refused, or the saved draft, or a fresh draft. */
@@ -150,10 +232,13 @@ function checkedDraft(value: unknown): StartDraft | null {
     if (draft && (typeof draft.projectId === 'string' || draft.projectId === null) && typeof draft.text === 'string'
       && (draft.kind === null || WORK_KINDS.includes(draft.kind)) && validPick(draft.pick)) {
       const updatePageId = keptUpdatePage(draft.text, draft.updatePageId);
+      const workItemId = typeof draft.workItemId === 'string' && draft.workItemId && draft.text.trim() ? draft.workItemId : undefined;
+      const noteBaseVersion = workItemId !== undefined && Number.isSafeInteger(draft.noteBaseVersion) && draft.noteBaseVersion! >= 1
+        ? draft.noteBaseVersion : undefined;
       const request = draft.request;
       const validRequest = request && typeof request.request_id === 'string' && request.request_id.length > 0 && request.project_id === draft.projectId
         && request.text === draft.text && request.work_kind === draft.kind && validPick(request.pick)
-        && request.update_page_id === updatePageId;
+        && request.update_page_id === updatePageId && request.work_item_id === workItemId && request.note_base_version === noteBaseVersion;
       const receipt = draft.receipt;
       // Before opening snapshots existed, manual edits started from the
       // selected harness default, even when they match today's kind row.
@@ -168,6 +253,10 @@ function checkedDraft(value: unknown): StartDraft | null {
       return {
         ...draft,
         updatePageId,
+        workItemId,
+        todoTitle: workItemId !== undefined ? (typeof draft.todoTitle === 'string' ? draft.todoTitle : '') : undefined,
+        noteBaseVersion,
+        seedText: workItemId !== undefined && typeof draft.seedText === 'string' ? draft.seedText : undefined,
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
         selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
@@ -188,6 +277,11 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A standalone Start tab and the Welcome composer can both stay mounted. */
   standalone?: boolean;
   onOpenSkills?: () => void;
+  /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
+  onOpenCoordinator?: (projectId: string) => void;
+  /** Opens a work item's page, from the line that says the to-do this box
+   *  would start already started or closed. */
+  onOpenItem?: (workItemId: string) => void;
   onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
   /** Inside a page that gives its own heading and column, as Factory's Welcome tab does. */
   embedded?: boolean;
@@ -201,13 +295,61 @@ export interface FactoryStartBoxProps extends StartCatalog {
 
 export type StartFocusRequest = object;
 
+/* The kind menu's value for no kind: Start work picks one as it hands off. */
+const NO_KIND = 'no-kind';
+
 export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
 }
 
+interface CoordinatorMissed {
+  readonly id: string;
+  readonly label: string;
+}
+
+/* Closes each project's coordinator toast that still shows. A project shows
+   one at a time, whichever Start box raised it. */
+const missedToasts = new Map<string, () => void>();
+
+/* Says in a toast that the project's coordinator didn't start, since a Start
+   whose Start work launches moves to Start work's page, away from the line
+   under the box. The toast stays until the user closes it or opens the panel,
+   and a later failure in the project takes its place.
+   It mounts only while a failure waits, so a Start box rendered without the
+   app's ToastProvider needs one only when the coordinator fails. */
+function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
+  missed: CoordinatorMissed;
+  onOpenCoordinator?: (projectId: string) => void;
+}) {
+  const { t } = useTranslation('factory');
+  const { add, close } = useToastManager();
+  /* The app passes a new opener on each render, and the toast reads the
+     latest one. The toast shows once per failure. */
+  const open = useRef(onOpenCoordinator);
+  useLayoutEffect(() => { open.current = onOpenCoordinator; }, [onOpenCoordinator]);
+  const canOpen = onOpenCoordinator !== undefined;
+  /* The failure this toast already showed: a change of opener, translator or
+     toast manager, as when the view moves to Start work's page, adds none. */
+  const shown = useRef<CoordinatorMissed | null>(null);
+  useEffect(() => {
+    if (shown.current === missed) return;
+    shown.current = missed;
+    missedToasts.get(missed.id)?.();
+    const id = add({
+      type: 'warning', timeout: 0, title: t('startBox.coordinator.missed', { project: missed.label }),
+      ...(canOpen ? { actionProps: { children: t('startBox.coordinator.openPage'), onClick: () => {
+        close(id);
+        open.current?.(missed.id);
+      } } } : {}),
+    });
+    missedToasts.set(missed.id, () => close(id));
+  }, [missed, canOpen, add, close, t]);
+  return null;
+}
+
 function StartDraftForm({
-  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, embedded = false, standalone = false,
-  pageUpdate = null, focusRequest = null,
+  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
+  standalone = false, pageUpdate = null, focusRequest = null,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -219,6 +361,7 @@ function StartDraftForm({
   const interaction = useRef(0);
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
+  const offReasonId = useId();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -242,7 +385,7 @@ function StartDraftForm({
   const [refresh, setRefresh] = useState(0);
   const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
   const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
-  const shownKind = opening?.work_kind ?? draft.kind;
+  const shownKind = opening ? opening.work_kind : draft.kind;
   const flow = shownKind ? flowFor(shownKind) : [];
   const firstAgent = flow[0] ?? 'start_work';
   /* Fix my PR's first agent, Review, takes the PR's branch at its launch
@@ -253,10 +396,20 @@ function StartDraftForm({
   const [branchRefused, setBranchRefused] = useState(false);
   /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
      the line shows, and Start stays off, until the text, kind or Project changes. */
-  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind; projectId: string } | null>(null);
+  const [prRefusal, setPrRefusal] = useState<{ message: string; text: string; kind: WorkKind | null; projectId: string } | null>(null);
+  /* The to-do the sidecar refused to start because it already started or
+     closed. Start stays off while the draft still names it, so a second
+     click can't make a new work item beside it; × on the to-do drops it. */
+  const [refusedTodo, setRefusedTodo] = useState<string | null>(null);
+  /* Whether the user selected the whole text, so the next edit replaces it. */
+  const wholeTextSelected = useRef(false);
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const projectLabel = project ? project.display_name || project.name : '';
+  const coordinator = useCoordinatorOnStart(project?.id ?? null);
+  /* The project whose coordinator the last Start couldn't start or resume. */
+  const [coordinatorMissed, setCoordinatorMissed] = useState<CoordinatorMissed | null>(null);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
@@ -267,7 +420,8 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness, engine && !claude);
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness,
+    engine && !claude);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
@@ -287,7 +441,7 @@ function StartDraftForm({
       ...(hosted && { launch_mode: 'mindshub' }), model, effort, ultracode });
   }
   function save(changed: StartDraft) {
-    const next = keepingPage(changed);
+    const next = keptBindings(changed);
     current.current = next;
     setDraft(next);
     // When the storage refuses, the in-memory draft still handles repeated clicks.
@@ -314,20 +468,39 @@ function StartDraftForm({
         return;
       }
     }
-    if (attempt === interaction.current && current.current === before) resetDraft(before.projectId);
+    if (attempt === interaction.current && current.current === before) {
+      setCoordinatorMissed(null);
+      resetDraft(before.projectId);
+    }
   }
 
-  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
+  /* Undo of a Capture removed the to-do this box would start, so the box
+     clears that draft, as the storage's copy is cleared. */
+  useEffect(() => {
+    const forget = (workItemId: string) => {
+      const before = current.current;
+      if (before.workItemId !== workItemId || before.request || before.receipt) return;
+      save(freshDraft(before.projectId));
+      setGeneration(value => value + 1);
+    };
+    removedTodoListeners.add(forget);
+    return () => { removedTodoListeners.delete(forget); };
+  });
+
+  /* `replacesText` says the edit replaced the whole text, as typing or
+     pasting over a selection of all of it does, which drops the to-do. */
+  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>, replacesText = false) {
     const before = current.current;
     if (!before.request) {
       const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
       if (projectChanged || (kindChanged && !(before.kind === null && before.manualOpening))) {
         const replacingContext = (projectChanged && before.projectId !== null) || (kindChanged && before.kind !== null);
-        save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
+        const next = { ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
           selectedHarness: replacingContext ? undefined : before.selectedHarness,
           selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode,
-          updatePageId: projectChanged ? undefined : before.updatePageId });
+          updatePageId: projectChanged ? undefined : before.updatePageId };
+        save(projectChanged ? withoutTodo(next) : next);
       } else if (changes.pick && ((changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')
         || (changes.pick.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login'))) {
         const selectedHarness = changes.pick.harness ?? 'claude_code';
@@ -338,11 +511,17 @@ function StartDraftForm({
       } else if (changes.pick && draftOpening) {
         save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening });
       } else {
-        save({ ...before, ...changes });
+        save({ ...(replacesText ? withoutTodo(before) : before), ...changes });
       }
     } else if (changes.pick && opening?.state === 'open') {
       save({ ...before, pick: changes.pick, editedOpening: opening.opened_seq });
     }
+  }
+
+  /* × on the to-do: the draft starts a new work item from its text. */
+  function dropTodo() {
+    const before = current.current;
+    if (!before.request) save(withoutTodo(before));
   }
 
   /* Try it fills the box with the sample's small fix on its project, unless
@@ -368,26 +547,54 @@ function StartDraftForm({
     branch.clearRefusal();
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
-    if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
+    if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
-    const request = latest.request ?? {
-      request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
-      pick, opening: draftOpening, memory_level,
-      ...(latest.updatePageId !== undefined && { update_page_id: latest.updatePageId }),
-    };
+    /* A first click brings the coordinator the line under Start names, once:
+       a retry of the same request leaves it as it is. A step that changed
+       since the line drew waits for a click on the new line. */
+    const firstClick = !latest.request && !latest.receipt;
+    const confirmed = firstClick ? coordinator.confirm(coordinator.step, signal) : true;
+    if (confirmed !== true && !await confirmed) {
+      signal.throwIfAborted();
+      throw new StartRequestError(t('startBox.coordinator.changed', { project: projectLabel }));
+    }
+    const coordinatorStep = firstClick ? coordinator.step : null;
+    if (coordinatorStep) {
+      setCoordinatorMissed(null);
+      /* The warnings shown are Claude Code's, as the coordinator's, only
+         when the Start box starts Claude Code. */
+      const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
+      if (!await bringCoordinator(projectId, coordinatorStep, seenWarnings)) setCoordinatorMissed({ id: projectId, label: projectLabel });
+      coordinator.reload();
+      signal.throwIfAborted();
+    }
+    const request = latest.request ?? startRequestBody({
+      projectId, text: latest.text, kind: latest.kind, pick, opening: draftOpening, memoryLevel: memory_level,
+      updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
+    });
     let receipt = latest.receipt;
     if (!receipt) {
       if (!latest.request) save({ ...latest, projectId, pick, request });
       try {
         receipt = await createStartWorkItem(request, signal, project ? project.display_name || project.name : '');
       } catch (error) {
-        // Only a definitive refusal releases this submission for editing. A lost
-        // success reply must replay precisely the same request, including its ID.
-        // A refusal of the page would refuse every retry that names it, so the
-        // draft drops the page.
+        /* Only a definitive refusal releases this submission for editing. A
+           lost success reply must replay precisely the same request,
+           including its ID. A refusal of the page would refuse every retry
+           that names it, so the draft drops that page, and a to-do the
+           sidecar no longer finds goes too. A to-do that already started or
+           closed stays, with Start off, so the next click can't make a new
+           work item beside it. */
         if (!signal.aborted) {
-          if (!latest.request && error instanceof StartCreateRefused) save(error.refusal ? { ...latest, updatePageId: undefined } : latest);
-          else setAmbiguousRequest(request.request_id);
+          if (!latest.request && error instanceof StartCreateRefused) {
+            const refusal = error.refusal;
+            save(refusal === 'todo_gone' ? withoutTodo(latest)
+              : isOneOf(UPDATE_PAGE_REFUSALS, refusal) ? { ...latest, updatePageId: undefined } : latest);
+            if (refusal === 'not_a_draft_todo' && latest.workItemId !== undefined) {
+              setRefusedTodo(latest.workItemId);
+              return null;
+            }
+          } else setAmbiguousRequest(request.request_id);
           if (error instanceof PrFixRefused) {
             setPrRefusal({ message: error.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
             return null;
@@ -397,6 +604,12 @@ function StartDraftForm({
       }
       signal.throwIfAborted();
       save({ ...current.current, receipt });
+      /* The user made this work item here, so its create's own events, such
+         as its first agent's proposal, never mark it New. A read that fails
+         leaves the mark, which the user's next open of the item clears, and
+         logs why. */
+      markWorkItemRead(receipt.id, receipt.last_seq)
+        .catch(error => diagnostic(LOGGER, 'WARNING', 'factory_start_mark_read_failed', error));
       // An ambiguous request can have been accepted and reopened elsewhere.
       // Render that opening before a new click authorizes it, even with identical picks.
       if (latest.request) throw new StartRequestError(t('startBox.proposalChanged'));
@@ -454,31 +667,61 @@ function StartDraftForm({
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
     && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
-  const flowLine = shownKind && <div className="factory-start__flow">
-    {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
-    {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
-      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
-    <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
-    <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
-      {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
-      <span className="factory-start__chip">{writer('writers.' + agent)}</span>
-    </span>)}</div>
-  </div>;
-  /* The board draws a refused Fix my PR under the box, above the flow line. */
+  const todoRefused = refusedTodo !== null && refusedTodo === draft.workItemId ? refusedTodo : null;
+  const coordinatorLine = coordinator.step && !draft.request
+    ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
+    : null;
+  /* Why Start is off, when the user can fix it here. The box never asks for
+     a kind: Start work picks one. A disabled Start takes no focus, so the
+     text names the line as its description. */
+  let offReason: string | null = null;
+  if (!draft.request && !project) offReason = t('startBox.offReasons.project');
+  else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
+  /* The coordinator's line sits right under the box, as its board draws
+     it. Why Start is off follows, then a refused Fix my PR, above the flow
+     line, as their boards draw them. */
   const summary = <>
+    {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
+      {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
+      {onOpenCoordinator
+        ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
+          {t('startBox.coordinator.openPage')}</button>
+        : t('startBox.coordinator.openPage')}</p>}
+    {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
+    {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
-    {flowLine}
+    {todoRefused && <div role="alert" className="factory-start__refusal">
+      <X size={14} aria-hidden="true" /><span>{t('startBox.errors.notADraftTodo')}{onOpenItem && <>{' '}
+        <button type="button" className="factory-ask__link" onClick={() => onOpenItem(todoRefused)}>{t('startBox.todo.open')}</button>
+      </>}</span>
+    </div>}
+    {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
+      {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
+      {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
+        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
+      {shownKind && <>
+        <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
+        <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
+          {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
+          <span className="factory-start__chip">{writer('writers.' + agent)}</span>
+        </span>)}</div>
+      </>}
+    </div>}
   </>;
 
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
+    {/* Outside the composer, which a launch remounts with a new draft: the
+        toast shows once per failure. */}
+    {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
+    {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
-      startOff={branch.startOff || Boolean(prRefused)}
+      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
-      ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
+      ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
@@ -490,13 +733,26 @@ function StartDraftForm({
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
-        <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
-        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? ''} placeholder={t('startBox.kind')}
-          ariaLabel={t('startBox.kind')} menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
+        {draft.workItemId !== undefined && <span className="factory-start__todo">
+          <span className="factory-start__todo-title">{t('startBox.todo.starts', { title: draft.todoTitle ?? '' })}</span>
+          <button type="button" className="factory-start__todo-drop" aria-label={t('startBox.todo.drop')} title={t('startBox.todo.drop')}
+            onClick={dropTodo}><X size={12} aria-hidden="true" /></button>
+        </span>}
+        {/* A to-do's Start turns that to-do into the work item, and its note
+            lives in its project, so the box offers that project alone. */}
+        <span className="factory-start__project">
+          <ProjectPicker projects={draft.workItemId && project ? [project] : projects} project={project}
+            onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+        </span>
+        <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
+          ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
+          menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuFitsWindow menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
+            if (value === NO_KIND) return edit({ kind: null });
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
+            { value: NO_KIND, label: t('startBox.noKind') },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
             ...(onOpenSkills ? [
               { separator: true },
@@ -510,8 +766,15 @@ function StartDraftForm({
           ]} />
       </>}>
       <textarea ref={description} className="factory-start__text"
-        aria-label={t('startBox.description')} placeholder={t('startBox.placeholder')} value={draft.text}
-        onChange={event => edit({ text: event.target.value })} />
+        aria-label={t('startBox.description')} aria-describedby={offReason ? offReasonId : undefined} placeholder={t('startBox.placeholder')} value={draft.text}
+        onSelect={event => {
+          const field = event.currentTarget;
+          wholeTextSelected.current = field.value !== '' && field.selectionStart === 0 && field.selectionEnd === field.value.length;
+        }}
+        onChange={event => {
+          edit({ text: event.target.value }, wholeTextSelected.current);
+          wholeTextSelected.current = false;
+        }} />
     </HostedStartComposer>
     {branchRefused && branch.active && project
       && <BranchLine line={branch} agent={writer('writers.' + firstAgent)} projectId={project.id} launching={false} />}

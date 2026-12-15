@@ -668,10 +668,27 @@ describe('the other launch calls', () => {
     const put = (status: number, body?: unknown) => client(vi.fn(async () => (body === undefined ? new Response(null, { status }) : json(status, body))))
       .putHostedTab(SESSION, spawn);
     expect(await put(204)).toEqual({ ok: true });
+    const replaced = (oldId: string) => client(vi.fn(async () => new Response(null, {
+      status: 204, headers: { 'X-Factory-Replaced-Session': oldId },
+    }))).putHostedTab(SESSION, spawn);
+    expect(await replaced('old-coordinator')).toEqual({ ok: true, replacedSession: 'old-coordinator' });
+    expect(await replaced(SESSION)).toEqual({ ok: true });
     expect(await put(404, { detail: 'launch_ended' })).toEqual({ ok: false, status: 404, launchEnded: true });
     expect(await put(404, { detail: 'launch_not_found' })).toEqual({ ok: false, status: 404, launchEnded: false });
     expect(await put(503)).toEqual({ ok: false, status: 503, launchEnded: false });
     expect(await client(vi.fn(), () => null).putHostedTab(SESSION, spawn)).toEqual({ ok: false, status: null, launchEnded: false });
+  });
+
+  it('sends a known exit alongside the original registration body for older sidecars', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+    const spawn = { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' as const };
+    const knownExit = { pid: 17, quitting: false, exit_code: 1 };
+    await client(fetch).putHostedTab(SESSION, { ...spawn, knownExit }, 41);
+    const init = fetch.mock.calls[0][1]!;
+    expect(JSON.parse(String(init.body))).toEqual(spawn);
+    expect(new Headers(init.headers).get('X-Cowork-Known-Exit')).toBe(JSON.stringify(knownExit));
+    expect(new Headers(init.headers).get('X-Cowork-Launch-Seq')).toBe('41');
   });
 
   it.each([41, undefined])('sends the original sequence on each hosted row write (sequence %s)', async (seq) => {

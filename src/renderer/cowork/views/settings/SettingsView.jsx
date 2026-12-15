@@ -1,5 +1,5 @@
 import { diagnostic } from '../../../../shared/diagnostics';
-import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
@@ -61,7 +61,7 @@ import { providerTestsEnabled } from '../../../lib/providerTests';
 import { visibleProviderCards } from './providerVisibility';
 import { productName } from '../../../lib/deploymentBrand';
 import { STOCK_WORDMARK } from '../../../../shared/product-name';
-import { LanguageHeaderSelect } from './LanguageSection';
+import { MobileLanguageOptions } from './LanguageSection';
 
 // Small icon button that lives inside a text field (clear / reveal / copy).
 // CORE carries the shape; the states add color/background/cursor so no state
@@ -751,64 +751,6 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
   );
 }
 
-// Pill that hangs off a credential row's title to show whether the field
-// is required, optional, auto-managed, or unused for the active provider.
-// Drives the eye flow toward what matters for the current selection.
-function RelevanceBadge({ status }) {
-  if (!status || status === 'unused') return null;
-  const config = {
-    required: { variant: 'warning', label: 'Required' },
-    optional: { variant: 'muted', label: 'Optional' },
-    auto: { variant: 'success', label: 'Auto' },
-  }[status];
-  if (!config) return null;
-  return (
-    <Badge
-      variant={config.variant}
-      size="xs"
-      className="ml-2 align-middle uppercase tracking-[0.04em]"
-    >{config.label}</Badge>
-  );
-}
-
-// Small green pill that confirms a credential is stored. Pairs with the
-// Required / Optional relevance badge so users can answer two questions
-// at a glance: "do I need this?" and "is it filled in?". Independent of
-// reveal — driven purely by whether the field has a non-empty value
-// (which for API keys means either the "***" sentinel from the server
-// or a freshly typed key not yet saved).
-//
-// `active` lifts the badge visually when the credential is on the
-// active provider's hot path (required / optional / auto-managed for
-// this preset). Idle rows that just happen to still hold a value keep
-// the muted look so the eye is drawn to what's currently in use.
-function SetBadge({ hasValue, active }) {
-  if (!hasValue) return null;
-  return (
-    <Badge
-      title={active
-        ? 'Stored and used by the active provider'
-        : 'A value is stored, but the active provider does not use it'}
-      variant="success"
-      size="xs"
-      className={`ml-2 align-middle uppercase tracking-[0.04em] ${active ? 'set-badge-pulse' : ''}`}
-      icon={<span aria-hidden className={`w-1.5 h-1.5 rounded-full bg-current ${active
-        ? 'shadow-[0_0_8px_currentColor,0_0_14px_color-mix(in_srgb,var(--sage-500)_60%,transparent)]'
-        : 'shadow-[0_0_4px_color-mix(in_srgb,var(--sage-500)_45%,transparent)]'}`} />}
-      style={{
-        // When active, the box-shadow comes from the set-badge-pulse
-        // keyframes; the static value would never paint. When inactive
-        // we explicitly clear any inherited shadow.
-        boxShadow: active ? undefined : 'none',
-        animation: active ? 'set-badge-pulse 2.4s ease-in-out infinite' : 'none',
-        transition: 'box-shadow var(--dur-hover) ease, background var(--dur-hover) ease, color var(--dur-hover) ease',
-      }}
-    >
-      Set
-    </Badge>
-  );
-}
-
 // ───────────────────────── Multi-provider helpers ─────────────────────────
 
 const PROVIDER_TYPE_ORDER = ['minds-cloud', 'anthropic', 'openai', 'gemini', 'openai-compatible'];
@@ -859,23 +801,6 @@ function dedupeByType(arr) {
   return Object.values(map);
 }
 
-function setOneDefault(arr, type) {
-  return arr.map((p) => ({ ...p, isDefault: p.type === type }));
-}
-
-function ensureDefaultInvariant(arr) {
-  if (!arr.length) return arr;
-  if (arr.some((p) => p.isDefault)) {
-    let found = false;
-    return arr.map((p) => {
-      if (p.isDefault && !found) { found = true; return p; }
-      if (p.isDefault) return { ...p, isDefault: false };
-      return p;
-    });
-  }
-  return arr.map((p, i) => ({ ...p, isDefault: i === 0 }));
-}
-
 const PROVIDER_LABELS_LOCAL = {
   'minds-cloud': 'MindsHub',
   anthropic: 'Anthropic',
@@ -883,31 +808,6 @@ const PROVIDER_LABELS_LOCAL = {
   gemini: 'Gemini',
   'openai-compatible': 'OpenAI-compatible',
 };
-
-// Wrapper that dims a Section row when the credential is unused for the
-// active provider. Built on the existing Section grid so layout stays
-// consistent.
-function CredentialRow({ title, subtitle, status, hasValue, children }) {
-  const dimmed = status === 'unused';
-  // The Set badge only glows when this credential is on the active
-  // provider's actual auth path — i.e. the active preset *requires* it
-  // (or auto-manages it). `optional` credentials (e.g. Minds API key
-  // while on Anthropic) and `unused` ones show Set in a muted style so
-  // the glow stays meaningful: "this is what's authenticating you now."
-  const setActive = hasValue && (status === 'required' || status === 'auto');
-  const titleNode = (
-    <span className="inline-flex items-center flex-wrap gap-y-1">
-      {title}
-      <RelevanceBadge status={status} />
-      <SetBadge hasValue={hasValue} active={setActive} />
-    </span>
-  );
-  return (
-    <div className={`[transition:opacity_var(--dur-hover)_ease] ${dimmed ? 'opacity-50' : 'opacity-100'}`}>
-      <Section title={titleNode} subtitle={subtitle}>{children}</Section>
-    </div>
-  );
-}
 
 // ───────────────────────── Nav sidebar ─────────────────────────
 
@@ -958,6 +858,21 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
     </nav>
   );
 }
+
+/* Each Memory mode's hint, by what the sidecar does with an agent's
+   proposals. A Factory sidecar that reports autopilot_saves saves lessons
+   and repository facts on its own under Autopilot. An older Factory sidecar
+   holds each proposal for review, and a sidecar without Factory routes keeps
+   its own memory behavior. */
+const MEMORY_MODE_HINTS = {
+  memory: { autopilot: 'memory.mode.autopilotHint', copilot: 'memory.mode.copilotHint', off: 'memory.mode.offHint' },
+  factoryHeld: {
+    autopilot: 'memory.mode.factoryHeldAutopilotHint', copilot: 'memory.mode.factoryHeldCopilotHint', off: 'memory.mode.offHint',
+  },
+  factorySaves: {
+    autopilot: 'memory.mode.factoryAutopilotHint', copilot: 'memory.mode.factoryCopilotHint', off: 'memory.mode.factoryOffHint',
+  },
+};
 
 export default function SettingsView({
   settings: committedSettings, setSetting: setSettingProp, onSave, onAppearancePreview,
@@ -1039,6 +954,12 @@ export default function SettingsView({
   // A sidecar without Factory routes keeps its own memory behavior. A Factory
   // sidecar enables writes when its rule card is ready.
   const canEnableMemory = host.isWeb || factoryVersion?.kind === 'missing' || factoryVersion?.rule_cards === true;
+  /* Both Memory mode controls, Agent's and Standards and learning's, show
+     these hints, so neither promises an Autopilot save the sidecar won't
+     make. With no mode saved, both show the sidecar's default, Autopilot. */
+  const memoryModeHints = !factoryAvailable ? MEMORY_MODE_HINTS.memory
+    : factoryVersion.autopilot_saves === true ? MEMORY_MODE_HINTS.factorySaves : MEMORY_MODE_HINTS.factoryHeld;
+  const memoryMode = settings.memoryMode ?? 'autopilot';
   /* A read that failed while the service was down or still starting is read
      again once the service answers. A kept `version` or `missing` answer
      makes this read nothing. */
@@ -1548,34 +1469,6 @@ export default function SettingsView({
       setTesting(false);
     }
   };
-
-  const validate = async () => {
-    if (testing) return;
-    setTesting(true);
-    resetTested();
-    try {
-      const [result] = await Promise.all([
-        validateSettings(),
-        runProviderTests(),
-      ]);
-      setValidation(result);
-      showTested({ autoHide: true });
-    } catch (err) {
-      setValidation({
-        status: 'error',
-        configReady: false,
-        configError: err.message || t('footer.errors.validateFailed'),
-      });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const testButtonLabel = testing
-    ? 'Testing…'
-    : tested
-      ? (<><span className="inline-flex mr-1.5 align-middle">{Ico.check(14)}</span>Tested</>)
-      : 'Test';
 
   // ───────────────────────── Shared footer/banner helpers ─────────────────────────
 
@@ -2297,13 +2190,13 @@ export default function SettingsView({
           <Section title={t('memory.mode.title')} subtitle={t(factoryAvailable ? 'memory.mode.factorySubtitle' : 'memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
             <div className="flex items-center">
               <ToggleGroup
-                value={settings.memoryMode ?? 'off'}
+                value={memoryMode}
                 onValueChange={(v) => autoSaveSetting('memoryMode', v)}
                 aria-label={t('memory.mode.ariaLabel')}
                 options={[
-                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(factoryAvailable ? 'memory.mode.factoryAutopilotHint' : 'memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
-                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(factoryAvailable ? 'memory.mode.factoryCopilotHint' : 'memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
-                  { value: 'off', label: t('memory.mode.off'), title: t('memory.mode.offHint') },
+                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(memoryModeHints.autopilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(memoryModeHints.copilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'off', label: t('memory.mode.off'), title: t(memoryModeHints.off) },
                 ]}
               />
               <AutoSaveTag settingKey="memoryMode" />
@@ -2680,7 +2573,7 @@ export default function SettingsView({
      folder. */
   const renderFactoryStandardsSection = () => (
     <SettingsSectionPanel>
-      <FactoryStandardsPane key={factoryAccountKey} memoryMode={settings.memoryMode ?? 'off'}
+      <FactoryStandardsPane key={factoryAccountKey} memoryMode={memoryMode} hints={memoryModeHints}
         canEnableMemory={canEnableMemory} onMemoryModeChange={(mode) => autoSaveSetting('memoryMode', mode)}
         memoryStatus={<AutoSaveTag settingKey="memoryMode" />} inbox={factoryInbox} />
     </SettingsSectionPanel>
@@ -3176,7 +3069,12 @@ export default function SettingsView({
   // the list it closes Settings (onClose). Only the open section mounts, so
   // its effects/dropdowns don't all run at once.
   if (mobile) {
+    const mobileNav = visibleNav.flatMap((item) => item.id === 'appearance'
+      ? [item, { id: 'language', group: item.group, icon: 'globe' }]
+      : [item]);
+    const labelFor = (item) => item.id === 'language' ? t('language.title') : t(`nav.items.${item.id}`);
     const renderers = {
+      language: () => <MobileLanguageOptions />,
       agent: renderAgentSection,
       codingAgent: renderCodingAgentSection,
       computers: renderComputersSection,
@@ -3196,7 +3094,7 @@ export default function SettingsView({
       usage: renderUsageSection,
       account: renderAccountSection,
     };
-    const activeItem = visibleNav.find((i) => i.id === shownSection) || null;
+    const activeItem = mobileNav.find((i) => i.id === shownSection) || null;
     const inDetail = Boolean(activeItem);
     return (
       <SettingsLayoutContext.Provider value={{ mobile: true }}>
@@ -3210,10 +3108,9 @@ export default function SettingsView({
             {Ico.chevLeft(20)}
           </button>
           <div className="settings-mobile__title" id="settings-mobile-title">
-            {activeItem ? t(`nav.items.${activeItem.id}`) : t('nav.title')}
+            {activeItem ? labelFor(activeItem) : t('nav.title')}
           </div>
-          {/* Same language picker as the desktop Settings header (ENG-4149). */}
-          <div className="shrink-0"><LanguageHeaderSelect /></div>
+          <span aria-hidden="true" className="settings-mobile__spacer" />
         </header>
         <div className="settings-mobile__body scroll-clean">
           {inDetail ? (
@@ -3222,18 +3119,19 @@ export default function SettingsView({
             </div>
           ) : (
             <nav className="settings-list" role="navigation" aria-label={t('nav.ariaLabel')}>
-              {visibleNav.map((item, index, items) => {
+              {mobileNav.map((item, index, items) => {
                 // Match the desktop nav: Backend can recover a dead local
                 // server, while Coding agent and Terminal stay actionable
                 // without the runtime.
                 const disabled = !host.isWeb
                   && !serverOnline
-                  && !SIDECAR_FREE_SECTION_IDS.has(item.id);
+                  && !SIDECAR_FREE_SECTION_IDS.has(item.id)
+                  && item.id !== 'language';
                 const icon = Ico[item.icon] ? Ico[item.icon](16) : null;
                 return (
                   <Fragment key={item.id}>
                   {(index === 0 || items[index - 1]?.group !== item.group) && (
-                    <div className="section-label pt-4 px-1 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
+                    <div className="section-label pt-4 px-3.5 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
                   )}
                   <div className="mshell-accordion">
                     <button
@@ -3249,7 +3147,7 @@ export default function SettingsView({
                           {icon}
                         </span>
                       )}
-                      <span className="mshell-accordion__label">{t(`nav.items.${item.id}`)}</span>
+                      <span className="mshell-accordion__label">{labelFor(item)}</span>
                       <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
                     </button>
                   </div>

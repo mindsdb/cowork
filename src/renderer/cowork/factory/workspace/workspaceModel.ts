@@ -11,6 +11,8 @@ export interface WorkspaceRoute extends WorkspaceLocation {
   revealAgent?: { id: string };
   /** One visit to the Agents list from the Load card's harness line, which sets the list's Harness filter. */
   harnessFilter?: { harness: AgentHarness };
+  /** One visit to a Library page with a tray send's thread in view. Only the page itself is restored on restart. */
+  sendId?: string;
 }
 
 /**

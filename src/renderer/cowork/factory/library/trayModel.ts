@@ -21,7 +21,8 @@ import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel'
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
 
 /* Where a note's passage sits on the version the reader rendered. A found or
-   moved passage carries the words of its block on either side of it, cut to
+   moved passage carries its whole words, which a long anchor keeps only the
+   two ends of, and the words of its block on either side of it, cut to
    CONTEXT_CHARS, and says where the cut fell inside the block. */
 export type TrayPlacement =
   | {
@@ -29,6 +30,7 @@ export type TrayPlacement =
     line: number;
     start: number;
     end: number;
+    passage: string;
     before: string;
     after: string;
     cutBefore: boolean;
@@ -41,6 +43,9 @@ export interface TrayPlacements {
   pageId: string;
   version: number;
   byNote: ReadonlyMap<string, TrayPlacement>;
+  /* The source line of each open send's passage the reader found on this
+     version, by note id, which a Retry carries (TrayRetry.notes). */
+  sent: ReadonlyMap<string, number>;
 }
 
 export const CONTEXT_CHARS = 48;
@@ -89,7 +94,8 @@ export function placeNote(anchor: TrayAnchor, rendered: RenderedText): TrayPlace
   const before = wordsBefore(rendered.text, block.start, found.start, CONTEXT_CHARS);
   const after = wordsAfter(rendered.text, found.end, block.end, CONTEXT_CHARS);
   return {
-    ...found, before: before.words, after: after.words, cutBefore: before.cut, cutAfter: after.cut,
+    ...found, passage: rendered.text.slice(found.start, found.end), before: before.words, after: after.words,
+    cutBefore: before.cut, cutAfter: after.cut,
   };
 }
 
@@ -125,16 +131,6 @@ export function isOpenSend(send: Pick<TraySendRow, 'state'>): boolean {
   return (TRAY_OPEN_STATES as readonly TraySendState[]).includes(send.state);
 }
 
-/* What the Tray button counts: the page's notes while it has any, else its
-   open sends, Answered ones included until each is resolved, else nothing. */
-export type TrayCount = { kind: 'notes' | 'sent'; count: number } | { kind: 'none' };
-
-export function trayCount(notes: number, openSends: number): TrayCount {
-  if (notes > 0) return { kind: 'notes', count: notes };
-  if (openSends > 0) return { kind: 'sent', count: openSends };
-  return { kind: 'none' };
-}
-
 /* The harnesses whose writers take a tray send today. The sidecar refuses a
    writer on any other harness with harness_not_supported. */
 export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWriterHarness[];
@@ -143,16 +139,15 @@ export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWr
    sidecar's STATE_ANSWERS in cowork/factory/tray.py reads it. */
 export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_input_state' | 'tab_gone';
 
-/* What Send does at the writer's state, which the Send menu's line says. At
-   full watch it is the row's answer, as the sidecar's writer_answer in
+/* What Send does at the writer's state. At full watch it is the row's answer, as the sidecar's writer_answer in
    cowork/factory/tray.py decides it: type at once, type for the next step,
    or hold the notes with a reason. Below full watch the sidecar holds every
-   send but one, so the line says the case the window can see
+   send but one, so the state says the case the window can see
    (belowFullState): `restarted` is an idle or working writer that ran
    while Cowork restarted, which takes the send only once its own screen
    reads idle, and `unwatched` a writer whose hooks don't reach Cowork for
-   a named cause. `unknown` is a writer the Inbox snapshot doesn't list, so
-   the menu names it without a state. `paused` is a writer whose input
+   a named cause. `unknown` is a writer the Inbox snapshot doesn't list.
+   `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
 export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown';
@@ -175,7 +170,6 @@ export type TrayRecipient =
     state: TrayWriterState;
     coordinatorId?: string;
     row: TrayRowAnswer | null;
-    item: string | null;
     watchCause: WatchCause | null;
     openAsk: boolean;
   };
@@ -206,7 +200,6 @@ export interface PageWriter {
   sessionId: string | null;
   /* The page's writer as its byline names it. */
   label: string | null;
-  workItemTitle: string | null;
 }
 
 export function writerSession(snapshot: InboxSnapshot | null, sessionId: string | null): InboxAgent | null {
@@ -324,7 +317,7 @@ export function writerWatchCause(session: InboxAgent | null): WatchCause | null 
   return session && session.watch_level !== 'full' ? session.watch_cause : null;
 }
 
-/* The writer the Send menu names. Its name and harness come from the notes
+/* The writer Send goes to, the page's writer. Its name and harness come from the notes
    list (`listed`, undefined until the list first answers), and its state from
    the Inbox snapshot. */
 export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null): TrayRecipient {
@@ -333,8 +326,6 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
   if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', sessionId, name };
-  const itemTitle = session?.work_item_id
-    ? snapshot?.work_items.find(item => item.id === session.work_item_id)?.title ?? null : null;
   const openAsk = writerOpenAsk(snapshot, sessionId);
   let state = writerState(session, openAsk);
   let coordinatorId: string | undefined;
@@ -345,7 +336,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   }
   return {
     kind: 'writer', sessionId, name, state, row: rowAnswer(session), ...(coordinatorId && { coordinatorId }),
-    item: page.workItemTitle || itemTitle || null, watchCause: writerWatchCause(session), openAsk,
+    watchCause: writerWatchCause(session), openAsk,
   };
 }
 
@@ -354,8 +345,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
    Inbox snapshot lists `sessionId`, and else `handle`, the name the sidecar
    gives it, such as build-3f9a1c2e. The title alone doesn't tell two agents of one
    kind apart: a tab adds its work item's title ("Build · Fix the flaky
-   login test"), and so does the Send menu's line ("The agent on Fix the
-   flaky login test that wrote this page"). A page keeps the writer that
+   login test"). A page keeps the writer that
    made it (writer_session_id in cowork-server's cowork/factory/library.py),
    so every send from a page goes to that one agent. */
 export function trayAgentName(t: Translate, snapshot: InboxSnapshot | null, sessionId: string | null, handle: string): string {

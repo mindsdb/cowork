@@ -3,12 +3,13 @@
  * reader placed each note on the version it shows, who Send reaches, and the
  * actions the tray and the reader's keys take. A send goes through desktop
  * main (platform/host's factoryTray), which types it into the writer's
- * terminal, or queues it until the writer can take it. The actions on a
- * queued send go to desktop main's queue through the window's send queue
- * store.
+ * terminal, or queues it until the writer can take it. So does a Sent row's
+ * Retry or Ask again. The actions on a queued send go to desktop main's
+ * queue through the window's send queue store.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
+  TRAY_RETRY_STATES,
   TRAY_SEND_MAX_NOTES,
   TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayAnchor,
@@ -16,11 +17,13 @@ import {
   type TrayNoteList,
   type TrayReason,
   type TrayReturned,
+  type TrayRetryNote,
+  type TraySendNote,
   type TraySendRow,
   type TraySendState,
 } from '../../../../shared/factory-contract';
 import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
+import type { ScreenBlocker, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
@@ -31,11 +34,9 @@ import {
   folderPaused,
   folderWriter,
   isOpenSend,
-  trayCount,
   trayRecipient,
   withFolder,
   type PageWriter,
-  type TrayCount,
   type TrayPlacement,
   type TrayPlacements,
   type TrayRecipient,
@@ -144,6 +145,11 @@ export type TrayNotice =
 
 export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack';
 
+/* Why a Sent row's last Retry or Ask again didn't go: `unavailable` for one
+   that may go if tried again, and `refused` for a send the sidecar takes no
+   retry of any more (`not_retryable`), whose row offers no Retry after it. */
+export type TrayRetryError = 'unavailable' | 'refused';
+
 /* The answer of the latest send this window made from a page. The tray
    keeps one per page, so an answer that lands after the user left the page
    shows when they come back. */
@@ -214,12 +220,11 @@ function saveKey(pageId: string, anchor: TrayAnchor, note: string | null): strin
 /* The sends the sidecar's sweep returns with `not_delivered`
    TRAY_SENDING_TIMEOUT_SECONDS after their last change, on the next list
    read (`_return_lost_sends` in cowork-server's cowork/factory/tray.py): one
-   still `sending`, and one `typed` that no prompt holds. A prompt that holds a typed send moves it to
-   `next_step` or `read` (`_read` in cowork/factory/tray_joins.py), so every
-   `typed` row is one no prompt holds yet. A `queued` send isn't swept: its
-   clock starts only once desktop main releases it and it moves to
-   `sending`. */
-const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending', 'typed']);
+   still `sending`. A typed send no prompt holds moves to `needs_attention`
+   by the sidecar's own check, which its `tray_send.changed` event brings,
+   and a `queued` send isn't swept: its clock starts only once desktop main
+   releases it and it moves to `sending`. */
+const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending']);
 /* The tray reads its lists again 1 s after a swept send is due. */
 const TRAY_SWEEP_RELOAD_MS = TRAY_SENDING_TIMEOUT_SECONDS * 1_000 + 1_000;
 /* A list read past that time leaves the send as it was when the sidecar's
@@ -270,7 +275,8 @@ async function stillPaused(sessionId: string): Promise<boolean> {
 }
 
 /* What the tray shows for its page that no list holds. `refusedTakeBack` is
-   the send of the last Back to tray that failed. */
+   the send of the last Back to tray that failed. `retryErrors` holds each
+   Sent row's last Retry or Ask again that didn't go. */
 interface PageState {
   pageId: string;
   tab: TrayTab;
@@ -278,10 +284,11 @@ interface PageState {
   failure: TrayFailure | null;
   refusedTakeBack: string | null;
   busy: ReadonlySet<string>;
+  retryErrors: ReadonlyMap<string, TrayRetryError>;
 }
 
 function freshPage(pageId: string): PageState {
-  return { pageId, tab: 'notes', placements: null, failure: null, refusedTakeBack: null, busy: new Set() };
+  return { pageId, tab: 'notes', placements: null, failure: null, refusedTakeBack: null, busy: new Set(), retryErrors: new Map() };
 }
 
 /* Whether a failed Back to tray's send came back anyway, as the sends list
@@ -297,15 +304,36 @@ function cameBack(sendId: string, sends: readonly TraySendRow[] | null): boolean
   return !row || row.state === 'returned';
 }
 
+/* Whether the user's Retry or Ask again can type the send again. */
+export function retryable(send: TraySendRow): boolean {
+  return (TRAY_RETRY_STATES as readonly TraySendState[]).includes(send.state);
+}
+
+/* A send's notes the reader found on the version it shows, which its Retry
+   carries; none while the reader shows another page. */
+function foundAgain(send: TraySendRow, placements: TrayPlacements | null): TrayRetryNote[] {
+  if (!placements || placements.pageId !== send.page_id) return [];
+  return (send.passages ?? []).flatMap(passage => {
+    const line = placements.sent.get(passage.note_id);
+    return line === undefined ? [] : [{ note_id: passage.note_id, resolved_version: placements.version, line }];
+  });
+}
+
+/* The notes Send sends, each with the number the Notes tab shows it under:
+   its place in the tray, counted from 1. */
+function numberedBatch(rows: readonly TrayNote[], sendable: readonly TrayNote[], placements: TrayPlacements): TraySendNote[] {
+  const numbers = new Map(rows.map((note, index) => [note.note_id, index + 1]));
+  return sendable.slice(0, TRAY_SEND_MAX_NOTES).map(note => {
+    const placed = placements.byNote.get(note.note_id) as Extract<TrayPlacement, { line: number }>;
+    return { note_id: note.note_id, resolved_version: placements.version, line: placed.line, number: numbers.get(note.note_id)! };
+  });
+}
+
 export interface LibraryTray {
-  open: boolean;
-  toggle: () => void;
-  close: () => void;
   tab: TrayTab;
   setTab: (tab: TrayTab) => void;
   notes: TrayList<TrayNote>;
   sends: TrayList<TraySendRow>;
-  count: TrayCount;
   noteCount: number;
   openSendCount: number;
   /* Whether the Sent tab lists the send among the open ones. */
@@ -340,10 +368,18 @@ export interface LibraryTray {
   /* Back to tray: the send's notes come back to the tray, and the tray
      shows the Notes tab. */
   takeBack: (sendId: string) => Promise<boolean>;
+  /* A Sent row's Retry (`needs_attention`) or Ask again
+     (`finished_unanswered`), through desktop main. Resolves its answer, or
+     null when no retry started. */
+  retry: (sendId: string) => Promise<TrayRetryOutcome | null>;
+  /* Why the send's last Retry or Ask again didn't go, if it didn't. */
+  retryError: (sendId: string) => TrayRetryError | undefined;
   /* An action on a queued send. Remove brings its notes back to the tray
      with `removed_by_user`, and the tray shows the Notes tab. */
   queueAct: (action: SendQueueAction) => Promise<SendQueueActionOutcome>;
-  reader: ReaderTray;
+  /* What the reader's tray takes, but for ], which the page's right panel
+     answers. */
+  reader: Omit<ReaderTray, 'onToggle'>;
 }
 
 interface UseLibraryTrayOptions {
@@ -358,9 +394,17 @@ interface UseLibraryTrayOptions {
   snapshot: InboxSnapshot | null;
   /* A send came back `stale_passage`: the page reads its head again. */
   onStalePage: () => void;
+  /* Whether the page's right panel shows, whose Comments and notes card
+     holds the tray. The page owns it. */
+  panelOpen: boolean;
+  /* Asks the page to show its right panel: a send's outcome and a highlight
+     that failed to save need the user's eye there. */
+  onShowPanel: () => void;
 }
 
-export function useLibraryTray({ pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume }: UseLibraryTrayOptions): LibraryTray {
+export function useLibraryTray({
+  pageId, connected, changed, pageWriter, snapshot, onStalePage, requestResume, panelOpen, onShowPanel,
+}: UseLibraryTrayOptions): LibraryTray {
   const source = useId();
   const [elsewhere, changedElsewhere] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -384,7 +428,6 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const changeNotes = (forPage: string, update: (rows: readonly TrayNote[]) => readonly TrayNote[]) =>
     notesList.change(forPage, list => ({ ...list, notes: update(list.notes) }));
 
-  const [open, setOpen] = useState(false);
   const [page, setPage] = useState<PageState>(() => freshPage(pageId));
   if (page.pageId !== pageId) setPage(freshPage(pageId));
   const current = page.pageId === pageId ? page : freshPage(pageId);
@@ -434,15 +477,15 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const signal = () => controller.current?.signal ?? AbortSignal.abort();
 
   /* While the tray shows, it reads the folder authority of a writer that
-     writes code, so the Send menu shows a writer factory-m0 paused, as the
-     writer's own tab does. */
+     writes code, so a Send to a writer factory-m0 paused holds its notes,
+     as the writer's own tab takes no input. */
   const listedRecipient = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot);
-  const folder = useWorktreeAuthority(open ? folderWriter(listedRecipient, snapshot) : null);
+  const folder = useWorktreeAuthority(panelOpen ? folderWriter(listedRecipient, snapshot) : null);
   const recipient = withFolder(listedRecipient, snapshot, folder.call);
   const canSend = recipient.kind === 'writer';
   const writerId = canSend ? recipient.sessionId : null;
-  const host = useRef({ onStalePage, pageId, connected, writerId });
-  useLayoutEffect(() => { host.current = { onStalePage, pageId, connected, writerId }; });
+  const host = useRef({ onStalePage, onShowPanel, pageId, connected, writerId });
+  useLayoutEffect(() => { host.current = { onStalePage, onShowPanel, pageId, connected, writerId }; });
   const stillShown = (forPage: string) => host.current.pageId === forPage;
   const pageAnswer = answers.get(pageId) ?? null;
   const placements = current.placements?.pageId === pageId ? current.placements : null;
@@ -482,8 +525,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const readerSends = useMemo(() => sendsList.data?.filter(send =>
     send.state !== 'returned' && send.send_id !== listedReturnId), [sendsList.data, listedReturnId]);
   const openSendCount = sends.rows?.filter(listsAsOpen).length ?? 0;
+  /* A refused Back to tray's alert goes once the send came back, as the
+     sends list or the return the tray shows says. */
   const failure = current.failure === 'takeBack' && current.refusedTakeBack !== null
-    && cameBack(current.refusedTakeBack, sends.rows) ? null : current.failure;
+    && (cameBack(current.refusedTakeBack, sends.rows) || listed?.send_id === current.refusedTakeBack) ? null : current.failure;
   const notice: TrayNotice | null = listed
     ? {
       kind: 'returned', reason: listed.reason, agent: listed.agent_name, source: 'list', screen: null, stopped: false, leftover: false,
@@ -570,8 +615,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
      before their reads answer, and drops the page's last answer, whose send
      the notes list may have named when it started. A refusal reads the
      notes and sends again, since the send moved on meanwhile, and its alert
-     goes once the sends show the send came back (cameBack), as the Notes
-     tab then says. */
+     goes once the sends show the send came back (cameBack), or the tray
+     shows its return, as the Notes tab then says. */
   async function takeBack(sendId: string): Promise<boolean> {
     const forPage = pageId;
     const row = sends.rows?.find(send => send.send_id === sendId);
@@ -583,7 +628,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       sendsList.change(forPage, rows => rows.map(send => send.send_id === sendId
         ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, updated_at: at } : send));
       notesList.change(forPage, list => ({
-        ...list, returned: { send_id: sendId, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at },
+        ...list,
+        returned: { send_id: sendId, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count },
       }));
       setAnswers(map => {
         const next = new Map(map);
@@ -622,7 +668,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       sendsList.change(forPage, rows => rows.map(send => send.send_id === action.id
         ? { ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [], updated_at: at } : send));
       notesList.change(forPage, list => ({
-        ...list, returned: { send_id: action.id, agent_name: row.agent_name, reason: 'removed_by_user', returned_at: at },
+        ...list,
+        returned: { send_id: action.id, agent_name: row.agent_name, reason: 'removed_by_user', returned_at: at, note_count: row.note_count },
       }));
       setAnswers(map => {
         const next = new Map(map);
@@ -640,10 +687,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     const forPage = pageId;
     if (!connected || !canSend || inFlight.current.has(forPage) || !placements || sendable.length === 0) return null;
     const version = placements.version;
-    const batch = sendable.slice(0, TRAY_SEND_MAX_NOTES).map(note => {
-      const placed = placements.byNote.get(note.note_id) as Extract<TrayPlacement, { line: number }>;
-      return { note_id: note.note_id, resolved_version: version, line: placed.line };
-    });
+    const batch = numberedBatch(notes.rows ?? NO_NOTES, sendable, placements);
     const replaced = notesList.data?.returned?.send_id ?? null;
     const noteIds: ReadonlySet<string> = new Set(batch.map(note => note.note_id));
     const paused = recipient.kind === 'writer' && recipient.state === 'paused' ? recipient : null;
@@ -683,15 +727,29 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     }
     if (paused) folder.refresh();
     if (signal().aborted) return null;
+    showOutcome(forPage, outcome, replaced, noteIds, version);
+    return outcome;
+  }
+
+  /* Shows a send's outcome, or a Retry's: a typed or queued send in the
+     Sent tab, and a returned or failed one in the Notes tab, with its
+     answer. The tray opens on every outcome, so a Cmd+Enter from the reader
+     shows where its notes went, as the tab it opens on says. A queued send
+     holds its notes as a typed one does, so they leave the tray and the Sent
+     tab lists the send. `version` is the page version the notes were
+     resolved on, which a stale_passage return marks them stale for. */
+  function showOutcome(forPage: string, outcome: TraySendOutcome, replaced: string | null, noteIds: ReadonlySet<string>,
+    version: number) {
     const shown = stillShown(forPage);
-    /* The tray opens on every outcome, so a Cmd+Enter from the reader shows
-       where its notes went, as the tab it opens on says. */
-    /* A queued send holds its notes as a typed one does, so they leave the
-       tray and the Sent tab lists the send. */
-    if (outcome.kind === 'typed' || outcome.kind === 'queued') {
+    /* The panel shows on every outcome, so a Cmd+Enter from the reader shows
+       where its notes went, as the tab the tray opens on says. */
+    /* A queued send, or one the sidecar flagged while Cowork typed it, holds
+       its notes as a typed one does, so they leave the tray and the Sent tab
+       lists the send. */
+    if (outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, { tab: 'sent' });
-      if (shown) setOpen(true);
+      if (shown) host.current.onShowPanel();
     } else {
       answer(forPage, outcome.kind === 'failed' ? { notice: { kind: 'failed', failure: outcome.failure }, sendId: null, replaced, noteIds } : {
         notice: returnedNotice(outcome),
@@ -709,17 +767,57 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       }
       /* The reason shows in the Notes tab, wherever the send started. */
       update(forPage, { tab: 'notes' });
-      if (shown) setOpen(true);
+      if (shown) host.current.onShowPanel();
       if (shown && outcome.kind === 'returned' && outcome.reason === 'stale_passage') host.current.onStalePage();
     }
     if (shown) {
       notes.reload();
       sends.reload();
     }
+  }
+
+  /* A Sent row's Retry or Ask again. Desktop main types the send again
+     under its own id, queues it, or gives its notes back, as for a new
+     send: a typed or queued retry stays in the Sent tab, and a returned one
+     shows its reason in the Notes tab. A retry that didn't go keeps the
+     row's alert (retryError) until the next try, and one the sidecar
+     refuses for good takes the row's Retry away. */
+  async function retry(sendId: string): Promise<TrayRetryOutcome | null> {
+    const forPage = pageId;
+    const row = sends.rows?.find(send => send.send_id === sendId);
+    if (!connected || !row || !retryable(row) || current.busy.has(sendId)) return null;
+    const withoutError = (errors: ReadonlyMap<string, TrayRetryError>) => {
+      const next = new Map(errors);
+      next.delete(sendId);
+      return next;
+    };
+    update(forPage, state => ({ busy: new Set([...state.busy, sendId]), retryErrors: withoutError(state.retryErrors) }));
+    let outcome: TrayRetryOutcome;
+    try {
+      outcome = await factoryTray.retry({
+        sendId, sessionId: row.session_id, pageId: forPage, noteCount: row.note_count, notes: foundAgain(row, placements),
+      });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    update(forPage, state => ({ busy: new Set([...state.busy].filter(id => id !== sendId)) }));
+    if (signal().aborted) return null;
+    if (outcome.kind === 'not_retryable' || outcome.kind === 'failed') {
+      const error: TrayRetryError = outcome.kind === 'not_retryable' ? 'refused' : 'unavailable';
+      update(forPage, state => ({ retryErrors: new Map(state.retryErrors).set(sendId, error) }));
+      if (stillShown(forPage)) sends.reload();
+      return outcome;
+    }
+    /* A stale_passage return marks the notes stale for the version the
+       send carried them from, so a reader that already shows a newer one
+       places them there unmarked. */
+    const passages = row.passages ?? [];
+    const version = passages.length > 0 ? Math.max(...passages.map(passage => passage.resolved_version)) : placements?.version ?? 0;
+    showOutcome(forPage, outcome, notesList.data?.returned?.send_id ?? null, new Set(passages.map(passage => passage.note_id)), version);
     return outcome;
   }
 
-  const reader: ReaderTray = {
+  const reader: Omit<ReaderTray, 'onToggle'> = {
     pageId,
     connected,
     notes: notes.rows ?? NO_NOTES,
@@ -728,11 +826,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     onHighlight: async anchor => {
       const forPage = pageId;
       const saved = await create(anchor, null);
-      if (!saved && stillShown(forPage)) setOpen(true);
+      if (!saved && stillShown(forPage)) host.current.onShowPanel();
       return saved;
     },
     onNote: (anchor, note) => create(anchor, note),
-    onToggle: () => setOpen(value => !value),
     onSend: () => { void send(); },
     onPlaced: placed => {
       if (placed.pageId === pageId) update(pageId, { placements: placed });
@@ -740,14 +837,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   };
 
   return {
-    open,
-    toggle: () => setOpen(value => !value),
-    close: () => setOpen(false),
     tab: current.tab,
     setTab: tab => update(pageId, { tab }),
     notes,
     sends,
-    count: trayCount(noteCount, openSendCount),
     noteCount,
     openSendCount,
     listsAsOpen,
@@ -768,6 +861,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     remove,
     resolve,
     takeBack,
+    retry,
+    retryError: sendId => current.retryErrors.get(sendId),
     queueAct,
     reader,
   };

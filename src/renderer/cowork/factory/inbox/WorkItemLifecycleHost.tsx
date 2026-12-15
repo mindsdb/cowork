@@ -3,6 +3,7 @@ import { formatList, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import { useToastManager } from '../../components/ui/Toast';
 import { useWorkItemActions, type LifecycleActions } from '../keys/workItemActions';
+import { requestTodoStart } from '../start/todoStart';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
 import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
 import { canMoveWorkItem } from './inboxModel';
@@ -33,7 +34,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   const presented = useRef(new Set<string>());
   const announced = useRef(new Set<string>());
   const waitingFor = useRef(new Map<string, CloseCheck['results'][number]>());
-  const titleOf = (id: string) => inbox.latest.find(({ item }) => item.id === id)?.item.title ?? id;
+  const itemOf = (id: string) => inbox.latest.find(({ item }) => item.id === id)?.item;
+  const titleOf = (id: string) => itemOf(id)?.title ?? id;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -48,8 +50,10 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
 
   useEffect(() => journal.listen(() => setWake(value => value + 1)), [journal]);
 
-  function failure(cause: unknown, id?: string) {
-    toast.add({ id, title: t('lifecycle.failure'), description: cause instanceof WorkItemRestoreConflict ? cause.message : undefined, type: 'danger' });
+  /* Names a to-do as a to-do when every item the failed request moved is one. */
+  function failure(cause: unknown, ids: readonly string[], id?: string) {
+    const todos = ids.length > 0 && ids.every(item => itemOf(item)?.item_type === 'todo');
+    toast.add({ id, title: t(todos ? 'lifecycle.todoFailure' : 'lifecycle.failure'), description: cause instanceof WorkItemRestoreConflict ? cause.message : undefined, type: 'danger' });
     inbox.load.retry();
   }
 
@@ -61,13 +65,13 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, 3000));
   }
 
-  async function run(runRequest: (signal: AbortSignal) => Promise<void>, onFailure?: () => void, failureId?: string) {
+  async function run(runRequest: (signal: AbortSignal) => Promise<void>, ids: readonly string[], onFailure?: () => void, failureId?: string) {
     const signal = scope.current?.signal;
     if (!signal || signal.aborted || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     try { await runRequest(signal); }
-    catch (cause) { if (!signal.aborted) { onFailure?.(); failure(cause, failureId); } }
+    catch (cause) { if (!signal.aborted) { onFailure?.(); failure(cause, ids, failureId); } }
     finally {
       if (scope.current?.signal === signal) {
         inFlight.current = false;
@@ -108,12 +112,14 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     const token = check.undo_token;
     if (!token || check.kind !== 'transition' || operation.pending || signal.aborted) return;
     if (announced.current.has(operation.operation_id)) return;
+    /* A to-do's Done is Mark done. Its Undo, like a Drop's, returns the to-do to Draft. */
+    const markedDone = operation.action === 'done' && operation.ids.every(id => itemOf(id)?.item_type === 'todo');
     announced.current.add(operation.operation_id);
     const close = () => toast.close(toastId);
     let restoring = false;
     const toastId = toast.add({
       id: 'factory-lifecycle-' + operation.operation_id,
-      title: t(operation.action === 'drop' ? 'lifecycle.dropped' : 'lifecycle.closed', {
+      title: t(markedDone ? 'lifecycle.markedDone' : operation.action === 'drop' ? 'lifecycle.dropped' : 'lifecycle.closed', {
         titles: formatList(check.results.map(row => row.title)),
       }),
       timeout: 10000,
@@ -124,7 +130,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         try {
           await restore(token, true, signal);
           if (!signal.aborted) close();
-        } catch (cause) { if (!signal.aborted) failure(cause); }
+        } catch (cause) { if (!signal.aborted) failure(cause, operation.ids); }
         finally { restoring = false; }
       } },
     });
@@ -187,10 +193,9 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       await Promise.all(operation.stops.map(async stop => {
         const eligible = check.running_agents.some(agent => agent.session_id === stop.session_id &&
           agent.work_item_id === stop.work_item_id && agent.launch_seq === stop.launch_seq && agent.harness === stop.harness &&
-          agent.stop_capability === (stop.choice === 'now' ? 'now' : 'graceful'));
-        const stopped = eligible && await (stop.choice === 'now'
-          ? factoryLaunch.stopNow(stop.session_id, false, false, stop.launch_seq, stop.work_item_id, operation.operation_id)
-          : factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)).catch(() => false);
+          agent.stop_capability === 'graceful');
+        const stopped = eligible && await factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)
+          .catch(() => false);
         if (signal.aborted) return;
         if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: stop.name }) });
         if (stopped || !eligible) {
@@ -202,7 +207,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       if (remaining.size) postpone();
       else if (journaled) journal.finish(operation.operation_id);
       showUndo(operation, check, signal);
-    }, postpone), () => {
+    }, postpone), operation.ids, () => {
       postpone();
       if (journaled) setDialog(null);
     }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id));
@@ -216,11 +221,11 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   useLayoutEffect(() => {
     const allowed = (ids: readonly string[], action: CloseAction) => !dialog && ids.length > 0 &&
       ids.every(id => {
-        const entry = inbox.latest.find(({ item }) => item.id === id);
-        return entry && canMoveWorkItem(entry.item, action);
+        const item = itemOf(id);
+        return item && canMoveWorkItem(item, action);
       });
     const inspect = (id: string) => {
-      const item = inbox.latest.find(entry => entry.item.id === id)?.item;
+      const item = itemOf(id);
       if (!dialog && item?.pending_close) begin(item.state === 'dropped' ? 'drop' : 'done', [id],
         { reason: item.pending_close, changed_seq: item.changed_seq });
     };
@@ -228,12 +233,19 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       close: ids => { if (allowed(ids, 'done')) begin('done', ids); },
       drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
       inspect,
-      reopen: id => { if (!dialog) void run(signal => restore(id, false, signal)); },
+      reopen: id => { if (!dialog) void run(signal => restore(id, false, signal), [id]); },
+      /* A to-do's Done: the sidecar moves a Draft to-do with no checks, so no dialog opens. */
+      markDone: id => { if (itemOf(id)?.item_type === 'todo' && allowed([id], 'done')) begin('done', [id]); },
+      start: id => {
+        const item = itemOf(id);
+        if (item?.item_type === 'todo' && item.state === 'draft') requestTodoStart(item);
+      },
     };
   });
   useLayoutEffect(() => {
     registerLifecycle?.({ close: ids => commands.current?.close(ids), drop: ids => commands.current?.drop(ids),
-      reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id) });
+      reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
+      markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
     return () => registerLifecycle?.(undefined);
   }, [registerLifecycle]);
 

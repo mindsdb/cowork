@@ -67,6 +67,18 @@ it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort',
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
 });
 
+it('reads a first start with no kind as Start work, and refuses one that names another first agent', async () => {
+  const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 1, original_opening: true, state: 'open',
+    pick: { model: null, effort: null, ultracode: false }, work_kind: null, flow_agent: 'start_work', session_id: null };
+  const signal = new AbortController().signal;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
+  expect(await readFirstStart('00000012-0000-4000-8000-000000000012', signal)).toEqual(record);
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, flow_agent: 'pr_review' }));
+  await expect(readFirstStart('00000012-0000-4000-8000-000000000012', signal)).rejects.toThrow();
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...record, work_kind: 'chores' }));
+  await expect(readFirstStart('00000012-0000-4000-8000-000000000012', signal)).rejects.toThrow();
+});
+
 it("reads a Codex tab hand-off's go with the session its setup reserved", async () => {
   const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
     pick: { harness: 'codex_tab', model: null, effort: 'high', ultracode: false }, work_kind: 'general', flow_agent: 'build',

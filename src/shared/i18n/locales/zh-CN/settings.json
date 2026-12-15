@@ -355,14 +355,14 @@
     "topUpBalance": "充值余额",
     "modelPausedBalanceOff": "{model} 已暂停，{time} 恢复。{link}即可继续使用。",
     "modelPausedBalanceOffMember": "{model} 已暂停，{time} 恢复。请让你组织的所有者开启余额使用。",
-    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐额度重置后恢复。{link}即可继续使用。",
-    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐额度重置后恢复。请让你组织的所有者开启余额使用。",
+    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐限额有更多可用后恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复。请让你组织的所有者开启余额使用。",
     "modelNotInPlanBalanceOff": "{model} 不在你的套餐内。{link}即可用余额使用。",
     "modelNotInPlanBalanceOffMember": "{model} 不在你的套餐内。请让你组织的所有者开启余额使用。",
     "modelPausedBalanceOffFunds": "{model} 已暂停，{time} 恢复，且你的余额为空。{link}并{funds}即可继续使用。",
     "modelPausedBalanceOffFundsMember": "{model} 已暂停，{time} 恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
-    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
+    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "modelNotInPlanBalanceOffFunds": "{model} 不在你的套餐内，且你的余额为空。{link}并{funds}即可用余额使用。",
     "modelNotInPlanBalanceOffFundsMember": "{model} 不在你的套餐内，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "turnOnBalanceUse": "开启余额使用",
@@ -385,8 +385,11 @@
       "copilotHint": "{agent} 提出记忆更新建议，由你确认。",
       "off": "关闭",
       "offHint": "停用长期记忆更新。",
-      "factoryAutopilotHint": "自动驾驶模式会等待你审核所提议的规则和经验。",
-      "factoryCopilotHint": "副驾驶模式会请你审核每一项提议的记忆更改。"
+      "factoryAutopilotHint": "经验和仓库事实会自动保存，并各自注明来源。规则会等你审核。",
+      "factoryCopilotHint": "每条经验、仓库事实和规则都会在卡片上等你审核。",
+      "factoryOffHint": "智能体会读取已保存的内容，不会保存新内容。",
+      "factoryHeldAutopilotHint": "所提议的规则和经验会等你审核。",
+      "factoryHeldCopilotHint": "每一项提议的记忆更改都会等你审核。"
     },
     "episodic": {
       "title": "情景记忆",
@@ -571,6 +574,16 @@
         "retry": "重试",
         "saveFailed": "无法保存分支前缀。请重试。",
         "saved": "已保存"
+      }
+    },
+    "newWork": {
+      "title": "新工作",
+      "coordinator": {
+        "label": "为新工作使用协调者",
+        "description": "“开始”会在 Start work 之前同时启动项目的协调者，或恢复已停止的协调者。",
+        "readFailed": "无法读取协调者设置。",
+        "retry": "重试",
+        "saveFailed": "无法保存协调者设置。请重试。"
       }
     }
   },

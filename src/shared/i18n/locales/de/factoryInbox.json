@@ -9,7 +9,6 @@
     "changesTitle": "Lokale Änderungen verwerfen?",
     "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Bei der Bereinigung kann der lokale Branch auch dann gelöscht werden, wenn er noch nicht gepushte Commits enthält. Remote-Branches werden nie geändert.",
     "stopAgent": "{name} stoppen",
-    "stopNowAgent": "{name} jetzt stoppen",
     "keep": "Weiterlaufen lassen",
     "closeAnyway": "Trotzdem schließen",
     "dropAnyway": "Trotzdem verwerfen",
@@ -18,11 +17,13 @@
     "reopen": "Wieder öffnen",
     "undo": "Rückgängig",
     "closed": "Geschlossen: {titles}",
+    "markedDone": "Als erledigt markiert: {titles}",
     "stopUnavailable": "{name} kann in dieser Phase nicht gestoppt werden und läuft weiter.",
     "dropped": "Verworfen: {titles}",
     "retry": "Erneut versuchen",
     "changed": "Die Prüfergebnisse haben sich geändert. Prüfen Sie sie erneut.",
     "failure": "Das Arbeitselement konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
+    "todoFailure": "Das To-do konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
     "stopFailed": "{name} konnte nicht gestoppt werden. Öffnen Sie den Agenten und versuchen Sie es erneut.",
     "closedRunning": "{count, plural, one {Geschlossen, # Agent läuft noch} other {Geschlossen, # Agenten laufen noch}}",
     "droppedRunning": "{count, plural, one {Verworfen, # Agent läuft noch} other {Verworfen, # Agenten laufen noch}}",
@@ -49,7 +50,7 @@
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
     "note": "Notiz zum ausgewählten Text",
-    "toggleTray": "Ablage öffnen oder schließen",
+    "togglePanel": "Rechten Bereich öffnen oder schließen",
     "sendTray": "Notizen der Ablage senden",
     "oldestAsk": "Älteste Anfrage öffnen",
     "hideSidebar": "Seitenleiste ausblenden",
@@ -79,8 +80,11 @@
   },
   "selection": {
     "cannotClose": "„Schließen“ ist für {titles} nicht verfügbar.",
+    "cannotMarkDone": "„Als erledigt markieren“ ist für {titles} nicht verfügbar.",
     "cannotDrop": "„Verwerfen“ ist für {titles} nicht verfügbar.",
     "cannotCloseOrDrop": "„Schließen“ und „Verwerfen“ sind für {titles} nicht verfügbar.",
+    "cannotMarkDoneOrDrop": "„Als erledigt markieren“ und „Verwerfen“ sind für {titles} nicht verfügbar.",
+    "cannotRemind": "„Später erinnern“ ist für {titles} nicht verfügbar.",
     "row": "{title} auswählen",
     "all": "{selected} von {total} ausgewählt",
     "count": "{count} ausgewählt",
@@ -90,6 +94,7 @@
     "remind": "Später erinnern (Z)",
     "combine": "Zusammenführen…",
     "close": "Schließen (E)",
+    "markDone": "Als erledigt markieren (E)",
     "drop": "Verwerfen (X)",
     "clear": "Auswahl aufheben",
     "apply": "Anwenden",
@@ -147,6 +152,7 @@
     "inProgressFor": "In Bearbeitung · {time}",
     "todo": "To-do",
     "done": "Erledigt",
+    "markedDone": "Erledigt · als erledigt markiert",
     "dropped": "Verworfen",
     "combined": "Zusammengelegt"
   },
@@ -262,6 +268,12 @@
     "architecture": "Architektur",
     "general": "Allgemein"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}, gewählt von „Arbeit starten“",
+    "change": "Ändern",
+    "named": "Art: {kind}",
+    "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
+  },
   "priority": {
     "1": "Dringend",
     "2": "Hoch",
@@ -334,19 +346,30 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
-    "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
+    "itemRules": "{count, plural, one {# Regel} other {# Regeln}}",
+    "itemLessons": "{count, plural, one {# Lektion} other {# Lektionen}}",
+    "itemFacts": "{count, plural, one {# Fakt} other {# Fakten}}",
+    "headingItems": "{agent} möchte sich {items} merken",
+    "countItems": "{items} zu prüfen",
     "context": "aus Ihrer Eingabe · blockiert nichts",
+    "contextWithFacts": "aus Ihrer Eingabe und den ausgeführten Befehlen · blockiert nichts",
+    "contextFacts": "aus den ausgeführten Befehlen · blockiert nichts",
     "memories": "Regeln unter Erinnerungen bearbeiten",
+    "openMemories": "Erinnerungen öffnen",
     "ended": "{agent} wurde beendet. Sie können diese Regeln weiterhin prüfen.",
+    "endedWithFacts": "{agent} wurde beendet. Sie können weiterhin prüfen, was der Agent sich merken möchte.",
     "unchecked": "Nachrichten von Ihren anderen Agenten kommen hier ungeprüft an.",
     "kind": "Regelart",
     "text": "Regeltext",
+    "factText": "Text des Fakts",
     "done": "Fertig",
     "edit": "Bearbeiten",
     "save": "Auswahl speichern",
     "drop": "Alle verwerfen",
     "saved": "Regel gespeichert.",
+    "savedLesson": "Lektion gespeichert.",
+    "savedFact": "Fakt gespeichert.",
+    "savedItems": "{items} gespeichert.",
     "undo": "Rückgängig",
     "undoFailed": "Das Speichern konnte nicht rückgängig gemacht werden.",
     "sourceFailed": "Der zitierte Beitrag konnte nicht geladen werden.",
@@ -359,14 +382,19 @@
     "lessons": "Lektion",
     "global": "Alle Projekte",
     "project": "Dieses Projekt",
+    "repository": "Repository · {name}",
+    "fromCommand": "Aus einem Befehl, den der Agent ausgeführt hat:",
+    "commandNotRecorded": "Befehl nicht aufgezeichnet",
     "replaces": "Ersetzt: {text}",
     "anton": "Von Anton gelernt",
     "answerFailed": "Die Entscheidung konnte nicht übernommen werden. Versuchen Sie es erneut.",
     "reach": "Neue Claude-, Codex- und Anton-Agenten werden dies befolgen.",
     "tooLong": "Kürzen Sie die Regel auf höchstens 2.048 Zeichen.",
+    "tooLongFact": "Kürzen Sie den Fakt auf höchstens 2.048 Zeichen.",
     "memoryOff": "Memory ist ausgeschaltet. Aktivieren Sie es in den Einstellungen, um diese Regel zu speichern.",
     "slotChanged": "Der gespeicherte Eintrag hat sich geändert. Prüfen Sie ihn in Erinnerungen, bevor Sie es erneut versuchen.",
     "slotUnreadable": "Die Speicherdatei konnte nicht gelesen werden. Prüfen Sie die Datei und versuchen Sie es erneut.",
+    "factsFull": "Diese Fakten passen nicht mehr in das, was Agenten lesen. Entfernen Sie einen Fakt in Erinnerungen oder kürzen Sie Ihre Bearbeitung.",
     "publishFailed": "Die Speicherdatei konnte nicht geschrieben werden. Prüfen Sie die Schreibrechte und versuchen Sie es erneut.",
     "publishPending": "Ihre Entscheidung wartet darauf, gespeichert zu werden. Versuchen Sie es erneut, um sie zu speichern.",
     "replacementChanged": "Die zu ersetzende Regel hat sich geändert. Prüfen Sie die Karte vor dem Speichern erneut.",
@@ -380,6 +408,7 @@
       "lessons": "Ihre Lektionen wurden außerhalb von Cowork geändert",
       "profile": "Ihr Profil wurde außerhalb von Cowork geändert"
     },
+    "repositoryTitle": "Fakten zu {name} wurden außerhalb von Cowork geändert",
     "slot": {
       "rules": "Regeln",
       "lessons": "Lektionen",
@@ -400,7 +429,8 @@
       "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
       "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
       "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung, um sie in Cowork zu erfassen.",
-      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} Ihren Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her."
+      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} Ihren Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
+      "repository": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} geändert, was Agenten über dieses Repository gelernt haben ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her."
     },
     "see": "Änderung anzeigen",
     "hide": "Änderung ausblenden",
@@ -488,9 +518,35 @@
         "question": "{agent} stellt Ihnen eine Frage",
         "permission": "{agent} bittet um Ihre Erlaubnis",
         "reachesPeople": "{agent} fragt, bevor er Personen kontaktiert",
+        "draftPr": "{agent} möchte {head} pushen und auf {repo} einen PR-Entwurf öffnen",
         "sessionClose": "{agent} bittet darum, zu enden",
         "other": "{agent} fragt Sie"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Als erledigt markieren",
+    "meta": "To-do · {project} · hinzugefügt {day}",
+    "startWork": "Arbeit starten",
+    "more": "Weitere Aktionen",
+    "note": "Notiz",
+    "comments": "Kommentare",
+    "commentsCount": "Kommentare {count}",
+    "addComment": "Kommentar hinzufügen",
+    "commentFailed": "Der Kommentar konnte nicht hinzugefügt werden. Ihr Text ist noch da.",
+    "commentsFailed": "Die Kommentare konnten nicht geladen werden.",
+    "hint": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz, und dort wählen Sie die Art der Arbeit.",
+    "loadError": "Dieses To-do konnte nicht geladen werden.",
+    "missing": "Dieses To-do ist nicht im Posteingang.",
+    "stale": "Verbindung wird wiederhergestellt… Das To-do wird wie zuletzt geladen angezeigt",
+    "staleAsOf": "Verbindung wird wiederhergestellt… Stand {time}",
+    "source": {
+      "key": "Mit C erfasst, {day}",
+      "from": "Erfasst aus {source}, {day}",
+      "fromLine": "Erfasst aus {source}, Zeile {line}, {day}",
+      "chat": "Erfasst aus dem Chat von {source}, {day}",
+      "aPage": "einer Bibliotheksseite",
+      "anAgent": "einem Agenten"
     }
   },
   "filters": {
@@ -522,5 +578,133 @@
     "clear": "Filter löschen",
     "noMatch": "Keine Arbeitselemente passen zu diesen Filtern.",
     "hidden": "{count, plural, one {# Arbeitselement durch Filter ausgeblendet} other {# Arbeitselemente durch Filter ausgeblendet}}"
+  },
+  "changes": {
+    "label": "Änderungen, die der Koordinator vorschlägt",
+    "appliedLabel": "Angewendete Änderungen",
+    "heading": "Plan · wartet auf Sie",
+    "applied": "Angewendet: {applied} von {total}",
+    "dismiss": "Verwerfen",
+    "apply": "Auswahl anwenden",
+    "ended": "Der Koordinator wurde beendet. Sie können diese Änderungen weiterhin anwenden.",
+    "changed": "Der Koordinator hat inzwischen eine Änderung hinzugefügt. Prüfen Sie die Liste und wenden Sie die Auswahl dann erneut an.",
+    "skipped": "Übersprungen",
+    "appliedJustNow": "Gerade eben angewendet",
+    "appliedAgo": "Vor {time} angewendet",
+    "undo": "Rückgängig",
+    "undoLabel": "Rückgängig: {change}",
+    "undoFailed": "Konnte nicht rückgängig gemacht werden. Versuchen Sie es erneut.",
+    "undoRefused": "Konnte nicht rückgängig gemacht werden.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {{title} als dringend einstufen} high {{title} hohe Priorität geben} medium {{title} mittlere Priorität geben} low {{title} niedrige Priorität geben} other {Priorität von {title} entfernen}}",
+      "set_kind": "{title} in {kind} ändern",
+      "combine": "{title} in {target} zusammenführen",
+      "split": "{count, plural, one {{title} in # Teil aufteilen} other {{title} in # Teile aufteilen}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} als dringend eingestuft} high {{title} hohe Priorität gegeben} medium {{title} mittlere Priorität gegeben} low {{title} niedrige Priorität gegeben} other {Priorität von {title} entfernt}}",
+      "set_kind": "{title} in {kind} geändert",
+      "combine": "{title} in {target} zusammengeführt",
+      "split": "{count, plural, one {{title} in # Teil aufgeteilt} other {{title} in # Teile aufgeteilt}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {{title} konnte nicht als dringend eingestuft werden} high {{title} konnte keine hohe Priorität erhalten} medium {{title} konnte keine mittlere Priorität erhalten} low {{title} konnte keine niedrige Priorität erhalten} other {Priorität von {title} konnte nicht entfernt werden}}",
+      "set_kind": "{title} konnte nicht in {kind} geändert werden",
+      "combine": "{title} konnte nicht in {target} zusammengeführt werden",
+      "split": "{count, plural, one {{title} konnte nicht in # Teil aufgeteilt werden} other {{title} konnte nicht in # Teile aufgeteilt werden}}"
+    },
+    "effect": {
+      "top": "Es rückt in {group} an die Spitze.",
+      "up": "Es rückt in {group} nach oben.",
+      "down": "Es rückt in {group} nach unten.",
+      "same": "Es behält seinen Platz in {group}.",
+      "set_kind": "Die nächsten Agenten folgen dem Ablauf {kind}.",
+      "combine": "Notizen, Agenten und PRs ziehen mit um.",
+      "split": "{count, plural, one {Die Umsetzung plant es in bis zu # Teil.} other {Die Umsetzung plant es in bis zu # Teilen.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Zusammenführen ist noch nicht verfügbar.",
+      "split_unavailable": "Aufteilen ist noch nicht verfügbar.",
+      "unknown": "Cowork konnte diese Änderung nicht anwenden."
+    },
+    "receiptLabel": "Änderung des Koordinators",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {Der Koordinator hat dies als dringend eingestuft} high {Der Koordinator hat diesem Element hohe Priorität gegeben} medium {Der Koordinator hat diesem Element mittlere Priorität gegeben} low {Der Koordinator hat diesem Element niedrige Priorität gegeben} other {Der Koordinator hat die Priorität dieses Elements entfernt}}",
+      "set_kind": "Der Koordinator hat dies in {kind} geändert"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} {priority, select, urgent {Es ist wieder dringend.} high {Es hat wieder hohe Priorität.} medium {Es hat wieder mittlere Priorität.} low {Es hat wieder niedrige Priorität.} other {Es hat wieder keine Priorität.}}",
+      "set_kind": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} Es ist wieder {kind}.",
+      "no_kind": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} Es hat wieder keine Art."
+    }
+  },
+  "newLine": {
+    "label": "Neu",
+    "ask": {
+      "permission": {
+        "command": "{agent} möchte {target} ausführen",
+        "file_write": "{agent} möchte {target} bearbeiten",
+        "network": "{agent} möchte {target} erreichen",
+        "tool": "{agent} möchte {target} verwenden"
+      },
+      "question": "{agent} hat eine Frage an dich",
+      "plan_review": "Der Plan von {agent} ist fertig",
+      "next_agent": "{agent} ist fertig. Als Nächstes kommt {other_agent}.",
+      "next_agent_final": "{agent} ist fertig",
+      "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
+      "sign_off": "{agent} bittet um deine Freigabe",
+      "reaches_people": "{agent} möchte: {target}",
+      "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen"
+    },
+    "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
+    "waiting": "{agent} wartet auf dich",
+    "report": {
+      "findings": "Neuer Befund: {summary}",
+      "plan": "Neuer Plan: {summary}",
+      "answer": "Neue Antwort: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} geöffnet",
+      "merged": "PR #{number} gemergt",
+      "closed": "PR #{number} geschlossen"
+    },
+    "ci": {
+      "failing": "CI schlägt fehl: {checks}",
+      "passing_again": "CI läuft wieder durch"
+    },
+    "part": {
+      "done": "Teil {part} fertig",
+      "failed": "Teil {part} fehlgeschlagen"
+    },
+    "failed": "{agent} ist fehlgeschlagen",
+    "interrupted": "{agent} wurde unterbrochen",
+    "resume_needed": "{agent} kann fortfahren, öffne seinen Tab",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# Nachricht wird bis zur Fortsetzung zurückgehalten} other {# Nachrichten werden bis zur Fortsetzung zurückgehalten}}",
+      "loop_stopped": "{agent} und {other_agent} haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt",
+      "permission_class": "{agent}: {count, plural, one {# Nachricht zurückgehalten} other {# Nachrichten zurückgehalten}} · eine Regel hat das Wecken blockiert"
+    },
+    "notes_answered": "{agent} hat auf deine Notizen geantwortet",
+    "reminder_due": "Deine Erinnerung ist fällig",
+    "unnamed": {
+      "permission": "{agent} bittet um eine Berechtigung",
+      "reachesPeople": "{agent} möchte andere Personen kontaktieren",
+      "findings": "Neuer Befund",
+      "plan": "Neuer Plan",
+      "answer": "Neue Antwort",
+      "ciFailing": "CI schlägt fehl",
+      "trustPending": "Beantworte die Vertrauensabfrage im Terminal des Agenten",
+      "loopStopped": "{agent} und ein anderer Agent haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt"
+    }
+  },
+  "reminder": {
+    "today": "Heute, {time}",
+    "tomorrow": "Morgen, {time}",
+    "chip": "Zur Erinnerung vorgemerkt · {time}",
+    "clear": "Erinnerung entfernen",
+    "failed": "Die Erinnerung konnte nicht gesetzt werden. Versuche es erneut.",
+    "clearFailed": "Die Erinnerung konnte nicht entfernt werden. Versuche es erneut.",
+    "closed": "Die Erinnerung konnte nicht gesetzt werden: {count, plural, one {{titles} ist geschlossen} other {{titles} sind geschlossen}}.",
+    "outOfRange": "Die Erinnerung konnte nicht gesetzt werden: Wähle eine Zeit zwischen jetzt und einem Jahr ab heute."
   }
 }

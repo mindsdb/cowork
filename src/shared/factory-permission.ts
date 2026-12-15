@@ -286,18 +286,23 @@ export interface ClaudeRecommendation {
   readonly harness: 'claude_code';
   readonly start: ClaudeRecommendedMode;
   /* The mode the user's go on the agent's plan moves it to, or null for an
-     agent that keeps its starting mode. */
+     agent that keeps its starting mode. An agent that writes no code goes on
+     in `default`. A writer goes on in `acceptEdits` only when it started
+     there with "Ask in the Inbox for this agent" off, and in `default` from
+     any other mode, auto and dontAsk included (go_mode in cowork-server's
+     cowork/factory/claude_permission_asks.py). The recommended start is
+     plan, so the go leaves the agent in `default` either way. */
   readonly afterPlanGo: ClaudeRecommendedMode | null;
 }
 
 const CLAUDE_RECOMMENDATIONS = {
-  start_work: { start: 'plan', afterPlanGo: null },
-  answer: { start: 'plan', afterPlanGo: null },
+  start_work: { start: 'plan', afterPlanGo: 'default' },
+  answer: { start: 'plan', afterPlanGo: 'default' },
   pr_review: { start: 'default', afterPlanGo: null },
   coordinator: { start: 'default', afterPlanGo: null },
-  build: { start: 'plan', afterPlanGo: 'acceptEdits' },
-  debug: { start: 'plan', afterPlanGo: 'acceptEdits' },
-  review: { start: 'plan', afterPlanGo: 'acceptEdits' },
+  build: { start: 'plan', afterPlanGo: 'default' },
+  debug: { start: 'plan', afterPlanGo: 'default' },
+  review: { start: 'plan', afterPlanGo: 'default' },
   build_part: { start: 'acceptEdits', afterPlanGo: null },
 } as const satisfies Record<PermissionAgent, Omit<ClaudeRecommendation, 'harness'>>;
 

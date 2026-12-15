@@ -185,7 +185,6 @@ export function readAudienceAnswer(answer: unknown): AudienceAnswer;
  *  the artifact reaches. */
 export function readArtifactAudience(answer: unknown): ArtifactAudience | null;
 export function readAudienceRequest(payload: unknown): RequestedAudience;
-export function setsAudience(payload: unknown): boolean;
 export function readSharingCapabilities(answer: unknown): SharingCapabilities;
 export function readMindsHubFailure(error: unknown): MindsHubFailure;
 export function firstMindsHubFailure(failures: Iterable<MindsHubFailure | null | undefined>): MindsHubFailure | null;

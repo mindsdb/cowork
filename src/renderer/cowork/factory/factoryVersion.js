@@ -56,6 +56,8 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
  *
  * @typedef {object} FactoryVersionBody
  * @property {boolean} [rule_cards] True when the sidecar checks a proposal’s quote and accepts rule-card answers.
+ * @property {boolean} [autopilot_saves] True when the sidecar saves a project lesson or a new repository fact
+ *   on its own under Autopilot, with its source, rather than holding it on a card.
  * @property {string|number} factory_api_version The digest of the sorted
  *   markers, 12 lowercase hex characters. An older sidecar, one that predates
  *   API markers, answers an integer here.
@@ -79,7 +81,8 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
  * sidecar is a cowork-server without Factory routes; `failed` is any other
  * status, a network failure, a timeout or a malformed body.
  *
- * @typedef {{kind: 'version', version: string, markers: string[]|null, branch: string|null, commit: string|null, rule_cards?: true}
+ * @typedef {{kind: 'version', version: string, markers: string[]|null, branch: string|null, commit: string|null, rule_cards?: true,
+ *   autopilot_saves?: true}
  *   | {kind: 'missing'}
  *   | {kind: 'failed'}} FactoryVersionResult
  */
@@ -193,6 +196,7 @@ function resultFromBody(body) {
     branch: branchFromBody(body.branch),
     commit: commitFromBody(body.commit),
     ...(body.rule_cards === true && { rule_cards: true }),
+    ...(body.autopilot_saves === true && { autopilot_saves: true }),
   };
 }
 

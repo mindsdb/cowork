@@ -25,6 +25,7 @@
  *   -c apps.<app>.links.<link>.default_tools_approval_mode="prompt"   (each link its table names)
  *   -c mcp_servers.cowork.enabled=true -c mcp_servers.cowork_hooks.enabled=true
  *   -c mcp_servers.cowork_hooks.command=... args=["hooks"] omit_tools_from=[...]
+ *   -c mcp_servers.cowork_hooks.env.COWORK_SESSION_FOLDER="<session folder>"
  *   -c shell_environment_policy.set.<token name>=""                  (each token name)
  *   [-c otel.exporter=... -c otel.headers_helper=... -c otel.tool_result.max_bytes=0]
  *   -c hooks.<Event>=[...]                                            (CODEX_HOOK_DEFINITIONS)
@@ -46,9 +47,9 @@
  *
  * The trust step (codexTrustArgs) passes the ask-first flags, the Linear,
  * GitHub and app prompt overrides with the transport keys before them, the
- * cowork_hooks server its PermissionRequest hook calls, the hook
- * definitions and --no-daemon, and no reviewer pin, the session's or an
- * app's: Codex shows its "Hooks need
+ * cowork_hooks server its PermissionRequest hook calls, with no session
+ * folder, the hook definitions and --no-daemon, and no reviewer pin, the
+ * session's or an app's: Codex shows its "Hooks need
  * review" prompt, and no start line runs before Codex trusts them
  * (codex-hook-trust.ts reads that trust before each start). Codex
  * keys that trust on each event's definition and position, never on the
@@ -76,7 +77,10 @@ import { isAbsolute } from 'node:path';
 import {
   CODEX_CONVERSATION_ID_PATTERN,
   CODEX_EFFORT_LEVELS,
+  CODEX_PERMISSION_TOOL,
+  CODEX_QUESTION_TOOL,
   COWORK_MCP_SERVER,
+  COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
   isOneOf,
   MAX_HOOK_BYTES,
@@ -123,7 +127,7 @@ type CodexHookEvent = (typeof CODEX_HOOK_EVENTS)[number];
 
 /* PreToolUse's observational hook fires only for the tool that asks the
    user a question. */
-const HOOK_MATCHERS: Partial<Record<CodexHookEvent, string>> = { PreToolUse: 'request_user_input' };
+const HOOK_MATCHERS: Partial<Record<CodexHookEvent, string>> = { PreToolUse: CODEX_QUESTION_TOOL };
 
 /* The session token names: each is blanked in the commands Codex runs. */
 export const CODEX_TOKEN_ENV_NAMES = ['COWORK_SESSION_TOKEN', 'COWORK_HOOK_TOKEN', 'COWORK_TELEMETRY_TOKEN'] as const;
@@ -254,7 +258,7 @@ export function codexHookDefinitions(accountHome: string): string[] {
   }
   const input = '{session_id="${session_id}", tool_name="${tool_name}", tool_input="${tool_input}"}';
   args.push(...config('hooks.PermissionRequest',
-    `[{hooks=[{type="mcp_tool", server="${COWORK_HOOKS_SERVER}", tool="permission_request", input=${input}, statusMessage=${tomlString(CODEX_PERMISSION_STATUS)}}]}]`));
+    `[{hooks=[{type="mcp_tool", server="${COWORK_HOOKS_SERVER}", tool="${CODEX_PERMISSION_TOOL}", input=${input}, statusMessage=${tomlString(CODEX_PERMISSION_STATUS)}}]}]`));
   return args;
 }
 
@@ -456,8 +460,10 @@ export function codexSessionArg(sessionFolder: string): string {
 
 /* The bridge's hook mode, which the PermissionRequest hook of
    codexHookDefinitions() calls: a launch and the trust step both define it,
-   since Codex fails a hook whose server it doesn't know. The hook mode reads
-   no session folder or token, so it runs before Cowork starts the agent. */
+   since Codex fails a hook whose server it doesn't know. These keys name no
+   session, so the hook mode runs in the trust step, before Cowork starts the
+   agent. A launch and a resume add the session's folder after them
+   (sessionArgs()). */
 function hooksServerArgs(accountHome: string): string[] {
   return [
     ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.enabled`, 'true'),
@@ -488,6 +494,15 @@ function sessionArgs(input: CodexSessionInput): string[] {
        key; codexConfigChecks() refuses one, and these keep both on. */
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.enabled`, 'true'),
     ...hooksServerArgs(input.accountHome),
+    /* The session's folder in the bridge's own environment table, since
+       Codex gives a stdio server only its default variables and the ones its
+       `env` and `env_vars` name. The hook mode reads it (SESSION_FOLDER_ENV in cowork-server's
+       cowork/factory/mcp_bridge.py) to relay each permission ask; with none,
+       as in the trust step, it answers with no decision. args stays
+       ["hooks"], so a bridge that predates the variable still runs its hook
+       mode. Codex hashes the hook definitions alone, so this server key
+       leaves the hooks' trust as it was. */
+    ...config(`mcp_servers.${COWORK_HOOKS_SERVER}.env.${COWORK_SESSION_FOLDER_ENV}`, tomlString(input.sessionFolder)),
     ...CODEX_TOKEN_ENV_NAMES.flatMap((name) => config(`shell_environment_policy.set.${name}`, '""')),
     ...telemetryArgs(input.accountHome, input.telemetry),
     ...codexHookDefinitions(input.accountHome),

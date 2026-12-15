@@ -10,10 +10,12 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
+import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
+import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
@@ -26,6 +28,7 @@ import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
+import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -93,7 +96,8 @@ import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactIdentity } from '../lib/artifactIdentity';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -485,7 +489,7 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
     >
       {children}
       {state !== 'thinking' && (
-        <div className="flex items-center gap-2">
+        <div className="answer-turn-footer flex items-center gap-2">
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -728,24 +732,60 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 // The page builder's plan (generate_artifact's brief): a card open while the
 // turn works, folded once its answer is done. A person's own open or close
 // wins from then on.
+//
+// Folded, it is a small card the width of its line: the plan icon, "Plan",
+// the plan's first line, and the chevron right after them, not across the
+// column. Open, it takes the column, with the plan under a hairline.
 const PLAN_TOOL = 'generate_artifact';
 function PlanCard({ markdown, id, conversationId, finished }) {
   const { t } = useTranslation('chat');
   const [chosen, setChosen] = useState(null);
   const open = chosen ?? !finished;
+  const summary = planSummary(markdown);
   return (
-    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
-      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
-        <MarkdownContent
-          text={markdown}
-          id={id}
-          complete
-          conversationId={conversationId}
-          isAssistant
-          enableForms={false}
-        />
-      </Collapsible>
-    </div>
+    <BaseCollapsible.Root
+      open={open}
+      onOpenChange={setChosen}
+      data-testid="plan-card"
+      className={cn(
+        'group/plan max-w-full overflow-hidden rounded-xl border border-[var(--line)]',
+        'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
+        'transition-[border-color,background-color] duration-[var(--dur-hover)]',
+        open ? 'w-full' : 'w-fit hover:border-[var(--line-2)]',
+      )}
+    >
+      <BaseCollapsible.Trigger
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-accent bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        >
+          {Ico.listChecks(14)}
+        </span>
+        <span className="flex-none font-medium text-ink">{t('chatView.turn.plan')}</span>
+        {summary && !open && (
+          <span className="min-w-0 max-w-[48ch] truncate text-ink-3">{summary}</span>
+        )}
+        <span className="inline-flex flex-none text-ink-4 transition-transform duration-layout group-data-[open]/plan:rotate-180">
+          {Ico.chevDown(14)}
+        </span>
+      </BaseCollapsible.Trigger>
+      <BaseCollapsible.Panel
+        className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out data-[starting-style]:h-0 data-[ending-style]:h-0"
+      >
+        <div className="border-t border-[var(--line)] px-3.5 pb-3 pt-2.5">
+          <MarkdownContent
+            text={markdown}
+            id={id}
+            complete
+            conversationId={conversationId}
+            isAssistant
+            enableForms={false}
+          />
+        </div>
+      </BaseCollapsible.Panel>
+    </BaseCollapsible.Root>
   );
 }
 
@@ -956,7 +996,16 @@ function StepConnectorDrafts({ steps, onConnect }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+// The list's card for an artifact: by its full id, since old slugs are not
+// unique across projects; by slug only for a card without a full id.
+function useListedArtifactCard(artifact) {
+  const fullId = artifactIdentity(artifact);
+  const byId = useArtifactCardById(fullId || '');
+  const bySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
+  return byId || bySlug;
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -964,13 +1013,17 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
+  // The card is drawn from the turn's stream events, which a rename never
+  // rewrites; the list has the current name. A chat card carries no
+  // capabilities either (only the artifacts list adds them).
+  const listedCard = useListedArtifactCard(streamArtifact);
+  const artifact = listedCard?.title && listedCard.title !== streamArtifact.title
+    ? { ...streamArtifact, title: listedCard.title }
+    : streamArtifact;
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
-  // A chat card carries no capabilities (only the artifacts list adds them),
-  // so the listed card for the same artifact says whether the person may edit it.
-  const listedCard = useArtifactCardBySlug(artifact.capabilities ? '' : artifact.slug);
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
   const statusTimerRef = useRef(null);
@@ -1138,7 +1191,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
       return;
     }
-    let bridgeError = null;
+    let bridgeError;
     try {
       const result = await host.showItemInFolder(path);
       if (result?.ok) {
@@ -2588,7 +2641,6 @@ export default function ChatView({
   health,
   onSend,
   onSwitchToAirAndResend,
-  onBack,
   project,
   model,
   onModelChange,
@@ -2922,7 +2974,6 @@ export default function ChatView({
     const assistants = msgs.filter((m) => m.role === 'assistant').length;
     return `${task?.status ?? 'idle'}:${assistants}:${msgs.length}`;
   }, [task?.status, task?.messages]);
-  const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
   // Where an inline generated image (ENG-4024) is read from: the project the
@@ -2942,7 +2993,6 @@ export default function ChatView({
   useEffect(() => {
     setArtifactsScope({ projectId: project?.id || '', projectPath: artifactProjectPath });
   }, [project?.id, artifactProjectPath]);
-  const taskAttachments = task.attachments || visibleMessages.flatMap((m) => m.attachments || []);
   /* The shared browser's pane shows one session: the live turn's, when its
      Browser step appears, or the one whose Browser step the person clicks.
      Past turns never open it on their own. Closing it sets null, so a pane
@@ -2955,7 +3005,9 @@ export default function ChatView({
      Browser step stays clickable, until that turn ends. */
   const [shownBrowserId, setShownBrowserId] = useState(null);
   const shownBrowserRef = useRef(null);
-  shownBrowserRef.current = shownBrowserId;
+  useInsertionEffect(() => {
+    shownBrowserRef.current = shownBrowserId;
+  });
   /* Bumped when a hand-back asks the pane to show its browser, so a pane
      that already gave up on its viewer asks again (BrowserPanel's
      `retrySignal`). */
@@ -3054,7 +3106,9 @@ export default function ChatView({
   const heldThroughTurnRef = useRef(false);
   const stoppedFromCardRef = useRef(false);
   const streamingRef = useRef(isStreaming);
-  streamingRef.current = isStreaming;
+  useInsertionEffect(() => {
+    streamingRef.current = isStreaming;
+  });
   if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
   useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
   useEffect(() => {
@@ -3331,6 +3385,11 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
+  // The header takes a grid row only when it renders inside the chat.
+  const headerTarget = useContext(MobileChatHeaderTarget);
+  const headerRows = !pane && !headerTarget
+    ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
+    : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -3605,6 +3664,13 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
+  const mobileNavigation = connectFormNavigation
+    ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
+    : [
+        project?.name && { id: 'project', label: t('chatView.header.openProject', { project: projectLabel(project) }), onClick: () => onOpenProject?.(project) },
+        { id: 'projects', label: t('chatView.header.allProjects'), onClick: onOpenProjectsList },
+      ].filter(Boolean);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
@@ -3641,7 +3707,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3686,12 +3752,12 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
+        {!pane && (<ChatHeaderPlacement><div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
           // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3701,7 +3767,8 @@ export default function ChatView({
               inject as the first assistant message — that's stable
               across the lifetime of the task whether or not the
               form is currently mounted in the rail. */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="chat-route-heading flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {!isMobile && <div className="chat-route-ancestors contents">
             {(() => {
               // The "Apps" crumb only makes sense while the form
               // panel is on screen — the user is mid-flow connecting
@@ -3710,11 +3777,10 @@ export default function ChatView({
               // pinned to a project, so the breadcrumb pivots to the
               // standard `Projects > <project>` shape and the Apps
               // context falls away.
-              const hasConnectIntro = Array.isArray(task?.messages)
-                && task.messages.some((m) => m && m._kind === 'connect_intro');
-              if (hasConnectIntro && formActive) {
+              if (connectFormNavigation) {
                 return (
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.apps')}
                     onClick={() => onNavigateToConnectors?.()}
                     title={t('chatView.header.connectAppsAndData')}
@@ -3724,6 +3790,7 @@ export default function ChatView({
               return (
                 <>
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.projects')}
                     onClick={() => onOpenProjectsList?.()}
                     title={t('chatView.header.allProjects')}
@@ -3732,6 +3799,7 @@ export default function ChatView({
                     <>
                       <CrumbSep />
                       <CrumbButton
+                        className="max-sm:min-h-11"
                         label={projectLabel(project)}
                         onClick={() => onOpenProject?.(project)}
                         title={t('chatView.header.openProject', { project: projectLabel(project) })}
@@ -3742,10 +3810,11 @@ export default function ChatView({
                 </>
               );
             })()}
-            <CrumbSep />
+            </div>}
+            {!isMobile && <CrumbSep />}
             <div
               {...titleHoverProps}
-              className="flex items-center gap-1 min-w-0 flex-1"
+              className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
                 <input
@@ -3822,10 +3891,10 @@ export default function ChatView({
                     // inline — resting/hover background+color moved to className
                     // so hover: can win (see the rail-toggle button above for why).
                     style={{
-                      opacity: titleControlsShown ? 1 : 0,
-                      pointerEvents: titleControlsShown ? 'auto' : 'none',
+                      opacity: isMobile || titleControlsShown ? 1 : 0,
+                      pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -3839,13 +3908,14 @@ export default function ChatView({
               title now (above) so it stays visually attached to the
               task it acts on. */}
           <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </div></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
             here — the focused three-action set matches the project
             detail header's pattern. */}
         <TaskMenu
+          navigationItems={isMobile ? mobileNavigation : undefined}
           task={task}
           projects={projects}
           agentLabel={agentLabel}
@@ -3891,7 +3961,7 @@ export default function ChatView({
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (

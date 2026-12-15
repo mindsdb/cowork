@@ -15,16 +15,10 @@ import { useTranslation } from '../../../lib/i18n';
 //              Add `title` (and optionally `subtitle`) for a drill-down page
 //              that names itself: the trail sits above the title, the trail
 //              holds only the ancestors (the title is the current page), and
-//              `actions` move beside the title. Pass `kicker`, a short label
-//              that names what kind of page this is, or `toolbar`, controls
-//              that would squeeze a long title, or both: they share a row of
-//              its own between the trail and the title, outside the h1, so the
-//              heading's accessible name stays the title alone and the title
-//              keeps the column's full width. The kicker sits at the row's
-//              start and the toolbar at its end, right-aligned and wrapping in
-//              a narrow pane. The row keeps 14 px from the trail and from the
-//              title and 10 px between its items, as the reader boards draw
-//              it.
+//              `actions` move beside the title.
+//
+// A page whose body sits on another edge passes `className`, such as the
+// Library page's `pl-4`, which puts the trail's text on its 22 px edge.
 //
 // Both shapes own the titlebar-safe inset: paddingTop honours
 // --titlebar-safe-top (set on <main> by the shell) so the header drops below
@@ -59,17 +53,16 @@ export interface PageHeaderProps {
   current?: string;
   onBack?: () => void;
   backLabel?: string;
-  // trail with a title
-  kicker?: ReactNode;
-  toolbar?: ReactNode;
   // both
   actions?: ReactNode;
+  // Classes that override the header's own, such as its inline padding.
+  className?: string;
 }
 
 export function PageHeader({
   title, subtitle,
   crumbs, current, onBack, backLabel: backLabelProp,
-  kicker, toolbar, actions,
+  actions, className,
 }: PageHeaderProps) {
   const { t } = useTranslation('library');
   const backLabel = backLabelProp ?? t('collection.back');
@@ -100,16 +93,10 @@ export function PageHeader({
 
     if (title != null) {
       return (
-        <header className="flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(14px,var(--titlebar-safe-top,0px))]">
+        <header className={cn('flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(14px,var(--titlebar-safe-top,0px))]', className)}>
           {/* The crumb's own inline padding lines its text up with the title. */}
-          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8">{trail}</nav>
-          {/* The header's 6 px gap and the row's own 8 px margin keep it 14 px
-              from the trail and from the title. */}
-          {(kicker || toolbar) && <div className="my-2 flex flex-wrap items-center justify-between gap-2.5 min-w-0 px-8">
-            {kicker}
-            {toolbar && <div className="ml-auto flex flex-wrap items-center justify-end gap-2.5 min-w-0">{toolbar}</div>}
-          </div>}
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8">
+          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8 max-sm:pl-2 max-sm:pr-3.5">{trail}</nav>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8 max-sm:px-3.5">
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
               {subtitle && (
@@ -126,7 +113,8 @@ export function PageHeader({
       <header
         className={cn(
           'flex items-center justify-between gap-3 shrink-0 min-w-0',
-          'pb-3.5 pr-7 pl-7 pt-[max(14px,var(--titlebar-safe-top,0px))]',
+          'pb-3.5 pr-7 pl-7 max-sm:px-3.5 pt-[max(14px,var(--titlebar-safe-top,0px))]',
+          className,
         )}
       >
         {trail}
@@ -138,7 +126,7 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-6 pl-8 pt-[max(28px,var(--titlebar-safe-top,0px))]">
+    <div className={cn('flex flex-col gap-[18px] pr-8 pb-6 pl-8 pt-[max(28px,var(--titlebar-safe-top,0px))] max-sm:px-3.5 max-sm:pb-2 max-sm:pt-4', className)}>
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">

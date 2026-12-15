@@ -1,11 +1,15 @@
 import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TrayAnchor, TrayNote } from '../../../../shared/factory-contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TrayAnchor, TrayNote, TraySendRow } from '../../../../shared/factory-contract';
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
+vi.mock('../capture/captureStore', async importActual => ({
+  ...await importActual<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
+}));
 
+import { openCapture } from '../capture/captureStore';
 import { anchorFromRange, readRenderedSegments, readRenderedText, resolveAnchor } from './anchorResolver';
 import { LibraryReader, type LibraryPageText } from './LibraryReader';
 import { TRAY_MARK, TRAY_MARK_LIFT, TRAY_MARK_NUMBER, TRAY_PENDING, trayMarkLayer } from './trayMarks';
@@ -244,6 +248,33 @@ describe('the reader with a tray', () => {
     expect(readerOf(container).contains(layer)).toBe(true);
     expect(readRenderedText(bodyOf(container))).toEqual(without);
     expect(bodyOf(container).textContent).toBe(bareText);
+  });
+
+  it('keeps each sent passage’s tray number after its underline, outside the page text', () => {
+    const bare = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} />);
+    const without = readRenderedText(bodyOf(bare.container));
+    bare.unmount();
+    const passage = (noteId: string, at: TrayAnchor, number: number) =>
+      ({ note_id: noteId, anchor: at, line: at.block_line, resolved_version: 3, number });
+    const sent: TraySendRow = {
+      send_id: 'snd_' + 'a'.repeat(32), page_id: 'pg', project_id: 'auth', session_id: 'build-1', agent_name: 'build-1',
+      state: 'read', reason: null, note_count: 2, created_at: '2026-12-05T22:00:00Z', updated_at: '2026-12-05T22:00:00Z',
+      read_at: '2026-12-05T22:01:00Z', answered_at: null, resolved_at: null, reply: null, answered_version: null,
+      closed: false, notes: [], passages: [passage('n7', anchor('runs passed', 3), 4), passage('n8', anchor('Part b', 5), 2)],
+    };
+    const returned: TraySendRow = {
+      ...sent, send_id: 'snd_' + 'b'.repeat(32), state: 'returned', passages: [passage('n9', anchor('login response', 3), 6)],
+    };
+    const tray = fakeTray({ notes: [note('n1', anchor('Every failure', 3))], sends: [sent, returned] });
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    const numbers = Array.from(container.querySelectorAll<HTMLElement>(`.${TRAY_MARK_NUMBER}`));
+    /* The tray note's own number, then the sent passages' tray numbers;
+       a send that came back draws none. */
+    expect(numbers.map(number => [number.textContent, number.dataset.sent])).toEqual([['1', undefined], ['4', ''], ['2', '']]);
+    /* Each open send's passage it found, by its line on this version, for a Retry. */
+    expect(lastPlaced(tray).sent).toEqual(new Map([['n7', 3], ['n8', 5]]));
+    expect(bodyOf(container).contains(numbers[1])).toBe(false);
+    expect(readRenderedText(bodyOf(container))).toEqual(without);
   });
 
   it('places the numbers again when the page’s lines wrap anew', () => {
@@ -717,5 +748,59 @@ describe('the reader with a tray, when its props change', () => {
     expect(screen.getByText('Other body.')).toBeInTheDocument();
     expect(readerOf(container)).not.toHaveAttribute('data-reader-tray');
     expect(container.querySelector(`.${TRAY_MARK}`)).toBeNull();
+  });
+});
+
+describe('Capture from the reader', () => {
+  beforeEach(() => vi.mocked(openCapture).mockClear());
+
+  it('opens Capture on the selection with ⇧C, with the page and its line, and keeps the key from Factory', () => {
+    const factoryKeys = vi.fn();
+    window.addEventListener('keydown', factoryKeys);
+    try {
+      const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={fakeTray()} />);
+      const pane = readerOf(container);
+      pane.focus();
+      select(container, 'Every failure follows');
+      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true })).toBe(false);
+      expect(openCapture).toHaveBeenCalledExactlyOnceWith({
+        quote: 'Every failure follows', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
+      });
+      expect(factoryKeys).not.toHaveBeenCalled();
+      /* With nothing selected, ⇧C goes on to Factory's own key. */
+      window.getSelection()?.removeAllRanges();
+      expect(fireEvent.keyDown(pane, { key: 'C', shiftKey: true })).toBe(true);
+      expect(factoryKeys).toHaveBeenCalledOnce();
+      expect(openCapture).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener('keydown', factoryKeys);
+    }
+  });
+
+  it('quotes every selected word, past the anchor’s quote limit', () => {
+    const long = 'word '.repeat(150).trim();
+    const { container } = render(<LibraryReader pageId="pg" text={'# Long\n\n' + long + '\n'} version={3} loadPage={noPage} tray={fakeTray()} />);
+    const pane = readerOf(container);
+    pane.focus();
+    select(container, long);
+    fireEvent.keyDown(pane, { key: 'C', shiftKey: true });
+    expect(vi.mocked(openCapture).mock.calls[0][0]).toMatchObject({ quote: long, origin: { page_id: 'pg', line: 3 } });
+  });
+
+  it('opens Capture from the selection toolbar’s To-do and hides the toolbar', async () => {
+    const tray = fakeTray();
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    await act(async () => {
+      select(container, 'runs passed');
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    const toolbar = screen.getByRole('toolbar', { name: 'Selection' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: /^To-do/ }));
+    expect(openCapture).toHaveBeenCalledExactlyOnceWith({
+      quote: 'runs passed', origin: { page_id: 'pg', session_id: null, url: null, line: 3 },
+    });
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(tray.onHighlight).not.toHaveBeenCalled();
+    expect(tray.onNote).not.toHaveBeenCalled();
   });
 });

@@ -1,15 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
+import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries } from './inboxModel';
-import { minutesAgo, snapshot, workItem } from './inboxFixtures';
+import { DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import type { CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -34,7 +37,7 @@ const findings: Partial<CloseCheck> = {
   open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' }],
   running_agents: [
     { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful' },
-    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'now' },
+    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful' },
   ],
   uncommitted_files: ['part-a', 'part-b'].map(branch => ({ work_item_id: ids[0], repo: 'sync', branch, path: 'scratch.txt' })),
   unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a' }],
@@ -60,14 +63,14 @@ beforeEach(() => {
   vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
 });
 
-it('cancels the whole selection at the file warning before either Stop, and rereads the checks on a second Close', async () => {
+it('cancels the whole selection at the file warning before any Stop, and rereads the checks on a second Close', async () => {
   reply(findings);
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
   expect(screen.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
-  expect(screen.getByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
-  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  expect(screen.getByRole('radio', { name: /Stop Answer/ })).toBeChecked();
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: /Answer/ })).getByRole('radio', { name: /Keep it running/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   expect(await screen.findByText('sync · part-a · scratch.txt')).toBeVisible();
   expect(screen.getByText('sync · part-b · scratch.txt')).toBeVisible();
@@ -79,7 +82,51 @@ it('cancels the whole selection at the file warning before either Stop, and rere
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   reply(findings);
   fireEvent.click(screen.getByTitle('Close (E)'));
-  expect(await screen.findByRole('radio', { name: /Stop Answer now/ })).not.toBeChecked();
+  expect(await screen.findByRole('radio', { name: /Stop Answer/ })).toBeChecked();
+});
+
+/* The check's asks carry no harness, and the sidecar gives a Codex tab's Plan
+   mode question the tool's name as its summary. */
+it("names a Codex tab's Plan mode question as its card does, not by its tool's name", async () => {
+  reply({ ...findings, open_asks: [{ work_item_id: ids[0], ask_id: 'codex-question', summary: 'request_user_input' }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Codex asks a question in its Terminal')).toBeVisible();
+  expect(dialog).not.toHaveTextContent('request_user_input');
+});
+
+/* The check's asks carry no kind, and the sidecar sends a Claude Code agent's
+   own question's texts, since its summary is its tool's name. */
+it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
+  reply({ ...findings, open_asks: [
+    { work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+    { work_item_id: ids[0], ask_id: 'claude-questions', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+  ] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Which checks run?')).toBeVisible();
+  expect(within(dialog).getByText('2 questions')).toBeVisible();
+  expect(dialog).not.toHaveTextContent('AskUserQuestion');
+});
+
+it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12',
+    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  const item = within(dialog).getByText((_, element) => element?.tagName === 'LI'
+    && element.textContent === 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
+  expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  await act(() => changeLocale('de'));
+  try {
+    expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
+    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  } finally {
+    await act(() => changeLocale('en'));
+  }
 });
 
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {
@@ -92,10 +139,10 @@ it('rechecks changed findings, then stops only the selected agents after the fin
   fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
   expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('radio', { name: /Stop Answer now/ }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
-  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String)));
-  expect(factoryLaunch.stopNow).toHaveBeenCalledExactlyOnceWith('answer-14', false, false, 34, ids[1], expect.any(String));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String)));
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   const operation_id = vi.mocked(factoryLaunch.stop).mock.calls[0][3];
   expect(vi.mocked(authFetch).mock.calls.map(([url, request]) => [url, JSON.parse(String(request?.body))])).toEqual([
     ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id }],
@@ -202,16 +249,58 @@ it('checks restored cleanup on the original dropped item and asks again about it
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
 });
 
-it('reports the individual failed graceful Stop and keeps Anton running on its default', async () => {
+it('reports the individual failed graceful Stop, and stops Anton on its default with the same graceful Stop', async () => {
   reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
   reply({ running_agents: findings.running_agents });
-  vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
+  vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
   expect(await screen.findByText(/Could not stop Build/)).toBeVisible();
-  expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], expect.any(String));
+  expect(screen.queryByText(/Could not stop Answer/)).toBeNull();
+  expect(vi.mocked(factoryLaunch.stop).mock.calls).toEqual([
+    ['build-12', 32, ids[0], expect.any(String)], ['answer-14', 34, ids[1], expect.any(String)],
+  ]);
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it('reads a close check that offers an agent any Stop but the graceful one as a failed check', async () => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, running_agents: [{ ...findings.running_agents![1], stop_capability: 'now' }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a string', 'Which checks run?'],
+  ['a list that holds a number', ['Which checks run?', 2]],
+])("reads a close check whose question's texts are %s as a failed check", async (_, texts) => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: texts }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+/* The sidecar leaves the key off every other ask; null reads as no texts. */
+it('reads null question texts as none, so the ask keeps its summary', async () => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval', question_texts: null }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
 });
 
 it.each([null, 33])('does not dispatch a Stop to an unverified launch %s', async launch_seq => {
@@ -249,7 +338,7 @@ it('preserves a Keep choice when only the checked files change', async () => {
   expect(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ })).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   await waitFor(() => expect(retry).toHaveBeenCalled());
-  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+  expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String));
 });
 
 it('keeps a checked session with no available Stop running', async () => {
@@ -316,7 +405,8 @@ it('recovers the original launch and selection only in their original account af
   other.unmount();
   reply({ running_agents: findings.running_agents });
   mount();
-  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session)).toEqual(['build-12', 'answer-14', 'build-12']);
   expect(factoryLaunch.stop).toHaveBeenLastCalledWith('build-12', 32, ids[0], original.operation_id);
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
   expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[2][1]?.body))).toEqual({ ...original, replay_only: true });
@@ -363,4 +453,75 @@ it('waits for the first window to finish its clean Drop before attempting recove
     if (original) Object.defineProperty(navigator, 'locks', original);
     else Reflect.deleteProperty(navigator, 'locks');
   }
+});
+
+const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
+
+/* The to-do's Mark done, Start work and Drop, as its page and keys run them. */
+function TodoButtons({ id = todo.id }: { id?: string }) {
+  const actions = useWorkItemActions();
+  return <>
+    <button onClick={() => actions.markDone?.(id)}>Mark done</button>
+    <button onClick={() => actions.start?.(id)}>Start work</button>
+    <button onClick={() => actions.drop?.([id])}>Drop to-do</button>
+  </>;
+}
+function todoHost(entries = buildEntries(snapshot({ work_items: [todo, items[0]] })), id = todo.id) {
+  return <ToastProvider><FactoryWorkItemActions>
+    <TodoButtons id={id} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false } }} showPending={false} />
+  </FactoryWorkItemActions></ToastProvider>;
+}
+const urls = () => vi.mocked(authFetch).mock.calls.map(([url]) => url);
+/* The Close or Drop dialog, found by its own title: every toast is a dialog too. */
+const lifecycleDialog = () => screen.queryByRole('dialog', { name: /^(Close .+|Drop .+|Discard local changes)\?$/ });
+
+it('marks a Draft to-do done with no dialog, says Marked done, and its Undo returns the to-do to Draft', async () => {
+  reply({ results: [todo], undo_token: 'todo-group' });
+  reply({ results: [{ ...todo, state: 'draft' }] });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Marked done: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(retry).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/done', '/api/v1/factory/work-items/bulk/undo']);
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[1][1]?.body))).toEqual({ undo_token: 'todo-group' });
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it('drops a Draft to-do with no dialog', async () => {
+  reply({ closed: false, dropped: true, results: [todo], undo_token: 'drop-group' });
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Drop to-do' }));
+  expect(await screen.findByText('Dropped: Check the flaky login test')).toBeVisible();
+  expect(lifecycleDialog()).toBeNull();
+  expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/drop']);
+});
+
+it("opens the Start box on a Draft to-do's Start work, and leaves Mark done and Start to Draft to-dos", () => {
+  const view = render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(todo);
+  const done = { ...todo, state: 'done' as const, closed_reason: 'done' as const };
+  /* A Draft work item has a Start box of its own, so its Start opens none here. */
+  const draftWorkItem = { ...items[0], state: 'draft' as const, flow_step: 'start_work' as const, agent_step: null };
+  for (const [entries, id] of [[buildEntries(snapshot({ work_items: [items[0]] })), items[0].id],
+    [buildEntries(snapshot({ work_items: [draftWorkItem] })), items[0].id],
+    [buildEntries(snapshot({ work_items: [done] })), todo.id]] as const) {
+    view.rerender(todoHost(entries, id));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+  }
+  expect(requestTodoStart).toHaveBeenCalledTimes(1);
+  expect(authFetch).not.toHaveBeenCalled();
+});
+
+it('names a to-do as a to-do when moving it fails', async () => {
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(todoHost());
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(await screen.findByText('Could not update the to-do. Check its current state and try again.')).toBeVisible();
+  expect(screen.queryByText(/Could not update the work item/)).toBeNull();
 });

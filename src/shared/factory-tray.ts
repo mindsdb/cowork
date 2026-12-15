@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayReason, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayReason, TrayRetryNote, TraySendNote } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -121,9 +121,43 @@ export type TraySendOutcome =
        out. The user's next Enter there would send them. */
     readonly leftover?: true;
   }
+  /* The sidecar answered the delivery with the send at `needs_attention`, as
+     after a `tab_gone` report: its notes stay out of the tray, and the Sent
+     row offers Retry. */
+  | {
+    readonly kind: 'attention';
+    readonly sendId: string;
+    readonly agentName: string;
+    readonly reason: TrayAttentionReason;
+  }
   | { readonly kind: 'failed'; readonly failure: TraySendFailure };
+
+/* The user's Retry on a `needs_attention` send, or Ask again on a
+   `finished_unanswered` one, from the Sent tab. Desktop main posts the
+   sidecar's retry route (FACTORY_TRAY_RETRY_PATH) under the same send id and
+   handles its answer as a new send's: it types the message, queues it, or
+   gives the notes back. */
+export interface TrayRetryIpcRequest {
+  readonly sendId: string;
+  /* The send's writer, whose screen desktop main reads for the retry, as a
+     queued send's release check reads it. */
+  readonly sessionId: string;
+  readonly pageId: string;
+  /* The notes the send carries, which the writer's send queue shows when
+     the retry waits there. */
+  readonly noteCount: number;
+  /* The send's notes the reader found on the version it shows (TrayRetry.notes). */
+  readonly notes: readonly TrayRetryNote[];
+}
+
+/* What a Retry or Ask again came to: a send's outcomes, or `not_retryable`
+   when the sidecar refused it for good, since the send left
+   TRAY_RETRY_STATES or the sidecar doesn't know it. A later try gets the
+   same refusal, so the window offers no Retry for it. */
+export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' };
 
 /* The preload's `factoryTray` member. */
 export interface FactoryTrayBridge {
   send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
+  retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome>;
 }

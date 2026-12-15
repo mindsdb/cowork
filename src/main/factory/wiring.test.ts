@@ -3,6 +3,7 @@ import { resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ipcRenderer } from 'electron';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryLaunchBridge } from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
@@ -108,11 +109,14 @@ describe('the factory start bridge in the preload', () => {
   it('exposes factoryTray, wired to its IPC channel', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
-    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false };
+    const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
+    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
 
-    expect(bridge).toMatchObject({ send: expect.any(Function) });
+    expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
     await bridge?.send(request);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_SEND, request);
+    await bridge?.retry(retry);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_RETRY, retry);
   });
 
   it('exposes factorySendQueue, wired to its IPC channels', async () => {
@@ -127,6 +131,18 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_SEND_TYPE, request);
     await bridge?.snapshot();
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_SEND_QUEUE_SNAPSHOT);
+  });
+
+  it('exposes factoryChatDrafts, wired to its IPC channels', async () => {
+    await import('../preload');
+    const bridge = exposed.current?.factoryChatDrafts as FactoryChatDraftsBridge | undefined;
+    const sessionId = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+
+    expect(bridge).toMatchObject({ read: expect.any(Function), write: expect.any(Function) });
+    await bridge?.read(sessionId);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CHAT_DRAFT_READ, sessionId);
+    await bridge?.write(sessionId, 'Check the export.');
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CHAT_DRAFT_WRITE, sessionId, 'Check the export.');
   });
 
   it('exposes userTerminal, wired to its IPC channels', async () => {
@@ -201,13 +217,17 @@ describe('the factory hooks in app.ts', () => {
   });
 
   /* A row's Delete records… that the sidecar answers 204, or 500 with its
-     cleanup failure, drops the agent's kept Terminal output from the main
-     window's completed requests. */
-  it("drops a deleted agent's kept Terminal output from the main window's completed requests", () => {
+     cleanup failure, drops the agent's kept Terminal output and its unsent
+     Chat text from the main window's completed requests. */
+  it("drops a deleted agent's kept Terminal output and unsent Chat text from the main window's completed requests", () => {
     const start = source.indexOf('mainWindow.webContents.session.webRequest.onCompleted(');
     const listener = start < 0 ? '' : source.slice(start, source.indexOf('\n  );\n', start));
     expect(listener).toContain('sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort })');
-    expect(listener).toContain('if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);');
+    expect(listener).toContain([
+      '      if (sessionId === null) return;',
+      '      forgetExitedFactoryTerminals(sessionId);',
+      '      dropFactoryChatDraft(sessionId);',
+    ].join('\n'));
   });
 
   /* The sidecar keeps its token registry in memory, so each start needs the
@@ -441,14 +461,18 @@ describe('the run marker on a shell update install', () => {
     expect(install.indexOf('launched = await active.launchInstall();')).toBeGreaterThan(clear);
   });
 
-  /* A run that goes on after an install that did not go ahead needs its
-     marker, or a later crash shows no restore card. */
+  /* A run that goes on after an install that did not go ahead, or that failed
+     after its quit began, needs its marker, or a later crash shows no restore
+     card. */
   it('puts the marker back when the install does not go ahead', () => {
-    const notLaunched = install.indexOf('if (launched) return true;');
+    const undo = install.indexOf('const undoHandOff = async () => {');
     const resume = install.indexOf('resumeCloseMarker?.();');
-    expect(notLaunched).toBeGreaterThan(-1);
-    expect(resume).toBeGreaterThan(notLaunched);
+    expect(undo).toBeGreaterThan(-1);
+    expect(resume).toBeGreaterThan(undo);
     expect(install.indexOf('await restoreServerAfterAbortedInstall();')).toBeGreaterThan(resume);
+    const launched = install.indexOf('if (launched) {');
+    expect(install.indexOf('undoIfInstallFailsAfterQuitBegan(active, () => { void undoHandOff(); });')).toBeGreaterThan(launched);
+    expect(install.indexOf('await undoHandOff();')).toBeGreaterThan(launched);
   });
 });
 
@@ -474,11 +498,14 @@ describe('the hosted agent page in the renderer', () => {
 
   it("opens Start work from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
+    // A to-do's Start opens the Start view the same way.
     expect(app).toContain(`
-  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+  const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspacePanes.open({ kind: 'start', projectId });
-  });
+  };
+  usePageUpdateStart(codeSkillScopeKey, openStartTab);
+  useTodoStart(codeSkillScopeKey, openStartTab);
 `);
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
     expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"
@@ -491,9 +518,10 @@ describe('the hosted agent page in the renderer', () => {
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
   });
 
-  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state", () => {
+  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state, and the list its entries, so a group bar shows its work item's standing", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
-    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
+    expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
+    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}><InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider><\/InboxSnapshotProvider>/);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
   });
 });

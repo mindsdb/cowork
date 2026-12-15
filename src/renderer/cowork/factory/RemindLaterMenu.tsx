@@ -26,15 +26,15 @@ export function RemindLaterMenu({ choices, anchor, onPick, onClose }: RemindLate
   const titleId = useId();
   const dateInput = useRef<HTMLInputElement>(null);
 
-  function close() {
-    anchor?.focus({ preventScroll: true });
-    onClose();
-  }
+  /* A pick and a close both return focus to the anchor while it is still on
+     the page. Base UI focuses it as the menu or dialog unmounts; a focus()
+     call before that only lands back in the open menu. */
+  const returnFocus = () => (anchor?.isConnected ? anchor : false);
 
   if (custom) {
     const until = customRemindTime(date, time, now);
-    return <Modal open size="sm" labelledBy={titleId} onClose={close} initialFocus={dateInput} finalFocus={() => anchor}>
-      <ModalHeader id={titleId} title={t('reminderMenu.custom')} onClose={close} />
+    return <Modal open size="sm" labelledBy={titleId} onClose={onClose} initialFocus={dateInput} finalFocus={returnFocus}>
+      <ModalHeader id={titleId} title={t('reminderMenu.custom')} onClose={onClose} />
       <form onSubmit={event => {
         event.preventDefault();
         const future = customRemindTime(date, time, Date.now());
@@ -46,7 +46,7 @@ export function RemindLaterMenu({ choices, anchor, onPick, onClose }: RemindLate
             <Input type="time" value={time} onChange={setTime} />
           </Field>
         </div></ModalBody>
-        <ModalFooter cancel={<Button variant="subtle" onClick={close}>{t('file.cancel')}</Button>}>
+        <ModalFooter cancel={<Button variant="subtle" onClick={onClose}>{t('file.cancel')}</Button>}>
           <Button type="submit" variant="primary" disabled={!until}>{t('reminderMenu.submit')}</Button>
         </ModalFooter>
       </form>
@@ -64,5 +64,5 @@ export function RemindLaterMenu({ choices, anchor, onPick, onClose }: RemindLate
   }
   if (items.length) items.push({ divider: true });
   items.push({ id: 'custom', label: t('reminderMenu.custom'), keepOpen: true, onClick: () => setCustom(true) });
-  return <Menu open anchor={anchor} align="end" width={260} ariaLabel={t('reminders.action')} items={items} onClose={close} />;
+  return <Menu open anchor={anchor} align="end" width={260} ariaLabel={t('reminders.action')} items={items} onClose={onClose} finalFocus={returnFocus} />;
 }

@@ -4,11 +4,12 @@ import type { FactoryNotificationStatus } from '../../shared/factory-notificatio
 import type { FactoryNotificationTarget } from '../../shared/factory-notifications';
 import { authHeader } from '../server-auth';
 import { activeStoreRoot, activeAccountDataRoot, factoryEditScope, canEditFactoryStore } from '../server-process';
-import { FactoryActivityNotifier, isActivityFailureCandidate, refreshForActivity } from './activity-notifier';
+import { answeredSend, FactoryActivityNotifier, isActivityFailureCandidate, refreshForActivity } from './activity-notifier';
 import { createNotificationAuthorizationReader, type NotificationAuthorization } from './notification-authorization';
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
-import { launchSidecarTarget } from './launch-wiring';
+import { dropDoneFactoryChatDrafts, factorySendRecordChanged, launchSidecarTarget } from './launch-wiring';
+import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
 import { startFactoryNotifierStream } from './notifier-stream';
 import { fromMainWindowTopFrame } from './sender-frame';
@@ -117,13 +118,23 @@ export function registerFactoryNotifications(
   registerNotificationPreferencesIpc(window, settings, () => policy.refreshBadge());
   const stream = startFactoryNotifierStream({
     target: activeTarget,
-    refreshForEvent: refreshForActivity,
-    onSnapshot: (state, after) => { policy.onSnapshot(state); activity.onSnapshot(state, after); },
+    refreshForEvent: (event, state) => refreshForActivity(event, state)
+      || (event.kind === 'stopped' && state.open_asks.some(ask => ask.coordinator_writing && ask.session_id === event.session_id)),
+    onSnapshot: (state, after) => {
+      policy.onSnapshot(state);
+      activity.onSnapshot(state, after);
+      /* The stream checked that the snapshot is the active store's. */
+      const store = activeStoreRoot();
+      if (store) dropDoneFactoryChatDrafts(store, state.sessions);
+    },
     onEvent: async (event, readBefore, readProjectLabel) => {
+      const record = changedSendRecord(event);
+      if (record) factorySendRecordChanged(record.recordId, record.state);
       project = undefined;
       if (!event.work_item_id && !window()?.isFocused() && (
         (event.kind === 'ask.opened' && settings.current().asks)
         || (isActivityFailureCandidate(event) && settings.current().failures)
+        || (answeredSend(event) && settings.current().notes)
       )) {
         const label = await readProjectLabel();
         if (label) project = { id: event.project_id, label };

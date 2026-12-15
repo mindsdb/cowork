@@ -355,14 +355,14 @@
     "topUpBalance": "잔액을 충전하세요",
     "modelPausedBalanceOff": "{model}은(는) {time}까지 일시 중지되었습니다. 계속 사용하려면 {link}.",
     "modelPausedBalanceOffMember": "{model}은(는) {time}까지 일시 중지되었습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
-    "modelPausedBalanceOffNoTime": "{model}은(는) 플랜 사용량이 재설정될 때까지 일시 중지되었습니다. 계속 사용하려면 {link}.",
-    "modelPausedBalanceOffNoTimeMember": "{model}은(는) 플랜 사용량이 재설정될 때까지 일시 중지되었습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+    "modelPausedBalanceOffNoTime": "{model}은(는) 플랜 한도에서 더 사용할 수 있을 때까지 일시 중지되었습니다. 계속 사용하려면 {link}.",
+    "modelPausedBalanceOffNoTimeMember": "{model}은(는) 플랜 한도에서 더 사용할 수 있을 때까지 일시 중지되었습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
     "modelNotInPlanBalanceOff": "{model}은(는) 플랜에 포함되어 있지 않습니다. 잔액으로 사용하려면 {link}.",
     "modelNotInPlanBalanceOffMember": "{model}은(는) 플랜에 포함되어 있지 않습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
     "modelPausedBalanceOffFunds": "{model}은(는) {time}까지 일시 중지되었고 잔액이 없습니다. 계속 사용하려면 {link} 및 {funds}.",
     "modelPausedBalanceOffFundsMember": "{model}은(는) {time}까지 일시 중지되었고 잔액이 없습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
-    "modelPausedBalanceOffNoTimeFunds": "{model}은(는) 플랜 사용량이 재설정될 때까지 일시 중지되었고 잔액이 없습니다. 계속 사용하려면 {link} 및 {funds}.",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model}은(는) 플랜 사용량이 재설정될 때까지 일시 중지되었고 잔액이 없습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+    "modelPausedBalanceOffNoTimeFunds": "{model}은(는) 플랜 한도에서 더 사용할 수 있을 때까지 일시 중지되었고 잔액이 없습니다. 계속 사용하려면 {link} 및 {funds}.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model}은(는) 플랜 한도에서 더 사용할 수 있을 때까지 일시 중지되었고 잔액이 없습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
     "modelNotInPlanBalanceOffFunds": "{model}은(는) 플랜에 포함되어 있지 않고 잔액이 없습니다. 잔액으로 사용하려면 {link} 및 {funds}.",
     "modelNotInPlanBalanceOffFundsMember": "{model}은(는) 플랜에 포함되어 있지 않고 잔액이 없습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
     "turnOnBalanceUse": "잔액 사용 켜기",
@@ -385,8 +385,11 @@
       "copilotHint": "{agent}이(가) 메모리 업데이트를 제안하면 사용자가 확인합니다.",
       "off": "끄기",
       "offHint": "장기 메모리 업데이트를 사용하지 않습니다.",
-      "factoryAutopilotHint": "오토파일럿은 제안된 규칙과 교훈을 검토 대기 상태로 둡니다.",
-      "factoryCopilotHint": "코파일럿은 제안된 메모리 변경을 하나씩 검토하도록 요청합니다."
+      "factoryAutopilotHint": "교훈과 저장소 사실은 각각 출처와 함께 자동으로 저장됩니다. 규칙은 검토를 기다립니다.",
+      "factoryCopilotHint": "모든 교훈, 저장소 사실, 규칙이 카드에서 검토를 기다립니다.",
+      "factoryOffHint": "에이전트는 저장된 내용을 읽고 새로 저장하지 않습니다.",
+      "factoryHeldAutopilotHint": "제안된 규칙과 교훈은 검토를 기다립니다.",
+      "factoryHeldCopilotHint": "제안된 메모리 변경은 하나씩 검토를 기다립니다."
     },
     "episodic": {
       "title": "에피소드 메모리",
@@ -571,6 +574,16 @@
         "retry": "다시 시도",
         "saveFailed": "브랜치 접두사를 저장하지 못했습니다. 다시 시도하세요.",
         "saved": "저장됨"
+      }
+    },
+    "newWork": {
+      "title": "새 작업",
+      "coordinator": {
+        "label": "새 작업에 코디네이터 사용",
+        "description": "시작을 누르면 Start work 전에 프로젝트의 코디네이터도 시작되거나, 중지된 코디네이터가 다시 시작됩니다.",
+        "readFailed": "코디네이터 설정을 읽지 못했습니다.",
+        "retry": "다시 시도",
+        "saveFailed": "코디네이터 설정을 저장하지 못했습니다. 다시 시도하세요."
       }
     }
   },

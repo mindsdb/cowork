@@ -4,17 +4,16 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as os from 'os';
 import { httpRequest } from './http-request';
 import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
+import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -22,7 +21,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
-import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
+import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, dropFactoryChatDraft, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
 import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
@@ -39,7 +38,7 @@ import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
-import { signInMethodForSpec } from './oauth-sign-in-method';
+import { signInMethodForSpec, type SignInMethod, type SpecOAuthBlock } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
@@ -84,8 +83,7 @@ import {
   validateOpenAICompatible,
 } from './provider-validation';
 import { sendEvent } from './analytics';
-import { resolveRendererLoad, resolveBundledRendererLoad, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
-import type { UpdateCheckResult } from './ui-updater';
+import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, rollbackUI } from './ui-updater';
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
@@ -109,7 +107,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
+import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -455,6 +453,8 @@ let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
 let appQuitting = false;
+// Set while the app quits to install an update, until the install gives up.
+let quittingForUpdate = false;
 let reopenMainWindow: (() => boolean) | null = null;
 let activeInstall: { cancelled: boolean } | null = null;
 
@@ -730,12 +730,15 @@ function createWindow() {
      500 that says its cleanup failed after the commit, the kept Terminal
      output of that agent's exited Claude Code tab goes too, since it can
      replay what the records held (sessionRecordsDeleted in
-     server-token-listener.ts). A tab still running keeps its output. */
+     server-token-listener.ts). A tab still running keeps its output. The
+     agent's unsent Chat text goes with its records. */
   mainWindow.webContents.session.webRequest.onCompleted(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
     (details) => {
       const sessionId = sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort });
-      if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);
+      if (sessionId === null) return;
+      forgetExitedFactoryTerminals(sessionId);
+      dropFactoryChatDraft(sessionId);
     },
   );
 
@@ -833,8 +836,10 @@ function createWindow() {
   const sendWindowVisibility = (visible: boolean) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.APP_WINDOW_VISIBILITY, visible);
   };
-  // Windows ends the session: a sidecar that dies now must stay down. Electron
-  // sends powerMonitor's 'shutdown' only on macOS and Linux.
+  /* Windows ends the session: a sidecar that dies now must stay down. Electron
+     sends this only once the session really ends, and Windows then ends the
+     app, so it can't fail to follow. Electron sends powerMonitor's 'shutdown'
+     only on macOS and Linux. */
   mainWindow.on('session-end', endServerSupervision);
   mainWindow.on('hide', () => sendWindowVisibility(false));
   mainWindow.on('minimize', () => sendWindowVisibility(false));
@@ -1068,16 +1073,16 @@ function setupIPC() {
         return { ok: false, reason: `Could not fetch OAuth credentials for "${engine}".` };
       }
 
-      let oauthBlock: Record<string, any>;
+      let oauthBlock: SpecOAuthBlock;
       let oauthMethodId: string;
-      let declaredFieldNames: string[] = [];
+      let declaredFieldNames: string[];
       try {
         const specRes = await fetch(
           `http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`,
           { headers: authHeader() },
         );
         if (!specRes.ok) throw new Error(`HTTP ${specRes.status}`);
-        const spec = await specRes.json() as Record<string, any>;
+        const spec: unknown = await specRes.json();
         // 'mcp' (HubSpot, ENG-487) drives this identical PKCE flow under a
         // different method id — it authenticates against a provider's MCP
         // server rather than its REST API, same OAuth 2.1 + PKCE shape as
@@ -1093,7 +1098,7 @@ function setupIPC() {
           return { ok: false, reason: `Connector spec for "${engine}" is missing OAuth configuration.` };
         }
         declaredFieldNames = (builtinMethod?.fields || [])
-          .map((f: any) => f?.name)
+          .map((f) => f?.name)
           .filter((name: unknown): name is string => typeof name === 'string');
       } catch {
         return { ok: false, reason: `Could not load connector spec for "${engine}".` };
@@ -1315,9 +1320,9 @@ function setupIPC() {
           { headers: authHeader() },
         );
         if (specRes.ok) {
-          const spec = await specRes.json() as Record<string, any>;
+          const spec = await specRes.json() as { form?: { methods?: SignInMethod[] } } | null;
           const builtinMethod = spec?.form?.methods?.find(
-            (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
+            (m) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
           );
           const oauthBlock = builtinMethod?.oauth;
           if (oauthBlock?.supports_revoke !== false && oauthBlock?.revoke_url) {
@@ -1537,9 +1542,9 @@ function setupIPC() {
           else win.webContents.reload();
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${err?.message || err}` };
+      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
     }
     // The organization the presented token names. The ranking asks for one and
     // the entitlement hunt can still move it — but never past an explicit
@@ -1607,9 +1612,9 @@ function setupIPC() {
         return { ok: false, reason: 'Saved the key, but the local server did not take it. Try again in a moment.' };
       }
       return { ok: true };
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_set_user_key_failed", '[mindshub:set-user-key] failed:', err);
-      return { ok: false, reason: err?.message || 'Could not save the MindsHub key.' };
+      return { ok: false, reason: (err as Error | null)?.message || 'Could not save the MindsHub key.' };
     }
   });
 
@@ -1750,7 +1755,6 @@ function setupIPC() {
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, async (_event, content: string) => {
-    const homeDir = coworkHome();
     ensureAccountDataRoot();
     const envPath = coworkEnvPath();
     const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
@@ -1849,8 +1853,8 @@ function setupIPC() {
       // shell.openPath returns '' on success, or an error string.
       if (result) return { ok: false, reason: result };
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -1863,8 +1867,8 @@ function setupIPC() {
       if (!fs.existsSync(target)) return { ok: false, reason: 'file not found' };
       shell.showItemInFolder(target);
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -2047,8 +2051,10 @@ app.whenReady().then(async () => {
      NSWorkspaceWillPowerOffNotification, and reads their answer in
      terminate:, which starts the system's quit and its before-quit. */
   powerMonitor.on('shutdown', () => { quitConfirm.systemShuttingDown(); });
-  // The machine is going down: a sidecar that dies now must stay down.
-  powerMonitor.on('shutdown', endServerSupervision);
+  /* The machine is going down: a sidecar that dies now stays down until the
+     hold ends. Another app can still cancel the logout or shutdown, and then
+     Cowork keeps running, so the restarts come back. */
+  powerMonitor.on('shutdown', holdServerSupervision);
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so
@@ -2089,7 +2095,16 @@ app.whenReady().then(async () => {
     // Squirrel.Mac closes every window before it quits to install an update,
     // and emits this first. Without it the hidden-on-close window would refuse
     // to close and the install would stall.
-    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; endServerSupervision(); });
+    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; quittingForUpdate = true; holdServerSupervision(); });
+    /* Squirrel.Mac can fail after this quit began, and the app keeps running
+       with the install back at ready-to-install. The update's quit then no
+       longer holds: closing the window hides it again, and the next quit asks
+       about running agents. A quit drain is the app's own quit and keeps it. */
+    onShellAutoUpdateSnapshot((snapshot) => {
+      if (!quittingForUpdate || snapshot.phase === 'installing') return;
+      quittingForUpdate = false;
+      if (quitDrain === null) appQuitting = false;
+    });
   }
 
   /* Wording matches each platform's file manager so the label isn't a

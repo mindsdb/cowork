@@ -17,7 +17,6 @@
 // `groupEventOf` is the only place that knows where the group sits on a
 // message, so the path is changed here and nowhere else.
 
-export const QUICK_EDIT_HARNESS = 'cowork-quick-edit';
 export const QUICK_EDIT_GROUP_KIND = 'quick_edit_group';
 export const QUICK_EDIT_GROUP_EVENT = 'response.quick_edit_group';
 export const LEGACY_PREFIX = 'I edited this artifact directly from its viewer (quick edit): ';

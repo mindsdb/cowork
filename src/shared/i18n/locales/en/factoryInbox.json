@@ -9,7 +9,6 @@
     "changesTitle": "Discard local changes?",
     "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. Cleanup can delete the local branch even if it has unpushed commits. It never changes remote branches.",
     "stopAgent": "Stop {name}",
-    "stopNowAgent": "Stop {name} now",
     "keep": "Keep it running",
     "closeAnyway": "Close anyway",
     "dropAnyway": "Drop anyway",
@@ -18,11 +17,13 @@
     "reopen": "Reopen",
     "undo": "Undo",
     "closed": "Closed: {titles}",
+    "markedDone": "Marked done: {titles}",
     "stopUnavailable": "{name} cannot stop at this stage and will keep running.",
     "dropped": "Dropped: {titles}",
     "retry": "Retry",
     "changed": "The checks changed. Review them again.",
     "failure": "Could not update the work item. Check its current state and try again.",
+    "todoFailure": "Could not update the to-do. Check its current state and try again.",
     "stopFailed": "Could not stop {name}. Open the agent to try again.",
     "closedRunning": "{count, plural, one {Closed, # agent still running} other {Closed, # agents still running}}",
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
@@ -49,7 +50,7 @@
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
     "note": "Note on the selected text",
-    "toggleTray": "Open or close the tray",
+    "togglePanel": "Open or close the right panel",
     "sendTray": "Send the tray’s notes",
     "oldestAsk": "Open the oldest ask",
     "hideSidebar": "Hide the side bar",
@@ -79,8 +80,11 @@
   },
   "selection": {
     "cannotClose": "Close is unavailable for {titles}.",
+    "cannotMarkDone": "Mark done is unavailable for {titles}.",
     "cannotDrop": "Drop is unavailable for {titles}.",
     "cannotCloseOrDrop": "Close and Drop are unavailable for {titles}.",
+    "cannotMarkDoneOrDrop": "Mark done and Drop are unavailable for {titles}.",
+    "cannotRemind": "Remind me later is unavailable for {titles}.",
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
     "count": "{count} selected",
@@ -90,6 +94,7 @@
     "remind": "Remind me later (Z)",
     "combine": "Combine…",
     "close": "Close (E)",
+    "markDone": "Mark done (E)",
     "drop": "Drop (X)",
     "clear": "Clear the selection",
     "apply": "Apply",
@@ -147,6 +152,7 @@
     "inProgressFor": "In progress · {time}",
     "todo": "To-do",
     "done": "Done",
+    "markedDone": "Done · marked done",
     "dropped": "Dropped",
     "combined": "Combined"
   },
@@ -262,6 +268,12 @@
     "architecture": "Architecture",
     "general": "General"
   },
+  "kind": {
+    "pickedByStartWork": "{kind}, picked by Start work",
+    "change": "Change",
+    "named": "Kind: {kind}",
+    "fixed": "The kind of work can no longer change."
+  },
   "priority": {
     "1": "Urgent",
     "2": "High",
@@ -334,19 +346,30 @@
     "barWithStep": "{step}. {states}"
   },
   "rules": {
-    "count": "{count, plural, one {# rule to review} other {# rules to review}}",
-    "heading": "{agent} wants to remember {count, plural, one {# rule} other {# rules}}",
+    "itemRules": "{count, plural, one {# rule} other {# rules}}",
+    "itemLessons": "{count, plural, one {# lesson} other {# lessons}}",
+    "itemFacts": "{count, plural, one {# fact} other {# facts}}",
+    "headingItems": "{agent} wants to remember {items}",
+    "countItems": "{items} to review",
     "context": "from what you typed · blocks nothing",
+    "contextWithFacts": "from what you typed and the commands it ran · blocks nothing",
+    "contextFacts": "from the commands it ran · blocks nothing",
     "memories": "Edit rules in Memories",
+    "openMemories": "Open Memories",
     "ended": "{agent} has ended. You can still review these rules.",
+    "endedWithFacts": "{agent} has ended. You can still review what it wants to remember.",
     "unchecked": "Messages from your other agents arrive unchecked here.",
     "kind": "Rule kind",
     "text": "Rule text",
+    "factText": "Fact text",
     "done": "Done",
     "edit": "Edit",
     "save": "Save selected",
     "drop": "Drop all",
     "saved": "Rule saved.",
+    "savedLesson": "Lesson saved.",
+    "savedFact": "Fact saved.",
+    "savedItems": "{items} saved.",
     "undo": "Undo",
     "undoFailed": "Couldn’t undo this save.",
     "sourceFailed": "Couldn’t load the quoted turn.",
@@ -359,14 +382,19 @@
     "lessons": "Lesson",
     "global": "All projects",
     "project": "This project",
+    "repository": "Repository · {name}",
+    "fromCommand": "From a command it ran:",
+    "commandNotRecorded": "Command not recorded",
     "replaces": "Replaces: {text}",
     "anton": "Learned by Anton",
     "answerFailed": "Couldn’t apply your decision. Try again.",
     "reach": "New Claude, Codex and Anton agents will follow this.",
     "tooLong": "Shorten the rule to 2,048 characters or fewer.",
+    "tooLongFact": "Shorten the fact to 2,048 characters or fewer.",
     "memoryOff": "Memory is off. Turn it on in Settings to save this rule.",
     "slotChanged": "The saved memory changed. Review it in Memories before trying again.",
     "slotUnreadable": "The memory file could not be read. Check the file before trying again.",
+    "factsFull": "These facts no longer fit in what agents read. Remove a fact in Memories, or shorten your edit.",
     "publishFailed": "The memory file could not be written. Check that it is writable and try again.",
     "publishPending": "Your decision is waiting to be written to memory. Retry to finish saving.",
     "replacementChanged": "The rule you wanted to replace changed. Review the card again before saving.",
@@ -380,6 +408,7 @@
       "lessons": "Your lessons changed outside Cowork",
       "profile": "Your profile changed outside Cowork"
     },
+    "repositoryTitle": "Facts about {name} changed outside Cowork",
     "slot": {
       "rules": "rules",
       "lessons": "lessons",
@@ -400,7 +429,8 @@
       "project": "{writer} {attribution, select, suspected {may have edited} other {edited}} this project’s {slot} {time}. Keep the change, or go back to your last version.",
       "global": "{writer} {attribution, select, suspected {may have edited} other {edited}} your global {slot} {time}. Keep the change, or go back to your last version.",
       "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork.",
-      "standards": "{writer} {attribution, select, suspected {may have edited} other {edited}} your {slot} {time}. Keep the change, or go back to your last version."
+      "standards": "{writer} {attribution, select, suspected {may have edited} other {edited}} your {slot} {time}. Keep the change, or go back to your last version.",
+      "repository": "{writer} {attribution, select, suspected {may have edited} other {edited}} what agents learned about this repository {time}. Keep the change, or go back to your last version."
     },
     "see": "See the change",
     "hide": "Hide the change",
@@ -488,9 +518,35 @@
         "question": "{agent} asks you a question",
         "permission": "{agent} asks for your permission",
         "reachesPeople": "{agent} asks before it reaches people",
+        "draftPr": "{agent} asks to push {head} and open a draft PR on {repo}",
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "Mark done",
+    "meta": "To-do · {project} · added {day}",
+    "startWork": "Start work",
+    "more": "More actions",
+    "note": "Note",
+    "comments": "Comments",
+    "commentsCount": "Comments {count}",
+    "addComment": "Add a comment",
+    "commentFailed": "Couldn’t add the comment. Your text is still here.",
+    "commentsFailed": "Couldn’t load the comments.",
+    "hint": "A to-do runs no agents. Start work opens the Start box with this note filled in, and you pick its kind of work there.",
+    "loadError": "Couldn’t load this to-do.",
+    "missing": "This to-do isn’t in the Inbox.",
+    "stale": "Reconnecting… showing the to-do as last loaded",
+    "staleAsOf": "Reconnecting… as of {time}",
+    "source": {
+      "key": "Captured with C, {day}",
+      "from": "Captured from {source}, {day}",
+      "fromLine": "Captured from {source}, line {line}, {day}",
+      "chat": "Captured from {source}’s chat, {day}",
+      "aPage": "a Library page",
+      "anAgent": "an agent"
     }
   },
   "filters": {
@@ -522,5 +578,133 @@
     "clear": "Clear filters",
     "noMatch": "No work items match these filters.",
     "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
+  },
+  "changes": {
+    "label": "Changes the coordinator proposes",
+    "appliedLabel": "Changes applied",
+    "heading": "Plan · waits on you",
+    "applied": "Applied, {applied} of {total}",
+    "dismiss": "Dismiss",
+    "apply": "Apply selected",
+    "ended": "The coordinator ended. You can still apply these changes.",
+    "changed": "The coordinator added a change since you looked. Check the list, then apply again.",
+    "skipped": "Skipped",
+    "appliedJustNow": "Applied just now",
+    "appliedAgo": "Applied {time} ago",
+    "undo": "Undo",
+    "undoLabel": "Undo: {change}",
+    "undoFailed": "Couldn’t undo it. Try again.",
+    "undoRefused": "Couldn’t undo it.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Make {title} urgent} high {Make {title} high priority} medium {Make {title} medium priority} low {Make {title} low priority} other {Clear the priority of {title}}}",
+      "set_kind": "Change {title} to {kind}",
+      "combine": "Combine {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {Made {title} urgent} high {Made {title} high priority} medium {Made {title} medium priority} low {Made {title} low priority} other {Cleared the priority of {title}}}",
+      "set_kind": "Changed {title} to {kind}",
+      "combine": "Combined {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Couldn’t make {title} urgent} high {Couldn’t make {title} high priority} medium {Couldn’t make {title} medium priority} low {Couldn’t make {title} low priority} other {Couldn’t clear the priority of {title}}}",
+      "set_kind": "Couldn’t change {title} to {kind}",
+      "combine": "Couldn’t combine {title} into {target}",
+      "split": "{count, plural, one {Couldn’t split {title} into # part} other {Couldn’t split {title} into # parts}}"
+    },
+    "effect": {
+      "top": "It moves to the top of {group}.",
+      "up": "It moves up in {group}.",
+      "down": "It moves down in {group}.",
+      "same": "It keeps its place in {group}.",
+      "set_kind": "Its next agents follow the {kind} flow.",
+      "combine": "Its notes, agents and PRs move over.",
+      "split": "{count, plural, one {Build plans it in up to # part.} other {Build plans it in up to # parts.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combine isn’t available yet.",
+      "split_unavailable": "Split isn’t available yet.",
+      "unknown": "Cowork couldn’t apply this change."
+    },
+    "receiptLabel": "The coordinator’s change",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {The coordinator made this urgent} high {The coordinator made this high priority} medium {The coordinator made this medium priority} low {The coordinator made this low priority} other {The coordinator cleared this item’s priority}}",
+      "set_kind": "The coordinator changed this to {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} {priority, select, urgent {It’s urgent again.} high {It’s high priority again.} medium {It’s medium priority again.} low {It’s low priority again.} other {It has no priority again.}}",
+      "set_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It’s {kind} again.",
+      "no_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It has no kind again."
+    }
+  },
+  "newLine": {
+    "label": "New",
+    "ask": {
+      "permission": {
+        "command": "{agent} asks to run {target}",
+        "file_write": "{agent} asks to edit {target}",
+        "network": "{agent} asks to reach {target}",
+        "tool": "{agent} asks to use {target}"
+      },
+      "question": "{agent} asks you a question",
+      "plan_review": "{agent}’s plan is ready",
+      "next_agent": "{agent} is done. {other_agent} is next.",
+      "next_agent_final": "{agent} is done",
+      "next_agent_ended": "{agent} ended without a hand-off",
+      "sign_off": "{agent} asks for your sign-off",
+      "reaches_people": "{agent} asks to {target}",
+      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}"
+    },
+    "trust_pending": "Answer the trust prompt in {agent}’s terminal",
+    "waiting": "{agent} is waiting for you",
+    "report": {
+      "findings": "New finding: {summary}",
+      "plan": "New plan: {summary}",
+      "answer": "New answer: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} opened",
+      "merged": "PR #{number} merged",
+      "closed": "PR #{number} closed"
+    },
+    "ci": {
+      "failing": "CI failing: {checks}",
+      "passing_again": "CI passing again"
+    },
+    "part": {
+      "done": "Part {part} done",
+      "failed": "Part {part} failed"
+    },
+    "failed": "{agent} failed",
+    "interrupted": "{agent} was interrupted",
+    "resume_needed": "{agent} can resume, open its tab",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
+      "loop_stopped": "{agent} and {other_agent} messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped",
+      "permission_class": "{agent}: {count, plural, one {# message held} other {# messages held}} · a rule blocked the wake"
+    },
+    "notes_answered": "{agent} answered your notes",
+    "reminder_due": "Your reminder came due",
+    "unnamed": {
+      "permission": "{agent} asks for permission",
+      "reachesPeople": "{agent} asks to reach other people",
+      "findings": "New finding",
+      "plan": "New plan",
+      "answer": "New answer",
+      "ciFailing": "CI failing",
+      "trustPending": "Answer the trust prompt in its terminal",
+      "loopStopped": "{agent} and another agent messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped"
+    }
+  },
+  "reminder": {
+    "today": "Today, {time}",
+    "tomorrow": "Tomorrow, {time}",
+    "chip": "Reminded later · {time}",
+    "clear": "Clear reminder",
+    "failed": "Couldn’t set the reminder. Try again.",
+    "clearFailed": "Couldn’t clear the reminder. Try again.",
+    "closed": "Couldn’t set the reminder: {titles} {count, plural, one {is closed} other {are closed}}.",
+    "outOfRange": "Couldn’t set the reminder: pick a time between now and a year from now."
   }
 }

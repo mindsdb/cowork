@@ -87,29 +87,6 @@
   font-size: 12px;
 }
 
-/* The panel toggle at the pills row's end. */
-.factory-wi-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-.factory-wi-toggle[aria-pressed="true"] {
-  background: var(--surface-3);
-  color: var(--ink);
-}
-.factory-wi-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 /* The main column's body under the pills: 18px down from the row's line. */
 .factory-wi__main {
   display: flex;
@@ -197,68 +174,6 @@
   border-left: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 55%, var(--bg));
 }
-.factory-wi-card {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px 12px 9px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.factory-wi-card__head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-}
-.factory-wi-card__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  margin-left: -6px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.factory-wi-card__toggle b {
-  font-weight: 600;
-}
-.factory-wi-card__caret {
-  color: var(--ink-3);
-  transition: transform 120ms ease;
-}
-.factory-wi-card__toggle[aria-expanded="false"] .factory-wi-card__caret {
-  transform: rotate(-90deg);
-}
-.factory-wi-card__toggle:focus-visible,
-.factory-wi-card__action:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* The board draws its links in #67E8F9, the value Normal Dark gives the
-   Ultracode ink, so "See all" takes that token. */
-.factory-wi-card__action {
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--factory-ultracode-ink);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.factory-wi-card__body {
-  min-width: 0;
-}
-
 /* Properties: a 78px label column and 24px rows. */
 .factory-wi-props {
   display: grid;
@@ -321,6 +236,32 @@
 .factory-wi-props__edit:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+/* The Kind row while the kind can change: the kind and the project on one
+   line, and a failed pick's alert on a line of its own under them. */
+.factory-wi-kind {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+.factory-wi-kind__line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.factory-wi-kind__change {
+  min-width: 0;
+}
+/* The project sits a space after the kind, as the row's text reads when the
+   kind can't change, and shortens first: it takes the room the kind leaves,
+   up to its whole name, so a long name or a project's ID ends in an ellipsis
+   inside the card. The kind shortens only once the project is down to its
+   floor. */
+.factory-wi-kind__project {
+  flex: 1 1 0;
+  min-width: 3em;
+  max-width: max-content;
 }
 .factory-wi-props__form {
   display: flex;
@@ -539,6 +480,12 @@
 .factory-wi-event__text b {
   color: var(--ink);
   font-weight: 500;
+}
+/* A draft PR's branch, as code at the page's code size; a long one wraps
+   anywhere in the side panel's card rather than overflow it. */
+.factory-wi-event__text code {
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .factory-wi-event__ago {
   color: var(--ink-3);

@@ -69,7 +69,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck,
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({
@@ -144,6 +148,7 @@ import { ArtifactViewer } from './ArtifactViewer';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
   id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa',
@@ -243,6 +248,34 @@ describe('ArtifactViewer quick edit bar', () => {
 
     expect(screen.getByTestId('preview-surface')).toHaveAttribute('hidden');
     expect(bar()).not.toBeNull();
+  });
+
+  // A change asked for on a voice call goes through this bar, as typed.
+  it('takes a change asked for by voice through the bar, and forgets the viewer once closed', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'route', route: 'edit', confidence: 0.94, ms: 80 },
+      applied,
+    ));
+    const { unmount } = renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+
+    let said;
+    await act(async () => { said = await changeArtifactOnScreen('Make the title blue'); });
+    expect(said).toMatch(/^Asked for the change to "/);
+    expect(await within(thread()).findByText('Made the title blue.')).toBeInTheDocument();
+    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].message).toBe('Make the title blue');
+    unmount();
+    expect(artifactsOnScreen()).toEqual([]);
+  });
+
+  it('refuses a change by voice over unsaved edits', async () => {
+    workspaceMock.dirty = true;
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+    await expect(changeArtifactOnScreen('Make the title blue')).rejects.toThrow(/unsaved edits/);
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
   });
 
   it('applies an edit: posts the request, reloads, and shows the summary with Undo', async () => {
@@ -414,7 +447,7 @@ describe('ArtifactViewer quick edit bar', () => {
     ));
     fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(workspaceApi.streamQuickEdit.mock.calls[1][1]).toMatchObject({ message: 'Add a chart', forceRoute: 'agent' });
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
   });
@@ -445,7 +478,7 @@ describe('ArtifactViewer quick edit bar', () => {
     workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
     fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(workspaceApi.streamQuickEdit.mock.calls[1][1])
       .toMatchObject({ message: 'How many slides are there?', forceRoute: 'agent' });
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
@@ -462,7 +495,7 @@ describe('ArtifactViewer quick edit bar', () => {
     ask('What does this chart show?');
 
     expect(await within(thread()).findByText('Answering…')).toBeInTheDocument();
-    expect(within(thread()).queryByText('Working in the chat…')).toBeNull();
+    expect(within(thread()).queryByText('Working on it…')).toBeNull();
   });
 
   it('keeps the Undo of an earlier edit when an answer follows it', async () => {
@@ -493,7 +526,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('What does this chart show?');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -535,7 +568,7 @@ describe('ArtifactViewer quick edit bar', () => {
     pasteImage(new File(['hello'], 'shot.png', { type: 'image/png' }));
     ask('Redo the chart like this');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     const [{ attachments }] = onAddressWithAgent.mock.calls[0];
     expect(attachments).toHaveLength(1);
     expect(attachments[0]).toMatchObject({ source: 'file', name: 'shot.png', mime: 'image/png' });
@@ -551,7 +584,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Add last quarter sales from the warehouse');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledWith({
       artifact,
       prompt: 'Add last quarter sales from the warehouse\n\n(About the artifact `launch-brief`.)',
@@ -572,7 +605,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Pull the latest numbers');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(workspaceApi.streamQuickEdit.mock.calls[0][1].conversationId).toBe('origin-chat');
     expect(onAddressWithAgent.mock.calls[0][0].conversationId).toBe('origin-chat');
   });
@@ -612,7 +645,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
       ask('Why is revenue down?');
 
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
       expect(onAddressWithAgent).toHaveBeenCalledWith({
         artifact,
@@ -635,7 +668,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
     ask('Make the title blue');
 
-    await within(thread()).findByText('Sent to the chat.');
+    await within(thread()).findByText('Working on it…');
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -1025,7 +1058,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([...earlier, { role: 'user', content: PROMPT }, { role: '_streaming', content: 'Pulling the sales', steps: [] }]);
       expect(await within(thread()).findByText(/Pulling the sales/)).toBeInTheDocument();
@@ -1041,7 +1074,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderInChat([], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([
         { role: 'user', content: PROMPT },
@@ -1062,7 +1095,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
 
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(within(thread()).queryByText('Not this one.')).toBeNull();
     });
   });
@@ -1099,7 +1132,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(onAddressWithAgent).toHaveBeenCalledWith(expect.objectContaining({
         prompt: PROMPT, conversationId: 'origin-chat', inBackground: true,
       }));
@@ -1121,7 +1154,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await screen.findByTitle('Launch brief');
 
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       expect(within(thread()).queryByText('An older answer.')).toBeNull();
 
       view.update([chat([...earlier, { role: 'user', content: PROMPT }, { role: 'assistant', content: 'The new answer.' }])]);
@@ -1134,7 +1167,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([{ id: 'server-id', renamedFrom: 'origin-chat', messages: [{ role: 'user', content: PROMPT }, { role: 'assistant', content: 'Done in the renamed chat.' }] }]);
       expect(await within(thread()).findByText('Done in the renamed chat.')).toBeInTheDocument();
@@ -1147,7 +1180,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([], { onAddressWithAgent: vi.fn(async () => true), onClose, onOpenConversation });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([chat([
         { role: 'user', content: PROMPT },
@@ -1166,7 +1199,7 @@ describe('ArtifactViewer quick edit bar', () => {
       const view = renderOnArtifactsPage([chat([])], { onAddressWithAgent: vi.fn(async () => true) });
       await screen.findByTitle('Launch brief');
       ask('Add last quarter sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([chat([{ role: 'user', content: PROMPT }, { role: '_streaming', content: 'Working', steps: [] }])]);
       view.update([chat([{ role: 'user', content: PROMPT }, { role: 'assistant', content: 'Added a Q3 column.' }])]);
@@ -1283,16 +1316,27 @@ describe('ArtifactViewer quick edit bar', () => {
       fromPreview({ type: 'document-start' });
       return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
     };
-    const previewShown = () => waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+    // The frame is in the DOM before the effects of the render that put it
+    // there have run, and the viewer starts listening to it in one of them.
+    // React queues that flush on setImmediate; under load, waitFor's own
+    // setTimeout drain can settle first, so a message fired straight after
+    // went unheard (a flake on slow CI runners). Immediates run in order, so
+    // one more turn means the viewer is listening.
+    const previewShown = async () => {
+      await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+      await new Promise((resolve) => { setImmediate(resolve); });
+    };
     afterEach(() => { vi.restoreAllMocks(); });
 
     // ENG-4684: Preview on a live inline card opens on the card's place.
     it('opens on the place a live inline card was at', async () => {
       renderViewer({ viewRequest: { view: PLACE } });
       await previewShown();
-      expect(restoresAfterReload()).toEqual([
+      // The restore follows the reload's own steps, so under load it can
+      // land after the preview shows: wait for it, as the next test does.
+      await waitFor(() => expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
-      ]);
+      ]));
     });
 
     it('opens an inline artifact on the state its card holds, and again after the replay', async () => {
@@ -2044,7 +2088,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: '_streaming', content: 'Making it blue', steps: [] }]);
       await within(thread()).findByText(/Making it blue/);
@@ -2065,7 +2109,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: 'assistant', content: 'The heading is blue now.' }]);
 
       fireEvent.click(await within(thread()).findByRole('button', { name: 'Not now' }));
@@ -2079,7 +2123,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
       const view = renderInChat([]);
       await sendComment(t1);
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       t1.status = 'resolved';
       view.update([{ role: 'user', content: COMMENT_PROMPT }, { role: 'assistant', content: 'The heading is blue now.' }]);
 
@@ -2104,7 +2148,7 @@ describe('ArtifactViewer comments to the change bar', () => {
       const view = renderInChat([]);
       await screen.findAllByTitle('Launch brief');
       ask('Make it blue');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
       view.update([
         { role: 'user', content: 'Make it blue\n\n(About the artifact `launch-brief`.)' },
         { role: 'assistant', content: 'The heading is blue now.' },

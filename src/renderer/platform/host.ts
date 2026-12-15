@@ -58,6 +58,7 @@ import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
 import { currentServerLocale } from '../lib/i18n';
 import { factoryTrayHost } from './factory-tray';
 import { factorySendQueueHost } from './factory-send-queue';
+import { factoryChatDraftsHost } from './factory-chat-drafts';
 import { factoryStartHost } from './factory-start';
 import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
@@ -85,8 +86,6 @@ const ANTON_SERVER_PORT = 26866;
 // purpose: the renderer-side shell check exists precisely for shells too old to
 // tell us the manifest URL over the bridge (ENG-1103).
 const SHELL_MANIFEST_URL = 'https://mindsdb.github.io/antontron-releases/latest.json';
-
-type Bridge = typeof window extends { antontron?: infer T } ? T : never;
 
 const bridge: any =
   typeof window !== 'undefined' ? (window as any).antontron : undefined;
@@ -363,7 +362,7 @@ export interface PendingTab {
 // the address. The address passes the same scheme rule as openExternal. Null
 // when the browser blocks the tab.
 export function openPendingTab(): PendingTab | null {
-  let tab: Window | null = null;
+  let tab: Window | null;
   try { tab = window.open('', '_blank'); } catch { tab = null; }
   if (!tab) return null;
   const opened = tab;
@@ -771,13 +770,13 @@ export async function getVersionInfo(): Promise<VersionInfo> {
 
 // ---- Onboarding -------------------------------------------------------
 //
-// The cowork SPA mounts the same arcade onboarding screens (TermsScreen
-// → SetupScreen → OnboardingScreen) under both shells. Electron handlers live in main and
+// The cowork SPA mounts the same arcade onboarding screens (SetupScreen
+// → OnboardingScreen) under both shells. Electron handlers live in main and
 // touch ~/.anton/.env directly. Web handlers are FastAPI endpoints in
 // `server/routes/settings.py` that mirror the IPC shapes 1:1, so the
 // React pages are shell-agnostic once they go through `host.*`.
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) };
   // Web: attach the Keycloak token as a Bearer header so the ingress auth
   // subrequest validates the caller (mirrors cowork/api.js authFetch). Electron
@@ -861,6 +860,13 @@ export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : und
 export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {
   return factorySendQueue.deliverMail?.(sessionId, mailBatchId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.factoryChatDrafts : undefined);
+
+/* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
+   person's Sign off on the answered sign-off `askId`. */
+export async function deliverFactorySignOff(sessionId: string, askId: string) {
+  return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Desktop layout storage and native tab-close events, when supported by the shell. */
@@ -2096,11 +2102,11 @@ async function persistPickedFiles(
     resourceKey: f.resourceKey ?? null,
     projects: projectName ? [projectName] : [],
   }));
-  const merged = await fetchJson(
+  const merged = await fetchJson<{ files?: DrivePickerFile[] } | null>(
     `/api/v1/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}/picked-files`,
     { method: 'PATCH', body: JSON.stringify({ files: body }) },
   );
-  return (merged?.files as DrivePickerFile[]) || files;
+  return merged?.files || files;
 }
 
 // Web equivalent of the Electron flow above. The Picker renders as an in-page
@@ -2170,7 +2176,6 @@ async function pickDriveFilesWeb(
     // A newer pick supersedes one still on screen — same intent the popup
     // flow had, without the window bookkeeping.
     webPickerCancelPrevious?.();
-    let widget: { setVisible(visible: boolean): void } | undefined;
     webPickerCancelPrevious = () => {
       try { widget?.setVisible(false); } catch { /* already disposed */ }
       finish({ ok: false, reason: 'cancelled' });
@@ -2220,7 +2225,9 @@ async function pickDriveFilesWeb(
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setOwnedByMe(false));
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true));
 
-    widget = builder.build();
+    // The closures above read this only from callbacks that fire after this
+    // line, and each wraps the call in a try.
+    const widget = builder.build();
     widget.setVisible(true);
   });
 
@@ -2760,6 +2767,7 @@ export const host = {
   factoryLaunch,
   factoryTray,
   factorySendQueue,
+  factoryChatDrafts,
   userTerminal,
   checkInstall,
   checkConfigured,

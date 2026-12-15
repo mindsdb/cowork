@@ -355,14 +355,14 @@
     "topUpBalance": "Recarga tu saldo",
     "modelPausedBalanceOff": "{model} está en pausa hasta las {time}. {link} para seguir usándolo.",
     "modelPausedBalanceOffMember": "{model} está en pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
-    "modelPausedBalanceOffNoTime": "{model} está en pausa hasta que se renueve la asignación de tu plan. {link} para seguir usándolo.",
-    "modelPausedBalanceOffNoTimeMember": "{model} está en pausa hasta que se renueve la asignación de tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
+    "modelPausedBalanceOffNoTime": "{model} está en pausa hasta que haya más disponible en el límite de tu plan. {link} para seguir usándolo.",
+    "modelPausedBalanceOffNoTimeMember": "{model} está en pausa hasta que haya más disponible en el límite de tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
     "modelNotInPlanBalanceOff": "{model} no está incluido en tu plan. {link} para usarlo con tu saldo.",
     "modelNotInPlanBalanceOffMember": "{model} no está incluido en tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
     "modelPausedBalanceOffFunds": "{model} está en pausa hasta las {time} y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
     "modelPausedBalanceOffFundsMember": "{model} está en pausa hasta las {time} y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
-    "modelPausedBalanceOffNoTimeFunds": "{model} está en pausa hasta que se renueve la asignación de tu plan y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} está en pausa hasta que se renueve la asignación de tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} está en pausa hasta que haya más disponible en el límite de tu plan y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} está en pausa hasta que haya más disponible en el límite de tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "modelNotInPlanBalanceOffFunds": "{model} no está incluido en tu plan y tu saldo está vacío. {link} y {funds} para usarlo con tu saldo.",
     "modelNotInPlanBalanceOffFundsMember": "{model} no está incluido en tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "turnOnBalanceUse": "Activar uso del saldo",
@@ -385,8 +385,11 @@
       "copilotHint": "{agent} sugiere actualizaciones de memoria para que las confirmes.",
       "off": "Desactivado",
       "offHint": "Desactiva las actualizaciones de la memoria a largo plazo.",
-      "factoryAutopilotHint": "Autopilot deja las reglas y lecciones propuestas pendientes de revisión.",
-      "factoryCopilotHint": "Copilot te pide que revises cada cambio propuesto en la memoria."
+      "factoryAutopilotHint": "Las lecciones y los hechos del repositorio se guardan solos, cada uno con su origen. Las reglas te esperan.",
+      "factoryCopilotHint": "Cada lección, hecho del repositorio y regla te espera en una tarjeta.",
+      "factoryOffHint": "Los agentes leen lo guardado y no guardan nada nuevo.",
+      "factoryHeldAutopilotHint": "Las reglas y lecciones propuestas esperan tu revisión.",
+      "factoryHeldCopilotHint": "Cada cambio propuesto en la memoria espera tu revisión."
     },
     "episodic": {
       "title": "Memoria episódica",
@@ -571,6 +574,16 @@
         "retry": "Reintentar",
         "saveFailed": "No se pudo guardar el prefijo de rama. Inténtalo de nuevo.",
         "saved": "Guardado"
+      }
+    },
+    "newWork": {
+      "title": "Trabajo nuevo",
+      "coordinator": {
+        "label": "Usar un coordinador para el trabajo nuevo",
+        "description": "Iniciar también inicia el coordinador del proyecto, o reanuda uno detenido, antes de Start work.",
+        "readFailed": "No se pudo leer el ajuste del coordinador.",
+        "retry": "Reintentar",
+        "saveFailed": "No se pudo guardar el ajuste del coordinador. Inténtalo de nuevo."
       }
     }
   },

@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} non può essere usato finché un proprietario o un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.} other {{model} non può essere usato finché un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.}}} other {{scope, select, org {I modelli a pagamento non possono essere usati finché un proprietario o un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.} other {I modelli a pagamento non possono essere usati finché un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
+        "usedUpTitle": "{window, select, 7d {Limite settimanale esaurito} other {Limite di sessione esaurito}}",
         "onWallet": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "onWalletIfOn": "Le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "onWalletWithTime": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "pausedBalanceOffFundsWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
         "pausedBalanceOffFundsWithTimeMember": "Le attività del tuo piano sono in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
-        "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+        "lowTitle": "Resta il {percent} del limite {window, select, 7d {settimanale} other {di sessione}}",
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "lowThenWalletIfOn": "Dopo, le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Ogni utilizzo smette di contare dopo 7 giorni, quindi non c'è un giorno fisso di azzeramento.} other {Ogni utilizzo smette di contare dopo 5 ore.}}"
       },
       "resetsAt": "Altro disponibile alle {time}.",
+      "resetDateTime": "{time} del {date}",
       "notInPlan": {
         "title": "Questo modello non è incluso nel tuo piano",
         "balanceOff": "Attiva l’uso del saldo in Fatturazione per usarlo alle tariffe API.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Questa richiesta supera il limite di dimensione. Prova a inviare meno contenuti."
     },
     "projectUploads": {
-      "notUploaded": "File non caricati: {files}."
+      "notUploaded": "File non caricati: {files}.",
+      "unsupportedType": "File non caricati: {files}. Archivi, eseguibili e immagini SVG non sono supportati."
     },
     "fileDrop": {
       "uploading": "Caricamento…"
@@ -587,6 +589,7 @@
     },
     "time": {
       "justNow": "proprio ora",
+      "todayAt": "oggi, {time}",
       "ago": {
         "s": "{value} s fa",
         "m": "{value} min fa",
@@ -617,13 +620,8 @@
       "switchStyle": "Passa allo stile {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Sto pensando...",
       "thinking": "Sto pensando…",
       "runningTask": "Esecuzione dell’attività…",
-      "finishedReasoning": "Ragionamento completato",
-      "updatedContext": "Contesto aggiornato",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} è al lavoro",
       "unexpectedError": "Si è verificato un errore imprevisto."
     },
     "cloudConnector": {

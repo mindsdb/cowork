@@ -1,21 +1,28 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  isServiceHarness, proposesFirstAgent, type AnsweredPick, type AntonReopenReason, type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
+  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type DraftPr,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
+import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import type { WorkItem } from '../workItems';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close';
+  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
  * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal. */
+ * Terminal, or asks there whatever the hook answers: an MCP tool whose
+ * PermissionRequest carries an empty `permission_suggestions` list reads as
+ * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
+ * its ask opens for the Terminal alone (cowork-server's
+ * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
@@ -58,33 +65,72 @@ export interface AskQuestion {
 export const RULE_KINDS = ['always', 'never', 'when'] as const;
 export type RuleKind = typeof RULE_KINDS[number];
 
-export interface RuleItem {
-  slot: 'profile' | 'rules' | 'lessons';
+/** Where a saved rule applies. `repository` is a fact an agent learned about
+    one repository, kept in that repository's lessons. */
+export const RULE_SCOPES = ['global', 'project', 'repository'] as const;
+export type RuleScope = typeof RULE_SCOPES[number];
+
+/* The fields every item on a rule card carries. */
+interface RuleItemFields {
   text: string;
   rule_kind: RuleKind | null;
   quote: string | null;
   quote_turn_id: string | null;
   quote_at?: string | null;
-  scope: 'global' | 'project';
   replaces: string | null;
   replaces_kind?: RuleKind | null;
   learned_by_anton: boolean;
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** Where the changed file sits: a memory tier, or the user's standards in
-    Cowork's home. Mirrors MemoryChangeScope in cowork-server's
-    cowork/factory/ask_records.py. */
-export type MemoryChangeScope = MemoryChange['scope'];
+/** A rule, profile line or lesson for the user's own memory or a project's.
+    It names no repository: the sidecar refuses one that does. */
+export interface QuotedRuleItem extends RuleItemFields {
+  slot: 'profile' | 'rules' | 'lessons';
+  scope: Exclude<RuleScope, 'repository'>;
+  repo?: never;
+  repo_name?: never;
+}
+
+/** A fact an agent learned about one repository, which a command it ran
+    backs. It always names its repository and sits in that repository's
+    lessons. The sidecar's _collect_fact (cowork/factory/rule_proposals.py)
+    gives it no quote, quote turn, quote time or rule kind. */
+export interface RepositoryFactItem extends RuleItemFields {
+  slot: 'lessons';
+  scope: 'repository';
+  /** The repository's facts tier, such as "github.com/mindsdb/cowork-server". */
+  repo: string;
+  /** The repository's short name, such as "cowork-server". */
+  repo_name: string;
+  /** The command the agent ran when it learned the fact; missing or null when none was recorded. */
+  command?: string | null;
+  /** The event that showed the fact, which the sidecar's Save reads; the card only carries it. */
+  evidence_seq?: number | null;
+}
+
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as RuleItem,
+    whose `_repository` validator lets only a repository fact name a
+    repository, needs both of its repository fields, and keeps it in lessons. */
+export type RuleItem = QuotedRuleItem | RepositoryFactItem;
+
+/** Where the changed file sits: a memory tier, one repository's facts, or
+    the user's standards in Cowork's home. Mirrors MemoryChangeScope in
+    cowork-server's cowork/factory/ask_records.py. */
+export const MEMORY_CHANGE_SCOPES = ['global', 'project', 'managed', 'repository', 'standards'] as const;
+export type MemoryChangeScope = typeof MEMORY_CHANGE_SCOPES[number];
 
 /** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    Mirrored in cowork-server's cowork/factory/ask_records.py as MemoryChange.
     A standard changes only in the standards scope, and a memory slot only in a memory tier. */
 export type MemoryChange = MemoryChangeFields & (
-  | { slot: RuleItem['slot']; scope: 'global' | 'project' | 'managed' }
+  | { slot: RuleItem['slot']; scope: Exclude<MemoryChangeScope, 'standards'> }
   | { slot: StandardKind; scope: 'standards' }
 );
 
 interface MemoryChangeFields {
+  /** The repository whose facts changed, such as "github.com/mindsdb/cowork-server"; the repository scope only. */
+  repo?: string | null;
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;
@@ -95,11 +141,47 @@ interface MemoryChangeFields {
   changed_at?: string | null;
 }
 
+/** Mirrored as WorkItemChange's `action` in cowork-server's cowork/factory/ask_records.py. */
+export const WORK_ITEM_CHANGE_ACTIONS = ['set_kind', 'set_priority', 'combine', 'split'] as const;
+export type WorkItemChangeAction = typeof WORK_ITEM_CHANGE_ACTIONS[number];
+
+/* The fields every row of a change card carries. The answer fills
+   `outcome`, `refusal` and `undo`; until then they are null, null and false. */
+interface WorkItemChangeFields {
+  work_item_id: string;
+  /** The coordinator's reason, which stays on the record; the card doesn't show it. */
+  reason: string;
+  /** Whether the row starts ticked. */
+  selected: boolean;
+  /** The work item's title as the coordinator named it at the call. */
+  title: string | null;
+  outcome: WorkItemChangeOutcome | null;
+  /** Why a refused row didn't apply; null on any other row, and for a code this build doesn't know. */
+  refusal: WorkItemChangeRefusal | null;
+  /** Whether the apply offers Undo: a priority, and a kind the apply left unfixed. */
+  undo: boolean;
+}
+
+/** One row of the coordinator's change card. Mirrored as WorkItemChange in
+    cowork-server's cowork/factory/ask_records.py. `before` is the field's
+    value before the apply, which Undo sends back; a kind's null is "no
+    kind". Only a combine names a target, and only a priority or a kind row
+    applies today, so only those carry `before`. */
+export type WorkItemChange = WorkItemChangeFields & (
+  | { action: 'set_priority'; value: WorkItemPriority; target_id: null; target_title: null; before: WorkItemPriority | null }
+  | { action: 'set_kind'; value: WorkKind; target_id: null; target_title: null; before: WorkKind | null }
+  | { action: 'combine'; value: null; target_id: string; target_title: string | null; before: null }
+  | { action: 'split'; value: number; target_id: null; target_title: null; before: null }
+);
+
+export type WorkItemPriority = WorkItem['priority'];
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
   opened_seq?: number | null;
   kind: AskKind;
+  coordinator_writing?: boolean;
   harness?: 'claude_code' | 'codex_tab' | 'codex_engine' | 'anton' | null;
   /** What opened the ask: "mcp" for the Factory MCP tool, "engine" for the coding engine's own broker.
       Null when the sidecar names none, or a value this build doesn't know. */
@@ -133,6 +215,9 @@ export interface FactoryAsk {
     kind: 'next' | 'sign_off' | 'ended' | 'final' | 'plan'; flow_agent: FlowAgent; report_written: boolean; redo_of?: string | null;
     /** The note a Send back sent with the sign-off, which the sidecar keeps on the answered ask. */
     note?: string | null;
+    /** Set when the person signed off an agent whose own work goes on after
+     * its sign-off, so Cowork sends the agent the Sign off line. */
+    continue_line?: boolean;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
@@ -143,6 +228,13 @@ export interface FactoryAsk {
   questions: AskQuestion[];
   rules?: RuleItem[];
   memory_change?: MemoryChange | null;
+  /** The coordinator's change card's rows, each with its result once the card is answered. */
+  changes?: WorkItemChange[];
+  /** On a card in the snapshot's `recent_change_cards`: the indexes of the
+      applied rows whose field still holds the applied value, whose Undo shows. */
+  undo_available?: number[];
+  /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
+  draft_pr?: DraftPr | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -186,6 +278,11 @@ export interface FactoryAsk {
   /** The sidecar refused an answer to this open ask as moved_on: the agent's
       own view answered first. The store keeps the mark until the ask closes. */
   movedOn?: boolean;
+  /** The input the user added to Approve plan on a Claude Code plan, when
+      it never reached the agent's Terminal, for any UntypedNoteOutcome.
+      Every view of the window reads it from one store (untypedNotes.ts), so
+      every copy of the card says so and shows the words. */
+  untypedNote?: UntypedNote;
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
@@ -197,6 +294,7 @@ export interface FactoryAsk {
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
+  replaces?: string | null;
   part_label?: string;
   flow_agent: FlowAgent;
   /** The work item's kind of work, which decides with the agent whether its
@@ -274,6 +372,24 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
+/** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
+export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
+
+export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
+  return ask.kind === 'reaches_people' && ask.draft_pr != null;
+}
+
+/** A sidecar answer's draft PR, or null for an ask that carries none. A
+ * draft PR of another shape (readDraftPr) throws MalformedBody, so a
+ * contract drift shows as a load error, never as a card whose Allow once
+ * pushes what it doesn't show. */
+export function parseDraftPr(value: unknown): DraftPr | null {
+  if (value === null || value === undefined) return null;
+  const draft = readDraftPr(value);
+  if (!draft) throw new MalformedBody();
+  return draft;
+}
+
 /** A proposal for Claude Code. */
 export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>;
 
@@ -346,6 +462,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     ...proposalHeads(row.start_line_heads),
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
+    ...(row.replaces !== undefined && { replaces: stringOrNull(row.replaces) }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
   };
@@ -397,6 +514,10 @@ export function isAgentQuestion(ask: FactoryAsk): boolean {
   return ask.source === 'mcp' && ask.kind === 'question' && ask.expiry_effect === 'no_answer';
 }
 
+/** A Codex tab's Plan mode question, which desktop main's ask notifier reads
+    by the same shared check. */
+export { isCodexTabQuestion } from '../../../../shared/factory-notifications';
+
 /** An approval or question from a Codex · MindsHub agent's own broker. Its
     Chat shows the same ask on the engine's native card. */
 export function isEngineAsk(ask: FactoryAsk): boolean {
@@ -419,9 +540,23 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.page_id != null;
 }
 
+/** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
+ * Cowork's own plan asks carry a hand-off. Mirrors _plan_opening, and
+ * hook_plan on the stored row, in cowork-server's
+ * cowork/factory/ask_answers.py. */
+export function isHookPlan(ask: FactoryAsk): boolean {
+  return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
+}
+
+/** A Claude Code agent's own question, its AskUserQuestion or an MCP
+ * server's form, which its hook opened. */
+export function isHookQuestion(ask: FactoryAsk): boolean {
+  return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask));
+    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -451,18 +586,80 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
 export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
   | { decision: 'send_back'; opened_seq: number; note: string };
 
+/** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
+    (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in
+    cowork-server's cowork/factory/ask_answers.py. */
+export interface PlanAnswer {
+  decision: 'plan_accepted' | 'send_back';
+  /** The input the user added: some words, at most PLAN_NOTE_MAX_CHARS code
+      points, with no NUL. Keep planning hands it to the agent with the deny.
+      After Approve plan's receipt, desktop main types it into the agent's
+      Terminal as the user's own words, since the hook's allow carries none. */
+  note?: string;
+}
+
+/** Why Cowork didn't type the input added to Approve plan. `refused` and
+    `failed` are desktop main's answer to the type, which typed and queued
+    nothing (SendTypeOutcome). `returned` is input the tab's queue gave back
+    unsent, with the queue's SendReturnCause. `answer_refused` is an Approve
+    plan the sidecar refused because the agent no longer waits on the card
+    (AnswerRefusal), and `answer_failed` one that failed in any other way, so
+    Cowork typed nothing, though the sidecar may have taken the approval. */
+export type UntypedNoteOutcome =
+  | Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause }
+  | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
+  | { readonly kind: 'answer_failed' };
+
+/** The input added to Approve plan that never reached the agent's
+    Terminal: the words, and why. */
+export interface UntypedNote {
+  note: string;
+  outcome: UntypedNoteOutcome;
+}
+
 /** An Anton ask's More time: the sidecar moves the ask's deadline, and
     Anton's own, by five minutes. It goes through the views' answer function,
     so every copy of the card shares its outcome, but it answers nothing and
     never goes to the Factory's answer route. */
 export interface MoreTimeRequest { more_time: true }
 
+/** One row of a change card's answer. Mirrored as ChangeChoice in
+    cowork-server's cowork/factory/change_decisions.py. */
+export interface ChangeChoice {
+  index: number;
+  apply: boolean;
+}
+
+/** A change card's answer: every row's index exactly once. Apply selected
+    sends the ticked rows with `apply` true, and Dismiss sends every row with
+    `apply` false. Mirrored as ChangeAnswer in cowork-server's
+    cowork/factory/change_decisions.py. */
+export interface ChangeAnswer {
+  items: ChangeChoice[];
+}
+
+/** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
+ * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
+ * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
+ * refuses send_back and a note on a draft PR ask. */
+export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
-  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | DraftPrAnswer
+  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
-  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
+  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
+  | ChangeAnswer;
+
+/** A change card's answer, told from a rule card's by its rows' `apply`. */
+export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {
+  if (!('items' in body)) return false;
+  const items: readonly object[] = body.items;
+  return items.some(item => 'apply' in item);
+}
 
 export type AskAnswer = FactoryAnswerBody | MoreTimeRequest;
 
@@ -476,4 +673,9 @@ export interface FactoryAskSnapshot {
       `closed_at` and `withdrawal_reason` (FactoryState in cowork-server's cowork/factory/schemas.py). */
   recent_restarted_asks?: FactoryAsk[];
   recent_rule_saves?: FactoryAsk[];
+  /** The owner's answered change cards with an applied or refused row: every
+      one answered in the last 24 hours, and every older one with an Undo
+      still available, newest first, at most 20 (FactoryState in
+      cowork-server's cowork/factory/schemas.py). */
+  recent_change_cards?: FactoryAsk[];
 }

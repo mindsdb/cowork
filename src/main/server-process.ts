@@ -28,6 +28,7 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { factorySessionAccountId } from './token-store';
+import { takeConnectorSecrets } from '../shared/connector-credentials';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -41,6 +42,7 @@ import { installHookShim, packagedRelayClient } from './factory/hook-shim';
 import { installWarmHookShim } from './factory/hook-relay';
 import { terminalInputCounter } from './factory/redirects';
 import { claudeHookSeen } from './factory/hook-taps';
+import { SYSTEM_SHUTDOWN_QUIT_WINDOW_MS } from './factory/quit-confirm';
 import { FACTORY_OWNER_USER_ID_VAR, SIDECAR_DROPPED_FACTORY_ENV_NAMES, withoutEnvNames } from './factory-env';
 import {
   endGroup,
@@ -447,13 +449,23 @@ export const SERVER_RESTART_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000,
 /* A sidecar that stayed healthy this long before it exited gets the whole
    budget again, so one that crashes now and then always comes back. */
 export const SERVER_RESTART_BUDGET_RESET_MS = 120_000;
+/* How long a macOS or Linux shutdown, restart or sign-out, or the quit before
+   an update installs, holds restarts back. Each can fail to follow: another
+   app cancels the logout, or the installer fails after the quit began. When
+   the quit does go ahead, the app's own quit reaches `endServerSupervision`
+   well inside this, which is the span the quit-confirm question also gives the
+   system's quit. */
+export const SERVER_SUPERVISION_HOLD_MS = SYSTEM_SHUTDOWN_QUIT_WINDOW_MS;
 
 /* The restart supervisor. Only the exit of a sidecar that had proved the secret
    arms it; a start whose child dies reports its own failure. Every stop, reap
    and successful start bumps `epoch`, so a restart scheduled before it does
    nothing, even one already queued behind the lifecycle lock. `stoppedByPerson`
    holds a person's Stop against a window's start until a person starts the
-   sidecar, or another start brings it up. */
+   sidecar, or another start brings it up. `ended` is the app's quit or the end
+   of a Windows session, and `heldUntil` the end of a hold that a macOS or
+   Linux shutdown or an update's quit starts, on `performance.now()`'s clock,
+   which never steps back. */
 interface ServerSupervision {
   attempts: number;
   epoch: number;
@@ -461,6 +473,7 @@ interface ServerSupervision {
   restarting: boolean;
   gaveUp: boolean;
   ended: boolean;
+  heldUntil: number | null;
   stoppedByPerson: boolean;
   healthySince: number | null;
   settled: { readonly promise: Promise<ServerRestartOutcome>; readonly resolve: (outcome: ServerRestartOutcome) => void } | null;
@@ -477,10 +490,15 @@ const supervision: ServerSupervision = {
   restarting: false,
   gaveUp: false,
   ended: false,
+  heldUntil: null,
   stoppedByPerson: false,
   healthySince: null,
   settled: null,
 };
+
+function holdLeftMs(): number {
+  return supervision.heldUntil === null ? 0 : Math.max(0, supervision.heldUntil - performance.now());
+}
 
 interface RestartCause {
   readonly exitCode?: number | null;
@@ -535,19 +553,23 @@ function scheduleServerRestart(cause: RestartCause): void {
     notifyServerState();
     return;
   }
-  const delayMs = SERVER_RESTART_DELAYS_MS[attempt - 1];
-  const epoch = supervision.epoch;
+  // During a hold, the restart waits for its end too.
+  const delayMs = Math.max(SERVER_RESTART_DELAYS_MS[attempt - 1], holdLeftMs());
   supervision.attempts = attempt;
   supervision.gaveUp = false;
   beginRestart();
   diagnostic("main.server-process", "WARNING", "backend_restart_scheduled", { count: attempt, duration_ms: delayMs, ...fields });
+  armServerRestart(supervision.epoch, cause.deadPid, delayMs);
+  notifyServerState();
+}
+
+function armServerRestart(epoch: number, deadPid: number | undefined, delayMs: number): void {
   const timer = outsideServerLifecycle(() => setTimeout(() => {
     if (supervision.timer === timer) supervision.timer = null;
-    void runServerRestart(epoch, cause.deadPid);
+    void runServerRestart(epoch, deadPid);
   }, delayMs));
   timer.unref?.();
   supervision.timer = timer;
-  notifyServerState();
 }
 
 /* On Windows the sidecar is not detached, so nothing ends a dead launcher's
@@ -572,6 +594,15 @@ async function runServerRestart(epoch: number, deadPid: number | undefined): Pro
   if (deadPid !== undefined) {
     if (process.platform === 'win32') await untilPortReleased(serverPort, epoch);
     else await endGroup(deadPid, SIGKILL_GRACE_MS);
+  }
+  if (epoch !== supervision.epoch) return;
+  /* A hold that began while this restart waited, or while it ended the dead
+     group, holds it until the hold ends. The group is gone by then. */
+  const heldMs = holdLeftMs();
+  if (heldMs > 0) {
+    diagnostic("main.server-process", "WARNING", "backend_restart_held", { duration_ms: heldMs });
+    armServerRestart(epoch, undefined, heldMs);
+    return;
   }
   let result: StartServerResult;
   try {
@@ -613,12 +644,22 @@ export function resetServerRestartBudget(): void {
   notifyServerState();
 }
 
-/** The app is quitting or the machine is going down: no restart from now on.
- *  A later start that comes up arms the supervisor again, for a quit that did
- *  not happen, such as a cancelled logout or an update that failed to install. */
+/** The app is quitting, or Windows ends the session: no restart from now on.
+ *  The quit's drain always ends in the quit, and Electron sends a Windows
+ *  'session-end' only once the session really ends. A later start that comes
+ *  up arms the supervisor again. */
 export function endServerSupervision(): void {
   supervision.ended = true;
   cancelServerRestart('ended');
+}
+
+/** macOS or Linux is shutting down, restarting or signing out, or the app
+ *  quits to install an update. Each can fail to follow, so restarts wait out
+ *  `SERVER_SUPERVISION_HOLD_MS` rather than end: a sidecar that exits unasked
+ *  now restarts once the hold ends, unless the app's quit ends supervision
+ *  first. A restart already waiting waits for the hold's end as well. */
+export function holdServerSupervision(): void {
+  supervision.heldUntil = performance.now() + SERVER_SUPERVISION_HOLD_MS;
 }
 
 /** A person's Stop, from Settings or the sidebar. Until a person starts the
@@ -664,7 +705,7 @@ export function __resetServerSupervisionForTests(): void {
   supervision.settled?.resolve('cancelled');
   Object.assign(supervision, {
     attempts: 0, epoch: supervision.epoch + 1, timer: null, restarting: false,
-    gaveUp: false, ended: false, stoppedByPerson: false, healthySince: null, settled: null,
+    gaveUp: false, ended: false, heldUntil: null, stoppedByPerson: false, healthySince: null, settled: null,
   });
   lastCrash = null;
   _stopping = false;
@@ -910,6 +951,7 @@ type HealthProbe = {
   clearsPendingCredentials: boolean;
   /** Whether /health listed STDIN_WATCH_CAPABILITY. */
   watchesStdin: boolean;
+  readsConnectorSecrets: boolean;
   /** `app_secret_protocol` and `app_secret_proof` as /health sent them. */
   appSecretProtocol?: unknown;
   appSecretProof?: unknown;
@@ -920,7 +962,7 @@ type HealthProbe = {
   customMcp?: unknown;
 };
 
-const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false };
+const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false, readsConnectorSecrets: false };
 
 /** The /health fields a start reads, as the server sent them. */
 interface HealthBody {
@@ -966,6 +1008,7 @@ function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): P
             state: compatible ? 'compatible' : 'incompatible',
             clearsPendingCredentials: capabilities.includes(PENDING_CLEAR_CAPABILITY),
             watchesStdin: capabilities.includes(STDIN_WATCH_CAPABILITY),
+            readsConnectorSecrets: capabilities.includes('connector-secrets-stdin'),
             appSecretProtocol,
             appSecretProof: payload?.app_secret_proof,
             serverPid: payload?.server_pid,
@@ -1630,9 +1673,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ANTON_HTML_LINT_BROWSER: process.execPath,
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
-      // environment. Non-prod builds first; launching the app with
+      // environment, in every build. Launching the app with
       // COWORK_DESKTOP_SANDBOX=off is the support switch.
-      ...((process.platform === 'darwin' || process.platform === 'win32') && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+      ...((process.platform === 'darwin' || process.platform === 'win32') && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
         ? { COWORK_DESKTOP_SANDBOX: 'on' }
         : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
@@ -1692,7 +1735,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
+    const secrets = process.platform === 'darwin' ? takeConnectorSecrets(env) : {};
+    const sendsConnectorSecrets = Object.keys(secrets).length > 0;
+    const handoff: LaunchHandoff = {
+      appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST,
+      ...(sendsConnectorSecrets && { connectorSecrets: secrets }),
+    };
     const factoryStart = await prepareFactoryStart(env);
     if (factoryStart.unfinishedRestore) { lastStartError = UNFINISHED_RESTORE_ERROR; lastStartErrorKind = null; clearFactoryStartState(); return { ok: false, reason: lastStartError, port: serverPort }; }
     const child = spawn(spawnCmd, spawnArgs, {
@@ -1852,9 +1900,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          request listener and authHeader() just before the started hook runs.
          That hook hands over the MindsHub credential and the in-app browser's
          key. */
+      const missingConnectorHandoff = probe.state === 'compatible' && sendsConnectorSecrets && !probe.readsConnectorSecrets;
       step = decideStartWait({
-        healthy: probe.state === 'compatible',
-        incompatible: probe.state === 'incompatible',
+        healthy: probe.state === 'compatible' && !missingConnectorHandoff,
+        incompatible: probe.state === 'incompatible' || missingConnectorHandoff,
         spawnError,
         exited: childExited,
         elapsedMs: Date.now() - waitStartedAt,
@@ -1970,6 +2019,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     _handingOver = true;
     supervision.healthySince = Date.now();
     supervision.ended = false;
+    supervision.heldUntil = null;
     // The sidecar is up, so a restart still pending has nothing to do.
     cancelServerRestart('came-up');
     _runningAccountRoot = account;

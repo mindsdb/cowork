@@ -7,6 +7,7 @@ vi.mock('../../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: 
 import { FactoryWorkPane } from './FactoryWorkPane';
 
 const URL = 'http://127.0.0.1:26866/api/v1/factory/branch-prefix';
+const COORDINATOR_URL = 'http://127.0.0.1:26866/api/v1/factory/new-work-coordinator';
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
 
 /* Answers each GET with `read` and each PUT through `write`, and records the
@@ -15,6 +16,7 @@ function sidecar(read: () => Response, write: (prefix: string) => Response = (pr
   const puts: unknown[] = [];
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/worktrees-folder')) return json({}, 404);
+    if (url === COORDINATOR_URL) return json({ use_coordinator: true });
     if (url !== URL) throw new Error(`unexpected ${url}`);
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as { branch_prefix: string };
@@ -159,5 +161,73 @@ describe('Settings › Factory › Work', () => {
     answer = json({ branch_prefix: 'jdoe' });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await field()).toHaveValue('jdoe');
+  });
+});
+
+describe('Settings › Factory › Work › New work', () => {
+  /* Answers the setting's GET with `stored` and each PUT through `write`,
+     recording the PUT bodies; the branch prefix reads as filled. */
+  function setting(stored: Response, write: (use: boolean) => Response = (use) => json({ use_coordinator: use })) {
+    const puts: unknown[] = [];
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      if (url !== COORDINATOR_URL) throw new Error(`unexpected ${url}`);
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { use_coordinator: boolean };
+        puts.push(body);
+        return write(body.use_coordinator);
+      }
+      return stored;
+    });
+    return puts;
+  }
+
+  const toggle = () => screen.findByRole('switch', { name: 'Use a coordinator for new work' });
+
+  it('shows the setting on when the sidecar stores nothing, under New work', async () => {
+    setting(json({ use_coordinator: true }));
+    render(<FactoryWorkPane />);
+    expect(await toggle()).toBeChecked();
+    expect(screen.getByRole('region', { name: 'New work' })).toBeInTheDocument();
+    expect(await toggle()).toHaveAccessibleDescription('Start also starts the project’s coordinator, or resumes a stopped one, before Start work.');
+  });
+
+  it('saves a flip with a PUT and shows what the sidecar stored', async () => {
+    const puts = setting(json({ use_coordinator: true }));
+    render(<FactoryWorkPane />);
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(puts).toEqual([{ use_coordinator: false }]));
+    await waitFor(async () => expect(await toggle()).not.toBeChecked());
+    expect(api.authFetch).toHaveBeenCalledWith(COORDINATOR_URL, expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('puts the switch back and says so when a save fails', async () => {
+    setting(json({ use_coordinator: false }), () => json({ detail: 'nope' }, 500));
+    render(<FactoryWorkPane />);
+    fireEvent.click(await toggle());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the coordinator setting. Try again.');
+    expect(await toggle()).not.toBeChecked();
+  });
+
+  it('shows no row for a sidecar that predates the setting', async () => {
+    setting(json({}, 404));
+    render(<FactoryWorkPane />);
+    await screen.findByRole('textbox', { name: 'Branch prefix' });
+    expect(screen.queryByRole('switch', { name: 'Use a coordinator for new work' })).toBeNull();
+  });
+
+  it('says when the read failed, and reads again on Try again', async () => {
+    let fail = true;
+    api.authFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      return fail ? json({}, 500) : json({ use_coordinator: true });
+    });
+    render(<FactoryWorkPane />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t read the coordinator setting.');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await toggle()).toBeChecked();
   });
 });

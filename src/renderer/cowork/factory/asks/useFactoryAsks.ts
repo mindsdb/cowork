@@ -1,5 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
+  type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
+} from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
@@ -8,26 +11,54 @@ import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { factoryLaunch } from '../../../platform/host';
+import { deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
-import { record } from '../health/parseHelpers';
-import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { MalformedBody, record } from '../health/parseHelpers';
+import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { useSendQueueStore } from '../queue/sendQueueStore';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
+import {
+  claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
+  subscribeUntypedNotes, type PlanNoteTarget,
+} from './untypedNotes';
 
-interface AnswerResult {
-  ask_id: string;
-  state: 'open' | 'answered';
-  sent_at?: string;
+const LOGGER = 'renderer.factory';
+
+/* The hosted tab that takes the Sign off line for an answer to `opening`,
+   or null when the agent runs in none. The sidecar starts a Codex engine
+   agent's turn itself. */
+function signOffLineTab(opening: FactoryAsk | undefined): string | null {
+  return opening?.session_id && isOneOf(HOSTED_HARNESSES, opening.harness) ? opening.session_id : null;
+}
+
+/* Carries a Sign off to the hosted tab of an agent whose own work goes on
+   after it. Desktop main types the fixed line, or queues it while the tab
+   shows a dialog. During a turn it types the line too, and the agent reads
+   it at the turn's next step. A line that can't go leaves the agent idle at
+   its prompt, so the answer still stands and the failure is logged. The
+   agent's frame then makes the person's own "continue" read the sign-off
+   (`agent_frame` in cowork-server's cowork/factory/launch_frame.py). */
+async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
+  try {
+    const outcome = await deliverFactorySignOff(sessionId, askId);
+    if (outcome.kind === 'refused' || outcome.kind === 'failed') {
+      diagnostic(LOGGER, 'WARNING', `factory_sign_off_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
+    }
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', 'factory_sign_off_line_failed', error);
+  }
 }
 
 export async function getAskSnapshot(signal: AbortSignal): Promise<InboxSnapshot> {
@@ -71,14 +102,16 @@ export class AskAnswerRefused extends Error {
 }
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
-    throws an Error whose message is the body's reason or detail. A Start that
+    throws an Error whose message is the body's reason or detail. A refused
+    change card answer throws AskAnswerRefused, whose `bodyReason` is
+    CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
     the status. A Codex tab's Start whose start line Codex would run as a
     shell command throws a StartRequestError asking for an edit. Every other
     refusal throws AskAnswerRefused. */
-export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerResult> {
+export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -91,7 +124,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        go no longer holds, such as an engine pick whose Code Project's mode
        changed since the card showed it; any other answer's detail names a
        refusal the card acts on, such as `unsupported_start_proposal`. */
-    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
     if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
@@ -132,7 +165,7 @@ export interface AnswerOptions {
    Anton no longer waits on the answer raises no alert on the card: the
    question is gone (hold_lost), which the next snapshot shows, or another
    view answered it first (moved_on). */
-async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerResult> {
+async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerReceipt> {
   if (!('answers' in body) || body.answers.length !== 1) throw new Error('Anton takes one answer to its one question');
   const result = await submitAnswer(ask.conversation_id, ask.question_id, antonAnswer(body.answers[0]), options);
   const status = 'status' in result ? result.status : result.accepted === true ? 'accepted' : 'error';
@@ -153,7 +186,7 @@ async function requestMoreTime(askId: string, signal: AbortSignal): Promise<void
 
 export async function postFirstStartAnswer(
   workItemId: string, askId: string, body: LaunchAnswer, signal: AbortSignal, later = false,
-): Promise<AnswerResult> {
+): Promise<AnswerReceipt> {
   try {
     const result = await postFactoryAnswer(askId, body, signal);
     if (result.ask_id !== askId || result.state !== 'answered') throw new Error('409');
@@ -241,11 +274,23 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
   'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
-  'rule_proposal', 'work_item_change', 'memory_change', 'session_close',
+  'rule_proposal', 'work_item_change', 'memory_change', 'session_close', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
 function isAskKind(value: unknown): value is AskKind {
   return typeof value === 'string' && askKinds.has(value);
+}
+
+/* The questions an opening's preview carries, read as the snapshot reads
+   them, so History words a Claude Code agent's own question from its text.
+   A preview the stream cut to another shape carries none. */
+function previewQuestions(value: unknown): AskQuestion[] {
+  try {
+    return askQuestions(value);
+  } catch (error) {
+    if (error instanceof MalformedBody) return [];
+    throw error;
+  }
 }
 
 /** A short-lived opening may never appear in a snapshot. Keep its historical
@@ -264,7 +309,7 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
       || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
-    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    questions: previewQuestions(data.questions), grant: null, secret: data.secret === true, answerable_in: [],
     sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
     repeatedly_asking_until: null, queue_blocked: false,
     /* A page question's opening names its page and item but not the page's
@@ -307,11 +352,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  /* Counts the event stream's opens: each is a new connection, perhaps to a sidecar that restarted. */
+  const [streamOpens, setStreamOpens] = useState(0);
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
   const refresh = useRef<() => void>(() => {});
-  const receivedAnswer = useRef<(result: AnswerResult, body: AskAnswer) => void>(() => {});
+  const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
   /* The open asks whose answer the sidecar refused as moved_on, by
      askProjectionKey. The store keeps the mark rather than the card, so a card
@@ -322,6 +369,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
      store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
   const antonSent = useRef(new Map<string, string>());
+  const sendQueue = useSendQueueStore();
   const showPending = useRef<() => void>(() => {});
   const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
   /* Another store starts from nothing. The reset follows the store during
@@ -338,6 +386,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   }
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
+  /* The store's epoch that the active answer signal belongs to. */
+  const answerEpoch = useRef<number | undefined>(undefined);
   const openById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
   /* The last row this view holds for an ask, open or closed. */
   const knownById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
@@ -437,10 +487,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           announcements.set(rowKey, announcementState);
         }
         const sentHere = antonSent.current.get(rowKey);
+        const untypedNote = readUntypedNote(store.key, epoch, rowKey);
         return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
           submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
-          ...(sentHere && !ask.sent_at && { sent_at: sentHere }) };
-      }).concat(Array.from(terminal.values(), ask => ({ ...ask, storeEpoch: epoch, disconnected: !synchronized.current }))));
+          ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
+      }).concat(Array.from(terminal.values(), ask => {
+        const untypedNote = readUntypedNote(store.key, epoch, askProjectionKey(ask));
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
+      })));
     }
 
     function scheduleRefresh(rows: FactoryAsk[]) {
@@ -500,6 +554,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (stream !== source) return;
         openedStream = source;
         filesChanged = true;
+        setStreamOpens(opens => opens + 1);
         void read();
       };
       source.onerror = () => { if (!signal.aborted && stream === source) reconnect(); };
@@ -522,10 +577,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         lastSeq = frame.seq;
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A tray send changes no Inbox row, and a Library page follows it
-          // itself. A settled request changes only costs, so it reads only
-          // while a view shows them, and at most once per INBOX_USAGE_READ_MS.
-          if (frame.kind === 'tray_send.changed') return;
+          /* A text send record and a to-do's comment change no Inbox row,
+             and their views follow them themselves. A tray send changes one
+             only once answered: it marks its work item New (`new_line` in
+             cowork-server's cowork/factory/inbox_new.py). A settled request
+             changes only costs, so it reads only while a view shows them,
+             and at most once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
+          if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);
@@ -603,9 +662,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             answerController?.abort();
             answerController = new AbortController();
             activeAnswerSignal.current = answerController.signal;
+            answerEpoch.current = snapshot.epoch;
             sending.current = new Set();
             movedOn.current = new Set();
             antonSent.current = new Map();
+            /* At the epoch this view already read, the restore only took
+               the sequences back. */
+            resetUntypedNotes(store.key, snapshot.epoch, epoch === snapshot.epoch);
             closed.clear();
             sentText.clear();
             previews.clear();
@@ -647,6 +710,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
               recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
             }
           }
+          /* An answered change card shows its rows' results, and its Undo
+             while the field holds the applied value, in a window opened
+             after the answer too. */
+          for (const card of snapshot.recent_change_cards ?? []) recentHistory.set(askProjectionKey(card), card);
           const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
           for (const [rowKey, row] of seen) {
             if (!openKeys.has(rowKey)) {
@@ -689,6 +756,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       void read();
     };
     showPending.current = show;
+    /* A note that any view of the window keeps or drops shows on this view's
+       copy of the card too. */
+    const stopNotes = subscribeUntypedNotes(show);
     receivedAnswer.current = (result, body) => {
       writeVersion++;
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
@@ -721,6 +791,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     return () => {
       controller.abort();
       answerController?.abort();
+      stopNotes();
       stream?.close();
       clearTimeout(retry);
       clearTimeout(deadlineTimer);
@@ -737,10 +808,42 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store]);
 
+  /* Plan input that the send queue gives back unsent becomes its plan's
+     note, whichever view of the window answered the plan. */
+  useEffect(() => {
+    if (!enabled) return;
+    const claim = () => claimReturnedNotes(sendQueue);
+    const stop = sendQueue.subscribe(claim);
+    claim();
+    return stop;
+  }, [sendQueue, enabled]);
+
+  /* Types an approved plan's input through desktop main's send queue, from the
+     coordinator's panel box for the coordinator and from Chat's box for a
+     work item's agent, where words a queue gives back belong. Queued input is
+     followed until the queue gives it back (claimReturnedNotes). The note
+     belongs to its store's notes (PlanNoteTarget), not to this view, so an
+     outcome that lands after this view unmounts or moves to another store
+     still shows on every copy of the plan in its own store, and one that
+     lands after a restore goes. */
+  const typePlanNote = useCallback(async (row: FactoryAsk, sessionId: string, note: string, target: PlanNoteTarget) => {
+    let outcome: SendTypeOutcome;
+    try {
+      outcome = await sendQueue.type({ sessionId, box: row.work_item_id === null ? 'dock' : 'chat_view', text: note });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    if (outcome.kind === 'queued') {
+      followQueuedNote(outcome.id, target);
+      claimReturnedNotes(sendQueue);
+    } else if (outcome.kind === 'refused' || outcome.kind === 'failed') keepUntypedNote(target, { note, outcome });
+  }, [sendQueue]);
+
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
-    if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
+    const epoch = answerEpoch.current;
+    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new Error('Factory store changed');
     if (!synchronized.current) throw new Error('Factory is reconnecting');
     if (sending.current.has(askId)) {
       if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
@@ -749,6 +852,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     sending.current.add(askId);
     showPending.current();
     const opening = openById.current(askId);
+    /* A Claude Code agent's own plan, whose note keeps the input added to
+       Approve plan when Cowork doesn't type it, and that input. */
+    const plan = opening && isHookPlan(opening) ? planNoteTarget(store.key, epoch, askProjectionKey(opening)) : null;
+    const planNote = plan && 'decision' in body && body.decision === 'plan_accepted' ? body.note : undefined;
     /* An Anton ask's answer and More time never go to the Factory's answer
        route. The ask may have closed since its card drew, so the check reads
        its last known row too. */
@@ -782,9 +889,29 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       const result = submitted && workItemId
         ? await postFirstStartAnswer(workItemId, askId, submitted, signal, opening?.handoff?.kind === 'next')
         : await postFactoryAnswer(askId, body, signal);
-      if (activeAnswerSignal.current !== signal) return;
+      /* The plan's note belongs to its store's notes (PlanNoteTarget), not
+         to this view, so a receipt that lands after this view unmounted
+         still types the input. */
+      const typePlan = async () => {
+        if (!plan) return;
+        /* The sidecar took this answer, so a note that an earlier refused or
+           failed Approve plan kept no longer holds. */
+        dropUntypedNote(plan);
+        /* The hook's allow that ends a Claude Code agent's plan mode carries
+           no words, so the input added to Approve plan types into the
+           agent's Terminal after the receipt, as the user's own words. A
+           queued send types once the agent can take it. */
+        if (opening?.session_id && planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
+      };
+      if (activeAnswerSignal.current !== signal) {
+        if (result.ask_id === askId) await typePlan();
+        return;
+      }
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
+      await typePlan();
+      const lineTab = signOffLineTab(opening);
+      if (result.continue_line && lineTab) void sendSignOffLine(lineTab, askId);
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
@@ -794,10 +921,28 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
+      /* A lost response can follow a committed Sign off. The sidecar's claim
+         types only this agent's answered, due and unclaimed Sign off
+         (`claim_typed_line` in cowork-server's
+         cowork/factory/sign_off_line.py), so the line is safe to try whether
+         or not the answer committed. */
+      const lineTab = signOffLineTab(opening);
+      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal) {
+        void sendSignOffLine(lineTab, askId);
+      }
       /* The agent's own view answered first. The finally below shows the
          mark before the card hears of the refusal. */
       if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
         movedOn.current.add(askProjectionKey(opening));
+      }
+      /* The sidecar refused the Approve plan, or its POST failed, so Cowork
+         typed none of its input: the plan's note keeps the words, also after
+         this view unmounted and aborted the POST. An abort for a restore
+         comes after resetUntypedNotes started the store's notes over, so
+         keepUntypedNote refuses that note. */
+      if (plan && planNote) {
+        keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
+          ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed' } });
       }
       throw error;
     } finally {
@@ -807,7 +952,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         refresh.current();
       }
     }
-  }, [store]);
+  }, [store, typePlanNote]);
 
   const undoRuleSave = useCallback(async (askId: string) => {
     const signal = activeAnswerSignal.current;
@@ -833,5 +978,5 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
-  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage };
+  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage };
 }

@@ -4,11 +4,13 @@
  * values. Each takes the `factoryInbox` translator, so every string passes
  * through the locale catalogs.
  */
-import { formatList } from '../../../lib/i18n';
+import { currentLocale, formatList } from '../../../lib/i18n';
+import type { FlowAgent, InboxNewLineCode, InboxNewLineParams } from '../../../../shared/factory-contract';
+import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PartTimeKind } from '../parts/PartTime';
-import { retainedAgents, type InboxAgent, type InboxEntry } from './inboxModel';
+import { retainedAgents, type InboxAgent, type InboxEntry, type NewLine } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -72,6 +74,12 @@ export function dueDayLabel(t: Translate, due: string, now: number, locale: stri
   const date = new Date(year, month - 1, day);
   if (daysAhead > 0 && daysAhead <= 6) return date.toLocaleDateString(locale, { weekday: 'short' });
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+}
+
+/* "2 rules to review", "1 lesson to review" or "2 rules and 1 fact to review"; null with nothing to review. */
+export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'reviewCounts'>): string | null {
+  const items = ruleItemsPhrase(t, entry.reviewCounts, currentLocale());
+  return items && t('rules.countItems', { items });
 }
 
 /* A step an agent reported that the catalog doesn't name yet, as words:
@@ -140,12 +148,21 @@ export function retainedLabel(t: Translate, entry: InboxEntry): string | null {
   return count ? t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count }) : null;
 }
 
+/* What a closed entry says of how it closed: its agents still running
+   (retainedLabel), or "Done · marked done" for a to-do that Mark done
+   ended, which ran no Close checks. Null for anything else. */
+export function closedLabel(t: Translate, entry: InboxEntry): string | null {
+  const { item } = entry;
+  const markedDone = item.item_type === 'todo' && item.state === 'done' && item.closed_reason === 'done';
+  return retainedLabel(t, entry) ?? (markedDone ? t('state.markedDone') : null);
+}
+
 /* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
    in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
-   Mon", "Done", "Dropped" or "Combined". */
+   Mon", "Done", "Done · marked done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
-  const retained = retainedLabel(t, entry);
-  if (retained) return retained;
+  const closed = closedLabel(t, entry);
+  if (closed) return closed;
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });
@@ -153,6 +170,71 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return t('state.' + entry.standing);
   }
+}
+
+/* The values a line can lack, which its text then names another way. */
+type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks';
+
+/* The lines whose text names a value the event may lack, with the value and
+   the line that reads in its place: a permission ask with no target reads
+   "Build asks for permission". A line that names an agent in mid-sentence
+   reads in its own words without it, since "An agent" starts a sentence. */
+const UNNAMED: Partial<Record<InboxNewLineCode, { needs: NamedValue; key: string }>> = {
+  'trust_pending': { needs: 'agent', key: 'unnamed.trustPending' },
+  'mail.loop_stopped': { needs: 'other_agent', key: 'unnamed.loopStopped' },
+  'ask.permission.command': { needs: 'target', key: 'unnamed.permission' },
+  'ask.permission.file_write': { needs: 'target', key: 'unnamed.permission' },
+  'ask.permission.network': { needs: 'target', key: 'unnamed.permission' },
+  'ask.permission.tool': { needs: 'target', key: 'unnamed.permission' },
+  'ask.reaches_people': { needs: 'target', key: 'unnamed.reachesPeople' },
+  'ask.draft_pr': { needs: 'target', key: 'unnamed.reachesPeople' },
+  'report.findings': { needs: 'summary', key: 'unnamed.findings' },
+  'report.plan': { needs: 'summary', key: 'unnamed.plan' },
+  'report.answer': { needs: 'summary', key: 'unnamed.answer' },
+  'ci.failing': { needs: 'checks', key: 'unnamed.ciFailing' },
+};
+
+/* The lines that read wrong without their value, such as "PR # merged". The
+   sidecar always sends it; a line that comes without it shows the dot alone. */
+const REQUIRED: Partial<Record<InboxNewLineCode, 'number' | 'part' | 'count'>> = {
+  'pr.opened': 'number', 'pr.merged': 'number', 'pr.closed': 'number',
+  'part.done': 'part', 'part.failed': 'part',
+  'mail.stopped': 'count', 'mail.loop_stopped': 'count', 'mail.permission_class': 'count',
+};
+
+function names(params: InboxNewLineParams, value: NamedValue): boolean {
+  const named = params[value];
+  return typeof named === 'string' ? named.trim() !== '' : Boolean(named?.length);
+}
+
+/* A New row's one line on what changed, such as "Build asks to run npm
+   test" or "PR #812 merged", or null for a code this build doesn't know or
+   a line that lacks its value.
+   An agent reads as its flow agent's label, or "An agent" when the event
+   named none. The failing checks read as the locale's list. */
+export function newLineText(t: Translate, line: NewLine): string | null {
+  const { code, params } = line;
+  const required = code === null ? undefined : REQUIRED[code];
+  if (code === null || (required && params[required] === undefined)) return null;
+  const unnamed = UNNAMED[code];
+  const key = unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
+  const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
+  return t('newLine.' + key, {
+    ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),
+    checks: params.checks && formatList(params.checks),
+  });
+}
+
+/* When a reminder comes due, as the Remind me later menu names its times:
+   "Today, 6 PM", "Tomorrow, 9 AM", else the day and time, "Mon, Dec 7,
+   9 AM". The minutes show only when the time isn't on the hour. */
+export function remindedWhen(t: Translate, until: string, now: number, locale: string): string {
+  const at = new Date(until);
+  const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', ...(at.getMinutes() !== 0 && { minute: '2-digit' }) };
+  const days = daysUntil(calendarDate(at.getTime()), now);
+  if (days === 0) return t('reminder.today', { time: at.toLocaleTimeString(locale, clock) });
+  if (days === 1) return t('reminder.tomorrow', { time: at.toLocaleTimeString(locale, clock) });
+  return at.toLocaleString(locale, { weekday: 'short', month: 'short', day: 'numeric', ...clock });
 }
 
 /* Urgent, High, Medium or Low; null for No priority. */

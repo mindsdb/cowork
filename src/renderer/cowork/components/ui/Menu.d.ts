@@ -32,6 +32,8 @@ export interface MenuProps {
   width?: number;
   ariaLabel?: string;
   tooltip?: ReactNode;
+  /** Where focus goes when the menu closes (Base UI's Menu.Popup finalFocus). */
+  finalFocus?: boolean | { current: HTMLElement | null } | ((closeType: unknown) => boolean | HTMLElement | null | void);
   onOpenChange?: (open: boolean, details?: unknown) => void;
 }
 

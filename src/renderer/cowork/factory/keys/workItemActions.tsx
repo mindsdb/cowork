@@ -17,19 +17,38 @@ export interface LifecycleActions {
   close: (ids: readonly string[]) => void;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
+  /* A Draft to-do's Mark done, which moves it to Done with no checks. */
+  markDone: (id: string) => void;
+  /* A Draft to-do's Start work, which opens the Start box on it. */
+  start: (id: string) => void;
+}
+
+/* Remind me later and its clear, which WorkItemRemindHost supplies. */
+export interface ReminderActions {
+  /* Opens the menu of times for open work items. A pick sends the reminders,
+     or goes to `onPick`, as the selection bar takes it to report a failure in
+     its own row. */
+  remind: (ids: readonly string[], onPick?: (until: string) => void) => void;
+  /* Puts one reminder per work item, and answers the IDs whose write failed
+     and may succeed when sent again. A refusal says why in a toast. */
+  setReminder: (ids: readonly string[], until: string) => Promise<string[]>;
+  clearReminder: (id: string) => void;
 }
 
 export interface WorkItemActions {
   registerLifecycle?: (actions: LifecycleActions | undefined) => void;
+  registerReminders?: (actions: ReminderActions | undefined) => void;
   reopen?: LifecycleActions['reopen'];
   inspect?: LifecycleActions['inspect'];
   registerPageAction?: (action: PageAction, id: string, open: () => void) => () => void;
   close?: (ids: readonly string[]) => void;
   drop?: (ids: readonly string[]) => void;
-  remind?: (ids: readonly string[]) => void;
+  remind?: ReminderActions['remind'];
+  setReminder?: ReminderActions['setReminder'];
+  clearReminder?: ReminderActions['clearReminder'];
   combine?: (ids: readonly string[]) => void;
-  markDone?: (id: string) => void;
-  start?: (id: string) => void;
+  markDone?: LifecycleActions['markDone'];
+  start?: LifecycleActions['start'];
   rename?: (id: string) => void;
   priority?: (id: string) => void;
   due?: (id: string) => void;
@@ -47,6 +66,7 @@ export function useWorkItemActions() {
    register, and every shortcut also checks the id selected by the key host. */
 export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
   const [lifecycle, registerLifecycle] = useState<LifecycleActions>();
+  const [reminders, registerReminders] = useState<ReminderActions>();
   const [actions] = useState<WorkItemActions>(() => {
     const controls = new Map<PageAction, { id: string; open: () => void }>();
     function run(action: PageAction, id: string) {
@@ -64,7 +84,9 @@ export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
       },
     };
   });
-  return <WorkItemActionsProvider value={{ ...actions, ...lifecycle, registerLifecycle }}>{children}</WorkItemActionsProvider>;
+  return <WorkItemActionsProvider value={{ ...actions, ...lifecycle, ...reminders, registerLifecycle, registerReminders }}>
+    {children}
+  </WorkItemActionsProvider>;
 }
 
 export function usePageAction(action: PageAction, id: string, active: boolean | undefined, open: () => void) {
@@ -76,21 +98,44 @@ export function usePageAction(action: PageAction, id: string, active: boolean | 
 
 export const PRIORITIES: WorkItem['priority'][] = [1, 2, 3, 4, 0];
 
-type BulkPatch = { priority: WorkItem['priority'] } | { due: string | null };
+/* A selection bar edit: a field the bar writes itself, or a reminder it
+   sends through WorkItemRemindHost. */
+type BulkPatch = { priority: WorkItem['priority'] } | { due: string | null } | { until: string };
+type BulkEdit = 'priority' | 'due' | 'remind';
+
+function editOf(patch: BulkPatch): BulkEdit {
+  return 'priority' in patch ? 'priority' : 'due' in patch ? 'due' : 'remind';
+}
+
+/* The failure row's name for each edit. */
+const EDIT_LABELS: Record<BulkEdit, string> = { priority: 'selection.priority', due: 'selection.due', remind: 'keys.remind' };
 
 interface FailedEdit {
   ids: string[];
   patch: BulkPatch;
 }
 
+/* The bar's actions that some work items can't take: Close, Drop, and
+   Remind me later. */
+export type BlockableAction = 'done' | 'drop' | 'remind';
+
 interface BulkBarProps {
   ids: readonly string[];
   onClear: () => void;
   titleOf?: (id: string) => string;
-  blockedTitles?: (ids: readonly string[], action: 'done' | 'drop') => string[];
+  blockedTitles?: (ids: readonly string[], action: BlockableAction) => string[];
+  /* Every selected item is a to-do, which Close marks done, so the bar
+     names it Mark done, as the to-do's page does. */
+  todos?: boolean;
 }
 
-export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBarProps) {
+/* The IDs whose field edit failed. */
+async function patchEach(targets: readonly string[], patch: Exclude<BulkPatch, { until: string }>): Promise<string[]> {
+  const results = await Promise.allSettled(targets.map(id => patchWorkItem(id, patch)));
+  return targets.filter((_, index) => results[index].status === 'rejected');
+}
+
+export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = false }: BulkBarProps) {
   const { t } = useTranslation('factoryInbox');
   const actions = useWorkItemActions();
   const [dateOpen, setDateOpen] = useState(false);
@@ -105,13 +150,14 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
     setBusy(true);
     setDateOpen(false);
     try {
-      const results = await Promise.allSettled(targets.map(id => patchWorkItem(id, patch)));
-      const failedIds = targets.filter((_, index) => results[index].status === 'rejected');
+      const failedIds = 'until' in patch
+        ? await (actions.setReminder?.(targets, patch.until) ?? [...targets])
+        : await patchEach(targets, patch);
       const edited = new Set(targets);
       setFailures(previous => {
         const remaining: FailedEdit[] = [];
         for (const failure of previous) {
-          if (('priority' in failure.patch) !== ('priority' in patch)) {
+          if (editOf(failure.patch) !== editOf(patch)) {
             remaining.push(failure);
             continue;
           }
@@ -133,11 +179,14 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
   if (ids.length === 0 && !failures.length) return null;
   const closeTitles = actions.close && formatList(blockedTitles?.(ids, 'done') ?? []);
   const dropTitles = actions.drop && formatList(blockedTitles?.(ids, 'drop') ?? []);
-  const closeReason = closeTitles && t('selection.cannotClose', { titles: closeTitles });
+  const remindTitles = actions.remind && formatList(blockedTitles?.(ids, 'remind') ?? []);
+  const closeReason = closeTitles && t(todos ? 'selection.cannotMarkDone' : 'selection.cannotClose', { titles: closeTitles });
   const dropReason = dropTitles && t('selection.cannotDrop', { titles: dropTitles });
-  const blocked = closeTitles && closeTitles === dropTitles
-    ? t('selection.cannotCloseOrDrop', { titles: closeTitles })
+  const remindReason = remindTitles && t('selection.cannotRemind', { titles: remindTitles });
+  const moveBlocked = closeTitles && closeTitles === dropTitles
+    ? t(todos ? 'selection.cannotMarkDoneOrDrop' : 'selection.cannotCloseOrDrop', { titles: closeTitles })
     : [closeReason, dropReason].filter(Boolean).join(' ');
+  const blocked = [moveBlocked, remindReason].filter(Boolean).join(' ');
   const count = t('selection.count', { count: ids.length });
   return <div data-work-item-selection="" className="sticky bottom-1 z-10 mx-auto mt-auto flex max-w-full flex-col items-center gap-1.5 pb-1">
     {ids.length > 0 && <div role="group" aria-label={count} aria-busy={busy || undefined}
@@ -154,10 +203,13 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
         }))} />
       <Button size="sm" disabled={busy} title={t('selection.setDue')} aria-expanded={dateOpen}
         onClick={() => { setDate(''); setDateOpen(!dateOpen); }}>{t('selection.due')}<ChevronDown aria-hidden size={14} /></Button>
-      {actions.remind && <Button size="sm" disabled={busy} title={t('selection.remind')} onClick={() => actions.remind?.(ids)}>{t('selection.remind')}</Button>}
+      {actions.remind && <Button size="sm" disabled={busy || Boolean(remindReason)} title={remindReason || t('selection.remind')}
+        onClick={() => actions.remind?.(ids, until => { void apply(ids, { until }); })}>{t('selection.remind')}</Button>}
       {(actions.combine || actions.close || actions.drop) && <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />}
       {actions.combine && <Button size="sm" disabled={busy || ids.length < 2} onClick={() => actions.combine?.(ids)}>{t('selection.combine')}</Button>}
-      {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t('selection.close')} aria-label={t('keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>{t('selection.close')}</Button>}
+      {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t(todos ? 'selection.markDone' : 'selection.close')}
+        aria-label={t(todos ? 'todoPage.markDone' : 'keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>
+        {t(todos ? 'selection.markDone' : 'selection.close')}</Button>}
       {actions.drop && <Button size="sm" variant="danger" disabled={busy || Boolean(dropReason)} title={dropReason || t('selection.drop')} aria-label={t('keys.drop')} aria-keyshortcuts="X" onClick={() => actions.drop?.(ids)}>{t('selection.drop')}</Button>}
     </div>}
     {ids.length > 0 && (blocked
@@ -171,8 +223,8 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
       <Button type="submit" size="sm" disabled={!date}>{t('selection.apply')}</Button>
       <Button size="sm" variant="subtle" onClick={() => { void apply(ids, { due: null }); }}>{t('selection.clearDue')}</Button>
     </form>}
-    {failures.map(failed => <div key={('priority' in failed.patch ? 'priority:' : 'due:') + failed.ids[0]} role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-      {t('priority' in failed.patch ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: formatList(failed.ids.map(id => titleOf?.(id) ?? id)) })}
+    {failures.map(failed => <div key={editOf(failed.patch) + ':' + failed.ids[0]} role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+      {t(EDIT_LABELS[editOf(failed.patch)])} · {t('selection.failed', { titles: formatList(failed.ids.map(id => titleOf?.(id) ?? id)) })}
       <Button size="sm" disabled={busy} onClick={() => { void apply(failed.ids, failed.patch); }}>{t('selection.retry')}</Button>
     </div>)}
   </div>;

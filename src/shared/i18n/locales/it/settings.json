@@ -355,14 +355,14 @@
     "topUpBalance": "Ricarica il saldo",
     "modelPausedBalanceOff": "{model} è in pausa fino alle {time}. {link} per continuare a usarlo.",
     "modelPausedBalanceOffMember": "{model} è in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
-    "modelPausedBalanceOffNoTime": "{model} è in pausa finché la quota del piano non si rinnova. {link} per continuare a usarlo.",
-    "modelPausedBalanceOffNoTimeMember": "{model} è in pausa finché la quota del piano non si rinnova. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+    "modelPausedBalanceOffNoTime": "{model} è in pausa finché non c'è altro disponibile nel limite del piano. {link} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTimeMember": "{model} è in pausa finché non c'è altro disponibile nel limite del piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
     "modelNotInPlanBalanceOff": "{model} non è incluso nel tuo piano. {link} per usarlo con il saldo.",
     "modelNotInPlanBalanceOffMember": "{model} non è incluso nel tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
     "modelPausedBalanceOffFunds": "{model} è in pausa fino alle {time} e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
     "modelPausedBalanceOffFundsMember": "{model} è in pausa fino alle {time} e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
-    "modelPausedBalanceOffNoTimeFunds": "{model} è in pausa finché la quota del piano non si rinnova e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} è in pausa finché la quota del piano non si rinnova e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} è in pausa finché non c'è altro disponibile nel limite del piano e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} è in pausa finché non c'è altro disponibile nel limite del piano e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
     "modelNotInPlanBalanceOffFunds": "{model} non è incluso nel tuo piano e il saldo è vuoto. {link} e {funds} per usarlo con il saldo.",
     "modelNotInPlanBalanceOffFundsMember": "{model} non è incluso nel tuo piano e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
     "turnOnBalanceUse": "Attiva uso del saldo",
@@ -385,8 +385,11 @@
       "copilotHint": "{agent} propone aggiornamenti della memoria che confermi tu.",
       "off": "Disattivata",
       "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine.",
-      "factoryAutopilotHint": "Autopilot attende la tua conferma per le regole e le lezioni proposte.",
-      "factoryCopilotHint": "Copilot ti chiede di esaminare ogni modifica proposta alla memoria."
+      "factoryAutopilotHint": "Lezioni e fatti del repository si salvano da soli, ciascuno con la sua fonte. Le regole attendono te.",
+      "factoryCopilotHint": "Ogni lezione, fatto del repository e regola ti aspetta su una scheda.",
+      "factoryOffHint": "Gli agenti leggono ciò che è salvato e non salvano nulla di nuovo.",
+      "factoryHeldAutopilotHint": "Le regole e le lezioni proposte attendono la tua revisione.",
+      "factoryHeldCopilotHint": "Ogni modifica proposta alla memoria attende la tua revisione."
     },
     "episodic": {
       "title": "Memoria episodica",
@@ -571,6 +574,16 @@
         "retry": "Riprova",
         "saveFailed": "Impossibile salvare il prefisso del branch. Riprova.",
         "saved": "Salvato"
+      }
+    },
+    "newWork": {
+      "title": "Nuovo lavoro",
+      "coordinator": {
+        "label": "Usa un coordinatore per il nuovo lavoro",
+        "description": "Avvia fa partire anche il coordinatore del progetto, o ne riprende uno fermato, prima di Start work.",
+        "readFailed": "Impossibile leggere l’impostazione del coordinatore.",
+        "retry": "Riprova",
+        "saveFailed": "Impossibile salvare l’impostazione del coordinatore. Riprova."
       }
     }
   },

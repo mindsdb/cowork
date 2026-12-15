@@ -12,11 +12,20 @@
  */
 import { BASE } from '../api';
 
-/* Event kinds no view reads again for: a model request's telemetry, which
-   changes only an agent's costs, and a tray send's change, which a Library
-   page follows from its own stream (useLibraryPages). A view that shows
-   costs follows the telemetry through useFactoryAsks' followUsage. */
-export const IGNORED_FRAME_KINDS: ReadonlySet<string> = new Set(['usage.request', 'tray_send.changed']);
+/* Event kinds that read no Inbox snapshot again (useFactoryAsks): a model
+   request's telemetry, which changes only an agent's costs, and a tray
+   send's change, which a Library page follows from its own stream
+   (useLibraryPages) and the window's open sends follow from this one
+   (openTraySends.ts, through followFactoryEvents), and a text send
+   record's change, which Chat and the coordinator's panel follow
+   (useSendRecords, through followFactoryEvents), and a comment on a to-do,
+   which changes no Inbox field and which the to-do's page follows (TodoPage,
+   through followFactoryEvents). The stream itself hands every frame to each
+   view that listens. A view that shows costs follows the telemetry through
+   useFactoryAsks' followUsage. */
+export const IGNORED_FRAME_KINDS: ReadonlySet<string> = new Set([
+  'usage.request', 'tray_send.changed', 'send_record.changed', 'work_item.comment_added',
+]);
 
 type FrameListener = (event: MessageEvent<string>) => void;
 type FrameKind = 'factory-event' | 'factory-state-changed';

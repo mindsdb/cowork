@@ -373,7 +373,7 @@ it("folds a repeated agent's question and its request to end into one card on th
   const row = agent('s1', '00000001-0000-4000-8000-000000000001', { name: 'build-1' });
   render(<WorkItemStartAsks storeKey="owner" asks={asks} answer={vi.fn()} workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
     closeRequests={asks.filter(item => item.kind === 'session_close')} agentRow={sessionId => (sessionId === 's1' ? row : undefined)} />);
-  expect(screen.getAllByRole('heading', { name: 'build-1 is asking repeatedly' })).toHaveLength(1);
+  expect(screen.getAllByRole('heading', { name: 'Build is asking repeatedly' })).toHaveLength(1);
   expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
 });
 
@@ -723,7 +723,7 @@ it('keeps a reopened MindsHub hand-off held until the user switches payer in Det
 
 it('reads Claude Code’s settings where the ask says its agent works, and the user’s own file alone where it names no folder', async () => {
   host.readPermission.mockResolvedValue(claudeReading());
-  const line = permissionRow('Permissions: plan, from your Claude Code settings.');
+  const line = permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.');
   const folderUnknown = 'Folder settings: unknown, since Cowork can’t tell which folder Answer will start in.';
   const gate = (agent_folder: FactoryAsk['agent_folder']) => handoffGate('answer', { agent_folder });
   const view = render(<WorkItemStartAsks asks={[gate(null)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()} />);
@@ -775,7 +775,7 @@ it('asks first on a Claude Code card before its permission reading answers, and 
   expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
   await act(async () => { answerRead(claudeReading()); });
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   await act(async () => {});
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
   const start = screen.getByRole('button', { name: 'Start' });
@@ -793,7 +793,7 @@ it('turns the ask-first pick off on a click, drops what it does, and sends a pic
   render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={answer} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   expect(screen.getByText(askFirstDetail('Answer'))).toBeVisible();
   await user.click(askInInbox());
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
@@ -1088,7 +1088,7 @@ it('reads the setting again each time the user comes back to the workspace’s p
   const view = render(card(0));
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
   view.rerender(card(0));
   expect(host.readPermission).toHaveBeenCalledOnce();
@@ -1160,7 +1160,7 @@ it('shows Ask in the Inbox unpressed on a held go that recorded no ask-first, an
     projectId="p1" answer={answer} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   const toggle = askInInbox();
   expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(toggle).toBeDisabled();
@@ -1186,7 +1186,7 @@ it('keeps the user’s ask-first click through a new proposal for the same ask o
   const view = render(<WorkItemStartAsks asks={[gate]} {...props} />);
   await openDetails();
   checksTab();
-  await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'));
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
   await user.click(askInInbox());
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
   view.rerender(<WorkItemStartAsks asks={[{ ...gate, proposal: { ...gate.proposal!, model: 'opus', start_line: 'Answer it from the notes.' } } as FactoryAsk]}
@@ -1325,7 +1325,7 @@ it.each([
   checksTab();
   const row = await screen.findByText(permissionRow(folderRow));
   expect(row.closest('li')).not.toHaveAttribute('data-level');
-  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.')).closest('li')).not.toHaveAttribute('data-level');
+  expect(screen.getByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.')).closest('li')).not.toHaveAttribute('data-level');
   const start = screen.getByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
   await userEvent.click(start);
@@ -1350,7 +1350,7 @@ it('drops the settings refusal with no click once the file it named reads again,
   expect(details.getByRole('button', { name: 'Start' })).toBeDisabled();
   await act(async () => { answerRead(claudeReading()); });
   await waitFor(() => expect(screen.queryByText(configRefusal)).toBeNull());
-  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(screen.getByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   await waitFor(() => expect(details.getByRole('button', { name: 'Start' })).toBeEnabled());
 });
 
@@ -1387,7 +1387,7 @@ it('keeps the settings refusal on a copy whose reading since the refusal hasn’
     <WorkItemStartAsks asks={[shown]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="inbox" projectId="p1" answer={vi.fn()} />
   </>;
   const view = render(cards(gate));
-  await waitFor(() => expect(screen.getAllByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toHaveLength(2));
   const reads = host.readPermission.mock.calls.length;
   host.readPermission.mockResolvedValueOnce(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }))
     .mockImplementationOnce(() => new Promise(() => {}));
@@ -1433,7 +1433,7 @@ it.each([
     projectId="p1" answer={vi.fn()} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   act(() => { window.dispatchEvent(new Event('focus')); });
   await waitFor(() => expect(host.readPermission.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(screen.getByText(note)).toBeVisible();

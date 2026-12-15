@@ -13,14 +13,16 @@ interface ActivityOptions {
   post(banner: FactoryBanner, target: FactoryNotificationTarget): void;
   translate(key: string, values?: Record<string, string | number>): string;
   projectName?(id: string): string | undefined;
-  /** The Library's reader supplies the send's thread when it handles Answered. */
-  answeredNotesTarget?(event: FactoryNotificationEvent): FactoryNotificationTarget | undefined;
 }
 
-interface AnsweredNotes {
-  sendId: string;
-  workItemId: string;
-  agentName: string;
+type ThreadTarget = Extract<FactoryNotificationTarget, { kind: 'library-thread' }>;
+
+/** A tray send the sidecar moved to Answered: a reply or a saved version in
+   its reading turn. A turn that does both sends this event once for each. */
+export function answeredSend(event: FactoryNotificationEvent): { pageId: string; sendId: string } | undefined {
+  const { state, page_id: pageId, send_id: sendId } = event.data;
+  if (event.kind === 'tray_send.changed' && state === 'answered' && typeof pageId === 'string' && pageId
+    && typeof sendId === 'string' && sendId) return { pageId, sendId };
 }
 
 function prKey(itemId: string, repo: string, number: number): string {
@@ -166,6 +168,16 @@ function recordWait(waits: Set<string>, event: FactoryNotificationEvent): boolea
   return false;
 }
 
+/* An agent's name as the Agents list shows it (agentsLabels.ts agentTitle):
+   its kind's name, such as Build, else its handle for a kind this build
+   doesn't name. */
+function agentTitle(translate: ActivityOptions['translate'], session: { name: string; flow_agent?: string }): string {
+  if (!session.flow_agent) return session.name;
+  const key = 'agents.' + session.flow_agent;
+  const title = translate('factoryInbox:' + key);
+  return title === key || title === 'factoryInbox:' + key ? session.name : title;
+}
+
 export class FactoryActivityNotifier {
   private snapshot?: FactoryNotificationSnapshot;
   private waits = new Set<string>();
@@ -242,11 +254,12 @@ export class FactoryActivityNotifier {
     const session = snapshot.sessions.find(row => row.session_id === event.session_id);
     const itemId = event.work_item_id ?? session?.work_item_id;
     const item = snapshot.work_items.find(row => row.id === itemId);
-    const agent = session?.name;
+    const agent = session && agentTitle(this.options.translate, session);
     const t = this.options.translate;
     const change = ciChange(event);
     const part = partChange(event);
     const markedWait = event.kind === 'waiting.user' && event.data.marked_new === true;
+    const answered = answeredSend(event);
     // One ordered history read restores every classifier that needs a durable
     // baseline. A muted or focused receipt still updates its local state.
     if (!this.historyKnown && item && !this.options.isFocused?.() && (
@@ -289,21 +302,23 @@ export class FactoryActivityNotifier {
       }
     } else if (firstWait && item && agent) {
       this.workItemBanner('asks', item, t('notifications.banner.waiting', { agent }));
-    } else if (event.kind === 'tray_send.changed' && event.data.state === 'answered' && item && agent && typeof event.data.send_id === 'string') {
-      const target = this.options.answeredNotesTarget?.(event);
-      if (target) this.answeredNotes({ sendId: event.data.send_id, workItemId: item.id, agentName: agent }, target);
+    } else if (answered && agent) {
+      /* The work item's title, or for the coordinator's own page its project. */
+      const title = item?.title ?? (session?.flow_agent === 'coordinator'
+        ? t('notifications.banner.coordinator', { project: this.options.projectName?.(event.project_id) ?? event.project_id }) : undefined);
+      if (title) this.answeredNotes(title, agent, { kind: 'library-thread', ...answered, storeEpoch: snapshot.epoch });
     }
     this.lastSeq = event.seq;
   }
 
-  /** The Library calls this upon Answered with its resolved thread target.
-     A send that was quiet by preference or focus is still consumed once. */
-  answeredNotes(notes: AnsweredNotes, target: FactoryNotificationTarget): void {
-    const item = this.snapshot?.work_items.find(row => row.id === notes.workItemId);
-    if (!item || !notes.sendId || this.answered.has(notes.sendId)) return;
-    this.answered.add(notes.sendId);
+  /* One banner per send: an Answered send never moves again, so a later
+     event for it, such as the reply after a saved version, posts nothing. A
+     send that was quiet by preference or focus is still consumed once. */
+  private answeredNotes(title: string, agent: string, target: ThreadTarget): void {
+    if (this.answered.has(target.sendId)) return;
+    this.answered.add(target.sendId);
     if (this.options.enabled('notes')) {
-      this.options.post({ title: item.title, body: this.options.translate('notifications.banner.answeredNotes', { agent: notes.agentName }) }, target);
+      this.options.post({ title, body: this.options.translate('notifications.banner.answeredNotes', { agent }) }, target);
     }
   }
 

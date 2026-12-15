@@ -1,5 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
-import { app, type BrowserWindow } from 'electron';
+import { app, ipcMain, type BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IPC } from '../shared/ipc-channels';
@@ -187,8 +187,8 @@ function markBootInstallAttempt(snapshot: ShellUpdateSnapshot): boolean {
 
 function clearEvidence(): void {
   lastEvidenceVersion = null;
-  try { fs.unlinkSync(evidencePath()); } catch (error: any) {
-    if (error?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
+  try { fs.unlinkSync(evidencePath()); } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
   }
 }
 
@@ -233,7 +233,7 @@ export function configureShellAutoUpdate(options: {
   timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number };
 }): ShellUpdateSnapshot {
   bootInstallWindowMs = options.timings?.bootInstallWindowMs ?? DEFAULT_BOOT_INSTALL_WINDOW_MS;
-  let buildKind: string | null = null;
+  let buildKind: string | null;
   try { buildKind = buildKindStrict(); } catch { buildKind = null; }
   const feed = resolveShellUpdateFeed(buildKind, process.platform);
   const mode = options.getMode();
@@ -381,7 +381,8 @@ async function stopServerForInstall(): Promise<void> {
  *  If the install then does not proceed, because the stop threw, the
  *  installer threw or reported an error event, or the app did not begin
  *  quitting within the launch window, the sidecar is started again and the
- *  install is re-armed, so the app the user still has open keeps its backend. */
+ *  install is re-armed, so the app the user still has open keeps its backend.
+ *  The same happens when the installer fails after the app began quitting. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
@@ -413,12 +414,34 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
     } catch (error) {
       active.abortInstall(error);
     }
-    if (launched) return true;
-    resumeWriters?.();
-    resumeCloseMarker?.();
-    if (wasRunning) await restoreServerAfterAbortedInstall();
+    const undoHandOff = async () => {
+      resumeWriters?.();
+      resumeCloseMarker?.();
+      if (wasRunning) await restoreServerAfterAbortedInstall();
+    };
+    if (launched) {
+      undoIfInstallFailsAfterQuitBegan(active, () => { void undoHandOff(); });
+      return true;
+    }
+    await undoHandOff();
     return false;
   }));
+}
+
+/* Squirrel.Mac can still fail after the app began quitting for the update:
+   the install goes back to ready-to-install and the app keeps running. Then
+   undo the hand-off, as for an install that never launched. A quit that goes
+   ahead ends the process with the install still at installing. */
+function undoIfInstallFailsAfterQuitBegan(active: ShellAutoUpdater, undo: () => void): void {
+  let unsubscribe: (() => void) | null = null;
+  let done = false;
+  unsubscribe = active.subscribe((snapshot) => {
+    if (done || snapshot.phase === 'installing') return;
+    done = true;
+    unsubscribe?.();
+    undo();
+  });
+  if (done) unsubscribe();
 }
 
 async function restoreServerAfterAbortedInstall(): Promise<void> {
@@ -452,7 +475,6 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
 }
 
 export function registerShellAutoUpdateHandlers(): void {
-  const { ipcMain } = require('electron');
   ipcMain.handle(IPC.SHELL_UPDATE_GET, () => getShellAutoUpdateSnapshot());
   ipcMain.handle(IPC.SHELL_UPDATE_CHECK, () => checkShellAutoUpdate('manual'));
   ipcMain.handle(IPC.SHELL_UPDATE_DOWNLOAD, () => downloadShellAutoUpdate());

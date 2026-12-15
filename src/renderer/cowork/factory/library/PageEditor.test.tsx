@@ -19,6 +19,7 @@ import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import { PageEditSession } from './PageEditor';
 import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
+import { settledPageSaves } from './usePageSave';
 import type {
   PageActor, PageDetail, PageFileState, PageSave, PageSummary, PageVersion, PageVersionDetail, WrittenVersion,
 } from './pages';
@@ -43,7 +44,7 @@ const note: PageSummary = {
   page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
-  updated_at: CREATED, trashed_at: null, purge_at: null, file_missing: false,
+  updated_at: CREATED, trashed_at: null, file_missing: false,
 };
 /* A findings page Build wrote, for the page's own switch. */
 const findings: PageSummary = {
@@ -87,7 +88,7 @@ const revisited = shownTwice('p18');
 const imaged = shownTwice('p19');
 /* A findings page whose tab hides while its draft waits for the idle save. */
 const hiddenTyped = shownTwice('p20');
-/* Findings pages for the tests of Move to Trash in Edit, Cmd-S with focus
+/* Findings pages for the tests of Archive in Edit, Cmd-S with focus
    outside the page, a click on the save text, the page showing again, Edit
    at the reader's place, a closing save that fails, the bar's order, and
    leaving the page by its tab's close button or by Back. */
@@ -105,10 +106,19 @@ const backedOut = shownTwice('p31');
 /* A findings page whose pane's Back holds keyboard focus while the window
    loses focus or a click lands on text. */
 const tabKept = shownTwice('p32');
+/* A findings page an image is pasted into. */
+const pastedInto = shownTwice('p33');
 /* A page in Edit in the first pane while the user clicks in the second pane's bar. */
-const otherBarClicked = shownTwice('p33');
+const otherBarClicked = shownTwice('p34');
+/* Findings pages whose pasted image is still on its way as Read saves, as
+   the page closes, and as Discard drops a restored draft. */
+const pastedThenRead = shownTwice('p35');
+const pastedThenClosed = shownTwice('p36');
+const pastedThenDiscarded = shownTwice('p37');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
+/* A note whose pasted image is still on its way as Merge takes in a newer version. */
+const pastedThenMerged: PageSummary = { ...note, page_id: 'note-3', path: 'note/2026-12-06-fix-login-note-3.md' };
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -128,7 +138,8 @@ afterEach(async () => {
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
-    ordered, closedTab, backedOut, tabKept,
+    ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
+    pastedThenDiscarded, pastedThenMerged,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -256,10 +267,10 @@ function lines(given: StatusLine[]) {
 
 /* The session as a page hosts it: the bar's save text, the status region
    with the notices, the body, and the status region after it with the lines
-   about the last save. */
-function session(page: PageDetail, headVersion: number, agent: string | null = 'Build') {
+   about the last save. `pastesImages` is true for a Library page's own edit. */
+function session(page: PageDetail, headVersion: number, agent: string | null = 'Build', pastesImages = false) {
   return <PageEditSession page={page} headVersion={headVersion} agent={agent} writerSessionId={BUILD.id} connected
-    onFinished={() => {}}>
+    pastesImages={pastesImages} onFinished={() => {}}>
     {edit => <div>
       <div data-testid="bar">{edit.statusText}</div>
       <div role="status">{lines(edit.notices)}</div>
@@ -350,6 +361,12 @@ const option = (name: 'Read' | 'Edit') => within(screen.getByRole('group', { nam
 
 const bar = () => screen.getByTestId('bar');
 
+/* Shows the page's Activity view, which lists its versions. */
+async function showActivity(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await user.click(screen.getByRole('tab', { name: 'Activity' }));
+  return screen.getByRole('tabpanel', { name: 'Activity' });
+}
+
 it('offers Read and Edit, with Edit held back until the page loads and while its file is read-only', async () => {
   const state = sidecar(findings, [PAGE_1]);
   state.fileState = 'not_text';
@@ -381,11 +398,14 @@ it('swaps the reader and its header for the editor on the page\'s text, under a 
   expect(afterBodyRegion()).toBeEmptyDOMElement();
   /* Nothing changed yet, so the bar has no save text. */
   expect(screen.queryByText('Unsaved changes')).toBeNull();
-  /* Edit draws no page header and no Mark unread. The bar keeps Versions and More. */
-  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Mark unread' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Versions' })).toBeInTheDocument();
+  /* Edit keeps the title row, with Mark unread and More, and the Page and
+     Activity pills. The versions live under Activity, not behind a button. */
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clock test');
+  expect(screen.getByRole('button', { name: 'Mark unread' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Activity' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
 });
 
 it('keeps the watcher-stopped notice in Edit, among the page\'s lines between the bar and the edit\'s status region', async () => {
@@ -409,6 +429,30 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   expect(follows(screen.getByRole('group', { name: 'View' }), notice)).toBe(true);
   expect(follows(notice, notices)).toBe(true);
   expect(follows(notices, textbox)).toBe(true);
+});
+
+/* Mark unread's and Archive's failures come in through markError, and show
+   once, in one line under the title row that Read and Edit share. */
+it('shows the page\'s Mark unread and Archive failures once, under the title row, in Read and in Edit', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1]);
+  const markError = <><div role="alert">Couldn’t mark Clock test unread.</div><div role="alert">Couldn’t archive Clock test.</div></>;
+  render(<LibraryPage {...pageProps} summary={findings} markError={markError} />);
+  await screen.findByText('Version 1 of the page.');
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const expectUnderTitleRow = () => {
+    const lines = screen.getAllByText(/^Couldn’t (mark|archive) Clock test/);
+    expect(lines.map(line => line.textContent)).toEqual(['Couldn’t mark Clock test unread.', 'Couldn’t archive Clock test.']);
+    for (const line of lines) {
+      expect(follows(screen.getByRole('group', { name: 'View' }), line)).toBe(true);
+      expect(follows(line, screen.getByRole('tablist', { name: 'Page views' }))).toBe(true);
+    }
+  };
+  expectUnderTitleRow();
+
+  await user.click(option('Edit'));
+  await openEditor();
+  expectUnderTitleRow();
 });
 
 it('marks a change unsaved, and says Saved only after the save returns', async () => {
@@ -1234,42 +1278,47 @@ it('takes in an agent\'s version on Merge with nothing unsaved, and leaves nothi
   expect(localStorage.getItem('cowork:library-page-draft:note-1:6')).toBeNull();
 });
 
-it('closes the Versions panel\'s diff when the newer-version line shows its diff or merges, and gives the editor focus back', async () => {
+it('compares a version in Activity\'s place in Edit, and gives the Activity view focus when the diff closes', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  await user.click(option('Edit'));
+  await openEditor();
+  const versions = await showActivity(user);
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 2' })).toBeInTheDocument();
+  expect(within(versions).queryByRole('button', { name: /^Version 1/ })).toBeNull();
+  await user.click(within(versions).getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(versions).toHaveFocus());
+  expect(await within(versions).findByRole('button', { name: /^Version 1/ })).toBeInTheDocument();
+});
+
+it('closes Activity\'s diff on the Page pill, where Merge takes in the newer version and gives the editor focus back', async () => {
   const user = userEvent.setup();
   const state = sidecar(compared, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
-  render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
+  const page = render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
-  /* Build saves version 3 after the page read version 2, so the edit starts on 2. */
+  /* Build saves version 3 after the page read version 2, so the edit starts
+     on 2. The list's stream then names the new head, so Activity lists it. */
   agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   await user.click(option('Edit'));
   const view = await openEditor();
   replace(view, 'Version 2', 'Version two');
   expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 3 }} />);
 
-  async function compareVersionOne() {
-    await user.click(screen.getByRole('button', { name: 'Versions' }));
-    const versions = screen.getByRole('complementary', { name: 'Versions' });
-    await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
-    await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-    await user.click(screen.getByRole('button', { name: 'Versions' }));
-    expect(await screen.findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
-  }
-
-  await compareVersionOne();
-  await user.click(screen.getByRole('button', { name: 'Close the diff' }));
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-
-  await compareVersionOne();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  const versions = await showActivity(user);
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+  await user.click(screen.getByRole('tab', { name: 'Page' }));
   expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
 
-  await compareVersionOne();
   await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe('Version two of the page.\n\nA second paragraph, by Build.\n'));
-  expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).toBeNull();
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
 });
@@ -1456,15 +1505,14 @@ it('gives the editor its place and focus back when a save from the clash view mo
   await waitFor(() => expect(editor).toHaveFocus());
 });
 
-it('marks the version the edit starts from in the Versions panel', async () => {
+it('marks the version the edit starts from in the Activity view', async () => {
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
   render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   await openEditor();
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = await showActivity(user);
   expect(await within(versions).findByText('You · your edit starts here')).toBeInTheDocument();
   expect(within(versions).getAllByText('You · your edit starts here')).toHaveLength(1);
 });
@@ -1561,7 +1609,7 @@ it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there save
 
 for (const [where, target] of [
   ['another pane', () => screen.getByRole('textbox', { name: 'Other pane' })],
-  ['Versions', () => screen.getByRole('button', { name: 'Versions' })],
+  ['the right panel\'s toggle', () => screen.getByRole('button', { name: 'Right panel' })],
 ] as const) {
   it(`leaves focus on ${where}, which the user clicked while Merge loaded its versions, as Merge stops on a clash`, async () => {
     const user = userEvent.setup();
@@ -1599,16 +1647,16 @@ it('keeps focus on a button a mouse clicks in Edit, which the shell drops in Rea
     const state = sidecar(findings, [PAGE_1]);
     render(<LibraryPage {...pageProps} summary={findings} />);
     await screen.findByText('Version 1 of the page.');
-    const versions = () => screen.getByRole('button', { name: 'Versions' });
-    await user.click(versions());
+    const toggle = () => screen.getByRole('button', { name: 'Right panel' });
+    await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
     expect(document.activeElement).toBe(document.body);
-    await user.click(versions());
+    await user.click(toggle());
     await user.click(option('Edit'));
     append(await openEditor(), 'More.\n');
-    await user.click(versions());
+    await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
-    expect(versions()).toHaveFocus();
+    expect(toggle()).toHaveFocus();
     pressSaveWhereFocused();
     await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'More.\n' }]));
   } finally {
@@ -1661,25 +1709,27 @@ it('gives the editor its place and focus back when a save takes away the line wh
   await waitFor(() => expect(editor).toHaveFocus());
 });
 
-it('focuses the pressed Show diff when the page\'s own diff closes over a diff in the editor\'s place', async () => {
+it('keeps the newer version\'s diff in the editor\'s place while Activity compares versions, and shows it again on the Page pill', async () => {
   const user = userEvent.setup();
   const state = sidecar(diffOverDiff, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
-  render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
+  const page = render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
   await screen.findByText('Version 2 of the page.');
   agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
   await user.click(option('Edit'));
   replace(await openEditor(), 'Version 2', 'Version two');
   expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 3 }} />);
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  await user.click(await screen.findByRole('button', { name: 'Close the diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Show diff' })).toHaveFocus());
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+  await user.click(within(versions).getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(versions).toHaveFocus());
+  await user.click(screen.getByRole('tab', { name: 'Page' }));
+  expect(screen.getByRole('region', { name: 'Version 2 and version 3' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 it.each([
@@ -1862,10 +1912,9 @@ it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on t
   await screen.findByText('Version 2 of the page.');
   await user.click(option('Edit'));
   append(await openEditor(), 'Draft line.\n');
-  await user.click(screen.getByRole('button', { name: 'Versions' }));
-  pressSave(screen.getByRole('button', { name: 'Versions' }), true);
+  const versions = await showActivity(user);
+  pressSave(screen.getByRole('tab', { name: 'Activity' }), true);
 
-  const versions = screen.getByRole('complementary', { name: 'Versions' });
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Restore version 1' }));
   const dialog = await screen.findByRole('dialog', { name: 'Restore version 1?' });
@@ -2088,7 +2137,7 @@ it('keeps the bar\'s live save text in the page from the start, so a screen read
   changes.stop();
 });
 
-it('orders the Edit bar as the eye reads it: the switch, the save text and its Retry, then Versions and More', async () => {
+it('orders Edit as the eye reads it: the title row\'s switch and More, then the save text and its Retry over the editor', async () => {
   const user = userEvent.setup();
   const state = sidecar(ordered, [PAGE_1]);
   state.failures = [500];
@@ -2099,15 +2148,15 @@ it('orders the Edit bar as the eye reads it: the switch, the save text and its R
   pressSave();
   const text = await screen.findByText('Not saved: something went wrong');
   const shown = [
-    option('Read'), option('Edit'), text, screen.getByRole('button', { name: 'Retry' }),
-    screen.getByRole('button', { name: 'Versions' }), screen.getByRole('button', { name: 'More actions' }),
+    option('Read'), option('Edit'), screen.getByRole('button', { name: 'More actions' }),
+    text, screen.getByRole('button', { name: 'Retry' }), screen.getByRole('textbox', { name: 'Markdown' }),
   ];
   for (const [at, element] of shown.entries()) {
     if (at > 0) expect(shown[at - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
 });
 
-it('saves the draft before Move to Trash moves the page in Edit, since the Library refuses a save of a page in the Trash', async () => {
+it('saves the draft before Archive moves the page in Edit, since the Library refuses a save of an archived page', async () => {
   const user = userEvent.setup();
   const state = sidecar(trashed, [PAGE_1]);
   const onMoveToTrash = vi.fn();
@@ -2118,7 +2167,7 @@ it('saves the draft before Move to Trash moves the page in Edit, since the Libra
   const save = hold();
   state.saveWait = save.wait;
   await user.click(screen.getByRole('button', { name: 'More actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
   await waitFor(() => expect(state.saves).toHaveLength(1));
   expect(onMoveToTrash).not.toHaveBeenCalled();
   await save.release();
@@ -2354,4 +2403,186 @@ it('reports no failed closing save while another edit of the page holds the draf
   } finally {
     stop();
   }
+});
+
+/* Image files on the clipboard, as Chromium fills a paste's clipboard. */
+function pasteImage(target: HTMLElement, ...files: File[]) {
+  const items = files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} }));
+  fireEvent.paste(target, { clipboardData: { files, items, types: ['Files'], getData: () => '' } });
+}
+
+/* A 4-byte PNG on the clipboard. */
+const pngFile = (name: string) => new File([new Uint8Array(4)], name, { type: 'image/png' });
+
+const IMAGE_LINK = '../images/0123456789abcdef0123456789abcdef.png';
+
+/* The sidecar's answer to an image upload, with every other route left to
+   `sidecar`. While `wait` is set, each upload waits for it before it answers. */
+function storesImages(link: string, wait?: Promise<void>): string[] {
+  const posted: string[] = [];
+  const pages = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (!new URL(url).pathname.endsWith('/images')) return pages(url, options);
+    posted.push(`${options?.method} ${new URL(url).pathname}`);
+    if (wait) await wait;
+    return json({ path: link.replace('../', ''), link, size: 4, media_type: 'image/png' }, 201);
+  });
+  return posted;
+}
+
+/* Whether the page bar's save text says "Saving image…", as it does while a
+   save waits for a pasted image. The editor shows the same words at the paste. */
+const barSaysSavingImage = () => screen.queryAllByText('Saving image…')
+  .some(node => node.getAttribute('aria-live') === 'polite' && node.closest('.cm-editor') === null);
+
+it("writes a pasted image's link into a Library page's draft, once the page's project Library folder holds the image", async () => {
+  const user = userEvent.setup();
+  sidecar(pastedInto, [PAGE_1]);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<LibraryPage {...pageProps} summary={pastedInto} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  /* happy-dom reports a focused editor's selection change while CodeMirror
+     still applies the change that moved it, so the paste lands unfocused. */
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  expect(await screen.findByText('ci-failure.png · pasted · 1 KB')).toBeInTheDocument();
+  expect(posted).toEqual([`POST /api/v1/factory/library/pages/${pastedInto.page_id}/images`]);
+  const link = '![ci-failure](../images/0123456789abcdef0123456789abcdef.png)';
+  expect(view.state.sliceDoc()).toBe(PAGE_1.slice(0, at) + link + PAGE_1.slice(at));
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+});
+
+it("takes no image paste in a work item's description", async () => {
+  const user = userEvent.setup();
+  const itemNote = { ...note, page_id: 'description-image' };
+  sidecar(itemNote, ['First sentence.']);
+  const posted = storesImages('../images/0123456789abcdef0123456789abcdef.png');
+  render(<WorkItemDescription notesPageId={itemNote.page_id} />);
+  await user.click(await screen.findByText('First sentence.'));
+  const view = await openEditor();
+  pasteImage(view.contentDOM, new File([new Uint8Array(4)], 'ci-failure.png', { type: 'image/png' }));
+  await settle();
+  expect(posted).toEqual([]);
+  expect(screen.queryByText('Saving image…')).toBeNull();
+  expect(view.state.sliceDoc()).toBe('First sentence.');
+});
+
+it('holds Read until a pasted image on its way has its link in the draft, says so in the bar, and saves the link', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenRead, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  render(<LibraryPage {...pageProps} summary={pastedThenRead} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  await user.click(option('Read'));
+  await waitFor(() => expect(barSaysSavingImage()).toBe(true));
+  await settle();
+  expect(state.saves).toEqual([]);
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
+  await upload.release();
+  await waitFor(() => expect(option('Read')).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![ci-failure](${IMAGE_LINK})` + PAGE_1.slice(at) },
+  ]);
+});
+
+it("saves a pasted image's link as the page closes during its upload, and sends no image of the paste still waiting", async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenClosed, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(<LibraryPage {...pageProps} summary={pastedThenClosed} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  const at = view.state.selection.main.head;
+  pasteImage(view.contentDOM, pngFile('first.png'), pngFile('second.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  page.unmount();
+  await settle();
+  /* The closing save waits for the image on its way, and an edit that opens
+     on the page meanwhile waits for both. */
+  expect(state.saves).toEqual([]);
+  let settled = false;
+  void settledPageSaves(pastedThenClosed.page_id).then(() => { settled = true; });
+  await settle();
+  expect(settled).toBe(false);
+  await upload.release();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await waitFor(() => expect(settled).toBe(true));
+  await settle();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1.slice(0, at) + `![first](${IMAGE_LINK})` + PAGE_1.slice(at) },
+  ]);
+  expect(posted).toHaveLength(1);
+});
+
+it('holds Merge until a pasted image on its way has its link in the draft, so the merged text keeps the link where it was pasted', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenMerged, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(session(pageDetail(pastedThenMerged, 5, NOTE_5), 5, 'Build', true));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  act(() => view.contentDOM.blur());
+  act(() => view.dispatch({ selection: { anchor: NOTE_5.indexOf('Retry once.') + 'Retry once.'.length } }));
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(pastedThenMerged, 5, NOTE_5), 6, 'Build', true));
+
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  /* Merge read both versions, and waits for the image before it replaces the text. */
+  await waitFor(() => expect(barSaysSavingImage()).toBe(true));
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Check the logs.\n');
+  await upload.release();
+  const link = `![ci-failure](${IMAGE_LINK})`;
+  await waitFor(() => expect(view.state.sliceDoc())
+    .toBe(NOTE_6.replace('Retry once.', 'Retry once.' + link) + 'Check the logs.\n'));
+  expect(screen.getByTestId('base')).toHaveTextContent('6');
+  expect(barSaysSavingImage()).toBe(false);
+  /* The merge swapped the whole text, and the image's block stays under its link. */
+  expect(screen.getByText('ci-failure.png · pasted · 1 KB').previousElementSibling).toHaveTextContent(`Retry once.${link}`);
+});
+
+it('holds Discard until a pasted image on its way has its link in the restored draft, then drops the draft and the link', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(pastedThenDiscarded, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  storedDraft(pastedThenDiscarded, 1, PAGE_1 + 'Typed before the crash.\n', Date.now() - 5 * 60_000);
+  render(session(pageDetail(pastedThenDiscarded, 1, PAGE_1), 1, 'Build', true));
+  const view = await openEditor();
+  act(() => view.contentDOM.blur());
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+  pasteImage(view.contentDOM, pngFile('ci-failure.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+
+  await user.click(within(noticeRegion()).getByRole('button', { name: 'Discard' }));
+  await settle();
+  /* Discard waits, so the editor still holds the draft. */
+  expect(editorView()).toBe(view);
+  expect(barSaysSavingImage()).toBe(true);
+  await upload.release();
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(PAGE_1));
+  expect(editorView()).not.toBe(view);
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  expect(localStorage.getItem(`cowork:library-page-draft:${pastedThenDiscarded.page_id}:1`)).toBeNull();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([]);
 });

@@ -39,6 +39,10 @@ export function isFactoryField(target: EventTarget | null): boolean {
   return !!editable && editable.getAttribute('contenteditable')?.toLowerCase() !== 'false';
 }
 
+/** Factory's own navigation outside its view: the key bar, the mode
+    switcher, the side bar and the destinations. */
+export const FACTORY_NAV = '[data-factory-key-bar], .workspace-mode-switcher, .factory-sidebar, [data-factory-inbox-sidebar], [data-factory-destination]';
+
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
 

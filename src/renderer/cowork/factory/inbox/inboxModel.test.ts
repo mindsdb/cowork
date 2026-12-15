@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
-import { sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
+import type { RuleItem } from '../asks/types';
+import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
-  terminalPrompts, type InboxEntry, type WorkItemsTab,
+  agentPageAsks, buildEntries, canMoveWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
+  terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -384,6 +385,51 @@ describe('the Work items tabs', () => {
   });
 });
 
+describe('New and reminded entries', () => {
+  const later = new Date(NOW + 3_600_000).toISOString();
+
+  it("reads each unread entry's line code and params, an unknown code as none, and a malformed entry as an error", () => {
+    const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test', number: null, mood: 'calm' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
+    ] });
+    expect(parsed.unread).toEqual([
+      { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
+        unread_params: { agent: 'build', target: 'npm test' } },
+      { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
+    ]);
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
+    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
+      .toThrow(MalformedBody);
+  });
+
+  it('gives a New entry its line and leaves the others without one', () => {
+    const data = fourGroups();
+    data.unread = [{ entry_key: workItemUuid(2), last_read_seq: 1, marked_seq: 5, unread_reason: 'pr.merged', unread_params: { number: 812 } }];
+    const entries = buildEntries(data, NOW);
+    expect(entries.find(entry => entry.item.id === workItemUuid(2))?.newLine).toEqual({ code: 'pr.merged', params: { number: 812 } });
+    expect(entries.filter(entry => entry.newLine !== null)).toHaveLength(1);
+  });
+
+  it('takes a reminded work item off the side bar and the Open tab until its time, and keeps it on All', () => {
+    const data = fourGroups();
+    data.work_items[1] = { ...data.work_items[1], snoozed_until: later };
+    const reminded = buildEntries(data, NOW);
+    expect(reminded.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBe(later);
+    expect(titles(sideBarGroups(reminded).in_progress)).toEqual([]);
+    expect(titles(pillRows(reminded, 'open'))).not.toContain('B runs');
+    expect(titles(pillRows(reminded, 'all'))).toContain('B runs');
+    const due = buildEntries(data, NOW + 3_600_000);
+    expect(due.find(entry => entry.item.id === workItemUuid(2))?.remindedUntil).toBeNull();
+    expect(titles(sideBarGroups(due).in_progress)).toEqual(['B runs']);
+  });
+});
+
 describe('the snapshot', () => {
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);
@@ -391,6 +437,25 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot({ as_of_seq: 3 })).toThrow(MalformedBody);
     const unknownGroup = { epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), group: 'sleeping' }] };
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
+  });
+
+  it("reads the latest page an agent's session wrote, none from a sidecar older than the field, and a malformed page as an error", () => {
+    const page = { page_id: 'page-7', title: 'Retry limits in our other jobs' };
+    const read = (latest: unknown) => {
+      const row: Record<string, unknown> = { ...agent('a1', null, { harness: 'anton' }) };
+      if (latest === undefined) delete row.latest_page;
+      else row.latest_page = latest;
+      return parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [row] }).sessions[0].latest_page;
+    };
+    expect(read(page)).toEqual(page);
+    expect(read(null)).toBeNull();
+    expect(read(undefined)).toBeNull();
+    for (const malformed of [
+      { title: 'No id' }, { page_id: '', title: 'Empty id' }, { page_id: 'page-7' }, { page_id: 'page-7', title: '' },
+      { page_id: 'page-7', title: 7 }, 'page-7',
+    ]) {
+      expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
   });
 
   it('reads a work item that carries no number, by its ID alone', () => {
@@ -436,6 +501,41 @@ describe('the snapshot', () => {
   ])('rejects a partial ask before rendering its card (%j)', fields => {
     const body = { ...fourGroups(), open_asks: [{ ...ask('one'), ...fields }] };
     expect(() => parseInboxSnapshot(body)).toThrow(MalformedBody);
+  });
+
+  describe("a coordinator's change card", () => {
+    const row = {
+      action: 'set_priority', work_item_id: workItemUuid(12), value: 2, reason: 'It blocks the release.', selected: true,
+      title: 'Fix the flaky login test', target_id: null, target_title: null, before: null, outcome: null, refusal: null, undo: false,
+    } as const;
+    const change = (fields: object = {}) => ask('change-1', { kind: 'work_item_change', changes: [row], ...fields });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [change(fields)] }).open_asks[0];
+
+    it('reads each row by its action, and an answered card in recent_change_cards with its Undo rows', () => {
+      const split = { ...row, action: 'split' as const, value: 3 };
+      expect(read({ changes: [row, split] }).changes).toEqual([row, { ...split, before: null }]);
+      const answered = change({ state: 'answered', undo_available: [0],
+        changes: [{ ...row, outcome: 'applied', undo: true, before: 3 }] });
+      const recent = parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [answered] }).recent_change_cards ?? [];
+      expect(recent.map(card => [card.undo_available, card.changes?.[0].before])).toEqual([[[0], 3]]);
+    });
+
+    it('reads a refusal this build does not know as none, so the card words a plain reason', () => {
+      expect(read({ changes: [{ ...row, outcome: 'refused', refusal: 'pr_merged' }] }).changes?.[0].refusal).toBeNull();
+    });
+
+    it.each([
+      { undo_available: [1] }, { changes: [{ ...row, action: 'rename' }] }, { changes: [{ ...row, value: 7 }] },
+      { changes: [{ ...row, action: 'set_kind', value: 'chat' }] }, { changes: [{ ...row, action: 'combine', target_id: null }] },
+      { changes: [{ ...row, outcome: 'done' }] }, { changes: [{ ...row, reason: null }] },
+    ])('rejects a change card out of shape (%j)', fields => {
+      expect(() => read(fields)).toThrow(MalformedBody);
+    });
+
+    it('takes only answered change cards as recent ones', () => {
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [change()] })).toThrow(MalformedBody);
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [ask('q', { state: 'answered' })] })).toThrow(MalformedBody);
+    });
   });
 
   it("reads a page question's page, line and key, and rejects a line or page field out of shape", () => {
@@ -562,7 +662,7 @@ it('joins an existing outside edit when a project gains its first open item', ()
     workItem(1), workItem(2, { project_id: 'other' }), workItem(3, { state: 'done' }),
   ] }));
   expect(entries.map(row => row.hasOutsideEdit)).toEqual([true, false, false]);
-  expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
+  expect(entries[0]).toMatchObject({ standing: 'idle', reviewCounts: { rules: 0, lessons: 0, facts: 0 }, asks: [] });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
 });
@@ -588,17 +688,111 @@ it('takes an outside edit of a standard, and only a standard in the standards sc
   const change = { slot: 'coding', scope: 'standards', external_version_id: '4', diff: '+line', initial_snapshot: false };
   const store = (memory_change: object) => ({ epoch: 1, as_of_seq: 38, open_asks: [{ ...ask('std1', { kind: 'memory_change' }), memory_change }] });
   expect(parseInboxSnapshot(store(change)).open_asks[0].memory_change).toEqual(change);
-  for (const bad of [{ ...change, slot: 'rules' }, { ...change, scope: 'global' }, { ...change, slot: 'style' }]) {
+  for (const bad of [{ ...change, slot: 'rules' }, { ...change, scope: 'global' }, { ...change, scope: 'repository' }, { ...change, slot: 'style' }]) {
     expect(() => parseInboxSnapshot(store(bad))).toThrow(MalformedBody);
   }
 });
 
-describe("the asks only a Claude Code agent's Terminal shows", () => {
+it('reads a repository fact on a rule card and an outside edit of a repository, open or recently saved', () => {
+  const fact: RuleItem = {
+    slot: 'lessons', text: 'Run the tests with make test.', rule_kind: null, quote: null, quote_turn_id: null,
+    scope: 'repository', repo: 'github.com/example-org/svc', repo_name: 'svc', command: 'make test', evidence_seq: 56,
+    replaces: null, learned_by_anton: false,
+  };
+  const card = ask('rule-1', { kind: 'rule_proposal', rules: [fact] });
+  const change = ask('mem-1', { kind: 'memory_change', memory_change: {
+    slot: 'lessons', scope: 'repository', repo: 'github.com/example-org/svc', external_version_id: '3', diff: '+a line',
+    initial_snapshot: false,
+  } });
+  const store = { epoch: 1, as_of_seq: 90, open_asks: [card, change], recent_rule_saves: [card], work_items: [workItem(1)] };
+  const parsed = parseInboxSnapshot(store);
+  expect(parsed.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'mem-1']);
+  expect(parsed.recent_rule_saves).toHaveLength(1);
+  expect(parsed.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-2', { kind: 'rule_proposal',
+    rules: [{ ...fact, evidence_seq: 'fifty-six' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-3', { kind: 'rule_proposal',
+    rules: [{ ...fact, scope: 'team' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
+});
+
+/* The sidecar's RuleItem validator lets only a repository fact name a
+   repository, needs both of its repository fields, and keeps a fact in
+   lessons, so an item that breaks any of these is out of the contract. */
+it.each([
+  ['a fact with no repository', { scope: 'repository', slot: 'lessons', repo_name: 'svc' }],
+  ["a fact with no repository's name", { scope: 'repository', slot: 'lessons', repo: 'github.com/example-org/svc' }],
+  ['a fact outside lessons', { scope: 'repository', slot: 'rules', repo: 'github.com/example-org/svc', repo_name: 'svc' }],
+  ['a project rule that names a repository', { scope: 'project', slot: 'rules', repo: 'github.com/example-org/svc' }],
+  ["a global lesson that names a repository's name", { scope: 'global', slot: 'lessons', repo_name: 'svc' }],
+])('refuses a rule card holding %s', (_label, fields) => {
+  const item = { text: 'Run make test.', rule_kind: null, quote: null, quote_turn_id: null, replaces: null, learned_by_anton: false, ...fields };
+  expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('rule-1', { kind: 'rule_proposal',
+    rules: [item as unknown as RuleItem] })] })).toThrow(MalformedBody);
+});
+
+it('counts the rules, lessons and repository facts its open rule cards hold apart, and words each count', () => {
+  const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', quote: 'use a limit', quote_turn_id: 't1',
+    scope: 'project', replaces: null, learned_by_anton: false };
+  const fact: RuleItem = { ...rule, slot: 'lessons', text: 'Run make test.', rule_kind: null, quote: null, quote_turn_id: null,
+    scope: 'repository', repo: 'github.com/example-org/svc', repo_name: 'svc', command: 'make test', evidence_seq: 5 };
+  const card = (id: string, rules: RuleItem[]) => ask(id, { kind: 'rule_proposal', work_item_id: workItemUuid(1), rules });
+  const counts = (rules: RuleItem[][]) => {
+    const [entry] = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 9,
+      open_asks: rules.map((items, i) => card('rule-' + i, items)), work_items: [workItem(1)] }));
+    const { rules: r, lessons: l, facts: f } = entry.reviewCounts;
+    return [r, l, f, reviewCountLabel(inbox, entry)];
+  };
+  const lesson: RuleItem = { ...rule, slot: 'lessons', text: 'The suite needs Docker.', rule_kind: null };
+  expect(counts([[fact]])).toEqual([0, 0, 1, '1 fact to review']);
+  expect(counts([[rule, fact], [rule]])).toEqual([2, 0, 1, '2 rules and 1 fact to review']);
+  expect(counts([[rule]])).toEqual([1, 0, 0, '1 rule to review']);
+  // A lesson is counted as a lesson, not as a rule.
+  expect(counts([[lesson]])).toEqual([0, 1, 0, '1 lesson to review']);
+  expect(counts([[rule, lesson, fact]])).toEqual([1, 1, 1, '1 rule, 1 lesson, and 1 fact to review']);
+  expect(counts([])).toEqual([0, 0, 0, null]);
+});
+
+it("shows a repository's outside edit on every open work item with a checkout of it, in any project", () => {
+  const checkout = (repo: string, tier_key: string | null) =>
+    ({ resource_id: 'res-' + repo, repo, base_branch: 'main', branch_created_at: null, tier_key });
+  const change = ask('mem-1', { kind: 'memory_change', project_id: 'p1', memory_change: {
+    slot: 'lessons', scope: 'repository', repo: 'github.com/example-org/svc', external_version_id: '3', diff: '+a line',
+    initial_snapshot: false,
+  } });
+  const entries = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 90, open_asks: [change], work_items: [
+    workItem(1, { repositories: [checkout('example-org/svc', 'github.com/example-org/svc')] }),
+    workItem(2, { project_id: 'p2', repositories: [checkout('example-org/svc', 'github.com/example-org/svc')] }),
+    workItem(3, { repositories: [checkout('example-org/billing', 'github.com/example-org/billing')] }),
+    workItem(4, { project_id: 'p3', repositories: [checkout('other-org/example-org/svc', 'github.com/other-org/example-org/svc')] }),
+    // The sidecar lowercases the key, so a remote with capitals still matches its card.
+    workItem(5, { project_id: 'p4', repositories: [checkout('Example-Org/Svc', 'github.com/example-org/svc')] }),
+    // The same path on another host is another repository.
+    workItem(6, { project_id: 'p5', repositories: [checkout('example-org/svc', 'gitlab.example.com/example-org/svc')] }),
+    // A checkout whose remote names no tier matches no card.
+    workItem(7, { repositories: [checkout('example-org/svc', null)] }),
+  ] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([true, true, false, false, true, false, false]);
+});
+
+it("reads a checkout's tier key, a sidecar's that sends none as none, and one that is no text as an error", () => {
+  const row = { resource_id: 'res-1', repo: 'Example-Org/Svc', base_branch: 'main', branch_created_at: null };
+  const read = (fields: object) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [
+    { ...workItem(1), repositories: [{ ...row, ...fields }] },
+  ] }).work_items[0].repositories[0].tier_key;
+  expect(read({ tier_key: 'github.com/example-org/svc' })).toBe('github.com/example-org/svc');
+  expect(read({ tier_key: null })).toBeNull();
+  expect(read({})).toBeNull();
+  expect(() => read({ tier_key: 7 })).toThrow(MalformedBody);
+});
+
+describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () => {
   const build = agent('b1', workItemUuid(2));
   const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, ...fields });
   const ids = (asks: ReturnType<typeof ask>[]) => terminalPrompts(asks, scope).map(row => row.ask_id);
+  /* A Codex tab's ask as the sidecar opens it from Codex's hooks. */
+  const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
 
   it('takes a permission ask, and a question or plan review only its Terminal can answer', () => {
     expect(ids([
@@ -611,25 +805,54 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
     ])).toEqual(['permission', 'tab-question', 'plan']);
   });
 
+  it("takes a Codex tab's permission while the Inbox holds it and once it is tab-only, and its Plan mode question, but not its agent question", () => {
+    const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    expect(ids([
+      codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
+      codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
+      codex('mcp-tool', { grant: null, summary: 'mcp__linear__get_issue', answerable_in: ['tab'] }),
+      codex('plan-mode', { kind: 'question', summary: 'request_user_input', questions: [], answerable_in: ['tab'] }),
+      codex('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
+      codex('agent-question', { kind: 'question', answerable_in: ['tab'], source: 'mcp', expiry_effect: 'no_answer' }),
+      codex('sign-off', { kind: 'sign_off', answerable_in: ['tab'] }),
+    ])).toEqual(['held', 'tab-only', 'mcp-tool', 'plan-mode']);
+  });
+
+  it("takes each question and plan the agent's hook opened, which the Inbox may answer too", () => {
+    expect(ids([
+      own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan-restarted', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['tab'] }),
+      own('sidecar-plan', { kind: 'plan_review', source: 'sidecar', answerable_in: ['inbox', 'tab'],
+        handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }),
+    ])).toEqual(['hook-question', 'hook-plan', 'hook-plan-restarted']);
+  });
+
   it("leaves out another store's, another project's, another work item's and another harness's asks", () => {
     expect(ids([
       own('older-store', { storeEpoch: 0 }),
       own('other-project', { project_id: 'p2' }),
       own('other-item', { work_item_id: workItemUuid(3) }),
       own('engine', { harness: 'codex_engine' }),
+      own('anton', { harness: 'anton' }),
+      codex('codex-older-store', { storeEpoch: 0 }),
+      codex('codex-other-item', { work_item_id: workItemUuid(3) }),
       own('kept'),
     ])).toEqual(['kept']);
   });
 
   it("reads the harness from the agent's row when the ask names none", () => {
-    const codex = { ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness: 'codex_tab' as const } : undefined) };
-    expect(terminalPrompts([own('permission')], codex)).toEqual([]);
+    const rowHarness = (harness: InboxAgent['harness']) =>
+      ({ ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness } : undefined) });
+    expect(terminalPrompts([own('permission')], rowHarness('codex_tab')).map(row => row.ask_id)).toEqual(['permission']);
+    expect(terminalPrompts([own('permission')], rowHarness('codex_engine'))).toEqual([]);
+    expect(terminalPrompts([own('permission')], rowHarness('anton'))).toEqual([]);
   });
 });
 
 describe("the asks an agent's page shows above its Terminal", () => {
   const build = agent('b1', workItemUuid(2));
-  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, showsPrompts: true, hostedClaude: true };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
     ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, opened_seq: 1, ...fields });
   const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
@@ -640,19 +863,44 @@ describe("the asks an agent's page shows above its Terminal", () => {
     own('page-question', { kind: 'question', page_id: 'pg_1' }),
     own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
     own('people', { kind: 'reaches_people' }),
+    own('draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR }),
+    own('answered-draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR, state: 'answered', decision: 'deny' }),
     own('other-agent', { session_id: 'b2' }),
+    own('other-agent-draft-pr', { session_id: 'b2', kind: 'reaches_people', draft_pr: DRAFT_PR }),
   ];
 
-  it('puts its terminal prompts first, then its hand-offs and its own questions', () => {
+  it('puts its terminal prompts first, then its hand-offs, its own questions and its open draft PR asks', () => {
     const { prompts, cards } = agentPageAsks(asks, scope);
     expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
-    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr']);
   });
 
-  it("shows no terminal prompt or agent question on a page that isn't a hosted Claude Code agent's", () => {
-    const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
+  it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
+    const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
-    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr']);
+  });
+
+  it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {
+    const codexAgent = { ...build, harness: 'codex_tab' as const };
+    const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
+    const { prompts, cards } = agentPageAsks([
+      own('sign-off', { kind: 'sign_off', handoff }),
+      codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
+      codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
+      codex('plan-mode', { kind: 'question', summary: 'request_user_input', questions: [], answerable_in: ['tab'] }),
+      codex('agent-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer' }),
+      codex('other-agent', { session_id: 'b2', grant: curl, answerable_in: ['inbox'] }),
+    ], { ...scope, agent: codexAgent, showsPrompts: true, hostedClaude: false });
+    expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
+    expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
+  });
+
+  it("shows its own hook question and plan above its Terminal, answerable there or in the Inbox", () => {
+    const hook = [own('hook-question', { kind: 'question', source: 'hook', harness: 'claude_code', answerable_in: ['inbox', 'tab'] }),
+      own('hook-plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, plan: 'Retry', answerable_in: ['inbox', 'tab'] })];
+    expect(agentPageAsks(hook, scope).prompts.map(row => row.ask_id)).toEqual(['hook-question', 'hook-plan']);
   });
 
   it("shows no terminal prompt before the agent's row arrives", () => {
@@ -705,4 +953,21 @@ it.each(['done', 'dropped'] as const)('keeps a %s item and new asks visible thro
   expect(pillRows([ended], 'open')).toEqual([]);
   expect(sideBarGroups([ended]).in_progress).toEqual([]);
   expect(pillRows([ended], state)).toEqual([ended]);
+});
+
+describe('canMoveWorkItem', () => {
+  it.each([
+    ['work_item', 'draft', false, true],
+    ['work_item', 'in_progress', true, true],
+    ['work_item', 'done', false, false],
+    ['work_item', 'dropped', false, false],
+    ['work_item', 'combined', false, false],
+    ['todo', 'draft', true, true],
+    ['todo', 'done', false, false],
+    ['todo', 'dropped', false, false],
+  ] as const)('lets a %s in %s close (%s) and drop (%s)', (item_type, state, done, drop) => {
+    const item = workItem(30, { item_type, state });
+    expect(canMoveWorkItem(item, 'done')).toBe(done);
+    expect(canMoveWorkItem(item, 'drop')).toBe(drop);
+  });
 });

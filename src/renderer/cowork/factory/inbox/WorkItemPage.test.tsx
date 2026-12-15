@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import type { PageSummary } from '../library/pages';
-import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { WorkItemPage } from './WorkItemPage';
+import { ActivityList } from './WorkItemActivity';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
@@ -114,7 +115,7 @@ describe("the work item page in Linear's layout", () => {
   const planAsk = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_at: minutesAgo(2) });
   const finding: PageSummary = { page_id: 'f1', project_id: 'p1', project_name: 'general', kind: 'findings',
     title: 'Where the sync job retries', path: 'f1.md', writer_session_id: 'build', writer_flow_agent: 'build', work_item_id: ID,
-    work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null, purge_at: null,
+    work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null,
     file_missing: false };
 
   function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}) {
@@ -164,7 +165,7 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const panel = screen.getByRole('complementary', { name: 'Work item panel' });
-    expect(Array.from(panel.querySelectorAll('.factory-wi-card__toggle'), node => node.textContent))
+    expect(Array.from(panel.querySelectorAll('.factory-panel-card__toggle'), node => node.textContent))
       .toEqual(['Properties', 'Steps', 'Time and cost', 'Activity']);
     expect(within(panel).getByText('$3.72 so far')).toBeVisible();
     expect(within(panel).getByText('83%')).toBeVisible();
@@ -271,6 +272,62 @@ describe("the work item page in Linear's layout", () => {
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+});
+
+describe("a draft PR ask's Activity line", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['build', 'Build'], ['review', 'Review'], ['debug', 'Debug']] as const)(
+    'names the branch %s pushes and the repository it opens the PR on', (flowAgent, name) => {
+      const writer = agent('w1', ID, { name, flow_agent: flowAgent });
+      const draft = draftPrAsk('draft', { session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) }, { agent: flowAgent });
+      render(<ActivityList entries={[{ type: 'ask', key: 'ask:draft', at: draft.opened_at, ask: draft, agent: writer }]}
+        models={undefined} onOpenFinding={vi.fn()} />);
+      const line = document.querySelector('.factory-wi-event__text');
+      expect(line?.firstChild?.textContent).toBe(name);
+      expect(line?.firstChild?.nodeName).toBe('B');
+      expect(line?.textContent?.split(' · ')[0]).toBe(`${name} asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork`);
+      /* The branch reads as code, as the card's question draws it. */
+      const head = line?.querySelector('code');
+      expect(head?.textContent).toBe('jdoe/ENG-123-login-flake');
+      expect(line?.querySelectorAll('code')).toHaveLength(1);
+    });
+
+  it('keeps the kind\'s own line for a reaches_people ask with no draft PR', () => {
+    const people = ask('people', { kind: 'reaches_people', session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) });
+    render(<ActivityList entries={[{ type: 'ask', key: 'ask:people', at: people.opened_at, ask: people, agent: agent('w1', ID) }]}
+      models={undefined} onOpenFinding={vi.fn()} />);
+    expect(document.querySelector('.factory-wi-event__text')?.textContent?.split(' · ')[0]).toBe('Build asks before it reaches people');
+  });
+});
+
+describe('a reminded work item page', () => {
+  it('shows when the reminder comes back, and clears it from Clear reminder', async () => {
+    const clearReminder = vi.fn();
+    const until = new Date(Date.now() + 3 * 86_400_000);
+    until.setHours(9, 0, 0, 0);
+    render(<WorkItemActionsProvider value={{ clearReminder }}>
+      <WorkItemPage entry={entry({ snoozed_until: until.toISOString() })} titleOf={() => undefined} models={undefined} />
+    </WorkItemActionsProvider>);
+    const chip = screen.getByRole('status');
+    expect(chip).toHaveClass('factory-reminder');
+    expect(chip).toHaveTextContent(/^Reminded later · .*9\s?AM$/);
+    expect(chip.closest('[data-remind-anchor]')).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear reminder' }));
+    expect(clearReminder).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  it('shows no chip once the reminder has come due, and keeps the spot the menu opens beside', () => {
+    const { container } = render(<WorkItemPage entry={entry({ snoozed_until: new Date(Date.now() - 60_000).toISOString() })}
+      titleOf={() => undefined} models={undefined} />);
+    expect(container.querySelector('.factory-reminder')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear reminder' })).toBeNull();
+    expect(container.querySelector('[data-remind-anchor]')).not.toBeNull();
   });
 });
 

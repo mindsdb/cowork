@@ -1,33 +1,39 @@
 /* Factory's shared parts: the view pill and its row, the chips, the effort
    meter, the times, the state dots, the group bar, the dense row, and the
-   filter button, bar and menu. Every color is a Cowork theme token, or one
-   of the four Factory part tokens below, so a theme change reaches every
-   part. */
+   filter button, bar and menu, the right panel's toggle and its cards. Every
+   color is a Cowork theme token, or one of the five Factory part tokens
+   below, so a theme change reaches every part. */
 
-/* Four board colors that no Cowork token holds. The light values mix each
+/* Five board colors that no Cowork token holds. The light values mix each
    from Cowork's tokens. They sit on body, not :root, because a custom theme
    writes its tokens inline on body (applyCustomTheme in lib/customTheme.ts),
    and a mix declared on :root would resolve before them. */
 body {
-  /* The Idle dot, the Stopped ring and the search placeholder: the muted ink
-     pushed toward the surface, as Dark's #5A6A8A sits between them. */
+  /* The Idle dot, the Stopped ring, the search placeholder, and the times in
+     Chat's Prompts rail: the muted ink pushed toward the surface, as Dark's
+     #5A6A8A sits between them. */
   --factory-ink-idle: color-mix(in srgb, var(--ink-3) 65%, var(--surface));
   /* The group bar's fill: the panel surface with a touch of the accent. */
   --factory-group-fill: color-mix(in srgb, var(--surface-2) 95%, var(--accent));
   /* The Ultracode and Ultra text: the accent mixed toward the ink, as
      AgentRow's progress line mixes it, so it reads on a light surface. */
   --factory-ultracode-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
+  /* A link's text, such as the breadcrumb's work item, a card's See all and
+     the Start box's "Open its page to start it.": the same mix, which the
+     boards draw in the Ultracode ink's cyan. */
+  --factory-link-ink: color-mix(in srgb, var(--accent) 65%, var(--ink));
   /* A chip's hover border: the strong line pushed toward the ink. */
   --factory-line-hover: color-mix(in srgb, var(--line-2) 85%, var(--ink));
 }
 
-/* The boards draw these four in Normal Dark with exact values that no token
+/* The boards draw these five in Normal Dark with exact values that no token
    holds. Every other dark look, 8-Bit, Custom or a brand's, keeps the mixes
    above, so its own accent and surfaces reach the parts. */
 body[data-skin="normal"][data-theme="dark"] {
   --factory-ink-idle: #5A6A8A;
   --factory-group-fill: #0F1C2C;
   --factory-ultracode-ink: #67E8F9;
+  --factory-link-ink: #67E8F9;
   --factory-line-hover: #3A4A66;
 }
 
@@ -64,6 +70,11 @@ body[data-skin="normal"][data-theme="dark"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Base UI marks a disabled tab with data-disabled and keeps it focusable. */
+.factory-pill[data-disabled] {
+  cursor: default;
+  opacity: 0.5;
+}
 
 /* The pills row: the first pill on the main column's 22px edge, and the
    row's icon buttons at its right end, outside the tablist. */
@@ -87,6 +98,31 @@ body[data-skin="normal"][data-theme="dark"] {
   align-items: center;
   gap: 2px;
   margin-left: auto;
+}
+
+/* The right panel's toggle at the pills row's end, filled while the panel
+   shows: the work item page says so with aria-pressed, and a Library page
+   with aria-expanded. */
+.factory-panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-panel-toggle:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-panel-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* The chip: 22px, bordered, with no fill. Its lead, a 12px icon, a 6px dot
@@ -242,11 +278,21 @@ body[data-skin="normal"][data-theme="dark"] {
   flex: none;
   color: var(--ink-3);
 }
-.factory-group-bar[aria-expanded="false"] .factory-group-bar__caret {
+.factory-group-bar[aria-expanded="false"] .factory-group-bar__caret,
+.factory-group-bar__fold[aria-expanded="false"] .factory-group-bar__caret {
   transform: rotate(-90deg);
 }
+/* A group's icon in the dot's place, such as a project's folder. */
+.factory-group-bar__icon {
+  flex: none;
+  color: var(--ink-3);
+}
 .factory-group-bar__name {
+  min-width: 0;
+  overflow: hidden;
   font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .factory-group-bar__count {
   color: var(--ink-3);
@@ -255,6 +301,52 @@ body[data-skin="normal"][data-theme="dark"] {
 .factory-group-bar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* A linked bar is no button itself: the caret folds, and the name and its
+   arrow open the link. The fold button's 4px of padding widens its target
+   without moving the caret's ink off the 22px edge. */
+.factory-group-bar--linked {
+  cursor: default;
+}
+.factory-group-bar__fold,
+.factory-group-bar__link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-group-bar__fold {
+  margin: -4px;
+  padding: 4px;
+}
+.factory-group-bar__link {
+  flex: 0 1 auto;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+}
+.factory-group-bar__arrow {
+  flex: none;
+  color: var(--factory-ink-idle);
+}
+.factory-group-bar__link:is(:hover, :focus-visible) .factory-group-bar__name {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 3px;
+}
+.factory-group-bar__link:is(:hover, :focus-visible) .factory-group-bar__arrow {
+  color: var(--ink-2);
+}
+.factory-group-bar__fold:focus-visible,
+.factory-group-bar__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* The dense row: no box, the first mark on the 22px edge. The row is 40px
@@ -427,9 +519,17 @@ body[data-theme="dark"] .factory-row + .factory-row {
   white-space: nowrap;
   cursor: pointer;
 }
-.factory-filter-bar__add:hover,
-.factory-filter-bar__clear:hover {
+.factory-filter-bar__add:hover:not(:disabled),
+.factory-filter-bar__clear:hover:not(:disabled) {
   color: var(--ink);
+}
+/* While the filters can't change, the bar's buttons dim and take no press. */
+.factory-filter-bar__add:disabled,
+.factory-filter-bar__clear:disabled,
+.factory-filter-chip__values:disabled,
+.factory-filter-chip__remove:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .factory-filter-bar__add:focus-visible,
 .factory-filter-bar__clear:focus-visible {
@@ -482,7 +582,7 @@ body[data-theme="dark"] .factory-row + .factory-row {
   font-weight: 500;
   cursor: pointer;
 }
-.factory-filter-chip__values:is(:hover, [aria-expanded="true"]) {
+.factory-filter-chip__values:is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: var(--surface-3);
 }
 .factory-filter-chip__values:focus-visible {
@@ -522,7 +622,7 @@ body[data-theme="dark"] .factory-row + .factory-row {
   color: var(--ink-3);
   cursor: pointer;
 }
-.factory-filter-chip__remove:hover {
+.factory-filter-chip__remove:hover:not(:disabled) {
   color: var(--ink);
 }
 .factory-filter-chip__remove:focus-visible {
@@ -670,4 +770,73 @@ body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
   padding: 0 9px;
   color: var(--ink-3);
   font-size: 12px;
+}
+
+/* A right panel's card (PanelCard): a bordered box on the surface, whose
+   head's caret folds it, with a muted count after the title and an action
+   at the head's end. */
+.factory-panel-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.factory-panel-card__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+}
+.factory-panel-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.factory-panel-card__toggle b {
+  font-weight: 600;
+}
+.factory-panel-card__count {
+  margin-left: 2px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.factory-panel-card__caret {
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-panel-card__toggle[aria-expanded="false"] .factory-panel-card__caret {
+  transform: rotate(-90deg);
+}
+.factory-panel-card__toggle:focus-visible,
+.factory-panel-card__action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The head's action, such as "See all", in the link ink. */
+.factory-panel-card__action {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--factory-link-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.factory-panel-card__body {
+  min-width: 0;
 }

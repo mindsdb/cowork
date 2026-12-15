@@ -278,9 +278,7 @@ export function restrictedModelTitle() {
 /* The `modelDisabledReasons` value for a row the org's zero data retention blocks. */
 export const ZDR_RESTRICTED_REASON = 'zdr_restricted';
 
-/* The row tooltip for a ZDR-blocked model. English, for tests; zdrRestrictedModelTitle() is the viewer's language. */
-export const ZDR_RESTRICTED_MODEL_TITLE = 'Zero data retention is on, so only models from ZDR-compliant providers can be used.';
-
+/* The row tooltip for a ZDR-blocked model. */
 export function zdrRestrictedModelTitle() {
   return tr('zdrRestricted.title');
 }
@@ -289,10 +287,7 @@ export function zdrRestrictedModelTitle() {
    up. Credits do not lift it; an administrator raises the budget. */
 export const BUDGET_EXCEEDED_REASON = 'budget_exceeded';
 
-/* The row tooltip for a model a spent budget stops. English, for tests and
-   callers that import it; budgetReachedModelTitle() is the viewer's language. */
-export const BUDGET_REACHED_MODEL_TITLE = "A budget covering this model is used up. An administrator can raise it in Budgets.";
-
+/* The row tooltip for a model a spent budget stops. */
 export function budgetReachedModelTitle() {
   return tr('budgetReached.title');
 }

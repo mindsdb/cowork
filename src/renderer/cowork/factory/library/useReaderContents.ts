@@ -24,6 +24,17 @@ export function activeHeading(headings: HTMLElement[], top: number, bottom: numb
   return next && next.getBoundingClientRect().top < bottom ? next : headings[first - 1];
 }
 
+/** Scrolls a contents rail the least distance that shows its entry marked `aria-current="location"`, if it has one. */
+export function revealCurrent(panel: HTMLElement) {
+  const button = panel.querySelector<HTMLElement>('[aria-current="location"]');
+  if (!button) return;
+  const top = panel.getBoundingClientRect().top + panel.clientTop;
+  const bottom = top + panel.clientHeight;
+  const entry = button.getBoundingClientRect();
+  if (entry.top < top) panel.scrollTop += entry.top - top;
+  else if (entry.bottom > bottom) panel.scrollTop += Math.min(entry.top - top, entry.bottom - bottom);
+}
+
 function alignHeading(pane: HTMLElement, heading: HTMLElement) {
   pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop;
 }
@@ -74,10 +85,15 @@ export function useReaderContents(
     function measure() {
       if (!pane || !body) return;
       const last = headings.at(-1);
-      // Leave just enough space below the final section for a link to align it at the top.
-      if (tailRef.current) {
-        const remaining = last ? body.getBoundingClientRect().bottom - last.getBoundingClientRect().top : 0;
-        tailRef.current.style.height = (last ? Math.max(0, pane.clientHeight - remaining) : 0) + 'px';
+      // Leave just enough space below the final section for a link to align it at the top. The
+      // section runs to the tail, past the body's end: the column's bottom padding and any thread
+      // beside the text sit between them. A pane laid out at no height, as while the Activity view
+      // or a diff hides the reader, has nothing to measure: a tail measured there would collapse
+      // and clamp the reader's scroll, so the tail keeps its height until the pane shows again.
+      const tail = tailRef.current;
+      if (tail && pane.clientHeight > 0) {
+        const remaining = last ? tail.getBoundingClientRect().top - last.getBoundingClientRect().top : 0;
+        tail.style.height = (last ? Math.max(0, pane.clientHeight - remaining) : 0) + 'px';
       }
       // Resizing the pane can rewrap the text above a heading that was just opened.
       const pin = pinned.current;
@@ -127,13 +143,7 @@ export function useReaderContents(
 
   useLayoutEffect(() => {
     const panel = contentsRef.current;
-    const button = panel?.querySelector<HTMLElement>('[aria-current="location"]');
-    if (!current || !panel || !button) return;
-    const top = panel.getBoundingClientRect().top + panel.clientTop;
-    const bottom = top + panel.clientHeight;
-    const entry = button.getBoundingClientRect();
-    if (entry.top < top) panel.scrollTop += entry.top - top;
-    else if (entry.bottom > bottom) panel.scrollTop += Math.min(entry.top - top, entry.bottom - bottom);
+    if (current && panel) revealCurrent(panel);
   }, [current, active]);
 
   const hasHeading = (id: string) => current?.headings.some(heading => heading.id === id);
