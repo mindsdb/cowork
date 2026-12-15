@@ -50,6 +50,9 @@ describe('newLineText', () => {
     [{ code: 'trust_pending', params: { agent: 'build' } }, 'Answer the trust prompt in Build’s terminal'],
     [{ code: 'trust_pending', params: {} }, 'Answer the trust prompt in its terminal'],
     [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/ENG-123-login-flake', repo: 'mindsdb/cowork' } },
+      'Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build' } }, 'Build asks to reach other people'],
     [{ code: 'report.findings', params: { agent: 'debug', summary: 'The retry loop never backs off' } }, 'New finding: The retry loop never backs off'],
     [{ code: 'report.plan', params: { agent: 'build', summary: '  ' } }, 'New plan'],
     [{ code: 'pr.merged', params: { number: 812 } }, 'PR #812 merged'],
@@ -75,6 +78,16 @@ describe('newLineText', () => {
       const checks = new Intl.ListFormat('ja', { type: 'unit', style: 'short' }).format(['unit', 'lint']);
       expect(checks).not.toBe('unit, lint');
       expect(newLineText(inbox, { code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint'] } })).toContain(checks);
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it("words a draft PR ask in the window's language", async () => {
+    await changeLocale('de');
+    try {
+      expect(newLineText(inbox, { code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } }))
+        .toBe('Umsetzung möchte jdoe/login pushen und auf mindsdb/cowork einen PR-Entwurf öffnen');
     } finally {
       await changeLocale('en');
     }

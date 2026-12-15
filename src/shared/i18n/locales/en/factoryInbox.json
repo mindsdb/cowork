@@ -512,6 +512,7 @@
         "question": "{agent} asks you a question",
         "permission": "{agent} asks for your permission",
         "reachesPeople": "{agent} asks before it reaches people",
+        "draftPr": "{agent} asks to push {head} and open a draft PR on {repo}",
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
@@ -562,7 +563,8 @@
       "next_agent_final": "{agent} is done",
       "next_agent_ended": "{agent} ended without a hand-off",
       "sign_off": "{agent} asks for your sign-off",
-      "reaches_people": "{agent} asks to {target}"
+      "reaches_people": "{agent} asks to {target}",
+      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",

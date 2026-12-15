@@ -512,6 +512,7 @@
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
@@ -562,7 +563,8 @@
       "next_agent_final": "{agent} 已完成",
       "next_agent_ended": "{agent} 已结束，未进行交接",
       "sign_off": "{agent} 请求你的批准",
-      "reaches_people": "{agent} 请求：{target}"
+      "reaches_people": "{agent} 请求：{target}",
+      "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR"
     },
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
     "waiting": "{agent} 正在等你",

@@ -22,7 +22,9 @@ import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
-import { isHookPlan, parseAskAgentFolder, parseAskPermission, parseAskProposal, type FactoryAsk } from '../renderer/cowork/factory/asks/types';
+import {
+  isHookPlan, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk,
+} from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
@@ -254,6 +256,7 @@ import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
+  DRAFT_PR_AGENTS, publishedBody, readDraftPr, type DraftPr,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -268,7 +271,7 @@ import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
-import { agent, ask, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/sessionEvents';
@@ -506,7 +509,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it("pins the reasons the sidecar withdraws an engine ask with as cowork/factory/contract.py's EngineWithdrawal names them", () => {
     expect(ENGINE_WITHDRAWALS).toEqual([
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
-      'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed',
+      'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
     ]);
   });
 
@@ -536,9 +539,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
      list fails typecheck when its interface gains or loses a field, and the
      sidecar's model fields must match it, so a field only one side has fails. */
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
-    const params = { agent: 'build', other_agent: 'review', target: 'npm test', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2 } satisfies InboxNewLineParams;
+    const params = {
+      agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
+    } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
-      agent: true, other_agent: true, target: true, summary: true, number: true, checks: true, part: true, count: true,
+      agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -620,6 +625,90 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     for (const folder of folders) expect(parseAskAgentFolder(folder)).toEqual(folder);
     expect(() => parseAskPermission({ engine_mode: 'unknown_mode', skips_asks: false })).toThrow(MalformedBody);
   }, 30_000);
+
+  /* A draft PR ask's push and PR, and the answers its card sends. The
+     sidecar's own ask (draft_prs.py's _ask, run through the broker's
+     prepare_opening) carries the mcp_tool grant the Claude Code hook's ask
+     carries, and its DraftPr dumps into the snapshot's ask, which leaves the
+     key off every other ask. The Depends-On lines come from the sidecar's
+     _published_body_tail, and the PR the allow opens gets the body followed
+     by them (_push_and_open). Desktop main's OS banner reads the same
+     DraftPr from the opening event's bounded preview, even when the body is
+     cut there. validate_answer takes Allow once or Deny alone on a draft PR
+     ask: no rule, no note and no send_back. */
+  it.skipIf(!sidecar)("matches the paired sidecar's draft PR, its question, its preview and the answers it takes", () => {
+    const sent: DraftPrAnswer[] = [{ decision: 'allow_once' }, { decision: 'deny' }];
+    const refused = [{ decision: 'allow_once', rule: null }, { decision: 'send_back' }, { decision: 'deny', note: 'Not yet' }, { decision: 'allow_rule' }];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from datetime import UTC, datetime',
+      'from typing import get_args',
+      'from cowork.capability_tokens import SessionScope',
+      'from cowork.factory.ask_answers import AskError, prepare_opening, validate_answer',
+      'from cowork.factory.ask_records import Ask, AskOpenedData, DraftPr, DraftPrAgent, ask_row',
+      'from cowork.factory.draft_prs import DRAFT_PR_AGENTS, DRAFT_PR_HOOK_TOOL, _ask, _published_body_tail, ask_summary',
+      'from cowork.factory.event_stream import bounded_data',
+      'from cowork.factory.events import AskOpened',
+      'depends_on = ["https://github.com/mindsdb/cowork-server/pull/12"]',
+      'body = "Waits for the cookie.\\n\\nPassed 50 runs.\\n"',
+      'drafts = [',
+      '    DraftPr(repo="mindsdb/cowork", head="jdoe/ENG-123-login-flake", base="staging", title="Fix the flaky login test", body=body,',
+      '            merge_after=["mindsdb/cowork-server#12"], agent="build", published_body_tail=_published_body_tail(body=body, depends_on=depends_on)),',
+      '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug"),',
+      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="",',
+      '            merge_after=["mindsdb/cowork-server#12"], agent="review", published_body_tail=_published_body_tail(body="", depends_on=depends_on)),',
+      ']',
+      'scope = SessionScope(db_uri="sqlite://", user_id="u1", project_id="p1", work_item_id="w1", harness="codex_engine", flow_agent="build",',
+      '                     launch_mode=None)',
+      'def opening(draft):',
+      '    ask = prepare_opening(ask=_ask(ask_id="draft", session_id="s1", scope=scope, draft=draft, expires_at=None), tool_name=DRAFT_PR_HOOK_TOOL)',
+      '    event = AskOpened(user_id="u1", project_id="p1", session_id="s1", harness="codex_engine", work_item_id="w1", source="mcp",',
+      '                      source_event_id=None, at=datetime.now(UTC),',
+      '                      data=AskOpenedData(**ask.model_dump(), tool_name=DRAFT_PR_HOOK_TOOL, tool_use_id=None))',
+      '    return ask, bounded_data(event=event)["draft_pr"]',
+      'ask, preview = opening(drafts[0])',
+      '_, long_preview = opening(drafts[0].model_copy(update={"body": "x" * 60_000}))',
+      'other = Ask(ask_id="people", kind="reaches_people", session_id="s1", summary="Post to the team channel?", answerable_in=["inbox", "tab"])',
+      /* The broker validates an answer against the stored row. Only a
+         refusal reads as one, so a drift in the call itself fails the test. */
+      'row = ask_row(ask=ask, user_id="u1", project_id="p1", source="mcp")',
+      'def takes(body):',
+      '    try:',
+      '        validate_answer(row=row, body=body)',
+      '        return True',
+      '    except AskError:',
+      '        return False',
+      'bodies = json.loads(sys.argv[1])',
+      'print(json.dumps({"drafts": [draft.model_dump(mode="json") for draft in drafts], "summaries": [ask_summary(draft=draft) for draft in drafts],',
+      '                  "published": [draft.body + draft.published_body_tail for draft in drafts],',
+      '                  "agents": sorted(DRAFT_PR_AGENTS), "literal": sorted(get_args(DraftPrAgent)), "ask": ask.model_dump(mode="json"),',
+      '                  "preview": preview, "long_preview": long_preview, "other": other.model_dump(mode="json"),',
+      '                  "takes": [takes(body) for body in bodies]}))',
+    ].join('\n'), JSON.stringify([...sent, ...refused])], { encoding: 'utf8', timeout: 25_000 });
+    const result = JSON.parse(output) as {
+      drafts: unknown[]; summaries: string[]; published: string[]; agents: string[]; literal: string[]; ask: Record<string, unknown>;
+      preview: unknown; long_preview: unknown; other: Record<string, unknown>; takes: boolean[];
+    };
+    const question = english.asks.draftPr.question;
+    result.drafts.forEach((dump, index) => {
+      const draft = parseDraftPr(dump);
+      expect(draft).toEqual(dump);
+      expect(publishedBody(draft!)).toBe(result.published[index]);
+      expect(question.replace('{head}', draft!.head).replace('{repo}', draft!.repo).replace('{base}', draft!.base)).toBe(result.summaries[index]);
+    });
+    /* The sidecar leaves the tail off a draft PR it adds no Depends-On lines to. */
+    expect(result.drafts[1]).not.toHaveProperty('published_body_tail');
+    expect(result.ask.grant).toEqual(DRAFT_PR_GRANT);
+    expect(result.ask.answerable_in).toEqual(['inbox', 'tab']);
+    expect(parseDraftPr(result.ask.draft_pr)).toEqual(result.drafts[0]);
+    expect(readDraftPr(result.preview)).toEqual(result.drafts[0]);
+    expect(readDraftPr(result.long_preview)).toMatchObject({ repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', agent: 'build' });
+    expect(result.other).not.toHaveProperty('draft_pr');
+    expect(parseDraftPr(result.other.draft_pr)).toBeNull();
+    expect(result.agents).toEqual([...DRAFT_PR_AGENTS].sort());
+    expect(result.literal).toEqual([...DRAFT_PR_AGENTS].sort());
+    expect(result.takes).toEqual([...sent.map(() => true), ...refused.map(() => false)]);
+  }, 30_000);
 });
 
 /* The Claude Code launch's routes and values, which cowork-server's
@@ -650,6 +739,10 @@ describe('isOneOf', () => {
     for (const value of [null, undefined, 3, ['high'], { level: 'high' }]) expect(isOneOf(CLAUDE_EFFORT_LEVELS, value)).toBe(false);
   });
 });
+
+/* A draft PR ask's push and PR on both close checks, with the Depends-On
+   line the sidecar adds after its body. */
+const CHECKED_DRAFT_PR = { ...DRAFT_PR, published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12' } satisfies DraftPr;
 
 describe('the factory launch contract with the sidecar', () => {
   it('pins the launch routes', () => {
@@ -2005,14 +2098,19 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([...ANSWER_REFUSALS]);
   }, 30_000);
 
+  /* The reason a pr_create_draft call writes on the older hook ask its retry
+     supersedes is one the card labels, so the answer history reports it. */
   it.skipIf(!sidecar)('matches the paired sidecar’s engine withdrawals', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from typing import get_args',
       'from cowork.factory.contract import EngineWithdrawal',
-      'print(json.dumps(get_args(EngineWithdrawal)))',
+      'from cowork.factory.draft_prs import _SUPERSEDED',
+      'print(json.dumps({"withdrawals": get_args(EngineWithdrawal), "superseded": _SUPERSEDED}))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([...ENGINE_WITHDRAWALS]);
+    const sidecarWithdrawals = JSON.parse(output) as { withdrawals: string[]; superseded: string };
+    expect(sidecarWithdrawals.withdrawals).toEqual([...ENGINE_WITHDRAWALS]);
+    expect(ENGINE_WITHDRAWALS).toContain(sidecarWithdrawals.superseded);
   }, 30_000);
 
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
@@ -2299,7 +2397,9 @@ describe('the factory launch contract with the sidecar', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
       kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
-      open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' }],
+      open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' },
+        { work_item_id, ask_id: 'draft', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
+          draft_pr: CHECKED_DRAFT_PR }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
@@ -3057,7 +3157,7 @@ const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'workin
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
 ] as const satisfies readonly (keyof CloseCheck)[];
-const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary'] as const satisfies readonly (keyof CloseCheckAsk)[];
+const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
@@ -3106,6 +3206,25 @@ describe('the Agents list contract with the sidecar', () => {
     for (const [model, names] of Object.entries(windowFields)) {
       expect([...fields[model]].sort(), model).toEqual([...names].sort());
     }
+  }, 30_000);
+
+  /* End agent's confirm asks a draft PR ask's question from its draft_pr,
+     which the sidecar leaves off every other ask. */
+  it.skipIf(!sidecar)("keeps a draft PR ask's push and PR on the paired sidecar's close check", () => {
+    const check = {
+      session_id: 's1', name: 'build-12', running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
+      open_asks: [
+        { ask_id: 'draft', kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
+          draft_pr: CHECKED_DRAFT_PR },
+        { ask_id: 'a1', kind: 'permission', summary: 'Run npm test?' },
+      ],
+    } satisfies CloseCheck;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import sys',
+      'from cowork.factory.session_end import CloseCheck',
+      'print(CloseCheck.model_validate_json(sys.stdin.read()).model_dump_json())',
+    ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(check);
   }, 30_000);
 
   /* A value the window doesn't know reads as no line, no group or no

@@ -3,7 +3,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import type { RuleItem } from '../asks/types';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, isOpenSlotChange, isOpenStandardChange, parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
@@ -393,11 +393,15 @@ describe('New and reminded entries', () => {
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
         unread_params: { agent: 'build', target: 'npm test', number: null, mood: 'calm' } },
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: 'robot.waved', unread_params: { agent: 'mascot' } },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
         unread_params: { agent: 'build', target: 'npm test' } },
       { entry_key: workItemUuid(2), last_read_seq: 0, marked_seq: 8, unread_reason: null, unread_params: {} },
+      { entry_key: workItemUuid(3), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.draft_pr',
+        unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -824,19 +828,22 @@ describe("the asks an agent's page shows above its Terminal", () => {
     own('page-question', { kind: 'question', page_id: 'pg_1' }),
     own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
     own('people', { kind: 'reaches_people' }),
+    own('draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR }),
+    own('answered-draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR, state: 'answered', decision: 'deny' }),
     own('other-agent', { session_id: 'b2' }),
+    own('other-agent-draft-pr', { session_id: 'b2', kind: 'reaches_people', draft_pr: DRAFT_PR }),
   ];
 
-  it('puts its terminal prompts first, then its hand-offs and its own questions', () => {
+  it('puts its terminal prompts first, then its hand-offs, its own questions and its open draft PR asks', () => {
     const { prompts, cards } = agentPageAsks(asks, scope);
     expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
-    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr']);
   });
 
   it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
     const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
-    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr']);
   });
 
   it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {

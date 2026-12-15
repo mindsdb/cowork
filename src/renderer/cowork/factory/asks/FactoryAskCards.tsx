@@ -11,7 +11,7 @@ import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isPageQuestion, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isDraftPrAsk, isPageQuestion, type FactoryAsk } from './types';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
@@ -233,10 +233,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* An open ask is a row, and so is a kept Start until its agent starts or
      its failure clears, and a saved go that waits for its Start or Retry.
      A go whose agent started, claimed or used, is done unless its setup then
-     failed, so it leaves with any other closed ask for the page's History. */
-  const isRow = (ask: FactoryAsk) => ask.state === 'open' || pending.has(askProjectionKey(ask))
+     failed, so it leaves with any other closed ask for the page's History.
+     An open draft PR ask is a card above the rows, the clicked one first:
+     the card shows in full the push and the PR that Allow once may open
+     (DraftPrLines), which a row can't hold, and the agent's call waits on
+     it. */
+  const isRow = (ask: FactoryAsk) => !isDraftPrAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
-      && (Boolean(held) || (record.state === 'approved' && !record.session_id))));
+      && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
     return openingOrder(b, a);
@@ -252,12 +256,17 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      remounting. */
   const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
+  const cards = sorted.filter(ask => isDraftPrAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */
   const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
-  return <>
+  /* One wrapper whether or not a card shows, so the rows keep their parent,
+     and with it their typed text and open Details, as a card comes or goes.
+     It hides once AskRows draws nothing and no card shows. */
+  return <div className="flex flex-col gap-2 empty:hidden">
+    {cards}
     <AskRows count={listed.length}>{listed}</AskRows>
-    {untyped.length > 0 && <div className={'flex flex-col gap-2' + (listed.length > 0 ? ' mt-2' : '')}>{untyped}</div>}
-  </>;
+    {untyped}
+  </div>;
 }

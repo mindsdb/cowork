@@ -638,7 +638,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar writes for an engine ask, in its own words', reason => {
+  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar’s EngineWithdrawal holds, in its own words', reason => {
     render(cards([{ ...engine, state: 'withdrawn', withdrawal_reason: reason }]));
     const status = screen.getByRole('article').querySelector('.factory-ask__line')?.textContent?.split(' · ').at(-1);
     expect(status).not.toBe(english.asks.states.withdrawn);
