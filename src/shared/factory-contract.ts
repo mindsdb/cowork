@@ -2510,8 +2510,9 @@ export type SendRecordWriteState = (typeof SEND_RECORD_WRITE_STATES)[number];
 /* Where a send record stands: the states desktop main writes, and the ones
    the sidecar moves a `written` record to after its typing. `read`: a prompt
    of the writer's held the text. `answered`: its reading turn answered,
-   with Chat's reply, or for the coordinator's panel with a message to the
-   user or a work item change card. `needs_attention` stalled, with a reason
+   with the turn's reply, which Chat and the coordinator's panel both show,
+   or for the panel also with a message to the user or a work item change
+   card. `needs_attention` stalled, with a reason
    in SEND_RECORD_ATTENTION_REASONS. `finished_unanswered`: the reading turn
    ended with a Stop and no answer. A record keeps its text from `queued`
    until it is `answered` or `resolved` (SEND_RECORD_TEXT_STATES), so Retry
