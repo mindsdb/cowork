@@ -7,6 +7,7 @@ import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -134,4 +135,9 @@ function Fixture() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Fixture /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={MODELS} modelMeta={MODEL_META}
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+    <Fixture />
+  </FactoryProjectSettingsProvider>
+</StrictMode>);

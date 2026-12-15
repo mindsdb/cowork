@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -709,10 +709,12 @@ export interface GoCheckPick {
      tab never reads it. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
+  readonly plugin_skills_next?: number | null;
   /* Whether the user's last managed_settings_resolved shows
      disableSideloadFlags, so the launch leaves out --plugin-dir and
      --mcp-config. */
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
   /* Mirrored as GoCheckAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders, each an absolute
      path the sidecar resolved and checked again for this go, in the user's
@@ -752,6 +754,8 @@ export interface HostedTabSpawned {
   /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
   readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
+  /** Desktop main sends this as PROJECT_SKILLS_OFF_HEADER on its spawn receipt. */
+  readonly project_skills_off?: true;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
@@ -778,6 +782,7 @@ export const COWORK_TOOLS = ['flags', 'local_entry', 'none'] as const;
 export type CoworkTools = (typeof COWORK_TOOLS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
+export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
@@ -840,6 +845,7 @@ export const SIDELOAD_PATH = '/api/v1/factory/sideload';
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface SideloadAnswer {
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
   readonly project_folder: boolean;
 }
 
@@ -890,13 +896,15 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    One row of HOSTED_TABS_RESTORABLE_PATH's answer. */
 export interface RestorableTab {
+  readonly cwd?: string | null;
+  readonly worktree?: string | null;
   readonly session_id: string;
   /* The session's newest launch, sent as LAUNCH_SEQ_HEADER with the relaunch. */
   readonly launch_seq: number;
@@ -973,6 +981,7 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
+  readonly plugin_skills_next?: number | null;
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
      name: the new process gets them in its environment, as the go's did. */
@@ -980,6 +989,7 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. The launcher reads it for
      a Claude Code agent only. */
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
 }
 
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's
@@ -1320,6 +1330,7 @@ export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
    ERROR_FOLDER_HEADER's, with quote(value, safe=""), so a source name
    outside Latin-1 survives. */
 export const ERROR_SKILL_HEADER = 'X-MindsHub-Error-Skill';
+export const ERROR_SKILL_CHAIN_HEADER = 'X-MindsHub-Error-Skill-Chain';
 export const ERROR_SKILL_LAYER_HEADER = 'X-MindsHub-Error-Skill-Layer';
 export const ERROR_SKILL_SOURCE_HEADER = 'X-MindsHub-Error-Skill-Source';
 
@@ -1358,6 +1369,40 @@ export const FACTORY_SKILL_LAYERS_PATH = '/api/v1/factory/skill-layers';
    src/renderer/cowork/factory/api-markers and in cowork-server's
    cowork/factory/api_markers. */
 export const SKILL_LAYERS_MARKER = 'skill-layers';
+export const SKILL_DEPENDENCIES_MARKER = 'skill-dependencies';
+export const FACTORY_SKILL_DEPENDENCIES_PATH = '/api/v1/factory/skill-dependencies';
+export const FACTORY_SESSION_SKILLS_PATH = '/api/v1/factory/sessions/{session_id}/skills';
+export const FACTORY_SESSION_SKILL_FILES_PATH = '/api/v1/factory/sessions/{session_id}/skill-files';
+
+export interface FactoryPinnedSkill {
+  readonly name: string;
+  readonly layer: SkillLayer;
+  readonly source_name: string;
+  readonly version: string;
+  readonly replaced: readonly SkillLayer[];
+}
+
+export interface FactorySessionSkills {
+  readonly skills: readonly FactoryPinnedSkill[];
+}
+
+export interface FactorySkillPreview {
+  readonly roots: readonly string[];
+  readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
+    readonly version: string | null;
+    readonly requires: readonly string[];
+  })[];
+  readonly warnings: readonly {
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget';
+    readonly name: string;
+    readonly parent: string | null;
+  }[];
+  readonly refusal: {
+    readonly code: 'skill_missing' | 'skill_cycle';
+    readonly name: string;
+    readonly chain: readonly string[];
+  } | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/skill_layer_contract.py. GET
    answers SkillSourceUpdate: what a team Git skill source's fetched revision
@@ -2973,11 +3018,11 @@ export const STANDARD_SOURCES = ['imported', 'edited', 'outside'] as const;
 export type StandardSource = typeof STANDARD_SOURCES[number];
 /* The longest file name a save records as its source. */
 export const STANDARD_SOURCE_MAX_CHARS = 255;
-/* Mirrored as GUIDANCE_MAX_BYTES in cowork-server's
+/* Mirrored as STANDARD_MAX_BYTES in cowork-server's
    cowork/factory/contract.py. The most UTF-8 bytes one standard holds: the
    sidecar refuses a longer save whole, with a 413 whose detail is a
    StandardTooLargeDetail. */
-export const STANDARD_MAX_BYTES = 48_000;
+export const STANDARD_MAX_BYTES = 96_000;
 /* The 409 `detail` of a save whose standards folder in Cowork's home is a
    link or not a folder. The save changed nothing. */
 export const STANDARDS_FOLDER_UNUSABLE = 'standards_folder_unusable';

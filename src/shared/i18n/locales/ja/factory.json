@@ -923,6 +923,10 @@
     "showError": "エラーを表示",
     "hideError": "エラーを隠す",
     "checks": {
+      "factory_plugin_disabled": "プロジェクトのスキルは無効です。{agent} は Claude Code のスキルのみで起動します。",
+      "codexSkillsNeedRepository": "このプロジェクトにリポジトリを追加してください",
+      "codexSkillsNeedRepositoryBody": "{agent} の Codex スキルにはリポジトリが必要です。",
+      "codexSkillsNoRepository": "このプロジェクトにはリポジトリがないため、{agent} はプロジェクトのスキルなしで起動します。",
       "cli_missing": "このコンピューターにClaude Codeがインストールされていません",
       "cliMissingBody": "Claude Codeをインストールしてから再試行してください。CoworkがシェルのPATHでClaude Codeを見つけるまで開始できません。",
       "codex_missing": "このコンピューターにCodex CLIがインストールされていません",

@@ -10,6 +10,7 @@ import type { PluginSkill } from '../../shared/factory-contract';
 
 const diagnostic = vi.hoisted(() => vi.fn());
 vi.mock('../../shared/diagnostics', () => ({ diagnostic }));
+vi.mock('./login-shell-env', () => ({ factoryAgentEnv: async () => ({ env }) }));
 
 import {
   coworkToolsFor, createSideloadDelivery, readLocalEntry, runClaude as runClaudeCommand, skillFolderPrefix, trackedSkillFolders, type SideloadDeps,
@@ -155,6 +156,78 @@ describe('readLocalEntry', () => {
     expect(await read({ type: 'stdio', command: '/opt/their/cowork-mcp', args: [] })).toBe('foreign');
     writeFileSync(configFile, '{not json');
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBeNull();
+  });
+});
+
+describe('Codex worktree skills', () => {
+  it('restores the launched copy, keeps git clean, and drops only owned folders on End', async () => {
+    const source = delivery();
+    const worktree = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [...LAYERED_SKILL.files, SKILL_SCRIPT] };
+    const input = { ...request(SESSION_A, worktree), skills: [skill] };
+    const exclude = join(repo, '.git', 'info', 'exclude');
+    const excludeBefore = existsSync(exclude) ? readFileSync(exclude, 'utf8') : null;
+    const name = `cowork-${SESSION_A}-${skill.name}`;
+    const own = join(worktree, '.agents', 'skills', name);
+    const local = join(worktree, '.agents', 'skills', 'local');
+    mkdirSync(local, { recursive: true });
+    writeFileSync(join(local, 'SKILL.md'), '# Local');
+    git(worktree, 'add', '.agents/skills/local/SKILL.md');
+    git(worktree, 'commit', '-qm', 'user skill');
+    const operator = join(env.HOME, '.agents', 'skills', 'operator');
+    mkdirSync(operator, { recursive: true });
+    writeFileSync(join(operator, 'SKILL.md'), '# Operator');
+    expect(await source.codexSkills(input)).toBe(true);
+    expect(readFileSync(join(own, '.gitignore'), 'utf8')).toBe('*\n');
+    for (const file of skill.files) expect(readFileSync(join(own, file.path), 'utf8')).toBe(file.text);
+    expect(lstatSync(join(own, SKILL_SCRIPT.path)).mode & 0o100).toBe(0o100);
+    expect(readFileSync(join(own, 'SKILL.md'), 'utf8')).toBe(skill.markdown);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    writeFileSync(join(own, 'SKILL.md'), 'agent edit');
+    await source.codexSkills(input);
+    expect(readFileSync(join(own, 'SKILL.md'), 'utf8')).toBe(skill.markdown);
+    await source.end(SESSION_A);
+    expect(existsSync(own)).toBe(false);
+    expect(readFileSync(join(local, 'SKILL.md'), 'utf8')).toBe('# Local');
+    expect(readdirSync(join(env.HOME, '.agents', 'skills'))).toEqual(['operator']);
+    expect(readFileSync(join(operator, 'SKILL.md'), 'utf8')).toBe('# Operator');
+    expect(existsSync(join(env.HOME, '.codex', 'skills'))).toBe(false);
+    expect(existsSync(exclude) ? readFileSync(exclude, 'utf8') : null).toBe(excludeBefore);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    expect(runClaude).not.toHaveBeenCalled();
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+  });
+
+  it('removes only the stopped tab’s folders with just the recorded worktree after restart', async () => {
+    const worktree = join(root, 'wt1');
+    await delivery().codexSkills(request(SESSION_A, worktree));
+    const restored = delivery();
+    await restored.end(SESSION_B, worktree);
+    const rootSkills = join(worktree, '.agents', 'skills');
+    expect(readdirSync(rootSkills)).toEqual(SKILLS.map(skill => `cowork-${SESSION_A}-${skill.name}`));
+    await restored.end(SESSION_A, worktree);
+    expect(existsSync(rootSkills)).toBe(false);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+  });
+
+  it('leaves a main checkout and a plain folder untouched', async () => {
+    const source = delivery();
+    for (const path of [repo, root]) {
+      expect(await source.codexSkills(request(SESSION_A, path))).toBe(false);
+      expect(existsSync(join(path, '.agents'))).toBe(false);
+    }
+  });
+
+  it('puts a previously held branch’s original skills back on reclaim', async () => {
+    const source = delivery();
+    const worktree = join(root, 'wt1');
+    await source.codexSkills(request(SESSION_A, worktree));
+    await source.codexSkills(request(SESSION_B, worktree));
+    const listing = () => readdirSync(join(worktree, '.agents/skills'));
+    expect(listing().every(name => name.startsWith(`cowork-${SESSION_B}-`))).toBe(true);
+    await source.reclaim(SESSION_A);
+    await source.end(SESSION_B);
+    expect(listing()).toEqual(SKILLS.map(skill => `cowork-${SESSION_A}-${skill.name}`));
   });
 });
 

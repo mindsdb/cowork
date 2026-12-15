@@ -306,7 +306,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     rewriteFolder: async () => ({ ok: true }),
     removeFolder: async () => {},
     /* The lock is off in every cell here, so a Claude Code launch passes both flags and never delivers. */
-    sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
+    sideload: { codexSkills: async () => true, deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     restoreWorktrees: async () => { throw new Error('every folder is in place'); },
     folderExists: async () => true,
     /* The head's; e60f7004e's launcher has no such dependency and never calls it. */

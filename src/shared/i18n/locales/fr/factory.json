@@ -859,6 +859,10 @@
     "showError": "Afficher l’erreur",
     "hideError": "Masquer l’erreur",
     "checks": {
+      "factory_plugin_disabled": "Les compétences du projet sont désactivées. {agent} démarre uniquement avec celles de Claude Code.",
+      "codexSkillsNeedRepository": "Ajoutez un dépôt à ce projet",
+      "codexSkillsNeedRepositoryBody": "{agent} a besoin d’un dépôt pour ses compétences Codex.",
+      "codexSkillsNoRepository": "{agent} démarre sans les compétences du projet car celui-ci n’a pas de dépôt.",
       "cli_missing": "Claude Code n’est pas installé sur cet ordinateur",
       "cliMissingBody": "Installez Claude Code, puis réessayez. Démarrer reste désactivé tant que Cowork ne le trouve pas dans le PATH de votre shell.",
       "codex_missing": "La CLI Codex n’est pas installée sur cet ordinateur",

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import type { FlowAgent, HostedHarness } from '../../../../shared/factory-contract';
+import type { HostedHarness } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
@@ -43,7 +43,7 @@ function storeKey(harness: HostedHarness, checkouts: readonly CodexCheckout[]): 
 }
 
 function contextKey(context: LaunchCheckContext): string {
-  return JSON.stringify([context.projectId, context.flowAgent]);
+  return JSON.stringify(context);
 }
 
 function isProjectCheck(check: LaunchCheck): boolean {
@@ -190,14 +190,11 @@ export function useHostedPreflight(
   enabled: boolean, harness: HostedHarness = 'claude_code', checkouts: readonly CodexCheckout[] = NO_CHECKOUTS, context?: LaunchCheckContext,
 ) {
   const sharedKey = storeKey(harness, checkouts);
-  const projectId = harness === 'claude_code' ? context?.projectId ?? null : null;
-  const flowAgent: FlowAgent | null = harness === 'claude_code' ? context?.flowAgent ?? null : null;
-  /* Keyed on the checkouts' contents, so a render with an equal new list
-     keeps its read and reads nothing again. */
+  const key = context && (harness === 'claude_code' || context.skillDependencies) ? contextKey(context) : null;
   const subscribeTo = useCallback((notify: () => void) => {
     const [keyedHarness, keyedCheckouts] = JSON.parse(sharedKey) as [HostedHarness, CodexCheckout[]];
-    return subscribe(keyedHarness, keyedCheckouts, projectId === null || flowAgent === null ? undefined : { projectId, flowAgent }, notify);
-  }, [sharedKey, projectId, flowAgent]);
-  const key = projectId === null || flowAgent === null ? null : contextKey({ projectId, flowAgent });
+    const keyedContext = key === null ? undefined : JSON.parse(key) as LaunchCheckContext;
+    return subscribe(keyedHarness, keyedCheckouts, keyedContext, notify);
+  }, [sharedKey, key]);
   return useSyncExternalStore(enabled ? subscribeTo : inactive, () => enabled ? snapshot(sharedKey, key) : null);
 }
