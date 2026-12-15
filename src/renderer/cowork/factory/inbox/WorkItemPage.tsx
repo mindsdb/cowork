@@ -12,23 +12,27 @@
  * Under those rows the page is two halves of 50% each, with no maximum, and
  * each scrolls on its own. The views change the left half only: Overview
  * shows the Description card, with a label over each block an agent added
- * and an Edit or Done link on its head, whose editor fills the half;
- * Activity shows the timeline, with the work item's past events and comments,
- * a to-do's included (useWorkItemHistory); History lists the work item's
- * closed asks and your answers, from every agent, newest first, as the agent
- * page's History tab does. Overview stays mounted on the other views, so an
- * edit in the Description survives the switch.
+ * and an Edit or Done link on its head, whose editor fills the half, or a
+ * muted line when the work item has no Description; Activity shows the
+ * timeline, with the work item's past events and comments, a to-do's
+ * included (useWorkItemHistory); History lists the work item's closed asks
+ * and your answers, from every agent, newest first, as the agent page's
+ * History tab does. Overview stays mounted on the other views, so an edit
+ * in the Description survives the switch.
  *
  * The right half shows, on every view, what waits on you (the account line,
  * the sign-off's line, the open asks, then the Start card or a Draft's "No
  * agent yet." frame from WorkItemControls), then the agents under a group bar
  * per state, then the Findings card and the cards Properties, Steps, Time and
- * cost and, on Overview, Activity, in columns of at least 360px, then
- * Details, folded, with the fields the cards don't show. The toggle hides
- * those four cards alone. P and D open Priority and Due, showing the cards
- * and the Properties card first when either is hidden. A page under 900px
- * wide is one column: what waits on you, the left half, the agents, the
- * cards, then Details (work-item-page.css).
+ * cost and Activity, in columns of at least 360px, then Details, folded,
+ * with the fields the cards don't show. The Activity view drops the Activity
+ * card, and the toggle hides those four cards alone. P and D open Priority
+ * and Due, showing the cards and the Properties card first when either is
+ * hidden. A page under 900px wide is one column: what waits on you, the
+ * left half, the agents, the cards, then Details (work-item-page.css). The
+ * page holds its parts in that order, so focus and a screen reader meet them
+ * as the narrow page draws them; the wide page places what waits on you at
+ * the top of the right half.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
@@ -52,7 +56,7 @@ import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
-import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
+import { WorkItemDescription, type DescriptionFrame, type OpenLibraryTab } from '../library/LibraryPage';
 import { PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
@@ -61,8 +65,8 @@ import {
 import { duration, remindedWhen, retainedLabel } from './inboxLabels';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import type { InboxLoad } from './useFactoryInbox';
-import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
-import { WorkItemFindings } from './WorkItemFindings';
+import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
+import { WorkItemFindings, type OpenFinding } from './WorkItemFindings';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
 import {
   AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, WorkItemMoreMenu, startSubject, useWorkItemControlCalls,
@@ -232,6 +236,22 @@ function LabeledDescription({ changes, agents, ...props }: Parameters<typeof Wor
   return <WorkItemDescription {...props} blockLabels={blockLabels} />;
 }
 
+/* The Description's card. The page holds its fold, so an edit that starts
+   while the card is folded, from the head's Edit, unfolds it and the editor
+   shows. */
+function DescriptionCard({ editLink, body, editing }: DescriptionFrame) {
+  const { t } = useTranslation('factoryInbox');
+  const [open, setOpen] = useState(true);
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (editing !== wasEditing) {
+    setWasEditing(editing);
+    if (editing) setOpen(true);
+  }
+  return <div className="factory-wi-description" data-editing={editing}>
+    <PanelCard title={t('workItemPage.cards.description')} action={editLink} open={open} onOpenChange={setOpen}>{body}</PanelCard>
+  </div>;
+}
+
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
   notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
@@ -266,7 +286,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
   const { events, sends, comments } = timeline;
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
-  const groups = useMemo(() => agentGroups(entry, snapshot?.open_asks ?? [], events), [entry, snapshot?.open_asks, events]);
+  /* Before the history's first read, whether the user signed an agent off is
+     not known, so the rows read no events until it has loaded. */
+  const groups = useMemo(() => agentGroups(entry, snapshot ?? null, timeline.loaded ? events : null),
+    [entry, snapshot, timeline.loaded, events]);
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
   const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
@@ -370,16 +393,32 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       </PillsRow>
       {notice}
       <div className="factory-wi__halves">
+        <SavedStartFrameContext.Provider value={frame}>
+          <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
+            {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
+            {signOffNotice}
+            {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
+            {asks}
+            {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
+              onStart={() => calls.startNext(start)} />}
+            {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
+              onStart={() => calls.startDraft(item.work_kind)} />}
+            {children}
+          </section>
+        </SavedStartFrameContext.Provider>
         <div className="factory-wi__left">
-          <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main factory-wi__main--overview select-text">
-            {item.notes_page_id && <LabeledDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
-              navigationActive={navigationActive} visible={visible} connected={connected} changes={description.value} agents={entry.agents}
-              fill frame={({ editLink, body, editing }) => <div className="factory-wi-description" data-editing={editing}>
-                <PanelCard title={t('workItemPage.cards.description')} action={editLink}>{body}</PanelCard>
-              </div>} />}
+          <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
+            {item.notes_page_id
+              ? <LabeledDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
+                navigationActive={navigationActive} visible={visible} connected={connected} changes={description.value} agents={entry.agents}
+                fill frame={parts => <DescriptionCard {...parts} />} />
+              : <div className="factory-wi-description">
+                <PanelCard title={t('workItemPage.cards.description')}>
+                  <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>
+                </PanelCard>
+              </div>}
           </BaseTabs.Panel>
           <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
-            {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
             {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
             {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
             {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
@@ -394,19 +433,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         </div>
         <aside className="factory-wi__right select-text" aria-label={t('workItemPage.rightHalf')}>
           <div className="factory-wi__top">
-            <SavedStartFrameContext.Provider value={frame}>
-              <div className="factory-wi__waits">
-                {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
-                {signOffNotice}
-                {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
-                {asks}
-                {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
-                  onStart={() => calls.startNext(start)} />}
-                {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
-                  onStart={() => calls.startDraft(item.work_kind)} />}
-                {children}
-              </div>
-            </SavedStartFrameContext.Provider>
+            {/* Without the history, the rows can't say who is signed off.
+                The Activity view says so over its own timeline. */}
+            {timeline.failed && view !== 'activity' && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
             <WorkItemAgents groups={groups} models={models} onOpenAgent={openAgent} />
           </div>
           <div className="factory-wi__cards">
@@ -419,7 +448,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               </PanelCard>
               <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
               <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
-              {view === 'overview' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
+              {view !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
                 onClick={() => setView('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
                 <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
                   userInitials={userInitials} />

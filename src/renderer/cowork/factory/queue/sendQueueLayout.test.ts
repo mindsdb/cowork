@@ -101,7 +101,7 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     const box = declarations(agent, '.factory-agent__terminal');
     expect(box.get('flex')).toBe('1 1 0');
     expect(box.get('min-height')).toBe('var(--factory-agent-terminal-min)');
-    expect(box.get('margin')).toBe('0 20px 18px');
+    expect(box.get('margin')).toBe('0 22px 18px');
     const frame = declarations(agent, '.factory-agent__terminal-frame');
     expect(frame.get('flex')).toBe('1 1 0');
     expect(frame.get('min-height')).toBe('calc(var(--factory-agent-terminal-min) + 18px)');
@@ -141,7 +141,7 @@ describe('the Terminal’s least height in an agent’s tab', () => {
   /* The setup script's output once pushed the Terminal's last rows and the
      bar past the pane's foot, since the floor counted none of it. */
   it('lets the setup output and a Codex tab’s lines give way, down to their padding', () => {
-    expect(declarations(agent, '.factory-agent__lines').get('padding')).toBe('8px 16px');
+    expect(declarations(agent, '.factory-agent__lines').get('padding')).toBe('8px 22px');
     expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-agent__lines)').get('--factory-agent-lines-room'))
       .toBe('16px');
     const lines = declarations(agent, '.factory-agent-tab__terminal-panel > .factory-agent__lines');

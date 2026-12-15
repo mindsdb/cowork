@@ -791,10 +791,8 @@
   },
   "agent": {
     "position": "에이전트 {position}/{total}",
-    "waitingOnYou": "답변 대기 중",
     "signOffStep": {
-      "name": "승인",
-      "open": "승인, 답변 대기 중. 승인을 엽니다.",
+      "open": "승인, 내 응답 대기 중. 승인을 엽니다.",
       "signedOff": "승인함 {time}"
     },
     "continue": {
@@ -802,7 +800,10 @@
       "head": "{time}에 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
       "line": "계속을 누르면 승인 시 보내는 줄을 {agent}에 보내 다음 차례를 시작하게 합니다.",
       "button": "계속",
-      "failed": "계속이 {agent}에 닿지 않았습니다. 다시 시도하세요."
+      "failed": "계속이 {agent}에 닿지 않았습니다. 다시 시도하세요.",
+      "notDue": "{agent}이(가) 승인 후 이미 진행했으므로 계속으로 보낼 것이 없습니다.",
+      "onItsWay": "승인 줄이 {agent}에 가는 중입니다. {agent}이(가) 곧 시작하지 않으면 다시 시도하세요.",
+      "queued": "승인 줄이 {agent}의 대기열에서 기다리고 있습니다. 대기열은 터미널 아래에 있습니다."
     },
     "messages": "메시지",
     "terminalUnavailable": "이 에이전트의 터미널을 사용할 수 없습니다.",

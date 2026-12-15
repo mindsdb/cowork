@@ -11,7 +11,7 @@
 /* The line naming the agent's own harness: a sans note above the lines.
    The Terminal panel's own top padding sets it off from the section tabs. */
 .factory-agent__note {
-  margin: 0 16px;
+  margin: 0 22px;
   color: var(--ink-3);
   font: 400 12px/1.5 var(--font-sans);
 }
@@ -22,7 +22,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 8px 16px 0;
+  margin: 8px 22px 0;
 }
 
 .factory-agent__pick-hint .factory-agent__note {
@@ -30,7 +30,7 @@
 }
 
 .factory-agent__lines {
-  padding: 8px 16px;
+  padding: 8px 22px;
   color: var(--ink-2, var(--ink));
   font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace);
 }
@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 9px 20px 7px;
+  margin: 9px 22px 7px;
   color: var(--ink-3);
   font-size: 12px;
   white-space: nowrap;
@@ -100,7 +100,7 @@
 .factory-agent__terminal {
   flex: 1 1 0;
   min-height: var(--factory-agent-terminal-min);
-  margin: 0 20px 18px;
+  margin: 0 22px 18px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -124,6 +124,10 @@
   padding-bottom: 12px;
 }
 
+/* The page's gutter: the header, the steps, the agent line, Continue, the
+   cards and the Terminal sit 22px in from the page's edges, as the boards
+   draw them. The section tabs keep their 20px padding, so a tab's words
+   start 32px in with the tab's own 12px. */
 .factory-agent-tab__header,
 .factory-agent-tab__steps {
   display: flex;
@@ -131,7 +135,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 0 20px;
+  padding: 0 22px;
 }
 
 .factory-agent-tab__header {
@@ -155,7 +159,7 @@
    header's own 8px. */
 .factory-agent-tab__note {
   margin: 0;
-  padding: 2px 20px 10px;
+  padding: 2px 22px 10px;
   color: var(--ink-3);
   font-size: 12.5px;
 }
@@ -182,7 +186,7 @@
   border: 1px solid var(--line-2);
   border-radius: 7px;
   color: var(--ink-2);
-  background: var(--surface-1);
+  background: var(--surface);
   font-size: 12px;
 }
 
@@ -192,7 +196,6 @@
 
 .factory-agent-tab__steps {
   list-style: none;
-  gap: 5px;
   padding-top: 2px;
   padding-bottom: 10px;
 }
@@ -200,7 +203,6 @@
 .factory-agent-tab__steps li {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   color: var(--ink-4);
 }
 
@@ -213,8 +215,10 @@
 }
 
 /* A step chip, as R14-AgentTerm-k3 draws it (.sc): 28px tall, 12.5px
-   words, its check or mark 6px from them. The arrows between chips sit
-   6px off, as the board's row spaces its chips. */
+   words in the ink until the step starts, its check or mark 6px from them.
+   The arrows between chips sit 6px off, as the board's row spaces its
+   chips. The done, current and waiting chips' rules below set their own
+   ink. */
 .factory-agent-tab__steps,
 .factory-agent-tab__steps li {
   gap: 6px;
@@ -225,6 +229,7 @@
   height: 28px;
   padding: 0 10px;
   gap: 6px;
+  color: var(--ink);
   font-size: 12.5px;
   white-space: nowrap;
 }
@@ -262,7 +267,7 @@
    ask: the current chip with the 6% warning fill, "Sign-off" in the ink at
    500, and a 12px chevron in the warning text ink. */
 .factory-agent-tab__step[data-waiting] {
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-1));
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
   font-family: inherit;
   line-height: 1.5;
   cursor: pointer;
@@ -285,24 +290,51 @@
 }
 
 /* Continue: the Start card's box (work-item-controls.css), in the ask
-   card's place above the sections, 10px over what follows it. */
+   card's place under the section tabs, above the Terminal. It sits 12px
+   under the tabs: by its own margin right under them, or by the margin of
+   the cards' box, which stays in the page with no row or card in it. Under
+   the agent line it keeps the line's own bottom margin. It sits 10px under
+   an open ask's row or card, and 10px over the Terminal, whose panel then
+   starts with 10px in place of its own 12px. */
 .factory-agent-continue {
   flex: none;
-  margin: 0 1.25rem 10px;
+  margin: 0 22px;
 }
 
 .factory-agent-tab__sections + .factory-agent-continue {
   margin-top: 12px;
 }
 
-.factory-agent-continue__failure {
+.factory-agent-tab__cards:has(> :not(:empty)) + .factory-agent-continue {
+  margin-top: 10px;
+}
+
+.factory-agent-continue ~ .factory-agent-tab__terminal-panel {
+  padding-top: 10px;
+}
+
+/* What a click came to: a refusal in the warning ink, or the status of a
+   line that waits in the queue, or of one no longer due, in the muted ink. */
+.factory-agent-continue__failure,
+.factory-agent-continue__status {
   margin: 6px 2px 0;
-  color: var(--warning-text);
   font-size: 12px;
 }
 
+.factory-agent-continue__failure {
+  color: var(--warning-text);
+}
+
+.factory-agent-continue__status {
+  color: var(--ink-3);
+}
+
+.factory-agent-continue > .factory-agent-continue__status:first-child {
+  margin-top: 0;
+}
+
 .factory-agent-tab__sections { padding-inline: 20px; }
-.factory-agent-tab__empty { margin: 4px 20px; }
+.factory-agent-tab__empty { margin: 4px 22px; }
 
 /* A hosted agent's Terminal keeps at least eight rows, whatever stacks
    above or below it. Claude Code draws its input as a rule row, the glyph
@@ -331,7 +363,7 @@
 .factory-agent-tab__cards {
   min-height: 0;
   max-height: 45%;
-  margin-inline: 1.25rem;
+  margin-inline: 22px;
   overflow-y: auto;
 }
 
@@ -382,7 +414,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 16px 12px;
+  margin: 0 22px 12px;
   padding: 10px 12px;
   border: 1px solid var(--warning-border);
   border-radius: 10px;
@@ -410,4 +442,4 @@
 /* The History tab's count, and its list, which fills the panel under the
    ask rows as RT2-After-Fold-v4 draws it. */
 .factory-agent-tab__count { margin-left: 4px; color: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.factory-agent-tab__history { padding: 12px 20px 16px; }
+.factory-agent-tab__history { padding: 12px 22px 16px; }
