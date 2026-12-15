@@ -98,6 +98,10 @@ export default function DocCanvas({
   );
   const handle = (id) => handles.current.get(id);
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
+  // Stable, so a chart is not redrawn on every move of the selection.
+  const showBlock = useCallback((id) => {
+    root.current?.querySelector(`[data-block-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
   /** A canvasOps answer: the editable's text now, then the ops, then the caret. */
   const perform = ({ ops, write, focus }) => {
     // Nothing of it happens: the fields keep what they show.
@@ -458,8 +462,7 @@ export default function DocCanvas({
     switch (b.type) {
       case 'table': return <TableBlock block={b} editable={canEdit} onOps={run} />;
       case 'chart': return (
-        <ChartBlock block={b} tab={tab} editable={canEdit} onOps={run}
-          onShowTable={(id) => blockEl(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
+        <ChartBlock block={b} tab={tab} editable={canEdit} locked={locked} onOps={run} onShowTable={showBlock} />
       );
       case 'metrics': return <MetricsBlock block={b} editable={canEdit} onOps={run} />;
       case 'code': return <CodeBlock block={b} editable={canEdit} onOps={run} />;
@@ -585,7 +588,7 @@ export default function DocCanvas({
       {toolbar && !askFor && toolbar.rect && !commenting && (
         <FloatingToolbar
           toolbar={toolbar}
-          canFormat={editable && !!toolbar.editable && !toolbar.blockIds.some((id) => locked.has(id))}
+          canFormat={editable && !!toolbar.editable && !toolbar.editable.dataset.plain && !toolbar.blockIds.some((id) => locked.has(id))}
           canAsk={!!onAskAgent}
           onLinkMode={() => setToolbar({ ...toolbar, mode: 'link' })}
           onClose={() => setToolbar(null)}

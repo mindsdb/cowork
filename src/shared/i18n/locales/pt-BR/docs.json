@@ -208,10 +208,16 @@
       "area": "Área",
       "donut": "Rosca"
     },
+    "view": {
+      "label": "Visualização",
+      "chart": "Gráfico",
+      "data": "Dados"
+    },
+    "labelColumn": "Rótulo",
     "inUnit": "Em {unit}",
     "followsTable": "Atualiza com a tabela",
     "showTable": "Mostrar a tabela",
-    "makeTable": "Transformar os dados em uma tabela",
+    "editsTable": "As edições feitas aqui alteram a tabela deste documento.",
     "tableGone": "A tabela deste gráfico não está mais nesta guia.",
     "noColumn": "A tabela não tem a coluna “{column}”.",
     "noNumbers": "Ainda não há números para desenhar.",
