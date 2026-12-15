@@ -60,38 +60,76 @@ function repositoryCheckout(row: RepositoryResource, path: string, baseBranch: s
   return { path, baseRef, includeCopy: baseRef !== null && includeCopy };
 }
 
+/* What one read of a Project's repositories says of a start: whether its
+   repositories have checkouts on this computer (`remote` when one needs a
+   clone, `failed` when the Project can't be read), and the checkouts a Codex
+   tab's launch reads Codex's config for. `checkouts` holds only the paths
+   desktop main takes (isCheckoutPath): the spawn alone reads the trust of
+   any other. */
+export interface RepositoryRead {
+  readonly status: Exclude<RepositoryCheck, 'loading'>;
+  readonly checkouts: readonly CodexCheckout[];
+}
+
+/* The base branch each selected repository names, by its resource id, as
+   JSON, or undefined for a start that inherits the whole Project. */
+function repositorySelection(repositories: readonly SelectedRepository[] | undefined): string | undefined {
+  return repositories && JSON.stringify(repositories.map((repo): [string, string | null] => [repo.resource_id, repo.base_branch ?? null])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/* Reads the repositories of `projectId` that a start's `selection`
+   (repositorySelection) names. An empty selection reads nothing and is
+   ready. */
+async function readRepositories(projectId: string, selection: string | undefined, includeCopy: boolean): Promise<RepositoryRead> {
+  if (selection === '[]') return { status: 'ready', checkouts: NO_CHECKOUTS };
+  try {
+    const project = await codingApi.project(projectId);
+    const rows = projectResources(project).filter(row => row.kind === 'repository');
+    const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
+    const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
+    const remote = selected === null ? rows.some(row => !row.local_path?.trim())
+      : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
+    const checkouts = chosen.flatMap(row => {
+      const path = row.local_path?.trim() ?? '';
+      return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];
+    });
+    return { status: remote ? 'remote' : 'ready', checkouts };
+  } catch {
+    return { status: 'failed', checkouts: NO_CHECKOUTS };
+  }
+}
+
+/* The repository check a start's card reads before its Start
+   (useRepositoryCheck), read once, for a Start that no card sends, such as
+   Auto's. A new item inherits the whole project; an existing opening
+   supplies its exact selection, including [], with the base branch it names
+   for each. */
+export function readRepositoryCheck(projectId: string, repositories?: readonly SelectedRepository[], includeCopy = true): Promise<RepositoryRead> {
+  return readRepositories(projectId, repositorySelection(repositories), includeCopy);
+}
+
 /* Whether the start's repositories have checkouts on this computer, and the
    checkouts a Codex tab's launch reads Codex's config for. `checkouts` comes
    from the newest read of this Project and selection, so a read again on
    focus keeps the last list until it answers; it is null before the first
-   read answers. It holds only the paths desktop main takes
-   (isCheckoutPath): the spawn alone reads the trust of any other. */
+   read answers. */
 function useRepositoryCheck(projectId: string | null, revision: number, includeCopy: boolean, repositories?: readonly SelectedRepository[]): {
   status: RepositoryCheck;
   checkouts: readonly CodexCheckout[] | null;
 } {
   /* A new item inherits the whole project. An existing opening supplies its
      exact selection, including [], with the base branch it names for each. */
-  const selection = repositories && JSON.stringify(repositories.map((repo): [string, string | null] => [repo.resource_id, repo.base_branch ?? null])
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const selection = repositorySelection(repositories);
   const [result, setResult] = useState<{
     id: string; selection?: string; revision: number; status: RepositoryCheck; checkouts: readonly CodexCheckout[];
   } | null>(null);
   useEffect(() => {
     if (!projectId || selection === '[]') return;
     let active = true;
-    codingApi.project(projectId).then(project => {
-      const rows = projectResources(project).filter(row => row.kind === 'repository');
-      const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
-      const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
-      const remote = selected === null ? rows.some(row => !row.local_path?.trim())
-        : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
-      const checkouts = chosen.flatMap(row => {
-        const path = row.local_path?.trim() ?? '';
-        return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];
-      });
-      if (active) setResult({ id: projectId, selection, revision, status: remote ? 'remote' : 'ready', checkouts });
-    }).catch(() => { if (active) setResult({ id: projectId, selection, revision, status: 'failed', checkouts: NO_CHECKOUTS }); });
+    void readRepositories(projectId, selection, includeCopy).then(({ status, checkouts }) => {
+      if (active) setResult({ id: projectId, selection, revision, status, checkouts });
+    });
     return () => { active = false; };
   }, [projectId, selection, revision, includeCopy]);
   if (!projectId || selection === '[]') return { status: projectId ? 'ready' : 'loading', checkouts: NO_CHECKOUTS };

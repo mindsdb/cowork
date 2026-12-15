@@ -12,7 +12,7 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
@@ -104,8 +104,15 @@ export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string
    otherwise Start tries again. */
 export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal };
 
+/* The branch route refused the Start's answer, so the sidecar made no branch
+   and recorded no go: `ask_changed`, the ask no longer proposes this agent
+   for this work item, or `auto_declined`, Auto's Start of an ask its rules
+   don't cover (AUTO_DECLINED). A card shows either as a changed go. */
+export type StartAnswerRefusal = { readonly code: 'start_answer_refused'; readonly reason: Extract<BranchRefusal['error'], 'ask_changed' | typeof AUTO_DECLINED> };
+
 export type LaunchRefusal =
   | HeldSetup
+  | StartAnswerRefusal
   | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
   | AntonTooOld
@@ -383,14 +390,22 @@ export interface PlanRestartRequest {
   readonly launchSeq: number;
 }
 
-/* `not_restarted`: main ended the process, or found none of that launch to
-   end, and the relaunch refused for `reason`. `refused`: the request was
+/* `not_restarted`: nothing started again, for `reason`. `ended` says whether
+   main ended the launch's process first, so the relaunch refused, or found
+   none of that launch to end and ended nothing. `refused`: the request was
    out of shape or came from another frame, and nothing ended. A second
-   request for the same agent and launch answers the first one's outcome. */
+   request for the same agent and launch answers the first one's outcome once
+   that one ended the process, and tries again after one that ended nothing. */
 export type PlanRestartOutcome =
   | { readonly kind: 'restarted' }
-  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure }
+  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure; readonly ended: boolean }
   | { readonly kind: 'refused' };
+
+/* Whether a plan restart's outcome ended the launch's process, which no
+   later request for that launch ends again. */
+export function planRestartEnded(outcome: PlanRestartOutcome): boolean {
+  return outcome.kind === 'restarted' || (outcome.kind === 'not_restarted' && outcome.ended);
+}
 
 export interface MindsHubNotice {
   readonly launchMode: 'own_login' | 'mindshub';

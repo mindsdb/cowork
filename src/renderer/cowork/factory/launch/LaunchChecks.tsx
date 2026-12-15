@@ -339,6 +339,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
   else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
     ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'start_answer_refused') text = t('startBox.proposalChanged');
   else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });

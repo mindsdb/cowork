@@ -771,7 +771,10 @@ export type UntypedNoteOutcome =
   | Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>
   | { readonly kind: 'returned'; readonly cause: SendReturnCause }
   | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
-  | { readonly kind: 'answer_failed' };
+  /* `restart`: the approval would have restarted the agent at other picks,
+     whose restart types the input once the sidecar took the approval, so
+     the note only refills the open plan's field. */
+  | { readonly kind: 'answer_failed'; readonly restart?: true };
 
 /** The input added to Approve plan that never reached the agent's
     Terminal: the words, and why. */

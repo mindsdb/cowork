@@ -307,9 +307,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       }
       /* The go check closes a coordinator's proposal whose work item changed
          after the click, so no card stays to click Start again. Say what the
-         closed card says rather than ask for another click. */
-      if (!later && ask?.proposal?.proposed_by_session_id && !result.ok && result.refusal.code === 'go_refused'
-        && result.refusal.go === 'go_changed') {
+         closed card says rather than ask for another click. The branch route's
+         refusal of a proposal that changed reads the same. */
+      if (!later && ask?.proposal?.proposed_by_session_id && !result.ok
+        && ((result.refusal.code === 'go_refused' && result.refusal.go === 'go_changed') || result.refusal.code === 'start_answer_refused')) {
         throw new StartRequestError(t('asks.states.workItemChanged'));
       }
       return result;

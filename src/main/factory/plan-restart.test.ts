@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeldPlanGo } from '../../shared/factory-contract';
 import type { ResumeResult } from '../../shared/factory-launch';
-import { createPlanRestart, heldGoText } from './plan-restart';
+import { createPlanRestart, heldGoText, type AgentRestart } from './plan-restart';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 
@@ -12,8 +12,13 @@ const REQUEST = { sessionId: SESSION, launchSeq: 41 };
 const GO_LINE = 'Your plan has the go. Go on to Code.';
 const GO: HeldPlanGo = { permission_mode: 'acceptEdits', line: GO_LINE, note: null };
 
-function setup(restartResult: ResumeResult = { ok: true }) {
-  const restart = vi.fn<(sessionId: string, launchSeq: number) => Promise<ResumeResult>>(async () => restartResult);
+/* The launcher's answer for a restart that ended the launch's process, and
+   for one that found none to end. */
+const afterEnd = (result: ResumeResult): AgentRestart => ({ ended: true, result });
+const endedNothing = (reason: 'not_found' | 'unavailable'): AgentRestart => ({ ended: false, result: { ok: false, reason } });
+
+function setup(restartResult: AgentRestart = afterEnd({ ok: true })) {
+  const restart = vi.fn<(sessionId: string, launchSeq: number) => Promise<AgentRestart>>(async () => restartResult);
   const type = vi.fn<(sessionId: string, launchSeq: number, text: string) => Promise<boolean>>(async () => true);
   const untyped = vi.fn<(sessionId: string, launchSeq: number, text: string) => void>();
   const planRestart = createPlanRestart({ restart, typeWhenReady: type, untyped });
@@ -29,12 +34,12 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
 
   it("answers a second request for the same agent and launch with the first one's outcome, and ends nothing", async () => {
     const { restart, planRestart } = setup();
-    let finish!: (result: ResumeResult) => void;
-    restart.mockImplementationOnce(() => new Promise<ResumeResult>((resolve) => { finish = resolve; }));
+    let finish!: (result: AgentRestart) => void;
+    restart.mockImplementationOnce(() => new Promise<AgentRestart>((resolve) => { finish = resolve; }));
     /* One request while the first restart is still under way, and one after it. */
     const first = planRestart.request(REQUEST);
     const second = planRestart.request({ ...REQUEST });
-    finish({ ok: true });
+    finish(afterEnd({ ok: true }));
     await expect(first).resolves.toEqual({ kind: 'restarted' });
     await expect(second).resolves.toEqual({ kind: 'restarted' });
     await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
@@ -49,18 +54,35 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
     expect(restart.mock.calls).toEqual([[SESSION, 41], [SESSION, 44], [OTHER, 41]]);
   });
 
-  it("answers the launcher's refusal, and keeps it for a second request", async () => {
-    const { restart, planRestart } = setup({ ok: false, reason: 'not_found' });
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'not_found' });
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'not_found' });
+  /* The launch's tab wasn't ready, or Cowork was stopping its agents: the
+     restart ended nothing, so the next request for the launch tries again. */
+  it.each(['not_found', 'unavailable'] as const)('restarts on a second request after one that answered %s and ended nothing', async (reason) => {
+    const { restart, planRestart } = setup();
+    restart.mockResolvedValueOnce(endedNothing(reason));
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason, ended: false });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
+    expect(restart.mock.calls).toEqual([[SESSION, 41], [SESSION, 41]]);
+  });
+
+  /* The restart ended the process: the launch is over, so no later request
+     for it ends anything, whatever the relaunch answered. */
+  it.each([
+    ['started the agent again', afterEnd({ ok: true }), { kind: 'restarted' }],
+    ['ended the process and then its relaunch refused', afterEnd({ ok: false, reason: 'not_resumable' }),
+      { kind: 'not_restarted', reason: 'not_resumable', ended: true }],
+  ] as const)('answers a second request after one that %s with its outcome, and ends nothing', async (_name, answer, outcome) => {
+    const { restart, planRestart } = setup();
+    restart.mockResolvedValueOnce(answer);
+    await expect(planRestart.request(REQUEST)).resolves.toEqual(outcome);
+    await expect(planRestart.request(REQUEST)).resolves.toEqual(outcome);
     expect(restart).toHaveBeenCalledOnce();
   });
 
-  it('answers a restart that threw as unavailable', async () => {
+  it('answers a restart that threw as unavailable after the end, and keeps it for a second request', async () => {
     const { restart, planRestart } = setup();
     restart.mockRejectedValueOnce(new Error('preflight failed'));
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable' });
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable' });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable', ended: true });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable', ended: true });
     expect(restart).toHaveBeenCalledOnce();
   });
 });

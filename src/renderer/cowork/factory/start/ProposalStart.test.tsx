@@ -193,10 +193,15 @@ describe("a next agent's proposal", () => {
   });
 
   /* The go check closes a coordinator's proposal whose work item changed
-     after the click. The card says so before and after it closes, rather than
-     ask for another Start. Cowork's own card keeps the line that asks for one. */
-  it("says a coordinator's Start found its work item changed, and keeps the reason once the card closes", async () => {
-    onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+     after the click, and the branch route refuses one whose ask changed. The
+     card says so before and after it closes, rather than ask for another
+     Start. Cowork's own card keeps the line that asks for one. */
+  const changedGo = [
+    ['the go check', { code: 'go_refused', go: 'go_changed' }],
+    ['the branch route', { code: 'start_answer_refused', reason: 'ask_changed' }],
+  ] as const;
+  it.each(changedGo)("says a coordinator's Start found its work item changed at %s, and keeps the reason once the card closes", async (_at, refusal) => {
+    onAnswer.mockResolvedValue({ ok: false, refusal });
     const view = render(cards(fromCoordinator('start_work')));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
@@ -208,8 +213,8 @@ describe("a next agent's proposal", () => {
     expect(screen.queryByRole('button', { name: /^Start$/ })).toBeNull();
   });
 
-  it("asks for another Start when Cowork's own proposal changed before its go check", async () => {
-    onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+  it.each(changedGo)("asks for another Start when Cowork's own proposal changed, refused at %s", async (_at, refusal) => {
+    onAnswer.mockResolvedValue({ ok: false, refusal });
     render(cards(proposed('start_work')));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());

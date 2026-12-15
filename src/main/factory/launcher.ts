@@ -66,7 +66,7 @@ import {
   type SessionFolderWrite,
 } from './session-files';
 import { buildRelaunchArgs } from './resume-args';
-import type { HeldGoStart } from './plan-restart';
+import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
@@ -528,8 +528,9 @@ export interface FactoryLauncher {
      this way (plan-restart.ts). Only while the agent's tab runs the launch
      `launchSeq`: any other answers not_found and ends nothing. A relaunch
      that starts no process leaves the tab as one whose process exited
-     alone, so its page offers Resume. */
-  restartAgent(sessionId: string, launchSeq: number): Promise<ResumeResult>;
+     alone, so its page offers Resume. The answer says whether it ended the
+     process, and it throws only once it began to end it. */
+  restartAgent(sessionId: string, launchSeq: number): Promise<AgentRestart>;
   /* Shows `text` on the agent's page as the plan's go that Cowork didn't
      type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), while
      that launch runs. */
@@ -2359,7 +2360,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         : await deps.branch.create(branch, askId, active, approval);
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       if (made.ok) return null;
-      if (made.refusal.error === 'ask_changed' || made.refusal.error === AUTO_DECLINED) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      /* The branch route refused the Start's answer, so nothing holds a go
+         for it: the card says the go changed, and Auto keeps nothing. */
+      if (made.refusal.error === 'ask_changed' || made.refusal.error === AUTO_DECLINED) {
+        return { ok: false, refusal: { code: 'start_answer_refused', reason: made.refusal.error } };
+      }
       if (made.refusal.error === 'code_worktree_unavailable') return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
       /* The sidecar refused the hand-off's Codex start line before the go,
          as the window refuses it first. */
@@ -3282,12 +3287,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     async restartAgent(sessionId, launchSeq) {
       const scope = deps.currentScope();
-      if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+      if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
       const tab = currentTab(sessionId);
       /* The check and the end run in one turn, so a second call for the
          same launch finds its process ended and ends nothing. */
       if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
-        return { ok: false, reason: 'not_found' };
+        return { ended: false, result: { ok: false, reason: 'not_found' } };
       }
       let result: ResumeResult;
       try {
@@ -3299,7 +3304,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         throw error;
       }
       if (!result.ok) offerResume(tab);
-      return result;
+      return { ended: true, result };
     },
     planGoUntyped(sessionId, launchSeq, text) {
       const tab = currentTab(sessionId);

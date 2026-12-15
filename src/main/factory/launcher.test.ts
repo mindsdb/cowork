@@ -673,7 +673,7 @@ describe('Claude Code on MindsHub', () => {
     });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: true });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([{ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false }]);
     expect(agentEnded).not.toHaveBeenCalled();
@@ -692,12 +692,12 @@ describe('Claude Code on MindsHub', () => {
 
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
     const none = harness({});
-    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(none.client.relaunch).not.toHaveBeenCalled();
     const h = harness({});
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq)).toEqual({ ok: false, reason: 'not_found' });
+    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
@@ -717,14 +717,14 @@ describe('Claude Code on MindsHub', () => {
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
     const [first, second] = await Promise.all([launcher.restartAgent(SESSION, 41), launcher.restartAgent(SESSION, 41)]);
-    expect([first, second]).toEqual([{ ok: true }, { ok: false, reason: 'not_found' }]);
+    expect([first, second]).toEqual([{ ended: true, result: { ok: true } }, { ended: false, result: { ok: false, reason: 'not_found' } }]);
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.client.relaunch).toHaveBeenCalledOnce();
     /* The new launch runs, and the old launch's key ends nothing of it. */
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[1].hangUps).toBe(0);
     const exited = await exitedTab();
-    expect(await exited.launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await exited.launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(exited.h.client.relaunch).not.toHaveBeenCalled();
   });
 
@@ -741,7 +741,7 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ ...options, overrides: { ...options.overrides, agentEnded } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual(refusal);
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: refusal });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([
       { type: 'exit', sessionId: SESSION, exitCode: null, resumable: false },
@@ -770,7 +770,7 @@ describe('Claude Code on MindsHub', () => {
     h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect((await launcher.restartAgent(SESSION, 41)).ok).toBe(false);
+    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
     const stopped = launcher.agents()[0];
     expect(stopped).toMatchObject({ launchSeq: 41, running: false, resumable: true });
     h.client.relaunch.mockResolvedValueOnce({ ok: true, answer: relaunched({ launch_seq: 42, permission_mode: 'plan', held_plan_go: go }) });
@@ -794,7 +794,7 @@ describe('Claude Code on MindsHub', () => {
     const launcher = createFactoryLauncher(h.deps);
     made.launcher = launcher;
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect((await launcher.restartAgent(SESSION, 41)).ok).toBe(false);
+    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
     expect(h.events.filter(event => event.type === 'exit' && event.resumable)).toEqual([]);
     expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, true);
   });
@@ -803,7 +803,7 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }) });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: true });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, untypedPlanGo: null });
     h.events.length = 0;
     launcher.planGoUntyped(SESSION, 41, 'A go for the launch before.');
@@ -1774,10 +1774,12 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
 
-  it.each(['ask_changed', 'auto_declined'] as const)('reads a start refused with %s as a changed go, and uses no go', async (error) => {
+  /* The branch route refused the Start's answer, so it recorded no go: the
+     launch says why, and Auto's sender keeps nothing for it. */
+  it.each(['ask_changed', 'auto_declined'] as const)("answers a start whose answer the branch route refused with %s as that refusal, and uses no go", async (error) => {
     const h = harness({ made: () => ({ ok: false, refusal: { error } }), overrides: LAUNCHES });
     const launcher = createFactoryLauncher(h.deps);
-    expect(await launcher.launch('ask_1', undefined, { branch: BUILD })).toEqual({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+    expect(await launcher.launch('ask_1', undefined, { branch: BUILD })).toEqual({ ok: false, refusal: { code: 'start_answer_refused', reason: error } });
     expect(h.client.goCheck).not.toHaveBeenCalled();
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
@@ -5606,7 +5608,7 @@ describe('a Codex tab', () => {
   it("refuses to restart a Codex tab for a plan's go, and ends nothing", async () => {
     const { h, launcher } = codexHarness();
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ok: false, reason: 'not_found' });
+    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
