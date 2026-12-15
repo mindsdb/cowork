@@ -48415,6 +48415,40 @@
       "text": "d24c10d37db0"
     }
   },
+  "chat:composer.attachment.imageRef": {
+    "de": {
+      "from": "d25933de4ba3",
+      "text": "4823a9c2946a"
+    },
+    "es": {
+      "from": "d25933de4ba3",
+      "text": "28772135e3b5"
+    },
+    "fr": {
+      "from": "d25933de4ba3",
+      "text": "d25933de4ba3"
+    },
+    "it": {
+      "from": "d25933de4ba3",
+      "text": "20826513c5b5"
+    },
+    "ja": {
+      "from": "d25933de4ba3",
+      "text": "6088bc9899af"
+    },
+    "ko": {
+      "from": "d25933de4ba3",
+      "text": "2cc4d85abb90"
+    },
+    "pt-BR": {
+      "from": "d25933de4ba3",
+      "text": "68ec3f37933c"
+    },
+    "zh-CN": {
+      "from": "d25933de4ba3",
+      "text": "4c4f72ec65b9"
+    }
+  },
   "chat:composer.attachment.queued": {
     "de": {
       "from": "661ff40a07e0",
