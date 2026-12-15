@@ -92,6 +92,26 @@ export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harnes
   return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
 }
 
+/** The translate function claudeQuestionHeading takes: the renderer's `t`
+    of any namespace, or desktop main's ask notifier's translator, whose
+    catalog is the factory namespace and which leaves `ns` unused. */
+export interface FactoryHeadingTranslate {
+  (key: string, values: { ns: 'factory'; count?: number }): string;
+}
+
+/** The heading of a Claude Code agent's own question, whose summary is only
+    its tool's name (CLAUDE_QUESTION_TOOL): its one question's text, a count
+    of several, or, with no question or one with no text, that it asks in its
+    Terminal. The sidecar keeps the texts of a question the Inbox can't
+    answer, such as one whose option label holds ", ", and only the tab takes
+    its answer. The ask's card and rows, End agent's confirm, the work item's
+    Done dialog and desktop main's banner all read it here. */
+export function claudeQuestionHeading(texts: readonly string[], translate: FactoryHeadingTranslate): string {
+  if (texts.length > 1) return translate('asks.questionCount', { ns: 'factory', count: texts.length });
+  const [only] = texts;
+  return only?.trim() ? only : translate('asks.claudeTabQuestion', { ns: 'factory' });
+}
+
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

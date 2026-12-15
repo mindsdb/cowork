@@ -18,16 +18,16 @@ import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
-import { record } from '../health/parseHelpers';
-import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { MalformedBody, record } from '../health/parseHelpers';
+import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -281,6 +281,18 @@ function isAskKind(value: unknown): value is AskKind {
   return typeof value === 'string' && askKinds.has(value);
 }
 
+/* The questions an opening's preview carries, read as the snapshot reads
+   them, so History words a Claude Code agent's own question from its text.
+   A preview the stream cut to another shape carries none. */
+function previewQuestions(value: unknown): AskQuestion[] {
+  try {
+    return askQuestions(value);
+  } catch (error) {
+    if (error instanceof MalformedBody) return [];
+    throw error;
+  }
+}
+
 /** A short-lived opening may never appear in a snapshot. Keep its historical
  * label for a later close. Only a snapshot can supply an actionable card. */
 function openingPreview({ project_id: project, work_item_id: workItem, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
@@ -297,7 +309,7 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
       || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
-    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    questions: previewQuestions(data.questions), grant: null, secret: data.secret === true, answerable_in: [],
     sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
     repeatedly_asking_until: null, queue_blocked: false,
     /* A page question's opening names its page and item but not the page's

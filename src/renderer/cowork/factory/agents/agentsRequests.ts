@@ -20,7 +20,7 @@ import { parseDraftPr } from '../asks/types';
 import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record } from '../health/parseHelpers';
-import { count } from '../inbox/inboxModel';
+import { count, optionalTexts } from '../inbox/inboxModel';
 import { announceRecordsDelete } from '../records/recordsDeletes';
 import { isAgentHarness, type AgentsPreferences } from './agentsModel';
 
@@ -88,6 +88,10 @@ export interface CloseCheckAsk {
   /* A draft PR ask's push and PR, from which the confirm words the ask's
      question in the window's language; missing on every other ask. */
   draft_pr?: DraftPr;
+  /* A Claude Code agent's own question's texts, from which the confirm words
+     it as its card does, since its summary is only its tool's name; missing
+     on every other ask. */
+  question_texts?: string[];
 }
 
 /* What is still open on an agent, so End agent's confirm can name it.
@@ -103,7 +107,9 @@ export interface CloseCheck {
   pending_wakeups: number;
 }
 
-function closeCheck(body: unknown): CloseCheck {
+/* A close check's body, read as CloseCheck. A body of another shape throws
+   MalformedBody. */
+export function parseSessionCloseCheck(body: unknown): CloseCheck {
   const check = record(body);
   if (typeof check.session_id !== 'string' || typeof check.name !== 'string'
     || !Array.isArray(check.open_asks) || typeof check.running_turn !== 'boolean') throw new MalformedBody();
@@ -115,7 +121,9 @@ function closeCheck(body: unknown): CloseCheck {
       if (typeof item.ask_id !== 'string' || typeof item.kind !== 'string'
         || typeof item.summary !== 'string') throw new MalformedBody();
       const draftPr = parseDraftPr(item.draft_pr);
-      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary, ...(draftPr && { draft_pr: draftPr }) };
+      const questionTexts = optionalTexts(item.question_texts);
+      return { ask_id: item.ask_id, kind: item.kind, summary: item.summary, ...(draftPr && { draft_pr: draftPr }),
+        ...(questionTexts && { question_texts: questionTexts }) };
     }),
     running_turn: check.running_turn,
     background_tasks: count(check.background_tasks),
@@ -128,7 +136,7 @@ function closeCheck(body: unknown): CloseCheck {
 export async function readCloseCheck(sessionId: string, signal: AbortSignal): Promise<CloseCheck> {
   const read = await readFactoryRoute(closeCheckPath(sessionId), signal);
   if (read.kind !== 'body') throw new AgentsRequestFailed(404);
-  return closeCheck(read.body);
+  return parseSessionCloseCheck(read.body);
 }
 
 /* Answers an agent's own request to end with "keep running". Like a save,

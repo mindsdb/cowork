@@ -117435,6 +117435,40 @@
       "text": "e77508f8ad35"
     }
   },
+  "factory:asks.claudeTabQuestion": {
+    "de": {
+      "from": "4840b03aac73",
+      "text": "e802389dd2de"
+    },
+    "es": {
+      "from": "4840b03aac73",
+      "text": "d1520e0eb62f"
+    },
+    "fr": {
+      "from": "4840b03aac73",
+      "text": "3ea2c88f81e1"
+    },
+    "it": {
+      "from": "4840b03aac73",
+      "text": "52851148d436"
+    },
+    "ja": {
+      "from": "4840b03aac73",
+      "text": "c3b8687f781a"
+    },
+    "ko": {
+      "from": "4840b03aac73",
+      "text": "d7e0673f8300"
+    },
+    "pt-BR": {
+      "from": "4840b03aac73",
+      "text": "7390a51d992c"
+    },
+    "zh-CN": {
+      "from": "4840b03aac73",
+      "text": "eca5cc300e92"
+    }
+  },
   "factory:asks.codexOutsideSandbox": {
     "de": {
       "from": "3ec177fa7bd2",

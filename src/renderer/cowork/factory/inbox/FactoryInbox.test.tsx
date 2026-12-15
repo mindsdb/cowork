@@ -16,7 +16,7 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, FactoryAsk } from '../asks/types';
+import type { AskProposal, AskQuestion, FactoryAsk } from '../asks/types';
 import { factoryCountsOf } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -1636,6 +1636,33 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* An AskUserQuestion whose multi-select option label holds ", " is one the
+     Inbox can't answer, so the sidecar leaves it to the tab and keeps its
+     questions for display; a blank text keeps its place too. */
+  it('reads a Claude Code question only its tab can answer by its text on its Needs you line and its row, never the tool', async () => {
+    const checks = { text: 'Which checks run?', multi_select: true, is_other: false,
+      options: [{ label: 'Lint, format', description: null }, { label: 'Unit tests', description: null }] };
+    const question = (questions: AskQuestion[]) => ask('question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 37,
+      summary: 'AskUserQuestion', answerable_in: ['tab'], questions,
+    });
+    state.open_asks = [question([checks])];
+    const view = render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Which checks run?'));
+    const page = await openFirstItem();
+    expect(await page.findByRole('group', { name: /Which checks run\?$/ })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
+    view.unmount();
+    state.open_asks = [question([{ ...checks, text: '' }])];
+    render(<Window />);
+    await openStream();
+    await waitFor(() => expect(line()?.textContent).toBe('Claude Code asks a question in its Terminal'));
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
   });
 
   /* Z on a row that J reached, and a pick from the keyboard: the menu puts

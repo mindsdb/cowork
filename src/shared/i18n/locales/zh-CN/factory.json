@@ -402,6 +402,7 @@
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
     "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
     "codexTabQuestion": "Codex 正在其终端中提问",
+    "claudeTabQuestion": "Claude Code 正在其终端中提问",
     "earlierAskFirst": "请先答复 {agent} 之前的请求。",
     "earlierAskFirstUnknown": "请先答复该智能体之前的请求。",
     "reconnecting": "正在重新连接 Cowork…",

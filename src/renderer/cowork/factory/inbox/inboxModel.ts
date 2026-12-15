@@ -447,6 +447,13 @@ function texts(value: unknown): string[] {
   });
 }
 
+/* A list of strings that a row leaves off when it has none: null when it is
+   missing or null, and MalformedBody when it is there in another shape, as
+   parseDraftPr treats a draft PR. */
+export function optionalTexts(value: unknown): string[] | null {
+  return value === undefined || value === null ? null : texts(value);
+}
+
 function lineArgs(value: unknown): LineArgs {
   const args = value === undefined || value === null ? {} : record(value);
   return {
@@ -614,6 +621,12 @@ function askQuestion(value: unknown): AskQuestion {
   };
 }
 
+/* An ask's questions as the snapshot reads them. A list or a question out
+   of shape throws MalformedBody. */
+export function askQuestions(value: unknown): AskQuestion[] {
+  return list(value).map(askQuestion);
+}
+
 /* A rule, profile line or lesson (QuotedRuleItem), which names no repository. */
 function quotedRuleItem(rule: Record<string, unknown>): void {
   oneOf(['profile', 'rules', 'lessons'], rule.slot);
@@ -698,7 +711,7 @@ function ask(value: unknown): FactoryAsk {
   texts(row.answerable_in);
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
-  const questions = list(row.questions).map(askQuestion);
+  const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
     for (const item of list(row.rules)) ruleItem(item);
