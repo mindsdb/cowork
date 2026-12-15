@@ -2866,11 +2866,12 @@ export default function ChatView({
   });
   // A doc the app brought this chat up for ("Edit with agent" or Open chat on
   // a doc from the library) opens beside it, once.
+  const openDocBeside = docSide.open;
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
+    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
-  }, [dockDoc, docSide.open, onDocDocked]);
+  }, [dockDoc, openDocBeside, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
@@ -3073,7 +3074,6 @@ export default function ChatView({
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  useEffect(() => { setOpeningBrowser(false); setBlankOpenedId(null); }, [task.id]);
   // A doc open beside the chat holds the right-hand column; the browser pane,
   // in any of its states, comes back when the doc closes.
   const docHoldsColumn = Boolean(docSide.doc);
@@ -3083,7 +3083,16 @@ export default function ChatView({
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
   const [blankBrowser, setBlankBrowser] = useState(false);
-  useEffect(() => { setBlankBrowser(false); }, [task.id]);
+  // ChatView isn't keyed by task: a task change starts these three over, in
+  // the render that brings the new task, so its first paint has no pane left
+  // from the last one.
+  const [paneTaskId, setPaneTaskId] = useState(task.id);
+  if (paneTaskId !== task.id) {
+    setPaneTaskId(task.id);
+    setOpeningBrowser(false);
+    setBlankOpenedId(null);
+    setBlankBrowser(false);
+  }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
   const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;

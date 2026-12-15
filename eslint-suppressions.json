@@ -11,7 +11,7 @@
   },
   "src/renderer/cowork/App.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 12
+      "count": 3
     }
   },
   "src/renderer/cowork/code/CodeSidebarSessions.tsx": {
@@ -704,9 +704,6 @@
     }
   },
   "src/renderer/cowork/views/ChatView.jsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 3
     },
@@ -714,7 +711,7 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 10
+      "count": 8
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
