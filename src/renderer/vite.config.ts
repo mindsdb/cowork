@@ -7,6 +7,7 @@ import { execSync } from 'child_process';
 import { isSpaNavigation } from './web-spa-fallback';
 import { devApiProxyHook } from './dev-api-proxy';
 import { platformUiEnabled } from '../shared/ui-capabilities';
+import { devServerPort } from '../shared/server-port';
 import { withDeploymentBrand } from '../shared/deployment-brand';
 import { withDraftLinkFrameSources } from '../shared/draft-link-origins';
 import { orgBrandImageOrigins, withOrgBrandImageSources } from '../shared/org-brand-image-origins';
@@ -52,7 +53,7 @@ try {
 const IS_WEB = process.env.BUILD_TARGET === 'web';
 const WEB_ENTRY = 'index-web.html';
 
-const SERVER_PORT = Number(process.env.COWORK_SERVER_PORT || 26866);
+const SERVER_PORT = devServerPort(process.env);
 const VITE_PORT = Number(process.env.VITE_RENDERER_PORT || 5173);
 
 /* Under `npm run dev:web` only, the /api proxy adds the server's bearer token

@@ -12,6 +12,7 @@ import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
+import { devServerPort } from '../shared/server-port';
 import { checkInstallStatus, runInstaller } from './installer';
 import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
@@ -632,7 +633,7 @@ function createWindow() {
   // from it.
   const viteDevPort = source.kind === 'dev-server' ? source.port : null;
   // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
-  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
+  const viteProxyPort = viteDevPort !== null ? devServerPort(process.env) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
