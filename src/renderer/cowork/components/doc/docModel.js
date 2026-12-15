@@ -515,6 +515,38 @@ export function chartData(block, tab) {
   return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
 }
 
+/**
+ * Gives a chart the numbers it drew in `before` as its own (in place, in
+ * `after`) when an edit took its table, its label column or all its value
+ * columns. It moves to another table with its columns only when that table is
+ * new or holds the same data: one already there with other numbers would
+ * silently take the chart's place. Mirrors what the server does to a person's
+ * edit (cowork-server docs/ops.py, _repair_chart_sources).
+ */
+function keepChartData(before, after) {
+  for (const tab of after.tabs) {
+    const wasTab = before.tabs.find((t) => t.id === tab.id);
+    if (!wasTab) continue;
+    for (const b of tab.blocks) {
+      if (b.type !== 'chart' || !b.source) continue;
+      const own = tab.blocks.find((t) => t.id === b.source.table && t.type === 'table');
+      const names = new Set(own?.columns.map((c) => normName(c.name)));
+      if (names.has(normName(b.source.x)) && b.source.y?.some((y) => names.has(normName(y)))) continue;
+      const old = wasTab.blocks.find((x) => x.id === b.id);
+      // A source this edit wrote is the person's own choice, whatever it draws.
+      if (!old || !sameValue(old.source, b.source)) continue;
+      const drawn = chartData(old, wasTab);
+      if (!drawn.series.length) continue;
+      const { labels, series } = drawn;
+      const now = chartData(b, tab);
+      if (now.series.length && (now.table.id === drawn.table.id || !wasTab.blocks.some((x) => x.id === now.table.id)
+        || sameValue({ labels, series }, { labels: now.labels, series: now.series }))) continue;
+      delete b.source;
+      Object.assign(b, { x: labels, series, by: 'user' });
+    }
+  }
+}
+
 // ─── Local ops (optimistic) ─────────────────────────────────────────────
 
 /** The tab an op names by id; the first when it names none. */
@@ -701,6 +733,7 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
         return null;
     }
   }
+  keepChartData(doc, work);
   return work;
 }
 
