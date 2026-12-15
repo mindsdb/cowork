@@ -19,7 +19,7 @@ import {
 } from './docTheme';
 import { FONT_STACKS } from './docThemeStyle';
 import { loadDocThemes, overwriteDocTheme, removeDocTheme, saveDocTheme, useDocThemes } from './docThemesStore';
-import './appearanceBar.css';
+import './appearancePanel.css';
 
 const BUILTIN_TILES = BUILTIN_THEMES.map((theme) => ({ key: `builtin:${theme.name}`, theme, builtin: true }));
 // The server's `detail.code` for a refused /doc-themes request, each with its own words here.
@@ -65,7 +65,7 @@ function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, 
   );
 }
 
-function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColours, onError, onClose }) {
+function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColours, onError, onClose }) {
   const { t } = useTranslation('docs');
   const saved = useDocThemes(true);
   const tiles = [...BUILTIN_TILES, ...saved.themes.map((s) => ({ key: s.id, id: s.id, theme: themeParams(s) }))];
@@ -228,4 +228,4 @@ function AppearanceBar({ theme, disabled = false, onApply, onPreview, autoColour
 
 // Memoised: the pane renders on every edit and the agent's writes, and the
 // props it passes change only with the doc's theme.
-export default memo(AppearanceBar);
+export default memo(AppearancePanel);

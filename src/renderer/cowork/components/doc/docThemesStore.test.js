@@ -31,7 +31,7 @@ describe('saved doc themes', () => {
     expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
   });
 
-  it('are not read while no bar is open', () => {
+  it('are not read while no panel is open', () => {
     renderHook(() => useDocThemes(false));
     expect(api.fetchDocThemes).not.toHaveBeenCalled();
   });

@@ -22,7 +22,7 @@ export function publishDocThemes(next, from) {
   listeners.forEach((fn) => fn());
 }
 
-/** Forget the themes of the account or organization being left; the next bar reads them again. */
+/** Forget the themes of the account or organization being left; the next panel reads them again. */
 export function resetDocThemes() {
   generation += 1;
   state = INITIAL;

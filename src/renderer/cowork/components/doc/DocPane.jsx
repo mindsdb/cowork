@@ -8,7 +8,7 @@
 // is looking at — tab, selection — so the next chat message carries it as the
 // doc view context. Cmd+Z and Shift+Cmd+Z are the doc's undo and redo
 // (useDoc), and a deletion offers its undo in a notice.
-// The palette opens the appearance settings (AppearanceBar) in the side panel,
+// The palette opens the appearance settings (AppearancePanel) in the side panel,
 // in place of the comments if they were open: the doc's theme draws the page
 // and its tabs (.doc-themed), never the pane's chrome.
 // As a preview (`variant="modal"`) it has the artifact viewer's panel rail on
@@ -29,7 +29,7 @@ import DocCanvas from './DocCanvas';
 import { elementOf } from './crossEdit';
 import DocHeaderTitle from './DocHeaderTitle';
 import { ShowTabsButton, TabRail, TabStrip, tabElementId, useTabsHidden } from './DocTabs';
-import AppearanceBar from './AppearanceBar';
+import AppearancePanel from './AppearancePanel';
 import { paintTheme, resolveAutoColours, themedProps } from './docThemeStyle';
 import { docPageTarget } from './docArtifact';
 import { useDoc } from './useDoc';
@@ -310,7 +310,7 @@ export default function DocPane({
   const previewTheme = useCallback((theme) => paintTheme(themedRef.current, theme || pageThemeRef.current), []);
   // The doc's theme shows at once (useDoc applies set_theme locally). A native
   // picker may blur before its last `input` events, so the preview is cleared
-  // again once the op lands or fails. Never rejects: the bar's Save awaits it.
+  // again once the op lands or fails. Never rejects: the panel's Save awaits it.
   const setTheme = useCallback((theme) => {
     previewTheme(null);
     return apply([{ op: 'set_theme', theme }])
@@ -851,7 +851,7 @@ export default function DocPane({
           <ViewerSidePanel id={sidePanelId} mode={sidePanel}
             label={sidePanel === 'appearance' ? t('appearance.button') : tArtifacts('layers.comments')}>
             {(mode) => (mode === 'appearance' ? (
-              <AppearanceBar theme={pageTheme} disabled={!pageEditable} onApply={setTheme} onPreview={previewTheme}
+              <AppearancePanel theme={pageTheme} disabled={!pageEditable} onApply={setTheme} onPreview={previewTheme}
                 autoColours={autoColours} onError={warn} onClose={closeAppearance} />
             ) : (
               <CommentsPanel

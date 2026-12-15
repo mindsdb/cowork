@@ -1,4 +1,4 @@
-// The appearance bar: tiles and the theme they select, the controls that make
+// The appearance panel: tiles and the theme they select, the controls that make
 // a Custom theme, Save and Delete for saved themes, and read-only.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,13 +6,13 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('./docApi');
 
-import AppearanceBar from './AppearanceBar';
+import AppearancePanel from './AppearancePanel';
 import * as api from './docApi';
 import { resetDocThemesForTests } from './docThemesStore';
 
 const DARK = { name: 'Dark', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' };
 const OCEAN_THEME = { name: 'Ocean', font: 'sans', text: '#dff6ff', background: '#0b3954', pageWidth: 1000, tabs: 'top' };
-// As the server sends it (DocThemeResponse); the bar ignores createdAt.
+// As the server sends it (DocThemeResponse); the panel ignores createdAt.
 const OCEAN = { id: 'th_1', ...OCEAN_THEME, createdAt: '2026-12-14T10:00:00Z' };
 
 const isDisabled = (el) => el.disabled || el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('data-disabled');
@@ -25,8 +25,8 @@ function setup(props = {}) {
     onError: vi.fn(),
     autoColours: vi.fn(() => ({ text: '#0e0f10', background: '#ffffff' })),
   };
-  const view = render(<AppearanceBar theme={undefined} {...handlers} {...props} />);
-  const rerender = (next) => view.rerender(<AppearanceBar theme={undefined} {...handlers} {...props} {...next} />);
+  const view = render(<AppearancePanel theme={undefined} {...handlers} {...props} />);
+  const rerender = (next) => view.rerender(<AppearancePanel theme={undefined} {...handlers} {...props} {...next} />);
   return { ...view, ...handlers, rerender };
 }
 

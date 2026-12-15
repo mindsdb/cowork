@@ -1,5 +1,5 @@
 // A doc's appearance theme (`theme` in a cowork.doc/1 doc): its validator, the
-// built-in themes and the rules the appearance bar follows. cowork-server's
+// built-in themes and the rules the appearance panel follows. cowork-server's
 // cowork/docs/theme.py validates the same way; __fixtures__/doc-themes pins
 // what the two share.
 import { contrastRatio } from '../../../lib/customTheme';
@@ -9,10 +9,10 @@ export const TAB_POSITIONS = ['left', 'right', 'top'];
 export const PAGE_WIDTH_MIN = 480;
 export const PAGE_WIDTH_MAX = 1600;
 export const NAME_MAX = 40;
-// The server refuses a save past this many (409 limit_reached); the bar only names it.
+// The server refuses a save past this many (409 limit_reached); the panel only names it.
 export const SAVED_THEMES_LIMIT = 50;
 // A built-in theme that was changed is stored under this name, which no saved
-// theme may take; the bar never shows it as text.
+// theme may take; the panel never shows it as text.
 export const CUSTOM_NAME = 'Custom';
 // 0 is the pane's full width.
 export const WIDTH_PRESETS = Object.freeze({ narrow: 640, normal: 760, wide: 1000, full: 0 });

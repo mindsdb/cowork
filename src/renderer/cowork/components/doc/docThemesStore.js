@@ -1,7 +1,7 @@
 // The person's saved doc themes, read once per app session and shared by every
 // open doc pane; Save and Delete change the list from their own answer, without
-// reading it again. A list that failed to load is empty (the appearance bar
-// then offers the built-in themes alone) and is read again the next time a bar
+// reading it again. A list that failed to load is empty (the appearance panel
+// then offers the built-in themes alone) and is read again the next time a panel
 // opens. Sign-out and organization switches drop it (lib/docThemesCache.js).
 import { useEffect, useSyncExternalStore } from 'react';
 import { createDocTheme, deleteDocTheme, fetchDocThemes, updateDocTheme } from './docApi';

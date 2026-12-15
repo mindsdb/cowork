@@ -1,4 +1,4 @@
-// The doc theme validator and the appearance bar's rules, against the fixture
+// The doc theme validator and the appearance panel's rules, against the fixture
 // shared with cowork-server.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

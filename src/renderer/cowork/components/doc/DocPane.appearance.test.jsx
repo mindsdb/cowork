@@ -1,5 +1,5 @@
 // DocPane's appearance: the palette button and its settings in the side panel, the page drawn in the
-// doc's theme (never the header or the bar), and where a theme puts the tabs.
+// doc's theme (never the header or the panel), and where a theme puts the tabs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => localStorage.removeItem(HIDDEN_KEY));
 
-async function openBar(user) {
+async function openPanel(user) {
   render(<DocPane projectRef="p1" artifactId="a1" />);
   await user.click(await screen.findByRole('button', { name: 'Appearance' }));
   return screen.findByRole('region', { name: 'Doc appearance' });
@@ -71,9 +71,9 @@ describe('DocPane appearance', () => {
     expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
     await user.click(palette);
     expect(palette).toHaveAttribute('aria-pressed', 'true');
-    const bar = screen.getByRole('region', { name: 'Doc appearance' });
+    const settings = screen.getByRole('region', { name: 'Doc appearance' });
     const panel = screen.getByRole('complementary', { name: 'Appearance' });
-    expect(panel).toContainElement(bar);
+    expect(panel).toContainElement(settings);
     expect(document.querySelector('.doc-workarea__main').nextElementSibling).toBe(panel);
     expect(palette).toHaveAttribute('aria-controls', panel.id);
     await user.click(palette);
@@ -85,7 +85,7 @@ describe('DocPane appearance', () => {
     expect(palette).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('closes the bar when the pane switches to another doc', async () => {
+  it('closes the panel when the pane switches to another doc', async () => {
     const user = userEvent.setup();
     const view = render(<DocPane projectRef="p1" artifactId="a1" />);
     await user.click(await screen.findByRole('button', { name: 'Appearance' }));
@@ -106,8 +106,8 @@ describe('DocPane appearance', () => {
 
   it('sends a tile\'s theme and draws only the page and its tabs in it', async () => {
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    await user.click(within(bar).getByRole('button', { name: 'Dark' }));
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole('button', { name: 'Dark' }));
     await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
     expect(api.postDocOps.mock.calls[0][2].ops).toEqual([{ op: 'set_theme', theme: DARK }]);
     expect(page()).toHaveAttribute('data-scheme', 'dark');
@@ -115,17 +115,17 @@ describe('DocPane appearance', () => {
     expect(page().style.getPropertyValue('--ink')).toBe('#e6e6e6');
     expect(page()).toContainElement(document.querySelector('.doc-page'));
     expect(page()).not.toContainElement(document.querySelector('.doc-header'));
-    expect(page()).not.toContainElement(bar);
+    expect(page()).not.toContainElement(panel);
     expect(document.querySelector('.doc-root')).not.toHaveAttribute('data-scheme');
-    expect(within(bar).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(panel).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('goes back to Default by removing the theme', async () => {
     api.fetchDoc.mockResolvedValue({ doc: doc({ theme: DARK }), capabilities: caps() });
     const user = userEvent.setup();
-    const bar = await openBar(user);
+    const panel = await openPanel(user);
     expect(page()).toHaveAttribute('data-scheme', 'dark');
-    await user.click(within(bar).getByRole('button', { name: 'Default' }));
+    await user.click(within(panel).getByRole('button', { name: 'Default' }));
     await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
     expect(api.postDocOps.mock.calls[0][2].ops).toEqual([{ op: 'set_theme', theme: null }]);
     expect(page()).not.toHaveAttribute('data-scheme');
@@ -134,25 +134,25 @@ describe('DocPane appearance', () => {
   it('draws a colour while it is picked and sends it once, when the picker commits it', async () => {
     api.fetchDoc.mockResolvedValue({ doc: doc({ theme: DARK }), capabilities: caps() });
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    const text = within(bar).getByLabelText('Text color');
+    const panel = await openPanel(user);
+    const text = within(panel).getByLabelText('Text color');
     fireEvent.input(text, { target: { value: '#ffcc00' } });
     expect(page().style.getPropertyValue('--ink')).toBe('#ffcc00');
-    // Painted, not rendered: the bar still shows the doc's own colour.
-    expect(within(bar).getByText('#e6e6e6')).toBeInTheDocument();
+    // Painted, not rendered: the panel still shows the doc's own colour.
+    expect(within(panel).getByText('#e6e6e6')).toBeInTheDocument();
     expect(api.postDocOps).not.toHaveBeenCalled();
     fireEvent.change(text, { target: { value: '#ffcc00' } });
     await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
     expect(api.postDocOps.mock.calls[0][2].ops).toEqual([{ op: 'set_theme', theme: { ...DARK, name: 'Custom', text: '#ffcc00' } }]);
-    await waitFor(() => expect(within(bar).getByText('#ffcc00')).toBeInTheDocument());
+    await waitFor(() => expect(within(panel).getByText('#ffcc00')).toBeInTheDocument());
     expect(page().style.getPropertyValue('--ink')).toBe('#ffcc00');
   });
 
   it('puts the doc\'s own colours back when a picked colour is not committed', async () => {
     api.fetchDoc.mockResolvedValue({ doc: doc({ theme: DARK }), capabilities: caps() });
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    const background = within(bar).getByLabelText('Background');
+    const panel = await openPanel(user);
+    const background = within(panel).getByLabelText('Background');
     fireEvent.input(background, { target: { value: '#fafafa' } });
     expect(page()).toHaveAttribute('data-scheme', 'light');
     expect(page().style.getPropertyValue('--surface')).toBe('#fafafa');
@@ -170,8 +170,8 @@ describe('DocPane appearance', () => {
       land = () => resolve({ doc: doc({ rev: 3, theme: custom }), rev: 3, results: [], undo: [{ op: 'set_theme', theme: DARK }] });
     }));
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    const text = within(bar).getByLabelText('Text color');
+    const panel = await openPanel(user);
+    const text = within(panel).getByLabelText('Text color');
     // A native picker can blur its input before it sends the colours.
     fireEvent.blur(text);
     fireEvent.input(text, { target: { value: '#ffcc00' } });
@@ -183,25 +183,25 @@ describe('DocPane appearance', () => {
     expect(page().style.getPropertyValue('--ink')).toBe('#ffcc00');
   });
 
-  it('selects a theme saved from the bar at once, without the "name taken" hint on the way', async () => {
+  it('selects a theme saved from the panel at once, without the "name taken" hint on the way', async () => {
     const custom = { ...DARK, name: 'Custom', text: '#ffcc00' };
     const row = { id: 7, ...custom, name: 'Mine' };
     api.fetchDoc.mockResolvedValue({ doc: doc({ theme: custom }), capabilities: caps() });
     api.createDocTheme.mockResolvedValue(row);
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    await user.type(within(bar).getByLabelText('Theme name'), 'Mine');
-    const save = within(bar).getByRole('button', { name: 'Save theme' });
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText('Theme name'), 'Mine');
+    const save = within(panel).getByRole('button', { name: 'Save theme' });
     await waitFor(() => expect(save).toBeEnabled());
     api.fetchDocThemes.mockResolvedValue([row]);
     const hints = [];
     const watch = new MutationObserver(() => {
-      if (bar.textContent.includes('You already have a theme with this name.')) hints.push(bar.textContent);
+      if (panel.textContent.includes('You already have a theme with this name.')) hints.push(panel.textContent);
     });
-    watch.observe(bar, { childList: true, subtree: true, characterData: true });
+    watch.observe(panel, { childList: true, subtree: true, characterData: true });
     try {
       await user.click(save);
-      await waitFor(() => expect(within(bar).getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true'));
+      await waitFor(() => expect(within(panel).getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true'));
       await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
     } finally {
       watch.disconnect();
@@ -212,10 +212,10 @@ describe('DocPane appearance', () => {
 
   it('takes Cmd+Z on a colour swatch as the doc\'s undo', async () => {
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    await user.click(within(bar).getByRole('button', { name: 'Dark' }));
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole('button', { name: 'Dark' }));
     await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
-    within(bar).getByLabelText('Text color').focus();
+    within(panel).getByLabelText('Text color').focus();
     await user.keyboard('{Meta>}z{/Meta}');
     await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(2));
     expect(api.postDocOps.mock.calls[1][2].ops).toEqual([{ op: 'set_theme', theme: null }]);
@@ -224,27 +224,27 @@ describe('DocPane appearance', () => {
   it('opens read-only for someone who cannot edit', async () => {
     api.fetchDoc.mockResolvedValue({ doc: doc(), capabilities: caps({ canEdit: false }) });
     const user = userEvent.setup();
-    const bar = await openBar(user);
-    for (const tile of within(within(bar).getByRole('group', { name: 'Theme' })).getAllByRole('button')) {
+    const panel = await openPanel(user);
+    for (const tile of within(within(panel).getByRole('group', { name: 'Theme' })).getAllByRole('button')) {
       expect(tile).toBeDisabled();
     }
-    expect(within(bar).getByLabelText('Text color')).toBeDisabled();
+    expect(within(panel).getByLabelText('Text color')).toBeDisabled();
   });
 
-  it('draws a version looked at in its own theme, with the bar read-only', async () => {
+  it('draws a version looked at in its own theme, with the panel read-only', async () => {
     const user = userEvent.setup();
     api.fetchDocHistory.mockResolvedValue({
       current: { rev: 2, at: new Date().toISOString(), by: 'user', summary: 'Now' },
       versions: [{ rev: 1, at: new Date(Date.now() - 3_600_000).toISOString(), by: 'user', summary: 'Dark draft' }],
     });
     api.fetchDocVersion.mockResolvedValue(doc({ rev: 1, theme: DARK }));
-    const bar = await openBar(user);
+    const panel = await openPanel(user);
     expect(page()).not.toHaveAttribute('data-scheme');
     await user.click(screen.getByRole('button', { name: 'Version history' }));
     await user.click(await screen.findByRole('menuitem', { name: /Dark draft/ }));
     await waitFor(() => expect(page()).toHaveAttribute('data-scheme', 'dark'));
-    expect(within(bar).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(bar).getByRole('button', { name: 'Dark' })).toBeDisabled();
+    expect(within(panel).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(panel).getByRole('button', { name: 'Dark' })).toBeDisabled();
   });
 });
 

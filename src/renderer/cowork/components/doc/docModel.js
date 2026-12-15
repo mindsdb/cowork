@@ -571,7 +571,7 @@ const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) :
 export function applyLocal(doc, ops, { tab: tabId } = {}) {
   const work = structuredClone(doc);
   // Only set_theme changes the theme, which is never edited in place: keeping
-  // the object lets the page's style and the appearance bar skip other edits.
+  // the object lets the page's style and the appearance panel skip other edits.
   if (doc.theme) work.theme = doc.theme;
   // The person's edit, as the server marks it.
   const mark = (b) => { b.by = 'user'; };

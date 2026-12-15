@@ -1,4 +1,4 @@
-/* The doc's appearance settings (AppearanceBar.jsx) in the side panel beside
+/* The doc's appearance settings (AppearancePanel.jsx) in the side panel beside
    the page, in the app's look. The header and paddings are the comments panel's. */
 .doc-appearance {
   display: flex; flex-direction: column; gap: 10px;
