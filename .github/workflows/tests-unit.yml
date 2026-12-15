@@ -192,6 +192,8 @@ jobs:
           command: npm ci
       - name: Verify PR test reuse decisions
         run: python3 -m unittest discover -s scripts -p test_ci_pr_evidence.py
+      - name: Verify the paired Factory tests' merge
+        run: python3 -m unittest discover -s scripts -p test_factory_paired_contract.py
       - name: Typecheck (main + renderer)
         run: npm run typecheck
       - name: Published macOS setup smoke contract
