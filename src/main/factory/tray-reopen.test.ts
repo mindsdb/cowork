@@ -4,12 +4,11 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import type { ResumeTarget } from '../../shared/factory-resume';
 import type { TrayReopenIpcRequest } from '../../shared/factory-tray';
-import type { FactoryLauncher, RelaunchOptions } from './launcher';
+import type { FactoryLauncher } from './launcher';
 import { createTrayReopen, readTrayReopenRequest, type TrayReopenDeps } from './tray-reopen';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 const HARNESS_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
-const FENCE = { scope: 'account:org', switches: 0, ends: 0 };
 const REQUEST: TrayReopenIpcRequest = { harness: 'claude_code', sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2, launchSeq: 41 };
 const TYPED = { kind: 'typed', sendId: 'ts_1', agentName: 'build-12b', state: 'typed' } as const;
 
@@ -31,9 +30,7 @@ function deps(options: {
     },
     tray: {
       reopenSend: vi.fn(async () => { order.push('reopenSend'); return TYPED; }),
-      joinReopened: vi.fn(async () => true),
     },
-    fence: vi.fn(() => FENCE),
     missingTranscript: vi.fn(async () => { order.push('missingTranscript'); return options.missing ?? false; }),
     reportMissingTranscript: vi.fn(async () => { order.push('reportMissingTranscript'); return true; }),
     readReopenTarget: vi.fn(async () => (options.target ? {
@@ -51,7 +48,7 @@ describe("desktop main's hosted reopen", () => {
     expect(h.order).toEqual(['missingTranscript', 'relaunch']);
     expect(h.missingTranscript).toHaveBeenCalledExactlyOnceWith({ claude_config_dir: null, harness_session_id: HARNESS_ID });
     expect(h.launcher.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, {
-      intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: { sendId: 'ts_1', queue: expect.any(Function) },
+      intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: { sendId: 'ts_1' },
     });
     expect(h.tray.reopenSend).not.toHaveBeenCalled();
   });
@@ -103,13 +100,13 @@ describe("desktop main's hosted reopen", () => {
     expect(h.readReopenTarget).not.toHaveBeenCalled();
   });
 
-  it("puts a reopened Codex tab writer's queued send in its queue under the fence taken before the relaunch", async () => {
+  it("reopens a Codex tab writer with the send's id and no transcript check", async () => {
     const h = deps();
-    await h.reopen({ ...REQUEST, harness: 'codex_tab' });
-    const { reopen } = h.launcher.relaunch.mock.calls[0][1];
-    const send = { send_id: 'ts_1' } as Parameters<NonNullable<RelaunchOptions['reopen']>['queue']>[0];
-    expect(await reopen!.queue(send)).toBe(true);
-    expect(h.tray.joinReopened).toHaveBeenCalledExactlyOnceWith(send, { pageId: 'pg_1', noteCount: 2 }, FENCE);
+    expect(await h.reopen({ ...REQUEST, harness: 'codex_tab' })).toEqual({ kind: 'reopened' });
+    expect(h.launcher.relaunch).toHaveBeenCalledExactlyOnceWith(REQUEST.sessionId, {
+      intent: 'reopen', harness: 'codex_tab', announce: false, seq: REQUEST.launchSeq, reopen: { sendId: REQUEST.sendId },
+    });
+    expect(h.order).toEqual(['relaunch']);
   });
 
   it.each(['not_reopenable', 'running'] as const)(

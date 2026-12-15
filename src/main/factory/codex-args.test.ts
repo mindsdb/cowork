@@ -406,6 +406,17 @@ describe('a Codex resume', () => {
     }
   });
 
+  it("passes a tray reopen's prompt after --, behind the id, so a prompt that looks like a flag stays the prompt", () => {
+    const plain = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one' });
+    if (!plain.ok) throw new Error('refused');
+    for (const prompt of ['ts_1: fix the clock', '--last', '-c model="x"']) {
+      const reopened = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one', prompt });
+      if (!reopened.ok) throw new Error('refused');
+      expect(reopened.args).toEqual([...plain.args.slice(0, -1), '--', ID, prompt]);
+    }
+    expect(() => buildCodexResumeArgs({ ...session, harnessSessionId: null, resumeEffort: null, model: null, prompt: 'ts_1: notes' })).toThrow();
+  });
+
   it.each(['--last', '-c', 'gpt 6', ''])('refuses the model %j on a resume that would pass it, which could read as a flag or split', (model) => {
     expect(buildCodexResumeArgs({ ...session, harnessSessionId: null, resumeEffort: 'medium', model })).toEqual({ ok: false, refused: 'model' });
   });

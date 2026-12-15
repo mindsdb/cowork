@@ -600,8 +600,9 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    tray (stalledLine). A send to an ended writer reads "Proposed: …" with
    the attention border, as board E-Sends draws it, and offers "Reopen
    <agent>" and Send to the coordinator before Resolve and Back to tray.
-   Reopen is off, with its reason under the state line, while the writer's
-   transcript is gone, and gone once a reopen used the go: the row then
+   Reopen is off, with its reason under the state line, once its own Reopen
+   found the writer's transcript gone or while the writer's CLI is missing,
+   and gone once a reopen used the go: the row then
    reads "Reopening <agent>…" until the writer reads the notes. */
 function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');

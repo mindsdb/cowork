@@ -1500,7 +1500,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
   registerFactoryTrayReopenHandlers(createTrayReopen({
-    launcher: currentLauncher, tray: typing, fence: () => queue.fence(),
+    launcher: currentLauncher, tray: typing,
     missingTranscript: missingClaudeTranscript,
     reportMissingTranscript: evidence => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, evidence),
     readReopenTarget: sessionId => resume.reopenTarget(sessionId),

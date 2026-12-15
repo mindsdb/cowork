@@ -3584,12 +3584,4 @@ describe("the reopen send route", () => {
     expect(await h.typing.transfer({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] })).toEqual(UNAVAILABLE);
   });
 
-  it("joins a reopened Codex tab writer's queued send to its queue, with the window's note count, and nothing else", async () => {
-    const { typing, joined } = sidecar();
-    const queued = answer({ harness: 'codex_tab', delivered: 'queued', reason: 'no_input_state', writer_state: null, parts: [] });
-    expect(await typing.joinReopened(queued, { pageId: 'pg_1', noteCount: 2 }, FENCE)).toBe(true);
-    expect(joined).toEqual([expect.objectContaining({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 2, reason: 'no_input_state' })]);
-    expect(await typing.joinReopened(answer({ delivered: 'proposed', reason: null, writer_state: null }), { pageId: 'pg_1', noteCount: 2 }, FENCE)).toBe(false);
-    expect(joined).toHaveLength(1);
-  });
 });

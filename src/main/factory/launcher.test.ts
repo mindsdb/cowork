@@ -6273,11 +6273,11 @@ describe('a Codex tab', () => {
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBeUndefined();
   });
 
-  it("reopens an ended Codex tab writer for a tray send in the folder the answer names, then puts the send in its send queue", async () => {
+  it("reopens an ended Codex tab writer for a tray send in the folder the answer names, with the send's message as codex resume's prompt", async () => {
     let restored = false;
-    const queued = proposedSend({ harness: 'codex_tab', delivered: 'queued', reason: 'no_input_state', parts: [] });
     const { h, launcher } = codexHarness({
-      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }), send: queued }),
+      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
+        send: proposedSend({ harness: 'codex_tab' }) }),
       overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || restored) },
     });
     vi.mocked(h.deps.restoreWorktrees).mockImplementationOnce(async () => {
@@ -6285,29 +6285,37 @@ describe('a Codex tab', () => {
       restored = true;
       return PREPARED;
     });
-    const queue = vi.fn(async () => true);
-    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', queue } }))
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
       .toEqual({ ok: true });
     expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, { send_id: 'ts_1', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
     expect(h.order.indexOf('restoreWorktrees')).toBeLessThan(h.order.indexOf('fork'));
     const { args } = h.hosts[0].started[0];
     expect(args[0]).toBe('resume');
-    expect(args.slice(-3)).toEqual(['-C', WORKTREE, CODEX_CONVERSATION]);
-    expect(queue).toHaveBeenCalledExactlyOnceWith(queued);
+    expect(args.slice(-5)).toEqual(['-C', WORKTREE, '--', CODEX_CONVERSATION, proposedSend({}).parts.map(part => part.text).join('')]);
   });
 
-  it('starts no codex for a tray reopen whose restore route refuses to put the folder back, and queues nothing', async () => {
+  it.each([
+    ['another send', { send_id: 'ts_2' }], ['no message', { parts: [] }], ['a Claude Code send', { harness: 'claude_code' }],
+  ] as const)('starts no codex for a tray reopen whose answer names %s', async (_name, change) => {
     const { h, launcher } = codexHarness({
       reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
-        send: proposedSend({ harness: 'codex_tab', delivered: 'queued', reason: 'no_input_state', parts: [] }) }),
+        send: proposedSend({ harness: 'codex_tab', ...change }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+      .toMatchObject({ ok: false });
+    expect(h.hosts.flatMap(host => host.started)).toEqual([]);
+  });
+
+  it('starts no codex for a tray reopen whose restore route refuses to put the folder back', async () => {
+    const { h, launcher } = codexHarness({
+      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
+        send: proposedSend({ harness: 'codex_tab' }) }),
       overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) },
     });
     vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
-    const queue = vi.fn(async () => true);
-    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', queue } }))
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
       .toEqual({ ok: false, reason: 'restore_checkout_failed' });
     expect(h.hosts).toEqual([]);
-    expect(queue).not.toHaveBeenCalled();
   });
 
   /* After a restart, a Codex agent the user stopped holds no tab of this

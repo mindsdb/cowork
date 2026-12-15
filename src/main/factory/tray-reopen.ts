@@ -23,7 +23,6 @@
 import type { ResumeTarget } from '../../shared/factory-resume';
 import type { AntonTrayHandoff, TrayReopenIpcRequest, TrayReopenOutcome } from '../../shared/factory-tray';
 import type { FactoryLauncher } from './launcher';
-import type { JoinFence } from './send-queue';
 import { isRecord, readTrayReopenSendRequest, type TrayTyping } from './tray-send';
 
 /* What a missing-transcript report names: the exact launch and
@@ -36,9 +35,7 @@ export interface MissingTranscriptEvidence {
 
 export interface TrayReopenDeps {
   readonly launcher: Pick<FactoryLauncher, 'relaunch' | 'heldConversation'>;
-  readonly tray: Pick<TrayTyping, 'reopenSend' | 'joinReopened'>;
-  /* The send queue's join fence now (send-queue.ts). */
-  readonly fence: () => JoinFence;
+  readonly tray: Pick<TrayTyping, 'reopenSend'>;
   /* transcript-mode.ts's missingClaudeTranscript. */
   readonly missingTranscript: (target: { readonly claude_config_dir: string | null; readonly harness_session_id: string }) => Promise<boolean>;
   /* launch-client.ts's reportMissingTranscript. */
@@ -79,11 +76,9 @@ export function createTrayReopen(deps: TrayReopenDeps): TrayReopener {
         return { kind: 'transcript_missing' };
       }
     }
-    const fence = deps.fence();
     /* The tray's row shows the reopen, so the window stays on the page. */
     const result = await deps.launcher.relaunch(sessionId, {
-      intent: 'reopen', harness, announce: false, seq: launchSeq,
-      reopen: { sendId, queue: (send) => deps.tray.joinReopened(send, { pageId, noteCount }, fence) },
+      intent: 'reopen', harness, announce: false, seq: launchSeq, reopen: { sendId },
     });
     if (result.ok) return { kind: 'reopened' };
     if (result.reason === 'not_reopenable' || result.reason === 'running') {

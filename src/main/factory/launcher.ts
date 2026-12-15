@@ -581,17 +581,14 @@ export interface RelaunchOptions {
   readonly seq: number;
   /* The user's Reopen of an ended writer with a Proposed tray send's notes
      (intent `reopen`): the relaunch posts HOSTED_TAB_REOPEN_PATH with the
-     send's id in place of the relaunch route. A Claude Code writer starts
-     with the send's message as its prompt after `--`; a Codex tab's answered
-     send goes to `queue` once its process started. */
+     send's id in place of the relaunch route. The writer starts with the
+     send's message as its prompt, after `--` for Claude Code and behind the
+     conversation's id for `codex resume`. */
   readonly reopen?: ReopenWith;
 }
 
 export interface ReopenWith {
   readonly sendId: string;
-  /* Keeps a Codex tab's `queued` send in its writer's queue; false when it
-     didn't. */
-  readonly queue: (send: HostedTraySendAnswer) => Promise<boolean>;
 }
 
 /* The conversation this run's tab of a Claude Code session last ran, for the
@@ -603,11 +600,11 @@ export interface HeldConversation {
   readonly claudeConfigDir: string | null;
 }
 
-/* The prompt a reopened Claude Code writer starts with: the message of the
+/* The prompt a reopened writer of `harness` starts with: the message of the
    send it reopens for, still `proposed`, or null when the answer names
-   another send or carries no message. */
-function reopenPrompt(send: HostedTraySendAnswer | null, sendId: string): string | null {
-  if (!send || send.send_id !== sendId || send.harness !== 'claude_code' || send.delivered !== 'proposed' || !send.parts.length) return null;
+   another send or harness, or carries no message. */
+function reopenPrompt(send: HostedTraySendAnswer | null, sendId: string, harness: 'claude_code' | 'codex_tab'): string | null {
+  if (!send || send.send_id !== sendId || send.harness !== harness || send.delivered !== 'proposed' || !send.parts.length) return null;
   return send.parts.map((part) => part.text).join('');
 }
 
@@ -2848,6 +2845,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            launch that still owes its start line. */
         const trustStep = answer.trust_step || codexRead.hooks !== 'trusted';
         const startLine = answer.start_line;
+        /* A reopen's prompt is the send's message, which the sidecar answered
+           with its stored parts. */
+        const reopenMessage = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'codex_tab') : null;
+        if (reopen && reopenMessage === null) throw new LaunchStepFailed('spawn_failed');
         const spawned = await spawnCodex({
           skills: answer.plugin_skills, skillWarnings: [{ code: 'codex_skills_no_repository', level: 'warning' }],
           scope, askId: null, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: withPorts.env,
@@ -2859,7 +2860,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
             : (session) => buildCodexResumeArgs({
               ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
-              ...(reopen && { cwd: answer.cwd }),
+              ...(reopenMessage !== null && { cwd: answer.cwd, prompt: reopenMessage }),
             }),
           extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
@@ -2878,10 +2879,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (spawned.tab.rowState === 'superseded') return no('superseded');
         if (endedSessions.has(sessionId)) return no('ended');
         if (spawned.tab.exit) return no('exited');
-        /* The reopened writer types its send once it is idle. */
-        if (reopen && !(reopenSend && reopenSend.send_id === reopen.sendId && await reopen.queue(reopenSend))) {
-          diagnostic(LOGGER, 'WARNING', 'factory_reopen_send_not_queued', { session_id: sessionId });
-        }
         return { ok: true };
       }
       /* An own-login resume runs in the Claude profile its launch recorded,
@@ -2918,7 +2915,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       assertActive();
       /* A reopen's prompt is the send's message, which the sidecar answered
          with its stored parts. */
-      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId) : undefined;
+      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : undefined;
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,

@@ -523,10 +523,6 @@ export interface TrayTyping {
      (FACTORY_TRAY_REOPEN_PATH): a Codex · MindsHub or Anton writer's Chat
      composer Send, and a hosted reopen whose writer's tab is live again. */
   reopenSend(request: TrayReopenSendIpcRequest): Promise<TrayReopenSendOutcome | AntonTrayHandoff>;
-  /* Keeps a Codex tab reopen's answered send, `queued` for the reopened
-     writer's idle input, in that writer's queue, unless the store moved or
-     the writer ended since `fence`. False for a send that isn't such. */
-  joinReopened(send: TraySendAnswer, request: { readonly pageId: string; readonly noteCount: number }, fence: JoinFence): Promise<boolean>;
   antonReceipt(receipt: AntonTrayReceipt): Promise<void>;
   /* What the session's tab shows for a release check. */
   screen(sessionId: string): Promise<TabScreen>;
@@ -2060,13 +2056,6 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     retry: request => notReopen(retryOrTransfer(request, { kind: 'retry', sessionId: request.sessionId })),
     transfer,
     reopenSend: request => retryOrTransfer({ ...request, notes: [] }, { kind: 'reopen', sessionId: request.sessionId }),
-    async joinReopened(answer, request, fence) {
-      const reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) : null;
-      if (answer.harness !== 'codex_tab' || !reason) return false;
-      const outcome: Extract<TraySendOutcome, { kind: 'queued' }> = { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason };
-      await joinInTurn(joinOf(answer, { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false }, outcome), fence);
-      return true;
-    },
     async antonReceipt(receipt) {
       const grant = antonReceipts.get(receipt.sendId);
       if (!grant || grant.reporting || grant.sessionId !== receipt.sessionId || grant.attemptId !== receipt.attemptId

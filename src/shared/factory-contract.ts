@@ -2241,9 +2241,8 @@ export interface TrayReopenRequest {
 }
 
 /* Mirrored as TrayReopenAnswer: how to start the reopened writer's process,
-   and its send. A Claude Code send stays `proposed`, and its parts are the
-   prompt after `--`. A Codex tab's send is `queued`, with reason
-   `no_input_state`, for desktop main's send queue. */
+   and its send, which stays `proposed`: its parts are the prompt, after `--`
+   for Claude Code and behind the conversation's id for `codex resume`. */
 export interface TrayReopenAnswer {
   readonly launch: RelaunchAnswer;
   readonly send: TraySendAnswer;
