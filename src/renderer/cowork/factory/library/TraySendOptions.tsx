@@ -35,10 +35,11 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
           const description = to === 'writer'
             ? workItem ? t('trayDelivery.writer', { workItem }) : t('trayDelivery.pageWriter')
             : t('trayDelivery.coordinator', { project });
-          return <label key={to}>
+          const labelId = id + '-' + to;
+          return <label key={to} aria-labelledby={labelId}>
             <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none'}
               onChange={() => tray.setTo(to)} />
-            <span><strong>{title}</strong><small>{description} {t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness))}</small></span>
+            <span id={labelId}><strong>{title}</strong><small>{description} {t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness))}</small></span>
           </label>;
         })}
       </fieldset>
