@@ -224,6 +224,7 @@ export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
+  'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
   'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
@@ -1074,6 +1075,27 @@ export const SESSION_CLOSE_CHECK_PATH = '/api/v1/factory/sessions/{session_id}/c
    POST the user's Cancel on an agent's own request to end: the agent keeps
    running. */
 export const SESSION_CLOSE_KEEP_PATH = '/api/v1/factory/sessions/{session_id}/close-request/keep';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET a file in one of an agent's working folders, named by its absolute
+   path in the `path` query: its bytes, typed and pinned as files-raw serves
+   a Project file. It takes the window proof, and answers when the path,
+   with no `..` part, lies below a folder the signed-in account's session
+   was given that Cowork hasn't removed, both as spelled (against the folder
+   as recorded or with its links resolved, checked before anything on disk
+   is asked about the path) and with its own links resolved: the session's
+   own folders and each branch folder it leased, after the agent ends or
+   another agent takes the branch folder too. Any other path gets 404 with
+   WORKTREE_FILE_NOT_FOUND. The Anton agent tab reads an image the agent
+   saved in its checkout through it. */
+export const SESSION_WORKTREE_FILE_PATH = '/api/v1/factory/sessions/{session_id}/worktree-file';
+export const WORKTREE_FILE_NOT_FOUND = 'worktree_file_not_found';
+
+/* SESSION_WORKTREE_FILE_PATH for one session's file, the id encoded as one
+   path segment and the path as the query's one value. */
+export function sessionWorktreeFilePath(sessionId: string, path: string): string {
+  return SESSION_WORKTREE_FILE_PATH.replace('{session_id}', () => encodeURIComponent(sessionId)) + '?' + new URLSearchParams({ path });
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    GET one session's stored chat events, a page at a time, as a
@@ -3140,8 +3162,67 @@ export type ProposalLaunchMode = (typeof PROPOSAL_LAUNCH_MODES)[number];
 /** Mirrored in cowork-server's cowork/factory/contract.py (StartHarness):
     the paths the desktop Start box can offer when the shell carries their
     launcher. */
-export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
+export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab', 'anton'] as const;
 export type StartHarness = (typeof START_HARNESSES)[number];
+
+/** The harnesses the sidecar starts after desktop main prepares the worktree. */
+export type ServiceHarness = 'codex_engine' | 'anton';
+export function isServiceHarness(harness: unknown): harness is ServiceHarness {
+  return harness === 'codex_engine' || harness === 'anton';
+}
+
+/** Mirrored in cowork-server's cowork/factory/anton_launch.py: the headers of
+    the anton_too_old refusal, which the go check and an Anton opening's
+    worktree prepare answer. The required version comes always, the installed
+    one unless the anton-agent package isn't installed, and the problem names
+    one of ANTON_PROBLEMS. */
+export const ANTON_INSTALLED_HEADER = 'X-Cowork-Anton-Installed';
+export const ANTON_REQUIRED_HEADER = 'X-Cowork-Anton-Required';
+export const ANTON_PROBLEM_HEADER = 'X-Cowork-Anton-Problem';
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py (AntonProblem):
+   what keeps the sidecar's Anton from running a Factory agent. That is no
+   anton-agent package, a version below the required one, or a version at or
+   above it that lacks the worktree support Factory needs. */
+export const ANTON_PROBLEMS = ['not_installed', 'too_old', 'missing_support'] as const;
+export type AntonProblem = (typeof ANTON_PROBLEMS)[number];
+
+/* The anton_too_old refusal as the window shows it. */
+export type AntonTooOld =
+  | { readonly code: 'anton_too_old'; readonly problem: 'not_installed'; readonly required: string }
+  | { readonly code: 'anton_too_old'; readonly problem: Exclude<AntonProblem, 'not_installed'>; readonly installed: string; readonly required: string };
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py
+   (AntonReopenReason): the refusals of an Anton go that the same go meets
+   again until the user updates Anton or changes the Project. The worktree
+   prepare and the go check that refuse an unused go for one reopen its ask
+   with the refusal as the ask's launch_failure_reason, so the user can start
+   the agent on another harness. */
+export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
+export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
+
+export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
+  return isOneOf(ANTON_REOPEN_REASONS, value);
+}
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py: the `detail`
+   of the go check's 503 after an Anton go was written and a later step failed
+   with an error that isn't a refusal. Retry reads the same opening. */
+export const ANTON_START_UNCONFIRMED = 'anton_start_unconfirmed';
+
+const ANTON_VERSION = /^[a-zA-Z0-9][a-zA-Z0-9.+!-]{0,79}$/;
+
+/* The anton_too_old refusal its headers describe, or null when the problem
+   is unknown or a version the problem needs is missing or isn't one.
+   `header` reads one header by name, as Headers.get does. */
+export function parseAntonTooOld(header: (name: string) => string | null): AntonTooOld | null {
+  const problem = header(ANTON_PROBLEM_HEADER);
+  const required = header(ANTON_REQUIRED_HEADER);
+  if (!isOneOf(ANTON_PROBLEMS, problem) || required === null || !ANTON_VERSION.test(required)) return null;
+  if (problem === 'not_installed') return { code: 'anton_too_old', problem, required };
+  const installed = header(ANTON_INSTALLED_HEADER);
+  return installed !== null && ANTON_VERSION.test(installed) ? { code: 'anton_too_old', problem, installed, required } : null;
+}
 
 /** Mirrored in cowork-server's cowork/factory/contract.py
     (HostedHarness): the harnesses desktop main runs in a hosted tab. */
@@ -3156,13 +3237,13 @@ export const CODEX_START_EFFORTS = ['none', 'minimal', ...CODEX_EFFORT_LEVELS] a
    Codex's for a Codex tab; for the Codex engine, any effort of
    ENGINE_EFFORT_PATTERN's shape, since the engine takes the levels its model
    advertises, such as "none", and the sidecar checks the level against that
-   listing; or none for Anton, which has no effort set on this build. No
+   listing; or the catalog's level for Anton. No
    effort, the harness's own default, fits every harness. */
 export type HarnessEffort =
   | { readonly harness: 'claude_code'; readonly effort: ClaudeEffortLevel | null }
   | { readonly harness: 'codex_tab'; readonly effort: CodexEffortLevel | null }
   | { readonly harness: 'codex_engine'; readonly effort: string | null }
-  | { readonly harness: 'anton'; readonly effort: null };
+  | { readonly harness: 'anton'; readonly effort: string | null };
 
 /* Mirrored as harness_offers in cowork-server's cowork/factory/ask_records.py:
    whether a harness offers an effort, read from untrusted JSON. A proposal's
@@ -3170,8 +3251,8 @@ export type HarnessEffort =
 export function harnessOffers(pair: { readonly harness: StartHarness | 'anton'; readonly effort: unknown }): pair is HarnessEffort {
   const { harness, effort } = pair;
   if (effort === null) return true;
-  if (typeof effort !== 'string' || harness === 'anton') return false;
-  if (harness === 'codex_engine') return ENGINE_EFFORT_PATTERN.test(effort);
+  if (typeof effort !== 'string') return false;
+  if (isServiceHarness(harness)) return ENGINE_EFFORT_PATTERN.test(effort);
   return isOneOf(harness === 'codex_tab' ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS, effort);
 }
 

@@ -1,16 +1,20 @@
 /*
  * The Agents list's rules over the window's one snapshot (parseInboxSnapshot
  * in inbox/inboxModel.ts reads every part it needs): the coordinators in
- * their own group, every other agent in one of five groups by its row's
- * `group`, the Open, Ended and All views with their counts, the work item
- * and harness filters, each agent's open asks, the count the Load card and
- * the side bar show, and whose records Delete records… takes. Everything
- * here is pure, so the views and their tests share one source of each rule.
+ * their own group, every other agent under its work item with one row per
+ * step of the work item's kind (workItemGroups), the Open, Ended and All
+ * views with their counts, which still count each agent by its row's `group`
+ * (agentsList), the work item and harness filters, each agent's open asks,
+ * the count the Load card and the side bar show, and whose records Delete
+ * records… takes. Everything here is pure, so the views and their tests
+ * share one source of each rule.
  */
+import { agentStep } from '../../../../shared/factory-worktree';
 import type { FactoryAsk } from '../asks/types';
+import { flowFor } from '../flow';
 import {
-  AGENT_GROUPS, agentRuns, type AgentGroup, type AgentHarness, type InboxAgent, type InboxSnapshot, type SessionCost,
-  type TodayTotals,
+  AGENT_GROUPS, agentRuns, SIDE_BAR_GROUPS, sideBarGroups, type AgentGroup, type AgentHarness, type InboxAgent, type InboxEntry,
+  type InboxSnapshot, type SessionCost, type TodayTotals,
 } from '../inbox/inboxModel';
 
 /* The harness filter's choices and the saved view's harness are
@@ -157,6 +161,135 @@ export const VIEW_GROUPS: Readonly<Record<AgentsView, readonly AgentGroup[]>> = 
 export function viewCounts(list: AgentsList): Record<AgentsView, number> {
   const count = (view: AgentsView) => VIEW_GROUPS[view].reduce((sum, group) => sum + list.groups[group].length, 0);
   return { open: count('open'), ended: count('ended'), all: count('all') };
+}
+
+/* What a row's step column says: the agent's own step, "Signed off" for a
+   step before the work item's current one, or nothing. */
+export type RowStep = { kind: 'step'; step: string } | { kind: 'signed_off' } | null;
+
+/* An ended session of a step whose row shows another session of it. */
+export interface AgentsAttempt {
+  agent: InboxAgent;
+  /* Its place among its step's sessions in the order they joined, from 1. */
+  number: number;
+}
+
+export interface AgentsRow {
+  agent: InboxAgent;
+  step: RowStep;
+  /* The step's ended sessions other than this row's, newest first. Empty for
+     a row that is not a step's head. */
+  attempts: AgentsAttempt[];
+}
+
+export interface WorkItemGroup {
+  /* null for the agents with no work item. */
+  workItemId: string | null;
+  /* The Inbox's entry; null with no work item, and for a work item the
+     snapshot does not list. */
+  entry: InboxEntry | null;
+  rows: AgentsRow[];
+}
+
+/* The agents a work item's kind runs, in order. A work item with no kind yet
+   is on Start work, which picks the kind as it hands off. */
+function flowOf(entry: InboxEntry): readonly string[] {
+  return entry.item.work_kind ? flowFor(entry.item.work_kind) : ['start_work'];
+}
+
+/* The step column of `agent` on its work item: its own step where agentStep
+   names one, and "Signed off" for an agent of a step the work item has left
+   behind, or of any step once the work item is done. */
+function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
+  const step = agentStep(entry.item, entry.agents, agent);
+  if (step !== null) return { kind: 'step', step };
+  const at = flow.indexOf(agent.flow_agent);
+  if (at < 0) return null;
+  const current = entry.item.flow_step ? flow.indexOf(entry.item.flow_step) : -1;
+  return entry.item.state === 'done' || at < current ? { kind: 'signed_off' } : null;
+}
+
+function firstLaunched(a: InboxAgent, b: InboxAgent): number {
+  return Date.parse(a.launched_at ?? a.state_since) - Date.parse(b.launched_at ?? b.state_since)
+    || a.session_id.localeCompare(b.session_id);
+}
+
+/* One work item's rows. `agents` are the agents that name the work item, the
+   filtered-out ones included, and `passes` is the filters' answer for each.
+   They take the order they joined the work item in (entry.agents). Each step
+   of the kind's flow gives one head row, for its newest session the view
+   holds. An older session of the step that the view holds and that has not
+   ended keeps a full row above the head, so an agent that runs or waits on
+   the user never sits under the head's attempts. Every ended session of the
+   step but the head is one of the head's attempts, in every view. A step with
+   no session in the view gives no row. The agents outside the flow follow,
+   in the order they joined. */
+function entryRows(entry: InboxEntry, agents: readonly InboxAgent[], passes: (agent: InboxAgent) => boolean,
+  inView: (agent: InboxAgent) => boolean): AgentsRow[] {
+  const place = new Map(entry.agents.map((agent, index) => [agent.session_id, index]));
+  const joined = [...agents].sort((a, b) =>
+    (place.get(a.session_id) ?? Number.POSITIVE_INFINITY) - (place.get(b.session_id) ?? Number.POSITIVE_INFINITY) || firstLaunched(a, b));
+  const flow = flowOf(entry);
+  const rows: AgentsRow[] = [];
+  for (const flowAgent of flow) {
+    const every = joined.filter(agent => agent.flow_agent === flowAgent);
+    const sessions = every.filter(passes);
+    const head = sessions.filter(inView).at(-1);
+    if (!head) continue;
+    for (const agent of sessions) {
+      if (agent !== head && agent.group !== 'ended' && inView(agent)) rows.push({ agent, step: rowStep(entry, flow, agent), attempts: [] });
+    }
+    const attempts = sessions.filter(agent => agent !== head && agent.group === 'ended')
+      .map((agent): AgentsAttempt => ({ agent, number: every.indexOf(agent) + 1 })).reverse();
+    rows.push({ agent: head, step: rowStep(entry, flow, head), attempts });
+  }
+  for (const agent of joined) {
+    if (!flow.includes(agent.flow_agent) && passes(agent) && inView(agent)) rows.push({ agent, step: null, attempts: [] });
+  }
+  return rows;
+}
+
+/* Most recently changed first, then by ID. */
+function compareChanged(a: InboxEntry, b: InboxEntry): number {
+  return b.item.changed_seq - a.item.changed_seq || a.item.id.localeCompare(b.item.id);
+}
+
+/*
+ * The list under the coordinators: one group per work item that has a row in
+ * `view`, then the agents with no work item. The work items come in the side
+ * bar's order (sideBarGroups: Needs you by longest wait, In progress, Idle,
+ * To-dos), then the ones the side bar leaves out, reminded or closed, most
+ * recently changed first, then the ones the snapshot doesn't list, by ID. An
+ * agent passes the filters as in agentsList, and `revealId` passes whatever
+ * they say. A coordinator is in no group. A row here plus an attempt whose
+ * agent the view holds is one agent of the view's count (viewCounts).
+ */
+export function workItemGroups(rows: readonly InboxAgent[], entries: readonly InboxEntry[], filters: AgentsFilters, view: AgentsView,
+  revealId?: string): WorkItemGroup[] {
+  const groupsInView: readonly AgentGroup[] = VIEW_GROUPS[view];
+  const inView = (agent: InboxAgent) => groupsInView.includes(agent.group);
+  const passes = (agent: InboxAgent) => matches(agent, filters) || agent.session_id === revealId;
+  const byItem = new Map<string | null, InboxAgent[]>();
+  for (const row of rows) {
+    if (isCoordinator(row)) continue;
+    const agents = byItem.get(row.work_item_id);
+    if (agents) agents.push(row);
+    else byItem.set(row.work_item_id, [row]);
+  }
+  const sideBar = sideBarGroups([...entries]);
+  const listed = SIDE_BAR_GROUPS.flatMap(group => sideBar[group]);
+  const inSideBar = new Set(listed);
+  const ordered = [...listed, ...entries.filter(entry => !inSideBar.has(entry)).sort(compareChanged)];
+  const groups: WorkItemGroup[] = ordered.map(entry => ({
+    workItemId: entry.item.id, entry, rows: entryRows(entry, byItem.get(entry.item.id) ?? [], passes, inView),
+  }));
+  const known = new Set(entries.map(entry => entry.item.id));
+  const plainRows = (agents: readonly InboxAgent[]): AgentsRow[] => agents.filter(agent => passes(agent) && inView(agent))
+    .sort(firstLaunched).map(agent => ({ agent, step: null, attempts: [] }));
+  const unlisted = [...byItem.keys()].filter((id): id is string => id !== null && !known.has(id)).sort();
+  for (const id of unlisted) groups.push({ workItemId: id, entry: null, rows: plainRows(byItem.get(id) ?? []) });
+  groups.push({ workItemId: null, entry: null, rows: plainRows(byItem.get(null) ?? []) });
+  return groups.filter(group => group.rows.length > 0);
 }
 
 /* Whether the coordinators' group shows on a view: on Open and All, since a

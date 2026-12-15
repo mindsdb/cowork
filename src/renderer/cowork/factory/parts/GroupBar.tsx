@@ -14,6 +14,11 @@
  * link's target. The arrow shows muted at rest; on hover the name underlines
  * and the arrow brightens.
  *
+ * With a status, the bar shows those words in the count's place, such as a
+ * work item's "Needs you" on the Agents list, and a screen reader hears them
+ * after the group's name. A status can also give the bar's right end
+ * something to draw, such as a work item's step marks.
+ *
  * useGroupFolds keeps which groups are folded in the list's own state, so a
  * fold lasts until the list unmounts, or until its scope changes, such as
  * the Library's shown pill. Every group can fold.
@@ -22,6 +27,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronDown, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { Icon } from '../../components/ui/Icon';
+import { cn } from '../../lib/cn';
 import { StateDot, type DotState } from './StateDot';
 import './parts.css';
 
@@ -30,6 +36,16 @@ import './parts.css';
 export interface GroupBarLink {
   onOpen: () => void;
   label: string;
+}
+
+/* The words a bar shows in its count's place. `attention` draws them in the
+   warning ink, as a work item that waits on the user reads. `end` is drawn
+   at the bar's right end; on a bar with no link it sits inside the fold
+   button, so it holds nothing a person can press. */
+export interface GroupBarStatus {
+  text: string;
+  attention?: boolean;
+  end?: ReactNode;
 }
 
 export interface GroupBarProps {
@@ -44,6 +60,8 @@ export interface GroupBarProps {
   onToggle: () => void;
   controls: string;
   link?: GroupBarLink;
+  /* Shown in the count's place. */
+  status?: GroupBarStatus;
 }
 
 function GroupCount({ shown, total }: { shown: number; total: number }) {
@@ -54,10 +72,18 @@ function GroupCount({ shown, total }: { shown: number; total: number }) {
       <span className="sr-only">{t('parts.group.countLabel', { shown, total })}</span></>;
 }
 
-export function GroupBar({ state, icon, name, shown, total, folded, onToggle, controls, link }: GroupBarProps) {
+export function GroupBar({ state, icon, name, shown, total, folded, onToggle, controls, link, status }: GroupBarProps) {
   const { t } = useTranslation('factory');
-  /* The count as a screen reader hears it, "3" or "1 of 3 shown". */
-  const countWords = shown === total ? t('parts.group.total', { total }) : t('parts.group.countLabel', { shown, total });
+  /* The count as a screen reader hears it, "3" or "1 of 3 shown", or the
+     status in its place. */
+  const countWords = status ? status.text
+    : shown === total ? t('parts.group.total', { total }) : t('parts.group.countLabel', { shown, total });
+  const tail = status
+    ? <>
+      <span className={cn('factory-group-bar__status', status.attention && 'factory-group-bar__status--attention')}>{status.text}</span>
+      {status.end && <span className="factory-group-bar__end">{status.end}</span>}
+    </>
+    : <GroupCount shown={shown} total={total} />;
   const caret = <Icon of={ChevronDown} size={14} className="factory-group-bar__caret" />;
   const lead: ReactNode = icon ? <Icon of={icon} size={14} className="factory-group-bar__icon" />
     : state ? <StateDot state={state} /> : null;
@@ -67,7 +93,7 @@ export function GroupBar({ state, icon, name, shown, total, folded, onToggle, co
         {caret}
         {lead}
         <span className="factory-group-bar__name">{name}</span>{' '}
-        <GroupCount shown={shown} total={total} />
+        {tail}
       </button>
     );
   }
@@ -82,7 +108,7 @@ export function GroupBar({ state, icon, name, shown, total, folded, onToggle, co
         <span className="factory-group-bar__name">{name}</span>
         <Icon of={ArrowUpRight} size={12} className="factory-group-bar__arrow" />
       </button>{' '}
-      <GroupCount shown={shown} total={total} />
+      {tail}
     </div>
   );
 }

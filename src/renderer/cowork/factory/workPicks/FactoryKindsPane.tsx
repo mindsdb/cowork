@@ -1,7 +1,7 @@
 import { useCallback, useId, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import {
-  WORK_KINDS, type FactorySkillLayers, type FactoryStartPick, type SkillLayerState, type WorkKind,
+  isServiceHarness, WORK_KINDS, type FactorySkillLayers, type FactoryStartPick, type SkillLayerState, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Badge from '../../components/ui/Badge';
@@ -65,7 +65,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalo
   const path = row && storedPath(row);
   const option = options.find(item => item.path === path);
   const familyLabel = row?.harness === 'claude_code' ? 'claude' : row?.harness === 'anton' ? 'anton' : 'codex';
-  const engine = option?.path === 'codexMindsHub';
+  const service = isServiceHarness(option && pathHarness(option.path));
   const pick: FactoryStartPick | null = row && option ? {
     harness: pathHarness(option.path), launch_mode: row.launch_mode, model: row.model, effort: row.effort, ultracode: row.ultracode,
   } : null;
@@ -100,7 +100,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalo
             save({ ...fields, harness, launch_mode: next === 'claudeMindsHub' ? 'mindshub' : harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
           }} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
-          supported={!engine} engineSupported={engine} disabled={busy} pick={pick}
+          supported={!service} engineSupported={service} disabled={busy} pick={pick}
           onChange={({ model, effort, ultracode }) => save({ ...row, model, effort, ultracode })} />
           : <span className="work-picks-muted">{t('workPicks.skipped')}</span>}
       </div> : <span className="work-picks-muted">{t('workPicks.yourDefaults')}</span>}

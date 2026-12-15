@@ -61,7 +61,7 @@ vi.mock('../work/newWorkCoordinator', () => ({
   },
 }));
 vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string } | null; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
 }) => <select aria-label="Project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value)!)}>
@@ -551,6 +551,25 @@ describe('Factory Start', () => {
     expect(host.readPermission).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('starts General with its Anton row, including on a service-only desktop (terminal tabs: %s)', async hosted => {
+    host.supportsHostedClaude.mockReturnValue(hosted);
+    const opening: ResolvedStartPrefill = { ...testsRow,
+      prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(opening);
+    host.launch.mockResolvedValue({ ok: true, agent: { harness: 'anton', sessionId: 'agent-12', workItemId: WORK_ITEM_ID } });
+    const onStarted = vi.fn();
+    render(<FactoryStartBox {...props} onStarted={onStarted} />);
+    await fill('Check the General work item', 'General');
+    expect(screen.getByRole('button', { name: /^Agents Anton/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
+    fireEvent.click(start());
+    await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ expectedOpenedSeq: 3, antonWorkItemId: WORK_ITEM_ID }));
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+      opening, pick: { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+    });
+  });
+
   it('resolves the Code Project defaults when the user switches General to Codex and returns to Claude defaults on switching back', async () => {
     host.supportsEngine.mockReturnValue(true);
     const projectOpening: ResolvedStartPrefill = {
@@ -831,7 +850,7 @@ describe('Factory Start', () => {
     const claude = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex]);
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
@@ -1077,7 +1096,8 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
   expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex,
-    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
+    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Anton' })]
+    : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
   expect(codex).toHaveTextContent('your MindsHub credits');
@@ -1206,6 +1226,65 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   expect(host.launch).toHaveBeenCalledOnce();
 });
 
+/* The sidecar reopens the ask of an unused Anton go it refused for its Anton
+   or the Project, since that go would meet the same refusal again. */
+it("starts on another harness after Anton's refusal reopens the ask, and names the refusal on the reopened ask's row with no Retry", async () => {
+  const antonRow: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, harness: 'anton', model: 'claude-sonnet-5-5' } };
+  vi.mocked(readStartPrefill).mockResolvedValue(antonRow);
+  const antonPick = { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false } as const;
+  host.launch.mockImplementationOnce(async () => {
+    status = { ...status, state: 'open', opened_seq: 4, original_opening: false, pick: antonPick, launch_failure_reason: 'anton_too_old' };
+    return { ok: false, refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' } };
+  });
+  vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
+  const refused = 'Anton 2.26.12.10.1rc4 is too old for Factory';
+  const user = userEvent.setup();
+  const view = render(<FactoryStartBox {...props} />);
+  await fill('Check the General work item', 'General');
+  await user.click(start());
+  expect(await screen.findByText(refused)).toBeVisible();
+  const agents = () => screen.getByRole('button', { name: /^Agents / });
+  await waitFor(() => expect(agents()).toBeEnabled());
+  /* A Start box that mounts again, and the reopened ask's row, read the refusal the window kept. */
+  const reopened: FactoryAsk = {
+    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: WORK_ITEM_ID,
+    summary: 'Start the first agent', opened_at: '2026-12-01T09:31:00Z', opened_seq: 4, state: 'open', grant: null,
+    questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
+    refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, launch_failure_reason: 'anton_too_old',
+    proposal: { flow_agent: 'start_work', ...antonPick, launch_mode: null, start_line: '', proposed_by_session_id: null, proposed_by_name: null },
+  };
+  view.rerender(<>
+    <section aria-label="Start box"><FactoryStartBox key="again" {...props} /></section>
+    <FactoryAskCards layout="rows" asks={[reopened]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />
+  </>);
+  const box = within(screen.getByRole('region', { name: 'Start box' }));
+  expect(await box.findByText(refused)).toBeVisible();
+  const row = within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="ask12"]')!);
+  expect(await row.findByText(refused)).toBeVisible();
+  expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
+  expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(row.getByRole('button', { name: 'Details' })).toBeVisible();
+  /* A reload empties the refusals the window kept, so the Start box names
+     the refusal from the reopened ask's reason alone. A pick off Anton
+     drops it, and Start answers the reopened ask with that pick. */
+  forgetSpawnChecks();
+  view.rerender(<FactoryStartBox key="reloaded" {...props} />);
+  const named = 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.';
+  expect(await screen.findByText(named)).toBeVisible();
+  expect(screen.queryByText(refused)).toBeNull();
+  await user.click(agents());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  expect(screen.queryByText(named)).toBeNull();
+  await user.click(start());
+  await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+  const answer = vi.mocked(postFirstStartAnswer).mock.calls[0][2];
+  expect(answer).toMatchObject({ decision: 'start', opened_seq: 4 });
+  expect(answer.pick.harness ?? 'claude_code').toBe('claude_code');
+  expect(host.launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 4 });
+  expect(host.launch.mock.calls[1][2]).not.toHaveProperty('antonWorkItemId');
+});
+
 describe('A Start with no kind', () => {
   const userDefault: ResolvedStartPrefill = { ...harnessDefault, prefill_source: 'user_default' };
 
@@ -1329,7 +1408,7 @@ describe('A Start with no kind', () => {
    `ask_first`, and a request sent before replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
-  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+  async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in' | 'Anton') {
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
@@ -1458,7 +1537,7 @@ describe('Ask first', () => {
   it('asks first by default on a Claude Code start, and moves no Codex tab or engine cell from the base', async () => {
     type AskFirstView = { shown: 'pressed' | 'unpressed' | 'none'; detail: boolean; sent: boolean };
     const cells = askFirstFile.cells.filter(cell => cell.surface === 'start_box');
-    const labels = { codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
+    const labels = { anton: 'Anton', codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
     const opened = status;
     cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
     const seen: Record<string, AskFirstView> = {};
@@ -1493,8 +1572,8 @@ describe('Ask first', () => {
     expect(new Set(cells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
     expect(seen).toEqual(Object.fromEntries(cells.map(cell => [cell.id, cell.expected])));
     const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-    expect(cells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-    const codex = cells.filter(cell => cell.harness !== 'claude_code');
+    expect(cells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+    const codex = cells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
     expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
     expect(cells.filter(cell => cell.harness === 'claude_code' && !seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
   }, 60_000);

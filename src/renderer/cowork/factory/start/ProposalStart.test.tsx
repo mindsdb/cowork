@@ -23,6 +23,9 @@ vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject, models: async () => ({ items: ['gpt-example'] }) }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', async importActual => ({
+  ...await importActual<typeof import('../projectSettings/FactoryProjectSettings')>(), useOpenBackendSettings: () => undefined,
+}));
 vi.mock('./firstStart', async importActual => ({
   ...await importActual<typeof import('./firstStart')>(), readFirstStart: vi.fn(),
 }));
@@ -764,5 +767,72 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     await readsAnswered();
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByText(reserved)).toBeNull();
+  });
+});
+
+/* Anton's refusal of a go for the sidecar's Anton or the Project meets the
+   same go again, so the sidecar reopens its ask at a new opened_seq, and the
+   user can start the agent on another harness. */
+describe("a hand-off's go that Anton refused", () => {
+  const line = 'Answer on work item 00000012.';
+  const handoff = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+    ...proposed('answer'), ask_id: 'gate-12', session_id: 'start-12', agent_name: 'Start work', opened_seq: 41, summary: 'Start work is done.',
+    answerable_in: ['inbox', 'tab'], handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...proposal, flow_agent: 'answer', harness: 'anton', launch_mode: null, start_line: line,
+      start_line_heads: { claude_code: line, codex_engine: line, codex_tab: line, anton: line } },
+    ...fields,
+  });
+  const inbox = (ask: FactoryAsk) => <FactoryAskCards retainStarts asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+
+  it.each([
+    ['anton_too_old', { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
+      'Anton 2.26.12.10.1rc4 is too old for Factory'],
+    ['anton_git_source_unwritable', { code: 'go_refused', go: 'anton_git_source_unwritable' },
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+    ['anton_port_name_not_supported', { code: 'anton_port_name_not_supported', port: 'web-ui' },
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.'],
+  ] as const)('shows %s on the reopened card, and starts it on Claude Code', async (reason, refusal, text) => {
+    host.supportsEngine.mockReturnValue(true);
+    onAnswer.mockResolvedValueOnce({ ok: false, refusal });
+    const view = render(inbox(handoff()));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick.harness).toBe('anton');
+    /* The sidecar reopened the ask with the go's Anton pick. */
+    view.rerender(inbox(handoff({ state: 'answered', decision: 'start' })));
+    view.rerender(inbox(handoff({ opened_seq: 42, launch_failure_reason: reason })));
+    const card = () => within(document.querySelector<HTMLElement>('[data-factory-opening="seq:42"]')!);
+    expect(await card().findByText(text)).toBeVisible();
+    await userEvent.click(card().getByRole('button', { name: 'Agents Anton' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(text)).toBeNull();
+    onAnswer.mockResolvedValueOnce(success);
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer.mock.calls[1][0]).toBe('gate-12');
+    expect(onAnswer.mock.calls[1][1]).toMatchObject({ decision: 'start', opened_seq: 42, start_line: line });
+    expect(onAnswer.mock.calls[1][1].pick.harness ?? 'claude_code').toBe('claude_code');
+  });
+
+  /* A reload empties the refusals the window kept, so the reopened card
+     names the refusal from its launch_failure_reason alone. */
+  it.each([
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_git_source_unwritable',
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+    ['anton_port_name_not_supported',
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+  ] as const)('names %s on the reopened card after a reload, until a pick off Anton', async (reason, text) => {
+    host.supportsEngine.mockReturnValue(true);
+    render(inbox(handoff({ opened_seq: 42, launch_failure_reason: reason })));
+    const card = () => within(document.querySelector<HTMLElement>('[data-factory-opening="seq:42"]')!);
+    expect(await card().findByText(text)).toBeVisible();
+    expect(card().getAllByText(text)).toHaveLength(1);
+    await userEvent.click(card().getByRole('button', { name: 'Agents Anton' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(text)).toBeNull();
   });
 });
