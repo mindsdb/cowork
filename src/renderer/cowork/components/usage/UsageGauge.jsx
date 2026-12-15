@@ -113,7 +113,8 @@ function useGaugeCopy() {
 }
 
 /* The icon: the tighter limit as a ring, with a "$" badge while the balance
-   pays; the coin alone for an account with no limits to draw. */
+   pays for some of the run; the coin alone when no limit applies to it (no
+   allowance, or a model outside the plan). */
 function GaugeIcon({ gauge }) {
   if (gauge.state === 'error') {
     return <span className="usage-gauge__coin is-error" aria-hidden="true">!</span>;
@@ -125,7 +126,6 @@ function GaugeIcon({ gauge }) {
       </svg>
     );
   }
-  // Only the balance pays, or would: the limits say nothing about the next task.
   if (gauge.mode === 'balance' || gauge.reason === 'outside_plan') {
     return <span className={`usage-gauge__coin is-${gauge.tone}`} aria-hidden="true">$</span>;
   }
