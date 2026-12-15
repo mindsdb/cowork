@@ -35,7 +35,7 @@ export const MAKERS = ['session', 'subagent', 'workflow'] as const;
 export type Maker = typeof MAKERS[number];
 
 /* Why a request has no list price; the last two are the proxy's misses. */
-export const UNPRICED_REASONS = ['no_row', 'price_ambiguous', 'fast_tier', 'served_unknown', 'not_proxied'] as const;
+export const UNPRICED_REASONS = ['no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied'] as const;
 export type UnpricedReason = typeof UNPRICED_REASONS[number];
 
 /* Every Anton agent runs on MindsHub until key-paid calls are recorded. */
