@@ -164,7 +164,7 @@
   flex: none;
 }
 
-:is(.factory-start__picks, .factory-ask-details__actions) .harness-menu-trigger {
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .harness-menu-trigger {
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -244,12 +244,12 @@
 }
 
 /* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, in
-   the Start box, in the coordinator's composer, on the card and in its
-   Details popup's action row. */
+   the Start box, in the coordinator's composer, on the card, in its Details
+   popup's action row, and in a plan's Effort row. */
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) .meta-pill,
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) [role="combobox"],
-:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill,
-:is(.factory-start__picks, .factory-ask-details__actions) [role="combobox"] {
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"] {
   max-width: 100%;
   min-width: 0;
   height: 30px;
@@ -265,15 +265,16 @@
 
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) button.meta-pill:hover,
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) [role="combobox"]:hover,
-:is(.factory-start__picks, .factory-ask-details__actions) button.meta-pill:hover,
-:is(.factory-start__picks, .factory-ask-details__actions) [role="combobox"]:hover {
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) button.meta-pill:hover,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]:hover {
   border-color: var(--line-2);
   background: var(--ghost-hover);
 }
 
-/* On a card and in its Details popup a pill's label shortens with the pill.
-   In the Start box no pill shortens, so no label does. */
-:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > span:not(.inline-flex) {
+/* On a card, in its Details popup and in a plan's Effort row a pill's label
+   shortens with the pill. In the Start box no pill shortens, so no label
+   does. */
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > span:not(.inline-flex) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -281,14 +282,14 @@
 
 /* The harness pill's "Agents" prefix keeps its width, so a short row cuts only
    the harness name, the part that tells Claude from Codex. */
-:is(.factory-start__picks, .factory-ask-details__actions) .harness-menu-trigger > span:first-child {
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .harness-menu-trigger > span:first-child {
   flex: none;
 }
 
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) .meta-pill > svg,
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) .meta-pill > span.inline-flex,
-:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > svg,
-:is(.factory-start__picks, .factory-ask-details__actions) .meta-pill > span.inline-flex {
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > svg,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > span.inline-flex {
   flex: none;
 }
 
@@ -486,4 +487,22 @@
 
 .factory-start__coordinator-open:hover {
   text-decoration: underline;
+}
+
+/* The Suggested tag, inside the effort pill between the level and the
+   chevron, while the pick holds the picks a hand-off suggested (StartPicks).
+   Its border comes from the accent token and its text from the Ultracode
+   ink, the boards' #67E8F9 in Normal Dark (parts.css), so each look keeps
+   its own. Its line height is the pill's 1.5, as the boards draw it. */
+.factory-start__suggested {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 4px;
+  color: var(--factory-ultracode-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
 }

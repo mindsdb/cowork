@@ -129,8 +129,9 @@ export interface PageDetail extends PageSummary {
 }
 
 /* Who saved a page version, as the sidecar's `PageActor.kind` names it
-   (cowork-server, cowork/factory/library_contracts.py). */
-export const PAGE_ACTOR_KINDS = ['session', 'user', 'external'] as const;
+   (cowork-server, cowork/factory/library_contracts.py). `auto` saves each
+   line of a work item's Auto decision log, a page with no writer. */
+export const PAGE_ACTOR_KINDS = ['session', 'user', 'external', 'auto'] as const;
 export type PageActorKind = (typeof PAGE_ACTOR_KINDS)[number];
 
 /* Who saved a page version, as the sidecar's `PageActor` sends it. For an

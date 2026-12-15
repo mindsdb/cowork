@@ -38,6 +38,12 @@ describe('patchWorkItem', () => {
     expect(vi.mocked(authFetch).mock.calls[0][1]?.body).toBe('{"due":null,"repositories":[]}');
   });
 
+  it("sends the mode the work item page's switch picks", async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ ...item, mode: 'auto' }));
+    await expect(patchWorkItem(item.id, { mode: 'auto' })).resolves.toMatchObject({ mode: 'auto' });
+    expect(vi.mocked(authFetch).mock.calls[0][1]?.body).toBe('{"mode":"auto"}');
+  });
+
   it.each([
     [401, { detail: 'signed_in_account_required' }, null, 'signed_in_account_required'],
     [403, { detail: 'window_proof_required' }, 'window_proof_required', 'window_proof_required'],

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authFetch } from '../api';
 import {
+  readFactoryVersion,
   refreshFactoryVersion,
   rereadFactoryVersion,
   resetFactoryVersionStoreForTests,
@@ -188,5 +189,22 @@ describe('useFactoryVersion', () => {
     vi.mocked(authFetch).mockImplementation(async () => version());
     act(() => { view.result.current.refresh(); });
     await waitFor(() => expect(view.result.current.result?.kind).toBe('version'));
+  });
+});
+
+describe('readFactoryVersion', () => {
+  it('reads the route for code outside React, then answers the kept version without reading again', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => version());
+    await expect(readFactoryVersion()).resolves.toMatchObject({ kind: 'version', version: '0123456789ab' });
+    await expect(readFactoryVersion()).resolves.toMatchObject({ kind: 'version', version: '0123456789ab' });
+    expect(authFetch).toHaveBeenCalledOnce();
+  });
+
+  it('reads again after a failed answer', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => serverError());
+    await expect(readFactoryVersion()).resolves.toEqual({ kind: 'failed' });
+    vi.mocked(authFetch).mockImplementation(async () => version());
+    await expect(readFactoryVersion()).resolves.toMatchObject({ kind: 'version' });
+    expect(authFetch).toHaveBeenCalledTimes(2);
   });
 });

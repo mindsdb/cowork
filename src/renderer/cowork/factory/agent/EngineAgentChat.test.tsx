@@ -294,7 +294,7 @@ it('approves its Codex · MindsHub plan from its own Chat, which offers no Open 
   show({ project_id: 'p1' }, { ...agent, flowAgent: 'build' }, { asks: [plan], latest: [], answer });
   expect(screen.getByRole('heading', { name: 'Approve Build’s plan?' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'approve_review_edits', opened_seq: 17 });
 });
 

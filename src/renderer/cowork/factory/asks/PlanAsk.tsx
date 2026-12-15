@@ -1,24 +1,29 @@
 /*
  * The parts of a Claude Code agent's own plan card (isHookPlan) that
  * FactoryAskCard draws beside its own: the line's wait, the plan's first
- * line, and the input that never reached the agent's Terminal after Approve
- * plan. The agent's page also shows input that the send queue gave back
- * after the plan's card closed (ReturnedPlanInputs).
+ * line, the Effort and Ultracode rows for the build, and the input that
+ * never reached the agent's Terminal after Approve plan. The agent's page
+ * also shows input that the send queue gave back after the plan's card
+ * closed (ReturnedPlanInputs).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Hourglass } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import type { AnswerRefusal } from '../../../../shared/factory-contract';
+import { CLAUDE_EFFORT_LEVELS, type AnswerRefusal, type ClaudeEffortLevel } from '../../../../shared/factory-contract';
 import type { SendRefusal, SendReturnCause } from '../../../../shared/factory-send-queue';
+import { effortLabel } from '../../code/reasoning';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
-import { duration } from '../inbox/inboxLabels';
+import Switch from '../../components/ui/Switch';
+import { duration, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { SendFailure } from '../queue/queueModel';
 import { returnedTo, useSendQueue } from '../queue/sendQueueStore';
+import { EffortPill } from '../start/StartPicks';
 import { oneLineText } from './askHeading';
-import type { UntypedNote, UntypedNoteOutcome } from './types';
+import { planRestart, type PlanRows } from './planRestart';
+import type { PlanPicks, UntypedNote, UntypedNoteOutcome } from './types';
 
 /* A markdown block's own marks at the start of a line: a heading's #, a
    list's bullet or number, a quote's >, and a task list's box. */
@@ -82,6 +87,70 @@ export function PlanBox({ plan, label }: { plan: string; label: string }) {
     <div ref={box} className={className} role="region" aria-label={label} tabIndex={tabStop}>
       <MarkdownContent reader text={plan} size="dense" />
     </div>
+  </div>;
+}
+
+/* The line under the plan's Effort and Ultracode rows while Approve would
+   restart the agent (planRestart): the picks it runs at and the ones it
+   restarts at, or null while Approve goes on in the same process. */
+export function planRestartLine(t: Translate, agent: string, picks: PlanPicks, rows: PlanRows): string | null {
+  const restart = planRestart(picks, rows);
+  if (!restart) return null;
+  return t('asks.plan.restart', {
+    ns: 'factory', agent,
+    running: picks.running_effort ? effortLabel(picks.running_effort) : t('asks.plan.defaultEffort', { ns: 'factory' }),
+    runningUltracode: picks.running_ultracode ? 'on' : 'off',
+    effort: effortLabel(restart.effort), ultracode: restart.ultracode ? 'on' : 'off',
+  });
+}
+
+/* A Claude Code writer's own plan's Effort and Ultracode rows (plan_picks),
+   under its question: the Start box's effort pill, with the levels the
+   agent's model takes (`levels`) and the ones the agent runs at and the plan
+   suggests, and Ultracode's switch. Each row names its control and carries
+   the "Suggested" tag while it holds the plan's suggestion, and the line
+   under them says when Approve restarts the agent. Ultracode goes with an
+   effort level, so its switch is off while the effort row holds none. */
+export function PlanPickRows({ picks, rows, levels, agent, disabled, onChange }: {
+  picks: PlanPicks;
+  rows: PlanRows;
+  levels: readonly ClaudeEffortLevel[];
+  agent: string;
+  disabled: boolean;
+  onChange: (rows: PlanRows) => void;
+}) {
+  const { t } = useTranslation('factory');
+  const effortId = useId();
+  const ultracodeId = useId();
+  const tagId = useId();
+  const effortTagged = picks.suggested_effort !== null && rows.effort === picks.suggested_effort;
+  const ultracodeTagged = picks.suggested_ultracode !== null && rows.ultracode === picks.suggested_ultracode;
+  const offered = CLAUDE_EFFORT_LEVELS.filter(level => levels.includes(level) || level === picks.running_effort || level === picks.suggested_effort);
+  const shown = rows.effort ? effortLabel(rows.effort) : t('startBox.defaultEffort');
+  const restartLine = planRestartLine(t, agent, picks, rows);
+  return <div className="factory-ask__plan-build">
+    <div className="factory-ask__plan-picks">
+      <div className="factory-ask__plan-pick">
+        <span id={effortId} className="factory-ask__plan-pick-label">{t('asks.plan.effortRow')}</span>
+        <span className="factory-ask__plan-control">
+          <EffortPill label={t('asks.plan.effortRow')} labelledBy={effortId} shown={shown} selected={shown} suggested={effortTagged}
+            disabled={disabled} items={offered.map(effort => ({ id: effort, label: effortLabel(effort),
+              aria: { role: 'menuitemradio', 'aria-checked': effort === rows.effort }, onClick: () => onChange({ ...rows, effort }) }))} />
+        </span>
+      </div>
+      <div className="factory-ask__plan-pick">
+        <span id={ultracodeId} className="factory-ask__plan-pick-label">{t('asks.plan.ultracodeRow')}</span>
+        <span className="factory-ask__plan-control">
+          <span className="factory-ask__plan-switch">
+            <Switch size="sm" checked={rows.ultracode} disabled={disabled || rows.effort === null} aria-labelledby={ultracodeId}
+              aria-describedby={ultracodeTagged ? tagId : undefined} onCheckedChange={ultracode => onChange({ ...rows, ultracode })} />
+            <span aria-hidden>{t(rows.ultracode ? 'asks.plan.on' : 'asks.plan.off')}</span>
+          </span>
+          {ultracodeTagged && <span id={tagId} className="factory-start__suggested">{t('startBox.suggested')}</span>}
+        </span>
+      </div>
+    </div>
+    {restartLine && <p className="factory-ask__plan-restart">{restartLine}</p>}
   </div>;
 }
 

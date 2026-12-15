@@ -11,6 +11,7 @@ import {
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
   GO_REFUSALS, ANTON_START_UNCONFIRMED, parseAntonTooOld, isServiceHarness, type AntonTooOld, type ServiceHarness,
+  HELD_PLAN_GO_MODES,
   HOSTED_HARNESSES, START_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
@@ -39,6 +40,7 @@ import {
   type GoCheckAnswer,
   type GoCheckRequest,
   type GoRefusal,
+  type HeldPlanGo,
   type HostedTabExit,
   type HostedTabSpawned,
   type LaunchFailedReason,
@@ -423,6 +425,20 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
   return tabs;
 }
 
+/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
+   the go starts in, a line with no NUL to type, and the approval's note,
+   also with no NUL, or null. A note a sidecar from before it leaves out
+   reads as null, as a blank one does. Any other value reads as none, so the
+   relaunch starts as one without it would, and types nothing. */
+export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
+  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
+  const { line } = value;
+  const note = value.note ?? null;
+  if (typeof line !== 'string' || line.trim() === '' || line.includes('\0')) return undefined;
+  if (note !== null && (typeof note !== 'string' || note.includes('\0'))) return undefined;
+  return { permission_mode: value.permission_mode, line, note: note !== null && note.trim() !== '' ? note : null };
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
@@ -484,12 +500,14 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
+    const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
       ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
-      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;

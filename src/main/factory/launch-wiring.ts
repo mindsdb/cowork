@@ -36,8 +36,8 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
-  type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
-  type StoppedLaunch,
+  type LaunchOptions, type LaunchResult, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
+  type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
@@ -88,6 +88,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -610,7 +611,8 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
         && branchApproval.opened_seq === expectedOpenedSeq && record(branchApproval.pick)
         && (serviceItem === undefined ? !isServiceHarness(branchApproval.pick.harness) : branchApproval.pick.harness === serviceHarness)
         && (branchApproval.start_line === undefined || typeof branchApproval.start_line === 'string')
-        && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))))))
+        && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))
+        && (branchApproval.by_auto === undefined || branchApproval.by_auto === true)))))
     && (expectedOpenedSeq === undefined || (typeof expectedOpenedSeq === 'number' && Number.isSafeInteger(expectedOpenedSeq) && expectedOpenedSeq > 0))
     && (serviceItem === undefined || (typeof serviceItem === 'string' && WORK_ITEM_ID_PATTERN.test(serviceItem) && expectedOpenedSeq !== undefined))
     && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
@@ -792,6 +794,7 @@ export function createAppFactoryLauncher(
   return createFactoryLauncher({
     client,
     recovery: launchRecoveryStore(app.getPath('userData')),
+    heldPlanGo: (start) => { void planRestart?.heldGoStarted(start); },
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (harness, context) => {
@@ -1197,6 +1200,27 @@ export function registerFactoryLaunchHandlers(
   });
 }
 
+/* The window's request to start an agent again for its plan's held
+   approval: the agent and the launch its row named, or null for one out of
+   shape. */
+export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
+  if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
+    || !positive(value.launchSeq)) return null;
+  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
+}
+
+/* Only the main window's top frame, on a document that can reach the
+   store, asks for a plan's restart. */
+export function registerFactoryPlanRestartHandler(
+  restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_PLAN_RESTART, (event, value: unknown): Promise<PlanRestartOutcome> | PlanRestartOutcome => {
+    const request = trusted(event) ? parsePlanRestartRequest(value) : null;
+    return request ? restart.request(request) : { kind: 'refused' };
+  });
+}
+
 /* Both calls are restricted to the window that showed the stopped agent.
    The preview has no typing side effects. The action reuses its bound store
    connection through each asynchronous step, including each PTY write. */
@@ -1363,6 +1387,8 @@ let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
+/* The start again of a writer whose plan's approval the sidecar holds. */
+let planRestart: PlanRestart | undefined;
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1440,6 +1466,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
+  planRestart = createPlanRestart({
+    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
+    typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
+    untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
+  });
+  registerFactoryPlanRestartHandler(planRestart, mainWindow);
   const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,

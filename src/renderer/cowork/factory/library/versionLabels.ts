@@ -57,6 +57,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
   function who(version: PageVersion): string {
     if (version.actor.kind === 'user') return t('history.you');
     if (version.actor.kind === 'external') return t('history.editor');
+    if (version.actor.kind === 'auto') return t('history.auto');
     if (version.actor.id !== writerSessionId) {
       return (version.actor_flow_agent && t('writers.' + version.actor_flow_agent))
         || version.actor_name || version.actor.id || t('history.agent');

@@ -57,7 +57,7 @@ it.each([
   { ...opening, prefill: { ...opening.prefill, harness: 'anton' } },
   { ...opening, prefill: { ...opening.prefill, harness: 'codex_tab', launch_mode: 'mindshub' } },
   { ...opening, prefill: { ...opening.prefill, effort: 'unrecognized' } },
-  { ...opening, prefill: { ...opening.prefill, mode: 'auto' } },
+  { ...opening, prefill: { ...opening.prefill, mode: 'other' } },
   { ...opening, prefill: { ...opening.prefill, harness: 'codex_engine', launch_mode: null, ultracode: true } },
   { ...opening, prefill_source: 'unrecognized' },
 ])('rejects an unusable opening', async result => {
