@@ -26,6 +26,7 @@ import { CheckRow, PermissionLine, usePermissionView, type PermissionTarget } fr
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
 
 export interface ProposalRecovery {
@@ -177,8 +178,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      item's kind's and then its own, that isn't the built-in in the ask's
      Project. None on a harness the skills don't reach, such as a Codex tab,
      and none until the read answers. */
+  const hasDependencies = useSkillDependenciesSupported();
   const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
-  const agentSkills = later && skillLayers.load.status === 'ready'
+  const agentSkills = later && !hasDependencies && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one
      reads the settings again. */
@@ -344,7 +346,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         repository change updates on the hand-off alone. */}
     <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
       agentFolder={(target ? target.agent_folder : ask?.agent_folder) ?? null}
-      agent={agent} flowAgent={proposal.flow_agent} startable={startable}
+      agent={agent} flowAgent={proposal.flow_agent} workKind={workKind} startable={startable}
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}

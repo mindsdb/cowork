@@ -403,6 +403,9 @@ function workItem(value: unknown): InboxWorkItem {
   stringFields(row, ['title', 'project_id', 'mode']);
   if (row.origin != null) optionalText(record(row.origin).url);
   count(row.priority);
+  for (const hours of [row.took_hours, row.first_estimate_high_hours]) {
+    if (hours != null && number(hours) < 0) throw new MalformedBody();
+  }
   stamp(row.created_at);
   stamp(row.updated_at);
   for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id']) {
@@ -723,6 +726,7 @@ function ask(value: unknown): FactoryAsk {
   texts(row.answerable_in);
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
+  optionalText(row.estimate_text);
   const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();

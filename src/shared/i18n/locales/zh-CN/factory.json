@@ -442,6 +442,7 @@
       "fixReady": "{agent}的修复计划已就绪",
       "readyNoAgent": "有计划已就绪",
       "effort": "构建的推理强度：{effort}",
+      "estimate": "预计用时：{text}",
       "input": "添加补充说明（可选）",
       "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
       "openPlan": "打开计划",
@@ -858,6 +859,10 @@
     "showError": "显示错误",
     "hideError": "隐藏错误",
     "checks": {
+      "factory_plugin_disabled": "项目技能已关闭。{agent} 将仅使用 Claude Code 自带的技能启动。",
+      "codexSkillsNeedRepository": "请为此项目添加仓库",
+      "codexSkillsNeedRepositoryBody": "{agent} 需要仓库才能加载 Codex 技能。",
+      "codexSkillsNoRepository": "此项目没有仓库，{agent} 将不加载项目技能直接启动。",
       "cli_missing": "这台电脑没有安装 Claude Code",
       "cliMissingBody": "请安装 Claude Code，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
       "codex_missing": "这台电脑没有安装 Codex CLI",

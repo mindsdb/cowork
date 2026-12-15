@@ -132,6 +132,8 @@
     "many": "{count} 条更新 · 显示"
   },
   "row": {
+    "took": "已完成 · 耗时 {took}",
+    "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
     "waitsOnYou": "等待你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",
@@ -156,7 +158,8 @@
   },
   "time": {
     "minutes": "{count} 分钟",
-    "hours": "{count} 小时",
+    "hours": "{count, number} 小时",
+    "lessThanHours": "少于 {count, number} 小时",
     "days": "{count} 天",
     "hoursMinutes": "{hours} 小时 {minutes} 分钟",
     "todayAt": "今天 {time}"

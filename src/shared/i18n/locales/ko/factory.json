@@ -506,6 +506,7 @@
       "fixReady": "{agent}의 수정 계획이 준비되었습니다",
       "readyNoAgent": "계획이 준비되었습니다",
       "effort": "빌드 추론 강도: {effort}",
+      "estimate": "예상 시간: {text}",
       "input": "의견 추가(선택)",
       "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
       "openPlan": "계획 열기",
@@ -922,6 +923,10 @@
     "showError": "오류 보기",
     "hideError": "오류 숨기기",
     "checks": {
+      "factory_plugin_disabled": "프로젝트 스킬이 꺼져 있습니다. {agent}은(는) Claude Code의 스킬만 사용해 시작합니다.",
+      "codexSkillsNeedRepository": "이 프로젝트에 저장소를 추가하세요",
+      "codexSkillsNeedRepositoryBody": "{agent}의 Codex 스킬에는 저장소가 필요합니다.",
+      "codexSkillsNoRepository": "이 프로젝트에 저장소가 없으므로 {agent}은(는) 프로젝트 스킬 없이 시작합니다.",
       "cli_missing": "이 컴퓨터에 Claude Code가 설치되어 있지 않습니다",
       "cliMissingBody": "Claude Code를 설치한 후 다시 시도하세요. Cowork가 셸의 PATH에서 찾을 때까지 시작이 꺼져 있습니다.",
       "codex_missing": "이 컴퓨터에 Codex CLI가 설치되어 있지 않습니다",

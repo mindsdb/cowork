@@ -436,6 +436,20 @@ describe('New and reminded entries', () => {
 });
 
 describe('the snapshot', () => {
+  it('reads optional measurement fields from a snapshot and rejects malformed values', () => {
+    const state = { epoch: 1, as_of_seq: 3 };
+    const item = workItem(1);
+    const plan = ask('plan', { kind: 'plan_review' });
+    expect(parseInboxSnapshot({ ...state, work_items: [item] }).work_items[0].took_hours).toBeUndefined();
+    expect(parseInboxSnapshot({ ...state, open_asks: [plan] }).open_asks[0].estimate_text).toBeUndefined();
+    for (const field of ['took_hours', 'first_estimate_high_hours']) {
+      for (const value of ['3', -1]) {
+        expect(() => parseInboxSnapshot({ ...state, work_items: [{ ...item, [field]: value }] })).toThrow(MalformedBody);
+      }
+    }
+    expect(() => parseInboxSnapshot({ ...state, open_asks: [{ ...plan, estimate_text: 3 }] })).toThrow(MalformedBody);
+  });
+
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [{ id: workItemUuid(1) }] })).toThrow(MalformedBody);

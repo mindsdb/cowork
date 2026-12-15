@@ -132,6 +132,8 @@
     "many": "{count} actualizaciones · mostrarlas"
   },
   "row": {
+    "took": "Hecho · tardó {took}",
+    "tookWithEstimate": "Hecho · tardó {took}, estimación de {estimate}",
     "waitsOnYou": "Te espera",
     "waiting": "esperando {time}",
     "running": "en ejecución {time}",
@@ -156,7 +158,8 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "menos de {count, number} h",
     "days": "{count} d",
     "hoursMinutes": "{hours} h {minutes} min",
     "todayAt": "hoy, {time}"

@@ -42,6 +42,13 @@ describe('adapting a Factory built-in', () => {
     expect(err.status).toBe(422);
   });
 
+  it('forwards only the named Factory references and preserves an explicit empty or inherited value', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonRes({ label: 'kickoff-ticket' }));
+    await adaptSkill('kickoff-ticket', { form: 'copy', declarative: 'Build.', factoryAgents: null, factoryRequires: '',
+      metadata: { 'cowork.builtin': 'feature' } });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ form: 'copy', declarative: 'Build.', factoryAgents: null, factoryRequires: '' });
+  });
+
   it.each([
     ['resetSkill', resetSkill, 'reset'],
     ['keepMySkill', keepMySkill, 'keep-mine'],
