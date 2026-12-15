@@ -437,7 +437,7 @@ describe("the coordinator's change card", () => {
   function withChangeCard(sessions: InboxAgent[]) {
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
-      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, retry: vi.fn(),
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}),
       snapshot: snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] }),
     }));
