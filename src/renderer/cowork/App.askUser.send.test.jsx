@@ -4270,13 +4270,36 @@ describe('a finished answer that quotes a provider-error string', () => {
     expect(screen.queryByText(CARD)).not.toBeInTheDocument();
   });
 
-  it('still shows the connect card when the turn fails with an auth error', async () => {
+  it("saves the finished turn's steps, so a reload restores them", async () => {
+    localStorage.removeItem('anton:conv-turns:conv-a');
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    await emitOn(reply, {
+      type: 'response.in_progress',
+      thought_role: 'thought.tool_call.message',
+      tool_use_id: 't1',
+      tool_name: 'generate_artifact',
+      content: 'Deployment notes',
+      at_ms: 10,
+    });
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    await emitOn(reply, { type: 'response.completed', assistant_message_id: 'msg-answer', at_ms: 20 });
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    await screen.findByText(ANSWER);
+    const saved = JSON.parse(localStorage.getItem('anton:conv-turns:conv-a') || '{}');
+    expect(saved['msg-answer']?.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('still shows the connect card when a failed turn carries an auth error message', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user);
     await send(user, composer, 'hello');
     const reply = await waitForStream();
     await act(async () => {
-      reply.opts.onError('Could not resolve authentication method', { type: 'response.failed', code: 'config_required' });
+      reply.opts.onError('Could not resolve authentication method', { type: 'response.failed' });
       await Promise.resolve();
     });
 
