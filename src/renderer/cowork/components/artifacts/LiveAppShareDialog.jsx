@@ -12,7 +12,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { Alert, Button, Field, Input, RadioGroup, Radio } from '../ui';
 import { fetchLiveAppShares, shareLiveApp, withdrawLiveAppShare } from '../../api';
 import { isEmailShaped } from '../../lib/emailAddress';
-import { useTranslation } from '../../../lib/i18n';
+import i18n, { useTranslation } from '../../../lib/i18n';
 import {
   sharedWithYouLabel,
   SHARE_WITH_EVERYONE,
@@ -65,15 +65,16 @@ export function LiveAppShareDialog({ artifact, onClose }) {
    * finish, so the controls are enabled again.
    */
   const formRef = useRef(null);
-  const [focusAfterStop, setFocusAfterStop] = useState(null);
+  const focusAfterStop = useRef(null);
   useEffect(() => {
-    if (!focusAfterStop || withdrawing) return;
+    const stopped = focusAfterStop.current;
+    if (!stopped || withdrawing) return;
     const form = formRef.current;
     const next = Array.from(form?.querySelectorAll('[data-share-id]') || [])
-      .find((el) => el.dataset.shareId === focusAfterStop.shareId);
+      .find((el) => el.dataset.shareId === stopped.shareId);
     (next || form?.querySelector('input[type="email"]') || form?.querySelector('[role="radio"][aria-checked="true"]'))?.focus();
-    setFocusAfterStop(null);
-  }, [focusAfterStop, withdrawing]);
+    focusAfterStop.current = null;
+  }, [withdrawing]);
 
   const projectId = artifact?.projectId;
   const slug = artifact?.slug;
@@ -83,7 +84,7 @@ export function LiveAppShareDialog({ artifact, onClose }) {
     fetchLiveAppShares({ projectId, slug })
       .then((list) => { if (!cancelled) { setShares(list); setSharesError(''); } })
       .catch(() => {
-        if (!cancelled) setSharesError(t('liveAppShare.loadSharesFailed'));
+        if (!cancelled) setSharesError(i18n.t('liveAppShare.loadSharesFailed', { ns: 'artifacts' }));
       });
     return () => { cancelled = true; };
   }, [projectId, slug]);
@@ -122,7 +123,7 @@ export function LiveAppShareDialog({ artifact, onClose }) {
     const drop = () => {
       setShares((prev) => prev.filter((s) => s.shareId !== share.shareId));
       setAnnouncement(t('liveAppShare.stopped', { who }));
-      setFocusAfterStop({ shareId: next?.shareId || '' });
+      focusAfterStop.current = { shareId: next?.shareId || '' };
     };
     setWithdrawing(share.shareId);
     setError('');

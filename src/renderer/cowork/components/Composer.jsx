@@ -821,7 +821,7 @@ export default function Composer({
       pendingCaretRef.current = caretAfter;
       setValue(value.slice(0, start) + mention + value.slice(caret));
     }
-  }, [value]);
+  }, [value, setValue]);
 
   // Task-mode change (select from the pill row or clear via the chip) moves
   // focus into the textarea: the user's next act is typing, and for a screen

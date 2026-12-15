@@ -5,7 +5,7 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // `.anton/` and `.context/` trees except this rail shows instructions
 // (and legacy context paths).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabelByName } from '../../lib/projectLabel';
 import clsx from 'clsx';
 import Ico from '../Icons';
@@ -609,28 +609,30 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const orgMode = useOrgMode();
   const canUseWorkingFolders = sessionRelevant && host.isElectron && !orgMode;
 
-  // `useEffect` runs after paint — switching tasks would briefly show the
-  // previous task's rows with "Loading attachments…". This runs first
-  // and clears before paint. Loading is only set here on conversation
-  // change (not on refreshKey), so same-task refetches stay quiet.
-  useLayoutEffect(() => {
-    if (!sessionRelevant) {
-      setSessionAttachments([]);
-      setAttachmentsError(null);
-      setAttachmentsLoading(false);
-      return;
-    }
+  // Cleared while rendering, so switching tasks never paints the previous
+  // task's rows with "Loading attachments…". Loading is only set here on
+  // conversation change (not on refreshKey), so same-task refetches stay quiet.
+  const attachmentsFor = `${Boolean(sessionRelevant)}:${conversationId}`;
+  const [clearedFor, setClearedFor] = useState(null);
+  if (clearedFor !== attachmentsFor) {
+    setClearedFor(attachmentsFor);
     setSessionAttachments([]);
     setAttachmentsError(null);
-    setAttachmentsLoading(true);
-  }, [conversationId, sessionRelevant]);
+    setAttachmentsLoading(Boolean(sessionRelevant));
+  }
+  // Each read starts with no error, as the request below goes out.
+  const readKey = sessionRelevant ? `${conversationId}:${refreshKey}:${projectSlug}:${attachmentsTick}` : null;
+  const [readStarted, setReadStarted] = useState(null);
+  if (readStarted !== readKey) {
+    setReadStarted(readKey);
+    if (readKey) setAttachmentsError(null);
+  }
 
   useEffect(() => {
     if (!sessionRelevant) {
       return undefined;
     }
     let cancelled = false;
-    setAttachmentsError(null);
     fetchAttachments(project.name, conversationId)
       .then((data) => {
         if (cancelled) return;
