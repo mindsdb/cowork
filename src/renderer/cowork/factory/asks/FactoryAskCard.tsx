@@ -1049,7 +1049,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
     </article>;
   }
-  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written ? <p>{t('handoff.noReport')}</p> : null;
+  /* Start work writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
+  const startDraftShown = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim());
+  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written && !startDraftShown ? <p>{t('handoff.noReport')}</p> : null;
   const planParts = planShown && ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>
     <strong>{part.label}</strong><p>{part.behavior}</p>
     <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>

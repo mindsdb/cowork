@@ -1070,6 +1070,25 @@ it("shows a Start work draft of 60,000 characters whole on the sign-off's card, 
   expect(shown(history)).toEqual(steps);
 });
 
+it("leaves out No report written on a Start work sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', agent_name: 'Start work', opened_seq: 16,
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first 503.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  const view = render(list([draft]));
+  expect(screen.queryByText('No report written')).toBeNull();
+  view.rerender(<FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+  const details = await openDetails();
+  expect(details.queryByText('No report written')).toBeNull();
+  await closeDetails();
+  view.unmount();
+
+  const build: FactoryAsk = { ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: false } };
+  const buildView = render(list([build]));
+  expect(screen.getByText('No report written')).toBeVisible();
+  buildView.rerender(<FactoryAskCards layout="rows" asks={[build]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+  expect((await openDetails()).getByText('No report written')).toBeVisible();
+});
+
 /* The card's own text column: the line that names the ask, then the
    hand-off's Markdown when the summary runs past that line. */
 const cardQuestion = () => screen.getByRole('article').querySelector<HTMLElement>('h3.code-decision-tray__question')!;
