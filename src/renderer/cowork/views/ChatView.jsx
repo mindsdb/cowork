@@ -14,6 +14,8 @@ import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
+import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
+import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
@@ -730,24 +732,60 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 // The page builder's plan (generate_artifact's brief): a card open while the
 // turn works, folded once its answer is done. A person's own open or close
 // wins from then on.
+//
+// Folded, it is a small card the width of its line: the plan icon, "Plan",
+// the plan's first line, and the chevron right after them, not across the
+// column. Open, it takes the column, with the plan under a hairline.
 const PLAN_TOOL = 'generate_artifact';
 function PlanCard({ markdown, id, conversationId, finished }) {
   const { t } = useTranslation('chat');
   const [chosen, setChosen] = useState(null);
   const open = chosen ?? !finished;
+  const summary = planSummary(markdown);
   return (
-    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
-      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
-        <MarkdownContent
-          text={markdown}
-          id={id}
-          complete
-          conversationId={conversationId}
-          isAssistant
-          enableForms={false}
-        />
-      </Collapsible>
-    </div>
+    <BaseCollapsible.Root
+      open={open}
+      onOpenChange={setChosen}
+      data-testid="plan-card"
+      className={cn(
+        'group/plan max-w-full overflow-hidden rounded-xl border border-[var(--line)]',
+        'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
+        'transition-[border-color,background-color] duration-[var(--dur-hover)]',
+        open ? 'w-full' : 'w-fit hover:border-[var(--line-2)]',
+      )}
+    >
+      <BaseCollapsible.Trigger
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-accent bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        >
+          {Ico.listChecks(14)}
+        </span>
+        <span className="flex-none font-medium text-ink">{t('chatView.turn.plan')}</span>
+        {summary && !open && (
+          <span className="min-w-0 max-w-[48ch] truncate text-ink-3">{summary}</span>
+        )}
+        <span className="inline-flex flex-none text-ink-4 transition-transform duration-layout group-data-[open]/plan:rotate-180">
+          {Ico.chevDown(14)}
+        </span>
+      </BaseCollapsible.Trigger>
+      <BaseCollapsible.Panel
+        className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out data-[starting-style]:h-0 data-[ending-style]:h-0"
+      >
+        <div className="border-t border-[var(--line)] px-3.5 pb-3 pt-2.5">
+          <MarkdownContent
+            text={markdown}
+            id={id}
+            complete
+            conversationId={conversationId}
+            isAssistant
+            enableForms={false}
+          />
+        </div>
+      </BaseCollapsible.Panel>
+    </BaseCollapsible.Root>
   );
 }
 
