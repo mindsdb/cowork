@@ -145,7 +145,7 @@ if (params.has('draft') || layersCase === 'start') {
   }));
 } else if (startBoxWidth) {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
-    projectId: project.id, text: '', kind: null,
+    projectId: project.id, text: 'Fix the flaky login test in the auth service', kind: null,
     pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
   }));
   /* The column holds the box between its two 24px gutters. */
