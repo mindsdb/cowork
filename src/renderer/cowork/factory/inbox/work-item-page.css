@@ -331,12 +331,14 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* The row's state, 132px wide before the time column, so it starts 228px
+/* The row's state, 160px wide before the time column, so it starts 282px
    before the row's end on every row: --ink-2, and the warning ink while it
-   waits on you, as the title row's state is. */
+   waits on you, as the title row's state is. 160px holds a sign-off's whole
+   "Signed off today, 12:59 PM", as every Factory date reads, and each
+   language's sign-off today. */
 .factory-wi-agent__state {
   flex: none;
-  width: 132px;
+  width: 160px;
   overflow: hidden;
   color: var(--ink-2);
   font-size: 12.5px;

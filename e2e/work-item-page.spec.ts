@@ -138,17 +138,21 @@ test('flows the cards into columns of at least 360px: one at 1,440, two at 1,920
   for (const width of widths) expect(width).toBeGreaterThanOrEqual(360);
 });
 
-test("draws each agent's row with no empty context, its state 132px wide before the time, and an ask's kind 64px wide", async ({ page }) => {
+test("draws each agent's row with no empty context, its state 160px wide before the time, and an ask's kind 64px wide", async ({ page }) => {
   await open(page, 1920, 1200);
   const contexts = await page.locator('.factory-wi-agent .factory-row__context').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).display));
   expect(contexts).toEqual(Array(5).fill('none'));
   const row = page.locator('.factory-wi-agent').filter({ hasText: 'Review' });
   const state = await box(row.locator('.factory-wi-agent__state'));
   const time = await box(row.locator('.factory-row__time'));
-  /* The state's 132px, a 10px gap and every row's 112px time column. */
-  expect(state.width).toBeCloseTo(132, 0);
-  expect(time.x + time.width - state.x).toBeCloseTo(254, 0);
+  /* The state's 160px, a 10px gap and every row's 112px time column. */
+  expect(state.width).toBeCloseTo(160, 0);
+  expect(time.x + time.width - state.x).toBeCloseTo(282, 0);
   await expect(row.locator('.factory-wi-agent__state')).toHaveText('Waiting on you');
+  /* A sign-off today shows whole, as every Factory date reads it. */
+  await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Signed off today, \d/);
+  const cut = await page.locator('.factory-wi-agent__state').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(cut).toEqual([]);
   /* The chips follow the name after one gap. */
   const name = await box(row.locator('.factory-row__name'));
   const chips = await box(row.locator('.factory-row__chips'));
@@ -176,19 +180,16 @@ for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
   });
 }
 
-test("fits each agent's state in its 132px column in French, the longest words, but a sign-off's date", async ({ page }) => {
+test("fits each agent's state in its 160px column in French, the longest words", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('cowork.language', 'fr'));
   await page.setViewportSize({ width: 1440, height: 1610 });
   await page.clock.setFixedTime(BOARD_TIME);
   await page.goto('/?scene=findings');
   const states = page.locator('.factory-wi-agent__state');
   await expect(states.first()).toHaveText('En attente de vous', { timeout: 20_000 });
-  /* Only a sign-off's date runs past the column, "Validé aujourd’hui, 14:16",
-     and its title holds the whole line. */
-  const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth)
-    .map(node => [node.getAttribute('data-state'), node.getAttribute('title')?.startsWith(node.textContent ?? '\0')]));
-  expect(cut.filter(([kind]) => kind !== 'signed_off')).toEqual([]);
-  expect(cut.every(([, whole]) => whole)).toBe(true);
+  await expect(page.locator('.factory-wi-agent__state[data-state="signed_off"]')).toHaveText(/^Validé aujourd’hui, \d/);
+  const cut = await states.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(cut).toEqual([]);
 });
 
 test('puts the caption 10px under the Description in Read and in Edit', async ({ page }) => {
