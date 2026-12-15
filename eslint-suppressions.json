@@ -479,7 +479,7 @@
   },
   "src/renderer/cowork/code/ProjectSettingsModal.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 4
+      "count": 3
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
