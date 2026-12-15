@@ -257,6 +257,16 @@ export interface WorktreeTarget {
   readonly partLabel?: string;
 }
 
+/* The writer's folder a Start names to desktop main: the folder's holder as
+   the preview read it, or the part the opening follows. None when the folder
+   is new and the opening follows no part. */
+export function startWorktreeTarget(opening: WorktreeOpening, preview: WorktreePreview): WorktreeTarget | undefined {
+  return preview.holder_session_id || opening.part_label
+    ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: preview.holder_session_id,
+      ...(opening.part_label && { partLabel: opening.part_label }) }
+    : undefined;
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

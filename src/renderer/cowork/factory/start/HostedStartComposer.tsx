@@ -9,7 +9,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
-import { refreshHostedChecks, setHostedChecks, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
+import { refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
@@ -18,6 +18,7 @@ import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegist
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
 import '../parts/parts.css';
@@ -241,7 +242,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
      such as whether it gets a folder to load Cowork's skills and tools from.
      They are Claude Code's alone: a Codex engine start or a Codex tab runs
      none of them. */
-  const checkContext = projectId && hosted === 'claude_code' && !engine ? { projectId, flowAgent } : undefined;
+  const checkContext = startCheckContext(projectId, flowAgent, pick.harness);
   const hostedChecks = useHostedPreflight(supported && startable && !engine && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS, checkContext);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
@@ -313,10 +314,7 @@ export function useHostedStart({ projectId, flowAgent, repositories, includeCopy
         return;
       }
       const warnings = checks?.filter(check => check.level === 'warning') ?? [];
-      const shownChecks: ShownChecks = {
-        ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }),
-        ...(checkContext && shownPick.launch_mode === 'mindshub' && { hostedProjectId: checkContext.projectId }),
-      };
+      const shownChecks = shownStartChecks(checkContext, shownPick.launch_mode, warnings);
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, shownChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
@@ -414,8 +412,9 @@ interface HostedStartProps extends StartCatalog {
   summary?: ReactNode;
   /* A hand-off's card: Start sits at the right of the picks row, Not now sits
      alone under the launch checks, and the edited start line must be one this
-     harness takes. */
-  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string };
+     harness takes. `suggested`: the picks the hand-off suggested, which the
+     effort pill tags while the pick holds them. */
+  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string; suggested?: SuggestedPick };
   /* The start line a card sends with Start and shows read-only, such as a
      coordinator proposal's that starts a hand-off: it must be one this
      harness takes. */
@@ -515,7 +514,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
           <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
             codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-            models={models} modelMeta={modelMeta} />
+            models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />
         </div>
         <span className="factory-start__spacer" aria-hidden="true" />
         {[...refusals].flatMap(([id, fix]) => fix ? [<Button key={id} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>] : [])}
@@ -542,7 +541,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
           <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
             codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-            models={models} modelMeta={modelMeta} />
+            models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />
         </div>
         {startButton}
       </div>

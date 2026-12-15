@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { TraySendRow } from '../../../../shared/factory-contract';
-import type { FileRestore, PageFileState, PageSummary } from './pages';
+import type { FileRestore, PageActor, PageFileState, PageSummary } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -48,6 +48,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     restoreRefusal: null as string | null,
     /* What a version says it did, by its number, which the version list carries. */
     summaries: {} as Record<number, string>,
+    /* Who saved each version the list carries. */
+    actor: { kind: 'session', id: 'build-12a' } as PageActor,
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const tray = emptyTrayAnswer(url);
@@ -72,14 +74,14 @@ function sidecar(page: PageSummary, disk: Disk) {
     }
     if (route === '/versions') {
       return json({ versions: Array.from({ length: state.head }, (_, index) => ({
-        page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: { kind: 'session', id: 'build-12a' },
+        page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
         summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
       })) });
     }
     const version = route?.match(/^\/versions\/(\d+)$/)?.[1];
     if (version) {
       return json({
-        page_id: id, version: Number(version), sha256: 'sha', base_version: null, actor: { kind: 'session', id: 'build-12a' },
+        page_id: id, version: Number(version), sha256: 'sha', base_version: null, actor: state.actor,
         summary: null, restored_from: null, created_at: '2026-12-04T22:41:00Z', body_markdown: 'Version ' + version + ' of the page.',
       });
     }
@@ -636,6 +638,21 @@ it('lists the page\'s work item, kind, writer, version and update time in Proper
   expect(screen.queryByText(/7b4d-4c1a/)).toBeNull();
   expect(within(properties).queryByRole('button', { name: 'Build' })).toBeNull();
   expect(within(properties).getByText('Build')).toBeInTheDocument();
+});
+
+it("names Auto as the writer of a page with no writer whose versions Auto saves, the work item's Auto decision log", async () => {
+  const log = { ...summary, title: 'Auto decision log: Add retry', writer_session_id: null, writer_flow_agent: null, head_version: 2 };
+  const state = sidecar(log, 'ok');
+  state.actor = { kind: 'auto', id: null };
+  render(<LibraryPage {...pageProps} summary={log} />);
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  const rows = () => [...properties.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling!.textContent]);
+  await waitFor(() => expect(rows()).toContainEqual(['Written by', 'Auto']));
+  expect(rows()).toContainEqual(['Version', 'Version 2· Auto']);
+  expect(within(properties).queryByRole('button', { name: 'Auto' })).toBeNull();
+  const card = screen.getByRole('group', { name: 'Activity' });
+  expect(within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!.textContent))
+    .toEqual(['Auto saved version 2', 'Auto saved version 1']);
 });
 
 it('names the project in Properties for a page with no work item', () => {

@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLAN_GO_LINE, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -870,6 +870,20 @@ describe('parseRelaunchAnswer', () => {
       resume_effort: null, permission_mode: null, conversation_empty: true, plugin_skills: [],
     });
     expect(parseRelaunchAnswer(coordinator, SESSION)).toEqual(coordinator);
+  });
+
+  it("takes a held plan's go, and reads one out of shape as none, so nothing types", () => {
+    const go = { permission_mode: 'acceptEdits', line: PLAN_GO_LINE } as const;
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: go }), SESSION)).toMatchObject({ held_plan_go: go });
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: { ...go, permission_mode: 'default' } }), SESSION))
+      .toMatchObject({ held_plan_go: { permission_mode: 'default', line: PLAN_GO_LINE } });
+    for (const bad of [null, 'go', { ...go, permission_mode: 'plan' }, { ...go, permission_mode: 'bypassPermissions' },
+      { ...go, line: '' }, { ...go, line: 'a\0b' }, { permission_mode: 'default' }]) {
+      const answer = parseRelaunchAnswer(relaunched({ held_plan_go: bad as never }), SESSION);
+      expect(answer).not.toBeNull();
+      expect(answer).not.toHaveProperty('held_plan_go');
+    }
+    expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('held_plan_go');
   });
 
   it('takes the memory folder in effect, or null for none', () => {

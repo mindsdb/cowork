@@ -766,3 +766,29 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     expect(screen.queryByText(reserved)).toBeNull();
   });
 });
+
+describe("a hand-off's suggested picks on the card", () => {
+  const suggestion = { by: 'build', pick: { harness: 'claude_code', model: null, effort: 'high', ultracode: false } } as const;
+  const handoff = (fields: Partial<ClaudeAskProposal> = {}): FactoryAsk => ({
+    ...proposed('review'), ask_id: 'ask-handoff', summary: 'Build is done.',
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+    proposal: { ...proposal, flow_agent: 'review', effort: 'high', start_line: 'Review work item 12.', ...fields },
+  });
+
+  it('names the suggesting agent beside the title and tags the effort pill', () => {
+    render(cards(handoff({ suggestion })));
+    const title = screen.getByRole('heading', { name: 'Start Review?' });
+    expect(title.parentElement).toHaveTextContent(/^Start Review\?Build suggests these picks$/);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^HighSuggested$/);
+  });
+
+  it('shows neither without a suggestion, nor on a coordinator’s proposal', () => {
+    const { unmount } = render(cards(handoff()));
+    expect(screen.queryByText(/suggests these picks/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+    unmount();
+    render(cards(proposed('start_work', { ...coordinator, start_line: 'Fix the flaky login test.', effort: 'high', suggestion })));
+    expect(screen.queryByText(/suggests these picks/)).toBeNull();
+    expect(screen.queryByText('Suggested')).toBeNull();
+  });
+});

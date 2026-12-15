@@ -38,6 +38,19 @@ export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly C
   return { harness: 'codex_tab', ...(codexCheckouts.length > 0 && { codexCheckouts }) };
 }
 
+/* A proposal's picks as Start sends them: its harness when it isn't Claude
+   Code, its model, effort and Ultracode, and its launch mode on Claude ·
+   MindsHub. A harness no Start runs opens on Claude Code. */
+export function proposalPick(proposal: { harness?: string; launch_mode?: FactoryStartPick['launch_mode']; model: string | null; effort: string | null;
+  ultracode: boolean }): FactoryStartPick {
+  const harness = proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab' ? proposal.harness : 'claude_code';
+  return {
+    model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
+    ...(harness !== 'claude_code' && { harness }),
+    ...(proposal.launch_mode === 'mindshub' && { launch_mode: proposal.launch_mode }),
+  };
+}
+
 /* The picks the menus set, without the permission fields a next-agent ask
    adds from its permission line. */
 export function menuPick(pick: FactoryStartPick): FactoryStartPick {

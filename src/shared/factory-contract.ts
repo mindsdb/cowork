@@ -308,13 +308,30 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    what an answer's POST returns. `continue_line` is true when the answer
    signed off an agent whose own work goes on after its sign-off, such as
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
-   out when false. */
+   out when false. `restart` is true when the answer approved a Claude Code
+   agent's own plan with an effort or Ultracode its process doesn't run at:
+   the sidecar holds the agent in plan mode, and once the ask closes desktop
+   main ends the agent's process and resumes it (plan-restart.ts). The
+   sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   readonly state: 'open' | 'answered';
   readonly sent_at?: string;
   readonly continue_line?: boolean;
+  readonly restart?: boolean;
 }
+
+/* Mirrored as PLAN_RESTART_UNAVAILABLE in cowork-server's
+   cowork/factory/plan_picks.py: the 409 `reason` of a plan's approval whose
+   effort and Ultracode can't be saved for the agent's next start. Nothing
+   was sent, and the plan's ask stays open. */
+export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
+
+/* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
+   the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
+   gives the ask now, and the branch route's 409 `error` for such a start.
+   The ask stays for the user. */
+export const AUTO_DECLINED = 'auto_declined';
 
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
@@ -981,6 +998,21 @@ interface RelaunchAnswerFields {
   readonly sideload_locked: boolean;
 }
 
+/* Mirrored as PLAN_GO_LINE in cowork-server's cowork/factory/contract.py:
+   the first prompt of a Claude Code writer that starts again after a held
+   approval of its plan. */
+export const PLAN_GO_LINE = 'Your plan has the go. Go on to Code.';
+
+/* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
+   mode the process starts in, in place of plan mode: the one Approve plan
+   sets, or `default` for Auto's approval. `line` is the first prompt desktop
+   main types once the process is ready. */
+export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
+export interface HeldPlanGo {
+  readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
+  readonly line: string;
+}
+
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's
    cowork/factory/contract.py. A Claude Code agent's relaunch: `claude
    --resume` on its recorded session. It names a Codex tab's fields too,
@@ -1005,6 +1037,12 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
+  /* Set on the first start after an approval of the agent's own plan that
+     held it in plan mode for new picks: the process starts in its
+     `permission_mode`, whatever the two fields above say, and desktop main
+     types its `line` once the hooks are ready (plan-restart.ts). Left out
+     otherwise. */
+  readonly held_plan_go?: HeldPlanGo;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -3417,6 +3455,23 @@ export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coord
 
 export interface FactoryNewWorkCoordinator {
   readonly use_coordinator: boolean;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py and
+   work_settings.py: the route of "Suggest each agent's picks" and "Mode for
+   new work items", whose GET and PUT carry FactoryWorkSettings. With nothing
+   stored, suggestions are on and new work items start in Manual. A PUT
+   needs both fields and the window's proof. */
+export const FACTORY_WORK_SETTINGS_PATH = '/api/v1/factory/work-settings';
+
+/* Mirrored in cowork-server's cowork/factory/work_settings.py as
+   WorkItemMode: a work item's mode, and the one new work items start in. */
+export const WORK_ITEM_MODES = ['manual', 'auto'] as const;
+export type WorkItemMode = (typeof WORK_ITEM_MODES)[number];
+
+export interface FactoryWorkSettings {
+  readonly suggest_picks: boolean;
+  readonly new_work_item_mode: WorkItemMode;
 }
 
 /* Mirrored in cowork-server's cowork/factory/start_box.py.

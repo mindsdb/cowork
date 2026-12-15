@@ -20,9 +20,10 @@ import { resetUntypedNotesForTests } from './untypedNotes';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 const signOffLine = vi.hoisted(() => vi.fn());
+const restartForPlan = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
-  factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null },
+  factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null, restartForPlan },
   deliverFactorySignOff: signOffLine,
 }));
 
@@ -1478,6 +1479,44 @@ describe("a Claude Code agent's own plan", () => {
     await waitFor(() => expect(panel.result.current.asks).toHaveLength(1));
     await act(() => panel.result.current.answer(coordinator.ask_id, { decision: 'plan_accepted', note: 'Ask Review next.' }));
     expect(bridge.type).toHaveBeenLastCalledWith({ sessionId: 'coordinator-1', box: 'dock', text: 'Ask Review next.' });
+  });
+
+  it("hands an approval whose receipt says restart to desktop main with its input, and types nothing into the process that ends", async () => {
+    const { bridge, store } = queue();
+    restartForPlan.mockResolvedValue({ kind: 'restarted' });
+    const opened = { ...plan, opened_seq: 9 };
+    let current = snapshot([opened]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([{ ...opened, sent_at: SENT_AT }], 13);
+      return json({ ask_id: plan.ask_id, state: 'open', sent_at: SENT_AT, restart: true });
+    });
+    const view = renderHook(() => useFactoryAsks('one'), { wrapper: ({ children }) =>
+      <SendQueueStoreProvider value={store}>{children}</SendQueueStoreProvider> });
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    const restart = { effort: 'max', ultracode: true } as const;
+    await act(() => view.result.current.answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE, restart }));
+    const posted = vi.mocked(authFetch).mock.calls.findIndex(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[posted][1]!.body))).toEqual({ decision: 'plan_accepted', note: NOTE, restart });
+    await waitFor(() => expect(restartForPlan).toHaveBeenCalledExactlyOnceWith({
+      sessionId: 's1', askId: plan.ask_id, openedSeq: 9, note: NOTE,
+    }));
+    expect(bridge.type).not.toHaveBeenCalled();
+    expect(view.result.current.asks.every(ask => !ask.untypedNote)).toBe(true);
+  });
+
+  it('types the input as before, and restarts nothing, when the receipt says no restart', async () => {
+    const { bridge, store } = queue();
+    bridge.type.mockResolvedValue({ kind: 'typed', id: 'rec_' + 'a'.repeat(32), agentName: 'Build', state: 'typed' });
+    answering(plan);
+    const view = renderHook(() => useFactoryAsks('one'), { wrapper: ({ children }) =>
+      <SendQueueStoreProvider value={store}>{children}</SendQueueStoreProvider> });
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE }));
+    expect(bridge.type).toHaveBeenCalledOnce();
+    expect(restartForPlan).not.toHaveBeenCalled();
   });
 
   it('types nothing for Keep planning or for Approve plan without input', async () => {

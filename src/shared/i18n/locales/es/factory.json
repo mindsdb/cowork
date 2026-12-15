@@ -111,6 +111,7 @@
     "invalidStartLine": "Edita la línea de inicio antes de iniciar este agente.",
     "ended": "{agent} terminó sin hacer el traspaso.",
     "startNext": "¿Iniciar {agent}?",
+    "suggests": "{agent} sugiere esta selección",
     "startedOn": "{agent} se inició en {harness}.",
     "openStarted": "Abrir {agent}",
     "runsOn": "{agent} se ejecuta con",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "El árbol de trabajo de este agente no está disponible. Cuando esté listo, puedes volver a pulsar Iniciar."
   },
   "startBox": {
+    "suggested": "Sugerido",
     "prefillSource": {
       "kind_of_work_table": "Valores predeterminados para este tipo de trabajo",
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",
@@ -358,6 +360,7 @@
       "open": "Abierta",
       "sent": "Enviada",
       "answered": "Respondida",
+      "answeredByAuto": "Respondida por Auto",
       "allowed": "Permitida una vez por ti",
       "answered_in_tab": "El agente indica que ha continuado",
       "answeredInChat": "Respondida en el chat del agente",
@@ -456,6 +459,7 @@
       "fixReady": "El plan de corrección de {agent} está listo",
       "readyNoAgent": "Hay un plan listo",
       "effort": "Esfuerzo para la compilación: {effort}",
+      "picksUnavailable": "No se pudieron aplicar las opciones para la compilación, así que el plan no está aprobado. Inténtalo de nuevo.",
       "input": "Añade tu comentario (opcional)",
       "keys": "Tab pasa de un botón a otro · Esc lo cierra sin responder",
       "openPlan": "Abrir el plan",

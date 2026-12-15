@@ -111,6 +111,7 @@
     "invalidStartLine": "Edit the start line before starting this agent.",
     "ended": "{agent} ended without a hand-off.",
     "startNext": "Start {agent}?",
+    "suggests": "{agent} suggests these picks",
     "startedOn": "{agent} started on {harness}.",
     "openStarted": "Open {agent}",
     "runsOn": "{agent} runs on",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
   },
   "startBox": {
+    "suggested": "Suggested",
     "prefillSource": {
       "kind_of_work_table": "Defaults for this kind of work",
       "project_default": "Defaults from this project’s Code settings",
@@ -358,6 +360,7 @@
       "open": "Open",
       "sent": "Sent",
       "answered": "Answered",
+      "answeredByAuto": "Answered by Auto",
       "allowed": "Allowed once by you",
       "answered_in_tab": "Agent reports it moved on",
       "answeredInChat": "Answered in the agent’s chat",
@@ -456,6 +459,7 @@
       "fixReady": "{agent}’s fix plan is ready",
       "readyNoAgent": "A plan is ready",
       "effort": "Effort for the build: {effort}",
+      "picksUnavailable": "Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.",
       "input": "Add your input (optional)",
       "keys": "Tab moves between the buttons · Esc closes it without answering",
       "openPlan": "Open the plan",

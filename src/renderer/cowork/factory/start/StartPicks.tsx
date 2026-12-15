@@ -20,6 +20,7 @@ import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
+import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
 
@@ -161,7 +162,7 @@ export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['m
 }
 
 export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
-  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
   /* Whether this shell runs terminal tabs, which both Claude Code and the
@@ -180,6 +181,9 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
    * and a model pill that shrinks and truncates last. The menus keep their
    * full entries. */
   compact?: boolean;
+  /** The picks a hand-off suggested. The effort pill carries a Suggested tag
+   * while the pick holds them (holdsSuggestion). */
+  suggested?: SuggestedPick;
 } & ({ fixedHarness: true; harnessLocked?: never; agent?: never } | {
   fixedHarness?: false;
   /** A running agent's picks, as its Chat's composer shows them: the
@@ -246,6 +250,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
   const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
+  const suggestedLabel = holdsSuggestion(pick, suggested) ? t('startBox.suggested') : null;
   function changeEffort(effort: FactoryStartPick['effort']) {
     onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
@@ -283,7 +288,8 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     {(levels.length > 0 || pick.effort || harnessLocked) && <><Menu ariaLabel={t('startBox.effort')} side="bottom"
       trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={modelEffortDisabled} aria-label={t('startBox.effort')}
         aria-describedby={effortDescription}>
-        <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span><ChevronDown size={12} aria-hidden />
+        <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span>
+        {suggestedLabel && <span className="factory-start__suggested" aria-hidden>{suggestedLabel}</span>}<ChevronDown size={12} aria-hidden />
       </button>}
       items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
         aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
@@ -293,7 +299,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
           hint: pick.ultracode ? '✓' : undefined, aria: { role: 'menuitemcheckbox', 'aria-checked': pick.ultracode },
           onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />
       {/* The button's description: hidden, so it stays out of the button's own text. */}
-      <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel })}</span></>}
+      <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel + (suggestedLabel ? ' · ' + suggestedLabel : '') })}</span></>}
     {settings === 'defaults' && !engine && !tab && <label className="work-picks-switch">
       {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
         onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />

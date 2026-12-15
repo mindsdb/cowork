@@ -23,10 +23,13 @@ export type SetupAction = 'retry' | 'start_anyway';
 
 /* A next-agent ask's Start, with a hand-off's edited start line. A coordinator
    proposal's card that starts the hand-off names that proposal and sends the
-   start line it shows. */
+   start line it shows. `by_auto` marks the window's Auto sender's Start,
+   which sends the pick the ask opened on and no start line (HandoffStart in
+   cowork-server's cowork/factory/handoff_answers.py). */
 export type LaunchAnswer = FactoryProposalStart & {
   readonly start_line?: string;
   readonly coordinator_proposal?: CoordinatorProposalLink;
+  readonly by_auto?: true;
 };
 
 export interface LaunchOptions {
@@ -332,6 +335,26 @@ export type ResumeResult =
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
+/* The window's hand-off of a Claude Code agent's plan whose approval's
+   receipt said `restart` (AnswerReceipt): desktop main waits for that ask to
+   close, ends the agent's process and resumes it, and types the go's line
+   with `note`, the input the user added to the approval, after it
+   (src/main/factory/plan-restart.ts). */
+export interface PlanRestartRequest {
+  readonly sessionId: string;
+  readonly askId: string;
+  readonly openedSeq: number;
+  readonly note: string | null;
+}
+
+/* `still_open`: the ask stayed open for the whole wait, and the agent runs
+   as it did. `not_restarted`: the relaunch refused, for `reason`. */
+export type PlanRestartOutcome =
+  | { readonly kind: 'restarted' }
+  | { readonly kind: 'still_open' }
+  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure }
+  | { readonly kind: 'refused' };
+
 export interface MindsHubNotice {
   readonly launchMode: 'own_login' | 'mindshub';
   readonly sessionId: string;
@@ -484,6 +507,10 @@ export interface FactoryLaunchBridge {
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  /* Starts a Claude Code agent again on the picks its plan's approval saved,
+     once that plan's ask closes (PlanRestartRequest). `refused` answers a
+     request out of shape or from another frame. */
+  restartForPlan?(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process and starts the agent with its start line,

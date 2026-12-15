@@ -587,3 +587,52 @@ describe('the History pill', () => {
     expect(row).toHaveTextContent('Review · Permission');
   });
 });
+
+describe("the work item's Manual / Auto switch", () => {
+  const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
+  const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
+  const note = 'Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you.';
+  const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
+
+  it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json(workItem(12, { id: ID, mode: 'auto' })));
+    render(<WorkItemActionsProvider value={{ remind: vi.fn() }}>
+      <WorkItemPage entry={entry({ mode: 'manual' })} titleOf={() => undefined} models={undefined} />
+    </WorkItemActionsProvider>);
+    const row = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
+    expect(row).toContainElement(modeGroup());
+    const remind = within(row).getByRole('button', { name: /Remind me later/ });
+    expect(modeGroup().compareDocumentPosition(remind) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(option('Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(note)).toBeNull();
+    await userEvent.click(option('Auto'));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const [url, init] = patches()[0];
+    expect(String(url)).toBe(`http://localhost/api/v1/factory/work-items/${ID}`);
+    expect(init?.body).toBe('{"mode":"auto"}');
+    expect(option('Auto')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(note)).toBeVisible();
+  });
+
+  it('goes back and shows the page’s patch error when the sidecar refuses the switch', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json({ detail: 'window_proof_required' },
+      { status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } }));
+    render(<WorkItemPage entry={entry({ mode: 'manual' })} titleOf={() => undefined} models={undefined} />);
+    await userEvent.click(option('Auto'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Mode · Couldn’t update Add retry to the sync job.');
+    expect(option('Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it('shows the note under an Auto work item, and turns the switch off on a closed one', () => {
+    const { rerender } = render(<WorkItemPage entry={entry({ mode: 'auto' })} titleOf={() => undefined} models={undefined} />);
+    expect(option('Auto')).toHaveAttribute('aria-pressed', 'true');
+    expect(option('Auto')).toBeEnabled();
+    expect(screen.getByText(note)).toBeVisible();
+    for (const state of ['done', 'dropped', 'combined'] as const) {
+      rerender(<WorkItemPage entry={entry({ mode: 'auto', state })} titleOf={() => undefined} models={undefined} />);
+      expect(option('Manual')).toBeDisabled();
+      expect(option('Auto')).toBeDisabled();
+    }
+  });
+});

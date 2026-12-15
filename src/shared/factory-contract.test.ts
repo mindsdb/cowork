@@ -96,6 +96,9 @@ import {
   type FactoryCoordinator,
   type FactoryCoordinatorSession,
   type FactoryNewWorkCoordinator,
+  type FactoryWorkSettings,
+  FACTORY_WORK_SETTINGS_PATH,
+  WORK_ITEM_MODES,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -195,7 +198,7 @@ import {
   MCP_TOKEN_KEY,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  PERMISSION_MODE_FLAGS,
+  PERMISSION_MODE_FLAGS, PLAN_GO_LINE, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -307,7 +310,7 @@ import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/sessionEvents';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
-import type { WorkItem } from '../renderer/cowork/factory/workItems';
+import type { WorkItem, WorkItemPatch } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
@@ -489,7 +492,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it("pins a hand-off's Start and the coordinator proposal it names", () => {
     expectTypeOf<CoordinatorProposalLink>().toEqualTypeOf<{ readonly ask_id: string; readonly opened_seq: number }>();
     expectTypeOf<Omit<LaunchAnswer, keyof Extract<FactoryProposalAnswer, { decision: 'start' }>>>().toEqualTypeOf<{
-      readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink;
+      readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink; readonly by_auto?: true;
     }>();
   });
 
@@ -500,6 +503,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
     expect(FACTORY_NEW_WORK_COORDINATOR_PATH).toBe('/api/v1/factory/new-work-coordinator');
     expectTypeOf<FactoryNewWorkCoordinator>().toEqualTypeOf<{ readonly use_coordinator: boolean }>();
+    expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
+    expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
+    expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -872,7 +878,7 @@ describe('the factory launch contract with the sidecar', () => {
   const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   /* The window types the Sign off line when an answer's receipt says
      `continue_line`, so a receipt field renamed on one side sends no line. */
-  const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line'] as const satisfies readonly (keyof AnswerReceipt)[];
+  const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line', 'restart'] as const satisfies readonly (keyof AnswerReceipt)[];
   const ANSWERED_IN = ['inbox', 'tab', 'auto'] as const satisfies readonly NonNullable<FactoryAsk['answered_in']>[];
   const ANSWER_CHARS = 'answer_chars' satisfies keyof FactoryAsk;
 
@@ -912,9 +918,13 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from cowork.factory.ask_routes import AnswerReceipt',
-      'print(json.dumps(list(AnswerReceipt.model_fields)))',
+      'from cowork.factory.auto_mode import AUTO_DECLINED',
+      'from cowork.factory.plan_picks import PLAN_RESTART_UNAVAILABLE',
+      'print(json.dumps([list(AnswerReceipt.model_fields), PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([...ANSWER_RECEIPT_FIELDS]);
+    /* The refusals of an approval whose picks can't hold the agent, and of an
+       answer Auto no longer gives. */
+    expect(JSON.parse(output)).toEqual([[...ANSWER_RECEIPT_FIELDS], PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED]);
   }, 30_000);
 
   /* The sidecar parses each marker this side writes, a store that is never
@@ -1052,14 +1062,15 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 00000012 (small fix).' },
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
-    const answers: RelaunchAnswer[] = [answer, ...codexAnswers];
+    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: PLAN_GO_LINE } } satisfies ClaudeRelaunchAnswer;
+    const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import TypeAdapter',
       'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
-      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, RelaunchAnswer, RelaunchIntent, RelaunchRefusal, RelaunchRequest,',
-      '    RestorableTab, RestorableTabs)',
+      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, HeldPlanGo, PLAN_GO_LINE, RelaunchAnswer, RelaunchIntent, RelaunchRefusal,',
+      '    RelaunchRequest, RestorableTab, RestorableTabs)',
       'listed, request, bare, hosted_restore, answers = json.load(sys.stdin)',
       'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
       '    model.model_validate(body)',
@@ -1072,7 +1083,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    assert set(body) - {"held_plan_go"} == set(model.model_fields) - {"held_plan_go"}, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
       '    if get_origin(annotation) is Literal:',
@@ -1081,10 +1092,13 @@ describe('the factory launch contract with the sidecar', () => {
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir"} and not set(codex) - set(claude),',
-      '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps]))',
-    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, ...codexAnswers]]), encoding: 'utf8', timeout: 25_000 });
-    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps] = JSON.parse(output);
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go"} and not set(codex) - set(claude),',
+      '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
+      '    [PLAN_GO_LINE, values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
+    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null }, ...codexAnswers]]), encoding: 'utf8', timeout: 25_000 });
+    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
+    /* A held approval's go: its line, the modes it starts in, and its fields. */
+    expect(heldGo).toEqual([PLAN_GO_LINE, [...HELD_PLAN_GO_MODES], ['line', 'permission_mode'], true]);
     expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
     expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
@@ -1888,14 +1902,17 @@ describe('the factory launch contract with the sidecar', () => {
       memory_level: 'normal', start_line: 'Answer the question in the work item.',
       coordinator_proposal: { ask_id: 'ask-proposal', opened_seq: 5 },
     } satisfies LaunchAnswer;
+    /* Auto's Start: the proposal's pick, with no start line and no coordinator proposal. */
+    const auto = { decision: 'start', opened_seq: 41, pick: answer.pick, memory_level: null, by_auto: true } satisfies LaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory.contract import ASK_ID_MAX_CHARS',
       'from cowork.factory.handoff_answers import CoordinatorProposalLink, HandoffStart',
-      'answer = json.load(sys.stdin)',
+      'answer, auto = json.load(sys.stdin)',
       'HandoffStart.model_validate(answer)',
-      'assert set(answer) == set(HandoffStart.model_fields), (answer, tuple(HandoffStart.model_fields))',
+      'assert set(answer) | set(auto) == set(HandoffStart.model_fields), (answer, auto, tuple(HandoffStart.model_fields))',
+      'assert HandoffStart.model_validate(auto).by_auto is True',
       'assert set(answer["coordinator_proposal"]) == set(CoordinatorProposalLink.model_fields)',
       'link = answer["coordinator_proposal"]',
       'HandoffStart.model_validate({**answer, "coordinator_proposal": {**link, "ask_id": "a" * ASK_ID_MAX_CHARS}})',
@@ -1907,7 +1924,7 @@ describe('the factory launch contract with the sidecar', () => {
       '        continue',
       '    raise AssertionError(("took a malformed link", bad))',
       'print(json.dumps(ASK_ID_MAX_CHARS))',
-    ].join('\n')], { input: JSON.stringify(answer), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([answer, auto]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
   }, 30_000);
 
@@ -2094,6 +2111,34 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(FACTORY_NEW_WORK_COORDINATOR_PATH))',
     ].join('\n')], { input: JSON.stringify([setting, session]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(FACTORY_NEW_WORK_COORDINATOR_PATH);
+  }, 30_000);
+
+  /* The Work settings' body, validated by the sidecar model that carries it
+     with the same fields, its modes, and the work item PATCH's mode, which
+     takes either mode and refuses null. */
+  it.skipIf(!sidecar)("accepts the Work settings and a work item's mode in the paired sidecar", () => {
+    const settings = { suggest_picks: false, new_work_item_mode: 'auto' } satisfies FactoryWorkSettings;
+    const patch = { mode: 'auto' } satisfies WorkItemPatch;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory.contract import FACTORY_WORK_SETTINGS_PATH',
+      'from cowork.factory.work_item_contracts import WorkItemPatch',
+      'from cowork.factory.work_settings import FactoryWorkSettings, WorkItemMode',
+      'settings, patch = json.load(sys.stdin)',
+      'FactoryWorkSettings.model_validate(settings)',
+      'assert set(settings) == set(FactoryWorkSettings.model_fields), (settings, tuple(FactoryWorkSettings.model_fields))',
+      'assert WorkItemPatch.model_validate(patch).mode == patch["mode"]',
+      'try:',
+      '    WorkItemPatch.model_validate({"mode": None})',
+      'except ValidationError:',
+      '    pass',
+      'else:',
+      '    raise AssertionError("took a null mode")',
+      'print(json.dumps([FACTORY_WORK_SETTINGS_PATH, list(get_args(WorkItemMode))]))',
+    ].join('\n')], { input: JSON.stringify([settings, patch]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([FACTORY_WORK_SETTINGS_PATH, [...WORK_ITEM_MODES]]);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's
@@ -2374,7 +2419,7 @@ describe('the factory launch contract with the sidecar', () => {
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
     const option = { label: 'peg', description: null, value: null } satisfies AskOption;
-    const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true } satisfies AskQuestion;
+    const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true, suggested: 'peg' } satisfies AskQuestion;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from cowork.factory.ask_records import AskOption, AskQuestion',
@@ -2390,30 +2435,36 @@ describe('the factory launch contract with the sidecar', () => {
     const emoji = '\u{1F33F}';
     const plans = [
       { decision: 'plan_accepted' }, { decision: 'plan_accepted', note: 'Run the migration first.' },
+      { decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }, { decision: 'plan_accepted', by_auto: true },
+      { decision: 'plan_accepted', by_auto: true, restart: { effort: 'low', ultracode: false } },
       { decision: 'send_back' }, { decision: 'send_back', note: 'Split the parser change out.' },
       { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS) },
     ] satisfies PlanAnswer[];
     const refused = [
       { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS + 1) }, { decision: 'plan_accepted', note: '   ' },
       { decision: 'plan_accepted', note: 'a\u0000b' },
+      /* Only an approval restarts the agent, and Auto only approves. */
+      { decision: 'send_back', restart: { effort: 'high', ultracode: false } }, { decision: 'send_back', by_auto: true },
     ] satisfies PlanAnswer[];
     const replies: QuestionReply[] = [{ index: 0, values: ['streaming'], text: null }, { index: 1, values: [], text: 'typed answer' },
       { index: 2, values: ['a', 'b'], text: null }];
     const question = { answers: replies } satisfies AskAnswer;
+    const autoQuestion = { answers: [{ index: 0, values: ['streaming'], text: null }], by_auto: true } satisfies AskAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory.ask_answers import PlanAnswer, QuestionAnswer',
       'from cowork.factory.contract import PLAN_NOTE_MAX_CHARS',
-      'plans, refused, question = json.load(sys.stdin)',
+      'plans, refused, question, auto_question = json.load(sys.stdin)',
       'def refuses(body):',
       '    try: PlanAnswer.model_validate(body)',
       '    except ValidationError: return True',
       '    return False',
       'print(json.dumps([PLAN_NOTE_MAX_CHARS, [PlanAnswer.model_validate(body).model_dump(exclude_unset=True) for body in plans],',
-      '    [refuses(body) for body in refused], QuestionAnswer.model_validate(question).model_dump()]))',
-    ].join('\n')], { input: JSON.stringify([plans, refused, question]), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([PLAN_NOTE_MAX_CHARS, plans, refused.map(() => true), question]);
+      '    [refuses(body) for body in refused], QuestionAnswer.model_validate(question).model_dump(mode="json"),',
+      '    QuestionAnswer.model_validate(auto_question).model_dump(mode="json")]))',
+    ].join('\n')], { input: JSON.stringify([plans, refused, question, autoQuestion]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([PLAN_NOTE_MAX_CHARS, plans, refused.map(() => true), question, autoQuestion]);
   }, 30_000);
 
   /* isHookPlan picks the asks whose plan shows whole and whose answer is a

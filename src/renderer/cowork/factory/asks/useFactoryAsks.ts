@@ -51,6 +51,25 @@ function signOffLineTab(opening: FactoryAsk | undefined): string | null {
    its prompt, so the answer still stands and the failure is logged. The
    agent's frame then makes the person's own "continue" read the sign-off
    (`agent_frame` in cowork-server's cowork/factory/launch_frame.py). */
+/* Hands a Claude Code agent's plan whose approval's receipt said `restart`
+   to desktop main, which waits for the plan's ask to close, ends the
+   agent's process and resumes it, then types the go's line with the
+   approval's input after it (src/main/factory/plan-restart.ts). An outcome
+   that restarted nothing leaves the agent held in plan mode, and is
+   logged. */
+async function restartForPlan(opening: FactoryAsk, sessionId: string, note: string | null): Promise<void> {
+  if (!hasOpeningSequence(opening.opened_seq) || !factoryLaunch.restartForPlan) {
+    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_unavailable');
+    return;
+  }
+  try {
+    const outcome = await factoryLaunch.restartForPlan({ sessionId, askId: opening.ask_id, openedSeq: opening.opened_seq, note });
+    if (outcome.kind !== 'restarted') diagnostic(LOGGER, 'WARNING', `factory_plan_restart_${outcome.kind}`);
+  } catch (error) {
+    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', error);
+  }
+}
+
 async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
   try {
     const outcome = await deliverFactorySignOff(sessionId, askId);
@@ -252,6 +271,8 @@ interface AskClose {
   opened_seq: number | null;
   state: AskState;
   decision: string | null;
+  /** Who answered an answered ask: the user, or Auto. */
+  answered_in: FactoryAsk['answered_in'];
   reason: string | undefined;
   /** The label a notification gained while this window was offline. */
   display: { kind: AskKind; summary: string } | null;
@@ -269,6 +290,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
     state: kind === 'ask.withdrawn' ? 'withdrawn' : kind === 'ask.expired' ? 'expired'
       : data.answered_in === 'tab' ? 'answered_in_tab' : 'answered',
     decision: typeof data.decision === 'string' ? data.decision : null,
+    answered_in: kind !== 'ask.answered' ? null : data.answered_in === 'tab' ? 'tab' : data.answered_in === 'auto' ? 'auto' : 'inbox',
     reason: typeof data.reason === 'string' ? data.reason : undefined,
     display: isAskKind(data.display_kind) && typeof data.display_summary === 'string'
       ? { kind: data.display_kind, summary: data.display_summary } : null,
@@ -649,7 +671,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             announcements.delete(rowKey);
             /* A notification can gain its definitive label while this window is offline. */
             const display = close.display && { ...close.display, grant: previous.kind === close.display.kind ? previous.grant : null };
-            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision,
+            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision, answered_in: close.answered_in,
               withdrawal_reason: close.reason, closed_at: close.closed_at });
             show();
           }
@@ -927,11 +949,19 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         /* The sidecar took this answer, so a note that an earlier refused or
            failed Approve plan kept no longer holds. */
         dropUntypedNote(plan);
+        if (!opening?.session_id) return;
+        /* An approval that saved new picks held the agent in plan mode: its
+           process starts again on them, and the input follows the go's line
+           there, so nothing types into the process that ends. */
+        if (result.restart) {
+          void restartForPlan(opening, opening.session_id, planNote ?? null);
+          return;
+        }
         /* The hook's allow that ends a Claude Code agent's plan mode carries
            no words, so the input added to Approve plan types into the
            agent's Terminal after the receipt, as the user's own words. A
            queued send types once the agent can take it. */
-        if (opening?.session_id && planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
+        if (planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
       };
       if (activeAnswerSignal.current !== signal) {
         if (result.ask_id === askId) await typePlan();

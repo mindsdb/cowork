@@ -15,10 +15,10 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { PLAN_NOTE_MAX_CHARS } from '../../../../shared/factory-contract';
+import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer, type PlanRestart,
   type QuestionReply, type RuleItem,
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
@@ -41,6 +41,7 @@ import { pickParts, type Translate } from '../inbox/inboxLabels';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import './ask-cards.css';
+import '../start/start-box.css';
 
 export interface AskCardProps extends StartCatalog {
   recovery?: ProposalRecovery;
@@ -186,6 +187,7 @@ const failureMessages = {
   closed: 'asks.pageQuestion.closed',
   pageFile: 'asks.pageQuestion.fileRefused',
   moreTime: 'asks.anton.moreTimeFailed',
+  planPicks: 'asks.plan.picksUnavailable',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
 /* The failures the same answer can get past when sent again. The others are
@@ -197,6 +199,9 @@ const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'pa
 function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
   if ('more_time' in body) return 'moreTime';
   if (!(cause instanceof AskAnswerRefused)) return 'notSent';
+  /* The sidecar can't hold the agent for the picks the approval sent, so
+     nothing was approved, and the plan's ask stays open. */
+  if (cause.status === 409 && cause.bodyReason === PLAN_RESTART_UNAVAILABLE) return 'planPicks';
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
   }
@@ -251,6 +256,7 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   }
   /* A coordinator's proposal closed with Not now; a hand-off's Not now holds its work. */
   if (ask.state === 'answered' && ask.kind === 'next_agent' && ask.decision === 'not_now' && !ask.handoff) return 'notStarted';
+  if (ask.state === 'answered' && ask.answered_in === 'auto') return 'answeredByAuto';
   /* Anton's chat and the agent's page both answer an Anton ask with no
      source, so the sidecar closes it as answered on the agent's page
      (`answered_in_tab`). Either way the user answered it there, and Anton
@@ -376,15 +382,21 @@ function commandFirstLine(command: string): [line: string, more: boolean] {
 /* An option's label, with the Codex engine's description of it on a second
    line. The control takes its accessible name from the label alone
    (optionNaming), and the description becomes its accessible description. */
-function OptionText({ id, option }: { id: string; option: AskOption }) {
+function OptionText({ id, option, suggested }: { id: string; option: AskOption; suggested: boolean }) {
+  const { t } = useTranslation('factory');
   return <span className="factory-ask__option">
-    <span id={id}>{option.label}</span>
+    {suggested
+      ? <span><span id={id}>{option.label}</span><span id={id + '-suggested'} className="factory-start__suggested">{t('startBox.suggested')}</span></span>
+      : <span id={id}>{option.label}</span>}
     {option.description && <small id={id + '-description'}>{option.description}</small>}
   </span>;
 }
 
-function optionNaming(id: string, option: AskOption) {
-  return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
+/* The control's accessible name is the option's label alone; the Suggested
+   tag the agent's question put on it and the option's description describe it. */
+function optionNaming(id: string, option: AskOption, suggested: boolean) {
+  const described = [suggested && id + '-suggested', option.description && id + '-description'].filter(Boolean).join(' ');
+  return { 'aria-labelledby': id, 'aria-describedby': described || undefined };
 }
 
 /* Whether `text` holds more than `max` code points, as the sidecar's models
@@ -574,8 +586,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   }
 
   /* Approve plan or Keep planning, with the input the user added, if any. */
-  function planAnswer(decision: PlanAnswer['decision']): PlanAnswer {
-    return planNote.text ? { decision, note: planNote.text } : { decision };
+  /* `restart` goes only with Approve plan: the picks its Effort and
+     Ultracode rows hold when they differ from what the agent runs at
+     (planRestart). */
+  function planAnswer(decision: PlanAnswer['decision'], restart?: PlanRestart): PlanAnswer {
+    return { decision, ...(planNote.text && { note: planNote.text }), ...(decision === 'plan_accepted' && restart && { restart }) };
   }
   /* Both answers send the input, so an input past its bound holds both. */
   const planAnswerOff = !canAnswer || planNoteTooLong;
@@ -626,6 +641,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
+  /* "Start work suggests these picks", beside "Start Build?" on the same
+     baseline, while the hand-off's proposal names the agent that suggested
+     its picks (its `suggested_by`). */
+  const suggestion = proposalShown && next?.suggestion;
+  const suggester = suggestion ? <span className="factory-ask__suggester">
+    {t('handoff.suggests', { agent: t('writers.' + suggestion.by, { ns: 'factoryLibrary' }) })}</span> : null;
   const actions: ActionBarProps = {};
   /* Whether the secondary action sends a sign-off back, so the note box shows. */
   let sendsBack = false;
@@ -1020,12 +1041,13 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
                   {question.options.length > 0 && <div className="factory-ask__choices">{question.options.map((option, optionIndex) => {
                     const picked = !sendsOnPick && reply.values.includes(optionValue(option));
                     const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                    const suggested = question.suggested === option.label;
                     return <Button key={option.label} size="sm" variant={picked ? 'tinted' : 'default'} disabled={!canAnswer}
-                      {...optionNaming(optionId, option)} aria-pressed={sendsOnPick ? undefined : picked} onClick={() => {
+                      {...optionNaming(optionId, option, suggested)} aria-pressed={sendsOnPick ? undefined : picked} onClick={() => {
                         const selected = { index, values: [optionValue(option)], text: null };
                         setReply(selected);
                         if (sendsOnPick) void send({ answers: [selected] });
-                      }}><OptionText id={optionId} option={option} /></Button>;
+                      }}><OptionText id={optionId} option={option} suggested={suggested} /></Button>;
                   })}</div>}
                   {takesTypedAnswer(question) && <label className="factory-ask__answer-label">{t('asks.yourAnswer')}
                     <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
@@ -1038,9 +1060,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
                 <legend className={samePrompt || question.text === ask.summary ? 'sr-only' : undefined}>{question.text}</legend>
                 {question.options.map((option, optionIndex) => {
                   const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                  const suggested = question.suggested === option.label;
                   return <label key={option.label} className="code-question__option flex items-start gap-2">
                     <input type={question.multi_select ? 'checkbox' : 'radio'} name={question.multi_select ? undefined : radioGroupId + '-' + index}
-                      className="mt-0.5 shrink-0 accent-accent" {...optionNaming(optionId, option)}
+                      className="mt-0.5 shrink-0 accent-accent" {...optionNaming(optionId, option, suggested)}
                       checked={reply.values.includes(optionValue(option))}
                       onChange={event => {
                         const value = optionValue(option);
@@ -1051,7 +1074,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
                         setReply(selected);
                         if (ask.questions.length === 1 && !question.multi_select) void send({ answers: [selected] });
                       }} />
-                    <OptionText id={optionId} option={option} />
+                    <OptionText id={optionId} option={option} suggested={suggested} />
                   </label>;
                 })}
                 {takesTypedAnswer(question) && <label className="factory-ask__answer-label">
@@ -1229,7 +1252,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
-      <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+      <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={line}
+        content={detailsContent}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
             {tabs.length > 1 && <div role="tablist" className="factory-ask-details__tabs" aria-label={headings.next ?? label}>
@@ -1292,7 +1316,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);
             }} className="factory-ask__line">{line}</button>}
-          {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
+          {headings.next && <div className="factory-ask__next-head">
+            <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
+          </div>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}

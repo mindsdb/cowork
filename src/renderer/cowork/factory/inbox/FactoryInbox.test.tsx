@@ -1192,7 +1192,7 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
+  it("names the step on the wait line of a row with no bar, such as a step outside its kind, with a stored picks step as the agent's first", async () => {
     state = snapshot({
       work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
@@ -1205,9 +1205,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Draft. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it.each([

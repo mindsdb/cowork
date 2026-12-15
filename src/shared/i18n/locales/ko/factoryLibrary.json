@@ -129,6 +129,7 @@
     "you": "나",
     "editor": "내 편집기",
     "agent": "에이전트",
+    "auto": "Auto",
     "outside": "Cowork 외부에서 변경함",
     "outsideSuspected": "Cowork 외부에서 변경됨({writer} 에이전트가 변경했을 수 있음)",
     "restored": "버전 {version} 복원함",

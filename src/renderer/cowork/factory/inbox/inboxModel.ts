@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
   type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
@@ -616,14 +616,18 @@ function askOption(value: unknown): AskOption {
   return picked === null ? { label, description } : { label, description, value: picked };
 }
 
+/* A question's `suggested` names one of its options by label; any other
+   value reads as no suggestion (suggestedOption). */
 function askQuestion(value: unknown): AskQuestion {
   const row = record(value);
   if (typeof row.text !== 'string') throw new MalformedBody();
+  const options = list(row.options).map(askOption);
   return {
     text: row.text,
-    options: list(row.options).map(askOption),
+    options,
     multi_select: boolean(row.multi_select),
     is_other: boolean(row.is_other),
+    ...suggestedOption(row.suggested, options),
   };
 }
 
@@ -760,9 +764,16 @@ function ask(value: unknown): FactoryAsk {
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
      claims it. */
+  /* Auto's answer and a plan's rows read as absent when this build can't
+     read them, so the ask waits on the user and shows no rows. */
+  const { plan_picks: planPicks, auto, ...rest } = row;
+  const shownPicks = parsePlanPicks(planPicks);
+  const autoAnswer = parseAutoAnswer(auto);
   return {
-    ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(shownPicks && { plan_picks: shownPicks }),
+    ...(autoAnswer && { auto: autoAnswer }),
     ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),

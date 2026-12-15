@@ -10,7 +10,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import type { BranchCheckAnswer, BranchCreateAnswer, BranchTarget } from '../../shared/factory-branch';
 import {
-  AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
+  AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, PLAN_GO_LINE, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
   type GoCheckPick, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
 } from '../../shared/factory-contract';
 import { WRITE_UNANSWERED_REASONS, type CodexCheckout } from '../../shared/factory-launch';
@@ -658,6 +658,39 @@ describe('Claude Code on MindsHub', () => {
     expect(h.hosts[1].started[0].env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
     expect(h.client.relaunch).toHaveBeenCalledWith(SESSION, expect.objectContaining({ intent: 'resume', launch_mode: 'own_login' }), 41);
     expect(lease.revoke).toHaveBeenCalledOnce();
+  });
+
+  it("restarts a running agent for its plan's go: ends the process with no ended card, resumes it, and hands the held go on", async () => {
+    const heldPlanGo = vi.fn();
+    const agentEnded = vi.fn();
+    const go = { permission_mode: 'acceptEdits', line: PLAN_GO_LINE } as const;
+    const h = harness({
+      relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1, permission_mode: 'plan', held_plan_go: go }) }),
+      overrides: { heldPlanGo, agentEnded },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    expect(await launcher.restartAgent(SESSION)).toEqual({ ok: true });
+    expect(h.hosts[0].hangUps).toBe(1);
+    expect(h.events.filter(event => event.type === 'exit')).toEqual([{ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false }]);
+    expect(agentEnded).not.toHaveBeenCalled();
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'resume' }), 41);
+    expect(flagValue(h.hosts[1].started[0].args, '--permission-mode')).toBe('acceptEdits');
+    expect(heldPlanGo).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION, launchSeq: 42, go });
+  });
+
+  it('hands no held go on, and keeps plan mode, for a relaunch whose answer carries none', async () => {
+    const heldPlanGo = vi.fn();
+    const h = harness({ relaunch: () => ({ ok: true, answer: relaunched({ permission_mode: 'plan' }) }), overrides: { heldPlanGo } });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+    expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('plan');
+    expect(heldPlanGo).not.toHaveBeenCalled();
+  });
+
+  it('refuses to restart an agent this store does not run', async () => {
+    const h = harness({});
+    expect(await createFactoryLauncher(h.deps).restartAgent(SESSION)).toEqual({ ok: false, reason: 'not_found' });
+    expect(h.client.relaunch).not.toHaveBeenCalled();
   });
 
   it('imports a named hosted conversation before the first personal PTY and neither mints nor injects inference access', async () => {
@@ -1604,8 +1637,8 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
 
-  it('reads an ask that no longer proposes this start as a changed go, and uses no go', async () => {
-    const h = harness({ made: () => ({ ok: false, refusal: { error: 'ask_changed' } }), overrides: LAUNCHES });
+  it.each(['ask_changed', 'auto_declined'] as const)('reads a start refused with %s as a changed go, and uses no go', async (error) => {
+    const h = harness({ made: () => ({ ok: false, refusal: { error } }), overrides: LAUNCHES });
     const launcher = createFactoryLauncher(h.deps);
     expect(await launcher.launch('ask_1', undefined, { branch: BUILD })).toEqual({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
     expect(h.client.goCheck).not.toHaveBeenCalled();

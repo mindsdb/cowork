@@ -111,6 +111,7 @@
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
     "ended": "{agent} 已结束，未进行交接。",
     "startNext": "启动{agent}？",
+    "suggests": "{agent} 建议使用这些选项",
     "startedOn": "{agent}已在{harness}上启动。",
     "openStarted": "打开{agent}",
     "runsOn": "{agent} 运行于",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "此智能体的工作树不可用。工作树准备就绪后，你可以再次点击“启动”。"
   },
   "startBox": {
+    "suggested": "建议",
     "prefillSource": {
       "kind_of_work_table": "此工作类型的默认设置",
       "project_default": "此项目代码模式的默认设置",
@@ -358,6 +360,7 @@
       "open": "待处理",
       "sent": "已发送",
       "answered": "已答复",
+      "answeredByAuto": "已由 Auto 回答",
       "allowed": "你已允许一次",
       "answered_in_tab": "智能体报告已继续执行",
       "answeredInChat": "已在智能体的聊天中答复",
@@ -456,6 +459,7 @@
       "fixReady": "{agent}的修复计划已就绪",
       "readyNoAgent": "有计划已就绪",
       "effort": "构建的推理强度：{effort}",
+      "picksUnavailable": "无法应用构建的选择，因此计划未获批准。请重试。",
       "input": "添加补充说明（可选）",
       "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
       "openPlan": "打开计划",

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import type { FlowAgent, HostedHarness } from '../../../../shared/factory-contract';
+import type { FactoryStartPick, FlowAgent, HostedHarness, StartHarness } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
@@ -8,6 +8,24 @@ import { factoryLaunch } from '../../../platform/host';
    options: the warnings the user starts past, and the context the checks ran
    with, so the go runs them the same way. */
 export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
+
+/* The context a start's checks run with: Claude Code's alone, since a Codex
+   tab or the Codex engine runs none of the checks that depend on the project
+   and the agent. */
+export function startCheckContext(projectId: string | null, flowAgent: FlowAgent, harness: StartHarness | undefined): LaunchCheckContext | undefined {
+  return projectId && harness !== 'codex_tab' && harness !== 'codex_engine' ? { projectId, flowAgent } : undefined;
+}
+
+/* What a Start carries into its launch options from the checks: the
+   warnings it starts past, the context the checks ran with, and for a
+   Claude · MindsHub pick the project whose profile its telemetry reads. */
+export function shownStartChecks(checkContext: LaunchCheckContext | undefined, launchMode: FactoryStartPick['launch_mode'],
+  warnings: readonly LaunchCheck[]): ShownChecks {
+  return {
+    ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }),
+    ...(checkContext && launchMode === 'mindshub' && { hostedProjectId: checkContext.projectId }),
+  };
+}
 
 /* One read that cards share, and the answer it keeps. */
 interface Read {

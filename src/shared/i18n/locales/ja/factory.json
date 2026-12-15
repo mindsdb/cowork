@@ -175,6 +175,7 @@
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "startNext": "{agent}を開始しますか？",
+    "suggests": "{agent} がこの設定を提案しています",
     "startedOn": "{agent}を{harness}で開始しました。",
     "openStarted": "{agent}を開く",
     "runsOn": "{agent} の実行環境",
@@ -188,6 +189,7 @@
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
   },
   "startBox": {
+    "suggested": "おすすめ",
     "editInSkills": "スキルで編集",
     "forThisProject": "このプロジェクト用",
     "prefillSource": {
@@ -422,6 +424,7 @@
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
+      "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
@@ -520,6 +523,7 @@
       "fixReady": "{agent}の修正プランができました",
       "readyNoAgent": "プランができました",
       "effort": "ビルドの推論の強度: {effort}",
+      "picksUnavailable": "ビルドの選択を適用できなかったため、プランは承認されていません。もう一度お試しください。",
       "input": "補足を入力（任意）",
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
       "openPlan": "プランを開く",

@@ -129,6 +129,7 @@
     "you": "你",
     "editor": "你的编辑器",
     "agent": "智能体",
+    "auto": "Auto",
     "outside": "在 Cowork 外部更改",
     "outsideSuspected": "在 Cowork 外部更改，可能由 {writer} 修改",
     "restored": "还原了版本 {version}",

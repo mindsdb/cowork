@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
+  AUTO_DECLINED, CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -65,6 +65,7 @@ import {
   type SessionFolderWrite,
 } from './session-files';
 import { buildRelaunchArgs } from './resume-args';
+import type { HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
@@ -308,6 +309,10 @@ export interface CodexLaunchDeps {
 
 export interface FactoryLauncherDeps {
   readonly recovery?: { load(): LaunchRecovery[]; save(records: LaunchRecovery[]): boolean | void };
+  /* A Claude Code relaunch whose answer carries a held approval of the
+     agent's plan started its process: the go's line types once its hooks
+     are ready (plan-restart.ts). */
+  readonly heldPlanGo?: (start: HeldGoStart) => void;
   readonly client: LaunchClient;
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
@@ -516,6 +521,11 @@ export interface FactoryLauncher {
   revokeInferenceAccess(): Promise<void>;
   mindsHubNotices(): MindsHubNotice[];
   resumeMindsHub(sessionId: string, mode: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  /* Ends the running process of this store's agent with no ended card, as
+     the MindsHub resume does, and resumes its conversation in its newest
+     launch, with no page opened. A plan approval that saved new picks starts
+     the agent this way (plan-restart.ts). */
+  restartAgent(sessionId: string): Promise<ResumeResult>;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
@@ -2279,7 +2289,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         : await deps.branch.create(branch, askId, active, approval);
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       if (made.ok) return null;
-      if (made.refusal.error === 'ask_changed') return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
+      if (made.refusal.error === 'ask_changed' || made.refusal.error === AUTO_DECLINED) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
       if (made.refusal.error === 'code_worktree_unavailable') return { ok: false, refusal: { code: 'launch_failed', reason: 'agent_writes_code' } };
       /* The sidecar refused the hand-off's Codex start line before the go,
          as the window refuses it first. */
@@ -2788,6 +2798,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (spawned.tab.exit) return no('exited');
       extraFolderNotices.delete(sessionId);
       mindsHubNotices.delete(sessionId);
+      if (answer.held_plan_go) {
+        deps.heldPlanGo?.({ sessionId, launchSeq: answer.launch_seq, go: answer.held_plan_go });
+      }
       return { ok: true };
     } catch (error) {
       pendingHost?.stop();
@@ -2833,6 +2846,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       relaunches.delete(sessionId);
       if (preparing.get(sessionId) === abort) preparing.delete(sessionId);
     }
+  }
+
+  /* Ends a running tab's process for a relaunch: no ended card, and the
+     worktrees stay. False when the store changed under the end. */
+  async function endForRelaunch(tab: HostedTab, scope: string): Promise<boolean> {
+    if (tab.host && !tab.exit) await ended(tab, null, 'relaunch');
+    return deps.currentScope() === scope;
   }
 
   function currentTab(sessionId: string): HostedTab | undefined {
@@ -3168,13 +3188,20 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const currentNotice = notice?.scope === scope ? notice : undefined;
       const seq = currentNotice?.launchSeq ?? (tab?.info.mindsHubAccessEnded ? tab.launchSeq : undefined);
       if (!seq) return { ok: false, reason: 'not_resumable' };
-      if (tab?.host && !tab.exit && tab.info.mindsHubAccessEnded) {
-        await ended(tab, null, 'relaunch');
-        if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
-      }
+      if (tab?.info.mindsHubAccessEnded && !await endForRelaunch(tab, scope)) return { ok: false, reason: 'unavailable' };
       return relaunch(sessionId, {
         intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode,
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
+      });
+    },
+    async restartAgent(sessionId) {
+      const scope = deps.currentScope();
+      if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+      const tab = currentTab(sessionId);
+      if (!tab) return { ok: false, reason: 'not_found' };
+      if (!await endForRelaunch(tab, scope)) return { ok: false, reason: 'unavailable' };
+      return relaunch(sessionId, {
+        intent: 'resume', harness: tab.info.harness ?? 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
       });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {

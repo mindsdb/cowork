@@ -128,6 +128,7 @@ describe('making the branch', () => {
     ['a missing repository', answered(409, { error: 'repository_missing', repositories: [FREE, MISSING] }),
       { error: 'repository_missing', repositories: [FREE, MISSING] }],
     ['an ask that changed', answered(409, { error: 'ask_changed' }), { error: 'ask_changed' }],
+    ['a start Auto declined', answered(409, { error: 'auto_declined' }), { error: 'auto_declined' }],
     ['no repository', answered(409, { error: 'no_repository' }), { error: 'no_repository' }],
     ['folders with no remote', answered(409, { error: 'no_remote_repository' }), { error: 'no_remote_repository' }],
     ['a refused name', answered(422, { error: 'invalid_branch_name' }), { error: 'invalid_branch_name' }],
@@ -249,7 +250,7 @@ describe('the branch routes with the paired sidecar', () => {
     const refusals: BranchRefusal[] = [
       { error: 'branch_taken', repositories: [TAKEN] } as BranchRefusal,
       { error: 'repository_missing', repositories: [MISSING] } as BranchRefusal,
-      { error: 'ask_changed' }, { error: 'no_repository' }, { error: 'no_remote_repository' }, { error: 'code_worktree_unavailable' },
+      { error: 'ask_changed' }, { error: 'auto_declined' }, { error: 'no_repository' }, { error: 'no_remote_repository' }, { error: 'code_worktree_unavailable' },
       { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' },
     ];
     /* The hand-off's Codex start line that opens with `!`: the route's

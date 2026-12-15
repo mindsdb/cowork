@@ -1488,6 +1488,32 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(host.launch).not.toHaveBeenCalled();
 });
 
+it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()}
+    models={[{ id: 'claude-opus-5-5', name: 'Opus 5.5' }]}
+    modelMeta={{ modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] } } }} />);
+  await openDetails();
+  checksTab();
+  const title = screen.getByRole('heading', { name: 'Start Build?' });
+  expect(title.parentElement).toHaveTextContent(/^Start Build\?Start work suggests these picks$/);
+  expect(screen.getByText('Start work suggests these picks')).toHaveClass('factory-ask__suggester');
+  const effort = () => screen.getByRole('button', { name: 'Effort' });
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(effort()).toHaveTextContent(/^Medium$/);
+  expect(screen.getByText('Start work suggests these picks')).toBeVisible();
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
+});
+
 /* What an answered hand-off card shows: its picks, Start or Retry, one
    answered line, or only its heading and summary. */
 type CardView = 'composer' | 'folded' | 'header' | 'gone';

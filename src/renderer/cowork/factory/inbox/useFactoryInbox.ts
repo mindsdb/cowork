@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
+import { useAutoAnswers } from '../asks/useAutoAnswers';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
@@ -180,6 +181,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, epoch,
     workItemChanges,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
+  /* The one Auto sender of the window, over the open asks the window holds. */
+  useAutoAnswers(asks, answer, live);
   const load: InboxLoad = {
     snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,

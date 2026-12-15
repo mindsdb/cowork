@@ -129,6 +129,7 @@
     "you": "Vous",
     "editor": "Votre éditeur",
     "agent": "Agent",
+    "auto": "Auto",
     "outside": "modifiée hors de Cowork",
     "outsideSuspected": "modifiée hors de Cowork, peut-être par {writer}",
     "restored": "version {version} restaurée",

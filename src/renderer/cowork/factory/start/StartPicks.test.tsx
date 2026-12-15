@@ -2,7 +2,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { useState } from 'react';
+import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { codingApi } from '../../code/api';
+import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
 import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
@@ -477,5 +482,80 @@ describe("the user's own Codex with the models it ships with", () => {
     await user.click(model);
     expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna', 'Other model…']);
     expect(codexModels).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the Suggested tag', () => {
+  const claudeMeta = { modelEfforts: {
+    'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }, 'claude-sonnet-5-5': { efforts: ['low', 'high'] } } };
+  const claudeModels = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }];
+  const suggested: SuggestedPick = { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+  const start: FactoryStartPick = { ...DEFAULT_START_PICK, model: 'claude-opus-5-5', effort: 'high' };
+  function Held() {
+    const [pick, setPick] = useState(start);
+    return <StartPicks {...composerProps} pick={pick} onChange={setPick} suggested={suggested} models={claudeModels} modelMeta={claudeMeta} />;
+  }
+  const effortPill = () => screen.getByRole('button', { name: 'Effort' });
+
+  it('sits in the effort pill between the level and the chevron, goes on another effort and comes back on the suggested one', async () => {
+    const user = userEvent.setup();
+    render(<Held />);
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    const tag = within(effortPill()).getByText('Suggested');
+    expect(tag.previousElementSibling).toHaveTextContent('High');
+    expect(tag.nextElementSibling?.tagName.toLowerCase()).toBe('svg');
+    expect(effortPill()).toHaveAccessibleDescription('Selected: High · Suggested');
+    await user.click(effortPill());
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+    expect(effortPill()).toHaveTextContent(/^Medium$/);
+    await user.click(effortPill());
+    await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+  });
+
+  it('goes when the model changes, even to one that takes the same effort', async () => {
+    const user = userEvent.setup();
+    render(<Held />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(await screen.findByRole('option', { name: /Sonnet 5\.5/ }));
+    expect(effortPill()).toHaveTextContent(/^High$/);
+  });
+
+  it('draws its look from the accent token', () => {
+    render(<StartPicks {...composerProps} pick={start} suggested={suggested} models={claudeModels} modelMeta={claudeMeta} />);
+    const css = readFileSync(join(__dirname, 'start-box.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    const computed = getComputedStyle(within(effortPill()).getByText('Suggested'));
+    expect(computed.fontSize).toBe('10.5px');
+    expect(computed.fontWeight).toBe('600');
+    expect(computed.borderRadius).toBe('4px');
+    expect(computed.padding).toBe('0px 5px');
+    style.remove();
+    /* jsdom drops a color-mix() value, so the colors are read from the one
+       rule that styles the tag. */
+    const rules = css.match(/[^}]*\.factory-start__suggested[^{]*\{[^}]*\}/g) ?? [];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toContain('color: color-mix(in srgb, var(--accent) 68%, #fff);');
+    expect(rules[0]).toContain('border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);');
+  });
+
+  it('holds a suggestion only on its harness, model, effort and Ultracode, and never without an effort', () => {
+    expect(holdsSuggestion(start, suggested)).toBe(true);
+    expect(holdsSuggestion(start, undefined)).toBe(false);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(false);
+    expect(holdsSuggestion({ ...start, harness: 'codex_engine' }, suggested)).toBe(false);
+    expect(holdsSuggestion({ ...start, model: null }, suggested)).toBe(false);
+    expect(holdsSuggestion({ ...start, ultracode: true }, suggested)).toBe(false);
+    expect(holdsSuggestion(start, { ...suggested, ultracode: null })).toBe(true);
+    expect(holdsSuggestion({ ...start, harness: 'codex_tab', effort: 'ultra', model: null },
+      { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false })).toBe(true);
+    expect(holdsSuggestion(start, { ...suggested, harness: 'anton' })).toBe(false);
+  });
+
+  it('shows no tag without a suggestion', () => {
+    render(<StartPicks {...composerProps} pick={start} models={claudeModels} modelMeta={claudeMeta} />);
+    expect(effortPill()).toHaveTextContent(/^High$/);
   });
 });

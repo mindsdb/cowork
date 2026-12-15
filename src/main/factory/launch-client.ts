@@ -13,6 +13,7 @@ import {
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
   GO_REFUSALS,
+  HELD_PLAN_GO_MODES,
   HOSTED_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
@@ -42,6 +43,7 @@ import {
   type GoCheckAnswer,
   type GoCheckRequest,
   type GoRefusal,
+  type HeldPlanGo,
   type HostedTabExit,
   type HostedTabSpawned,
   type LaunchFailedReason,
@@ -441,6 +443,15 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
    it. A Codex field that a sidecar from before it leaves out, or sends as
    null, reads as empty: false for trust_step, ask_first and plan_approved,
    and null for the others. */
+/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
+   the go starts in and a line with no NUL to type. Any other value reads as
+   none, so the relaunch starts as one without it would, and types nothing. */
+export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
+  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
+  const { line } = value;
+  return typeof line === 'string' && line.trim() !== '' && !line.includes('\0') ? { permission_mode: value.permission_mode, line } : undefined;
+}
+
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -481,12 +492,14 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
+    const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
       ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
-      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;

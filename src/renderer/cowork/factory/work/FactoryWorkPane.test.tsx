@@ -1,13 +1,17 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('../../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: api.authFetch }));
 
+import type { FactoryWorkSettings } from '../../../../shared/factory-contract';
+import { MalformedBody } from '../health/parseHelpers';
 import { FactoryWorkPane } from './FactoryWorkPane';
+import { parseWorkSettings } from './workSettings';
 
 const URL = 'http://127.0.0.1:26866/api/v1/factory/branch-prefix';
 const COORDINATOR_URL = 'http://127.0.0.1:26866/api/v1/factory/new-work-coordinator';
+const SETTINGS_URL = 'http://127.0.0.1:26866/api/v1/factory/work-settings';
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
 
 /* Answers each GET with `read` and each PUT through `write`, and records the
@@ -15,7 +19,7 @@ const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json:
 function sidecar(read: () => Response, write: (prefix: string) => Response = (prefix) => json({ branch_prefix: prefix.replace(/^\/+|\/+$/g, '') })) {
   const puts: unknown[] = [];
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/worktrees-folder')) return json({}, 404);
+    if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
     if (url === COORDINATOR_URL) return json({ use_coordinator: true });
     if (url !== URL) throw new Error(`unexpected ${url}`);
     if (init?.method === 'PUT') {
@@ -170,7 +174,7 @@ describe('Settings › Factory › Work › New work', () => {
   function setting(stored: Response, write: (use: boolean) => Response = (use) => json({ use_coordinator: use })) {
     const puts: unknown[] = [];
     api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
       if (url !== COORDINATOR_URL) throw new Error(`unexpected ${url}`);
       if (init?.method === 'PUT') {
@@ -220,7 +224,7 @@ describe('Settings › Factory › Work › New work', () => {
   it('says when the read failed, and reads again on Try again', async () => {
     let fail = true;
     api.authFetch.mockImplementation(async (url: string) => {
-      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
       return fail ? json({}, 500) : json({ use_coordinator: true });
     });
@@ -229,5 +233,102 @@ describe('Settings › Factory › Work › New work', () => {
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await toggle()).toBeChecked();
+  });
+});
+
+describe('Settings › Factory › Work › How work runs', () => {
+  /* Answers the settings' GET with `stored` and each PUT through `write`,
+     recording the PUT bodies; the other settings read as set. */
+  function settings(stored: Response, write: (body: FactoryWorkSettings) => Response = (body) => json(body)) {
+    const puts: FactoryWorkSettings[] = [];
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
+      if (url !== SETTINGS_URL) throw new Error(`unexpected ${url}`);
+      if (init?.method === 'PUT') {
+        const body = parseWorkSettings(JSON.parse(String(init.body)));
+        puts.push(body);
+        return write(body);
+      }
+      return stored;
+    });
+    return puts;
+  }
+
+  const suggest = () => screen.findByRole('switch', { name: 'Suggest each agent’s picks' });
+  const mode = (name: 'Manual' | 'Auto') => within(screen.getByRole('group', { name: 'Mode for new work items' })).getByRole('button', { name });
+
+  it('shows the two settings as the sidecar stores them, under How work runs, with their lines', async () => {
+    settings(json({ suggest_picks: true, new_work_item_mode: 'manual' }));
+    render(<FactoryWorkPane />);
+    expect(await suggest()).toBeChecked();
+    expect(screen.getByRole('region', { name: 'How work runs' })).toBeInTheDocument();
+    expect(await suggest()).toHaveAccessibleDescription('Each agent suggests the next agent’s harness, model and effort when it hands off, '
+      + 'and its plan suggests the effort and Ultracode for the build. You can change any of them before you start.');
+    expect(mode('Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(mode('Auto')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Manual waits on you at every ask. Auto starts each next agent on its suggested picks, approves the plans of '
+      + 'Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It waits on you for '
+      + 'Start work’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto works only on '
+      + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks.')).toBeInTheDocument();
+  });
+
+  it('saves a flip of the switch with both settings and shows what the sidecar stored', async () => {
+    const puts = settings(json({ suggest_picks: true, new_work_item_mode: 'auto' }));
+    render(<FactoryWorkPane />);
+    fireEvent.click(await suggest());
+    await waitFor(() => expect(puts).toEqual([{ suggest_picks: false, new_work_item_mode: 'auto' }]));
+    await waitFor(async () => expect(await suggest()).not.toBeChecked());
+    expect(api.authFetch).toHaveBeenCalledWith(SETTINGS_URL, expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('saves Auto for new work items with the switch as it shows', async () => {
+    const puts = settings(json({ suggest_picks: false, new_work_item_mode: 'manual' }));
+    render(<FactoryWorkPane />);
+    await suggest();
+    fireEvent.click(mode('Auto'));
+    await waitFor(() => expect(puts).toEqual([{ suggest_picks: false, new_work_item_mode: 'auto' }]));
+    await waitFor(() => expect(mode('Auto')).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it('puts the mode back and says so on its row when a save fails', async () => {
+    settings(json({ suggest_picks: true, new_work_item_mode: 'manual' }), () => json({ detail: 'window_proof_required' }, 403));
+    render(<FactoryWorkPane />);
+    await suggest();
+    fireEvent.click(mode('Auto'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save this setting. Try again.');
+    expect(mode('Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(await suggest()).toBeChecked();
+  });
+
+  it('shows no rows for a sidecar that predates the settings', async () => {
+    settings(json({}, 404));
+    render(<FactoryWorkPane />);
+    await screen.findByRole('textbox', { name: 'Branch prefix' });
+    await screen.findByRole('switch', { name: 'Use a coordinator for new work' });
+    expect(screen.queryByRole('region', { name: 'How work runs' })).toBeNull();
+  });
+
+  it('says when the read failed, and reads again on Try again', async () => {
+    let answer = json({}, 500);
+    api.authFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
+      return answer;
+    });
+    render(<FactoryWorkPane />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t read the work settings.');
+    answer = json({ suggest_picks: true, new_work_item_mode: 'auto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await suggest()).toBeChecked();
+  });
+
+  it('reads a stored body and refuses any other', () => {
+    expect(parseWorkSettings({ suggest_picks: false, new_work_item_mode: 'auto' })).toEqual({ suggest_picks: false, new_work_item_mode: 'auto' });
+    expect(() => parseWorkSettings({ suggest_picks: 'yes', new_work_item_mode: 'auto' })).toThrow(MalformedBody);
+    expect(() => parseWorkSettings({ suggest_picks: true, new_work_item_mode: 'always' })).toThrow(MalformedBody);
+    expect(() => parseWorkSettings(null)).toThrow(MalformedBody);
   });
 });

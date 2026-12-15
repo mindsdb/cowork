@@ -239,6 +239,21 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 
 /* A hand-off's question, at the board's size and weight. */
 .factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }
+/* A hand-off's question, with the agent that suggested its picks beside it
+   on the same baseline in 12px --ink-3, as D-NextMore and R7-Asks draw them.
+   The Details popup's title takes the same line. */
+.factory-ask__next-head,
+.factory-ask-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.factory-ask__suggester {
+  color: var(--ink-3);
+  font: 400 12px/1.4 var(--font-sans);
+}
 
 /* A draft PR card, as the D-DraftPR board draws it: its text centered beside
    its buttons, at the board's line height of 1.5, its lines 2px apart, the

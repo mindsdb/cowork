@@ -111,6 +111,7 @@
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "startNext": "{agent} starten?",
+    "suggests": "{agent} schlägt diese Auswahl vor",
     "startedOn": "{agent} wurde auf {harness} gestartet.",
     "openStarted": "{agent} öffnen",
     "runsOn": "{agent} läuft mit",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "Der Arbeitsbaum für diesen Agenten ist nicht verfügbar. Sobald er bereit ist, können Sie erneut auf „Starten“ klicken."
   },
   "startBox": {
+    "suggested": "Vorgeschlagen",
     "prefillSource": {
       "kind_of_work_table": "Vorgaben für diese Arbeitsart",
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",
@@ -358,6 +360,7 @@
       "open": "Offen",
       "sent": "Gesendet",
       "answered": "Beantwortet",
+      "answeredByAuto": "Von Auto beantwortet",
       "allowed": "Von Ihnen einmal erlaubt",
       "answered_in_tab": "Der Agent meldet, dass er fortgefahren ist",
       "answeredInChat": "Im Chat des Agenten beantwortet",
@@ -456,6 +459,7 @@
       "fixReady": "Der Korrekturplan von {agent} ist fertig",
       "readyNoAgent": "Ein Plan ist fertig",
       "effort": "Aufwand für den Build: {effort}",
+      "picksUnavailable": "Die Auswahl für den Build ließ sich nicht anwenden, daher ist der Plan nicht genehmigt. Versuchen Sie es erneut.",
       "input": "Ihre Ergänzung (optional)",
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
       "openPlan": "Plan öffnen",

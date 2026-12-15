@@ -111,6 +111,7 @@
     "invalidStartLine": "Modifica la riga di avvio prima di avviare questo agente.",
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "startNext": "Avviare {agent}?",
+    "suggests": "{agent} suggerisce queste scelte",
     "startedOn": "{agent} è stato avviato su {harness}.",
     "openStarted": "Apri {agent}",
     "runsOn": "{agent} funziona con",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "L’albero di lavoro di questo agente non è disponibile. Quando sarà pronto, potrai premere di nuovo Avvia."
   },
   "startBox": {
+    "suggested": "Suggerito",
     "prefillSource": {
       "kind_of_work_table": "Impostazioni predefinite per questo tipo di lavoro",
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",
@@ -358,6 +360,7 @@
       "open": "Aperta",
       "sent": "Inviata",
       "answered": "Risposta ricevuta",
+      "answeredByAuto": "Risposta da Auto",
       "allowed": "Consentita da te una volta",
       "answered_in_tab": "L’agente segnala di aver proseguito",
       "answeredInChat": "Risposta data nella chat dell’agente",
@@ -456,6 +459,7 @@
       "fixReady": "Il piano di correzione di {agent} è pronto",
       "readyNoAgent": "Un piano è pronto",
       "effort": "Impegno per la build: {effort}",
+      "picksUnavailable": "Impossibile applicare le scelte per la build, quindi il piano non è approvato. Riprova.",
       "input": "Aggiungi il tuo commento (facoltativo)",
       "keys": "Tab passa da un pulsante all’altro · Esc lo chiude senza rispondere",
       "openPlan": "Apri il piano",

@@ -436,6 +436,15 @@ describe('an agent in the workspace', () => {
     expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
   });
 
+  it("lists no Picks step, and shows a stored picks step as the agent's first step", async () => {
+    launch.agents.mockResolvedValue([AGENT]);
+    const stored = inboxWith(snapshot({ work_items: [{ ...item, agent_step: 'picks' }], sessions: [agentRow] }));
+    render(<FactoryAgentTab {...props} inbox={stored} receipt={AGENT} />);
+    const row = screen.getByText('Plan').closest('ol') as HTMLElement;
+    expect(within(row).getAllByRole('listitem').map(step => step.textContent)).toEqual(['Plan', 'Code', 'Your sign-off']);
+    expect(screen.getByText('Plan').closest('li')).toHaveAttribute('aria-current', 'step');
+  });
+
   it('opens on Terminal when sent there, shows its work-item position and steps, and replays its terminal', async () => {
     launch.agents.mockResolvedValue([AGENT]);
     const view = render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);

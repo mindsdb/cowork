@@ -159,7 +159,17 @@ describe('resumePermissionMode', () => {
     [null, UNREADABLE, 'acceptEdits', 'default'],
     [null, UNREADABLE, null, 'default'],
   ] as const)('pick %s, transcript %j, hook %s: %s', (pick, transcriptMode, hookMode, expected) => {
-    expect(resumePermissionMode({ pick, transcriptMode, hookMode })).toBe(expected);
+    expect(resumePermissionMode({ pick, transcriptMode, hookMode, heldPlanGoMode: null })).toBe(expected);
+  });
+
+  /* A held approval of the agent's plan starts it in the go's mode, over a
+     plan mode the hook or the transcript still reports from before the hold. */
+  it.each(['default', 'acceptEdits'] as const)("starts a held plan's go in %s, whatever the pick, the transcript and the hook say", (held) => {
+    for (const [pick, transcriptMode, hookMode] of [
+      ['plan', inTranscript('plan'), 'plan'], [null, NO_MODE, null], ['acceptEdits', UNREADABLE, 'default'],
+    ] as const) {
+      expect(resumePermissionMode({ pick, transcriptMode, hookMode, heldPlanGoMode: held })).toBe(held);
+    }
   });
 });
 
@@ -228,6 +238,25 @@ describe('buildRelaunchArgs', () => {
     });
     expect(result).toMatchObject({ ok: true, fresh: true, ultracode: 'off' });
     expect(result.ok && result.args).not.toContain('--effort');
+  });
+
+  it("passes a held plan's go mode in place of plan, and plan as before without one", () => {
+    const planning = { permission_mode: 'plan', permission_pick: 'plan' } as const;
+    for (const mode of ['default', 'acceptEdits'] as const) {
+      const held = buildRelaunchArgs({
+        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan has the go. Go on to Code.' } }), sessionFolder: FOLDER,
+        transcriptMode: inTranscript('plan'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+      });
+      if (!held.ok) throw new Error(held.refused);
+      expect(held.permissionMode).toBe(mode);
+      expect(held.args[held.args.indexOf('--permission-mode') + 1]).toBe(mode);
+    }
+    const plain = buildRelaunchArgs({
+      answer: answer(planning), sessionFolder: FOLDER, transcriptMode: inTranscript('plan'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
+    });
+    if (!plain.ok) throw new Error(plain.refused);
+    expect(plain.permissionMode).toBe('plan');
+    expect(plain.args[plain.args.indexOf('--permission-mode') + 1]).toBe('plan');
   });
 
   it('answers the --permission-mode its list carries, and null when it carries none', () => {

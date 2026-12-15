@@ -175,6 +175,7 @@
     "invalidStartLine": "이 에이전트를 시작하기 전에 시작 문구를 수정하세요.",
     "ended": "{agent} 에이전트가 인계 없이 종료되었습니다.",
     "startNext": "{agent} 시작할까요?",
+    "suggests": "{agent}이(가) 이 선택을 제안합니다",
     "startedOn": "{agent}을(를) {harness}에서 시작했습니다.",
     "openStarted": "{agent} 열기",
     "runsOn": "{agent} 실행 환경",
@@ -188,6 +189,7 @@
     "worktreeUnavailable": "이 에이전트의 작업 트리를 사용할 수 없습니다. 작업 트리가 준비되면 시작을 다시 누르세요."
   },
   "startBox": {
+    "suggested": "추천",
     "editInSkills": "스킬에서 편집",
     "forThisProject": "이 프로젝트용",
     "prefillSource": {
@@ -422,6 +424,7 @@
       "open": "열림",
       "sent": "전송됨",
       "answered": "답변 완료",
+      "answeredByAuto": "Auto가 답변함",
       "allowed": "사용자가 한 번 허용함",
       "answered_in_tab": "에이전트가 다음 단계로 진행했다고 보고했습니다",
       "answeredInChat": "에이전트 채팅에서 답변 완료",
@@ -520,6 +523,7 @@
       "fixReady": "{agent}의 수정 계획이 준비되었습니다",
       "readyNoAgent": "계획이 준비되었습니다",
       "effort": "빌드 추론 강도: {effort}",
+      "picksUnavailable": "빌드 선택을 적용하지 못해 계획이 승인되지 않았습니다. 다시 시도하세요.",
       "input": "의견 추가(선택)",
       "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
       "openPlan": "계획 열기",

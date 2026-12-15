@@ -111,6 +111,7 @@
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "startNext": "Iniciar {agent}?",
+    "suggests": "{agent} sugere estas escolhas",
     "startedOn": "{agent} foi iniciado em {harness}.",
     "openStarted": "Abrir {agent}",
     "runsOn": "{agent} roda com",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "A árvore de trabalho deste agente está indisponível. Quando estiver pronta, você poderá clicar em Iniciar novamente."
   },
   "startBox": {
+    "suggested": "Sugerido",
     "prefillSource": {
       "kind_of_work_table": "Padrões para este tipo de trabalho",
       "project_default": "Padrões da configuração de Código deste projeto",
@@ -358,6 +360,7 @@
       "open": "Aberta",
       "sent": "Enviada",
       "answered": "Respondida",
+      "answeredByAuto": "Respondida pelo Auto",
       "allowed": "Permitida uma vez por você",
       "answered_in_tab": "O agente informou que prosseguiu",
       "answeredInChat": "Respondida no chat do agente",
@@ -456,6 +459,7 @@
       "fixReady": "O plano de correção de {agent} está pronto",
       "readyNoAgent": "Um plano está pronto",
       "effort": "Esforço para o build: {effort}",
+      "picksUnavailable": "Não foi possível aplicar as escolhas para o build, então o plano não foi aprovado. Tente novamente.",
       "input": "Adicione seu comentário (opcional)",
       "keys": "Tab passa de um botão para outro · Esc fecha sem responder",
       "openPlan": "Abrir o plano",

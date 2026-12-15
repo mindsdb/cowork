@@ -13,9 +13,9 @@ import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
-import { launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
 import { StartRequestError } from './startRequest';
-import { writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
+import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
 import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
@@ -109,12 +109,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const handoffGo = later || routed;
   const startable = offeredStart || routed;
   /* The harness the proposal's line is for, which the card opens on. */
-  const proposedHarness: StartHarness = proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab' ? proposal.harness : 'claude_code';
-  const picked: FactoryStartPick = edited ?? {
-    model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
-    ...(proposedHarness !== 'claude_code' && { harness: proposedHarness }),
-    ...(proposal.launch_mode === 'mindshub' && { launch_mode: proposal.launch_mode }),
-  };
+  const opened = proposalPick(proposal);
+  const proposedHarness: StartHarness = opened.harness ?? 'claude_code';
+  const picked: FactoryStartPick = edited ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
   /* "Ask in the Inbox for this agent" on the harness the card shows: the
      user's click on that harness, else on for Claude Code, and off for a
@@ -161,6 +158,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
   const hostedPermissionChanged = ask?.launch_failure_reason === 'permission_changed' && ask.proposal?.launch_mode === 'mindshub';
   const agent = writer('writers.' + proposal.flow_agent);
+  /* The picks an open hand-off's agent suggested, from its proposal's
+     `recommended_*` fields, never from the ask's prefill. */
+  const suggested = ask?.handoff?.kind === 'next' ? ask.proposal?.suggestion?.pick : undefined;
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
   const shown = ask?.state === 'open' || launching || held || recoverable;
@@ -205,10 +205,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const writerOpening = opening !== null;
   const preview = useWorktreePreview(opening);
   const previewed = preview.call?.kind === 'ok' ? preview.call.value : null;
-  const worktree: WorktreeTarget | undefined = opening && previewed && (previewed.holder_session_id || opening.part_label)
-    ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: previewed.holder_session_id,
-      ...(opening.part_label && { partLabel: opening.part_label }) }
-    : undefined;
+  const worktree: WorktreeTarget | undefined = opening && previewed ? startWorktreeTarget(opening, previewed) : undefined;
   const askId = ask?.ask_id;
   const answered = ask !== undefined && ask.state !== 'open';
   /* The checks a Codex tab's spawn refused after the ask's last go, which
@@ -347,7 +344,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       startOff={startOff || branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
-      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready } : undefined}
+      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
       details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}

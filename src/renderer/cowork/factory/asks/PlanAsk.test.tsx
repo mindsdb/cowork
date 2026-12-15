@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PLAN_NOTE_MAX_CHARS, type FlowAgent } from '../../../../shared/factory-contract';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type FlowAgent } from '../../../../shared/factory-contract';
 import { askRow, closeDetails, openDetails } from './askRowsTesting';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { planFirstLine } from './PlanAsk';
-import type { FactoryAsk, UntypedNote } from './types';
+import type { FactoryAsk, PlanAnswer, PlanRestart, UntypedNote } from './types';
+import { AskAnswerRefused } from './useFactoryAsks';
 
 /* A Claude Code agent's own plan and question, as its ExitPlanMode and
    AskUserQuestion hooks open them in cowork-server. happy-dom isn't a Mac,
@@ -591,5 +592,55 @@ describe("a Claude Code agent's own question", () => {
     expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Exponential' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+  });
+});
+
+describe('the marks and lines Auto and suggested picks add', () => {
+  it("says the picks couldn't be applied when the sidecar can't hold the agent for them, and offers no send again", async () => {
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, PLAN_RESTART_UNAVAILABLE));
+    agentPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+    expect(await screen.findByText('Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.')).toBeVisible();
+    expect(screen.queryByText('Cowork could not send your answer.')).toBeNull();
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
+  });
+
+  it("types Approve plan's restart as the picks it saves", () => {
+    expectTypeOf<PlanAnswer['restart']>().toEqualTypeOf<PlanRestart | undefined>();
+  });
+
+  it('marks the option the agent suggests, and only that one, keeping each option named by its label', () => {
+    const suggested = { ...question, questions: [{ ...question.questions[0], suggested: 'Every 30 s' }] };
+    agentPage(suggested);
+    const marked = screen.getByRole('button', { name: 'Every 30 s' });
+    expect(within(marked).getByText('Suggested')).toHaveClass('factory-start__suggested');
+    expect(marked).toHaveAccessibleDescription('Suggested');
+    const other = screen.getByRole('button', { name: 'Exponential' });
+    expect(within(other).queryByText('Suggested')).toBeNull();
+    expect(other).toHaveAccessibleDescription('Wait 1, 2 and 4 s.');
+  });
+
+  it('marks a suggested radio option in a set of questions too', () => {
+    const second = { text: 'Log each retry?', multi_select: false, is_other: false, options: [{ label: 'Yes', description: null }, { label: 'No', description: null }] };
+    const set = { ...question, questions: [{ ...question.questions[0], suggested: 'Exponential' }, second] };
+    agentPage(set);
+    expect(screen.getByRole('radio', { name: 'Exponential' })).toHaveAccessibleDescription('Suggested Wait 1, 2 and 4 s.');
+    expect(screen.getByRole('radio', { name: 'Yes' })).not.toHaveAccessibleDescription('Suggested');
+    expect(screen.getAllByText('Suggested')).toHaveLength(1);
+  });
+
+  it('marks no option when the question suggests none', () => {
+    agentPage(question);
+    expect(screen.queryByText('Suggested')).toBeNull();
+  });
+
+  it('says Answered by Auto on an ask Auto answered, and Answered on one the user did', () => {
+    const answered = { ...question, state: 'answered', decision: 'Every 30 s', answered_at: '2026-12-01T09:31:00Z' } as const;
+    const view = agentPage({ ...answered, answered_in: 'auto' });
+    expect(screen.getByText(/· Answered by Auto$/)).toBeVisible();
+    view.unmount();
+    agentPage({ ...answered, answered_in: 'inbox' });
+    expect(screen.queryByText(/Answered by Auto/)).toBeNull();
+    expect(screen.getByText(/· Answered$/)).toBeVisible();
   });
 });
