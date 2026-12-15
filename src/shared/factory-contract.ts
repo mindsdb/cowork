@@ -1627,6 +1627,9 @@ export const FACTORY_TRAY_PATH = '/api/v1/factory/library/tray';
 export const FACTORY_TRAY_NOTES_PATH = FACTORY_TRAY_PATH + '/notes';
 export const FACTORY_TRAY_NOTE_PATH = FACTORY_TRAY_NOTES_PATH + '/{note_id}';
 export const FACTORY_TRAY_SEND_PATH = FACTORY_TRAY_PATH + '/send';
+export const FACTORY_TRAY_ANTON_RESPONSE_PATH = '/api/v1/responses/factory-tray';
+export const FACTORY_TRAY_ATTEMPT_HEADER = 'X-Cowork-Tray-Attempt';
+export const FACTORY_TRAY_PREVIEW_PATH = FACTORY_TRAY_PATH + '/preview';
 export const FACTORY_TRAY_SENDS_PATH = FACTORY_TRAY_PATH + '/sends';
 export const FACTORY_TRAY_DELIVERY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/delivery';
 export const FACTORY_TRAY_RESOLVE_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/resolve';
@@ -1674,6 +1677,10 @@ export function trayReleasePath(sendId: string): string {
 export function traySendNotesPath(sendId: string): string {
   return FACTORY_TRAY_SEND_NOTES_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
+export const FACTORY_TRAY_COORDINATOR_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/coordinator';
+export function trayCoordinatorPath(sendId: string): string {
+  return FACTORY_TRAY_COORDINATOR_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
 export function trayRetryPath(sendId: string): string {
   return FACTORY_TRAY_RETRY_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
@@ -1681,6 +1688,12 @@ export function trayRetryPath(sendId: string): string {
 /* The longest message desktop main types into a Claude Code tab; a longer set
    types only the send id, and the writer reads the notes with tray_read. */
 export const TRAY_TYPED_MAX_CHARS = 16_000;
+export const TRAY_CODEX_ENGINE_MAX_CHARS = 200_000;
+export const TRAY_CODEX_TAB_MAX_CHARS = 1_048_576;
+
+export type TrayRecipientKind = 'writer' | 'coordinator';
+export type TrayIntent = 'discuss' | 'start_line';
+export type TrayWriterContext = 'same' | 'restarted' | 'ended' | 'unknown';
 /* The most code points in one note's text. */
 export const TRAY_NOTE_MAX_CHARS = 4_000;
 /* The most notes one send carries. */
@@ -1763,9 +1776,9 @@ export const TRAY_OPEN_STATES = [
 export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as const satisfies readonly TraySendState[];
 
 /* Why a send typed nothing, or waits in desktop main's send queue.
-   `stale_passage`, `no_writer` and `harness_not_supported` are the send's 422
-   refusals; a reason in TRAY_HOLD_REASONS holds a `queued` send; the others
-   return the notes to the tray. `input_not_clear` means the writer's input, by desktop
+   The sidecar refuses an unavailable recipient, stale passages, a full engine queue
+   or an oversized Codex message with 422. A reason in TRAY_HOLD_REASONS holds
+   a hosted send in the queue. `input_not_clear` means the writer's input, by desktop
    main's key counter or its screen check, holds what Cowork must not type
    after, so Send anyway is not offered. The window turns each into its own
    words.
@@ -1814,7 +1827,8 @@ export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as c
    (TRAY_ATTENTION_REASONS). */
 export const TRAY_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'tab_gone',
-  'stale_passage', 'no_writer', 'harness_not_supported', 'input_not_clear', 'not_delivered', 'taken_back',
+  'stale_passage', 'no_writer', 'harness_not_supported', 'queue_full', 'engine_unavailable', 'message_too_long', 'no_coordinator',
+  'input_not_clear', 'not_delivered', 'taken_back',
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
@@ -1952,8 +1966,9 @@ export type TrayDeliveryResult = (typeof TRAY_DELIVERY_RESULTS)[number];
 /* How a send's answer reached desktop main. `to_type` names the tab and the
    parts to type. `queued`: the sidecar holds the send, with its parts, and
    desktop main keeps it in its send queue. `held`: the sidecar returned the
-   notes with the answer's reason, which happens only for `tab_gone`. */
-export const TRAY_DELIVERED = ['to_type', 'queued', 'held'] as const;
+   notes with the answer's reason. A native engine answers `started` for a new turn.
+   A replay answers `already_dispatched` so the window refreshes Sent. */
+export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched'] as const;
 export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
 /* A typed part is the user's words, typed as keys; a pasted part is a fenced
    passage of the page's text, typed as one bracketed paste. */
@@ -1993,6 +2008,7 @@ export interface TrayNote {
 /* Mirrored as TrayWriter: the page's writer, from the page record and its
    launch. */
 export interface TrayWriter {
+  readonly state?: SessionState | null;
   readonly session_id: string;
   readonly agent_name: string;
   readonly harness: TrayWriterHarness;
@@ -2011,6 +2027,7 @@ export interface TrayReturned {
   readonly note_count: number;
 }
 export interface TrayNoteList {
+  readonly coordinator?: TrayWriter | null;
   readonly notes: readonly TrayNote[];
   readonly writer: TrayWriter | null;
   readonly returned: TrayReturned | null;
@@ -2035,7 +2052,9 @@ export interface TrayScreenRead {
 }
 export interface TraySendRequest {
   readonly page_id: string;
-  readonly to: 'writer';
+  readonly to: TrayRecipientKind;
+  readonly intent?: TrayIntent;
+  readonly summary?: string | null;
   readonly notes: readonly TraySendNote[];
   /* Null when the screen can't tell: no mirror, a screen with no positive
      sign of its turn, or a Codex tab. */
@@ -2083,10 +2102,13 @@ export interface TrayPrompt {
   readonly drained_at: string | null;
 }
 export interface TraySendAnswer {
+  readonly anton_attempt_id?: string;
   readonly send_id: string;
   readonly session_id: string;
   readonly agent_name: string;
-  readonly harness: 'claude_code' | 'codex_tab';
+  readonly harness: TrayWriterHarness;
+  readonly conversation_id?: string;
+  readonly project_id?: string;
   readonly delivered: TrayDelivered;
   /* Set with `queued`, from TRAY_HOLD_REASONS, and with `held`. */
   readonly reason: TrayReason | null;
@@ -2103,6 +2125,8 @@ export interface TraySendAnswer {
      Empty unless the answer is `to_type`. */
   readonly recent_prompts: readonly TrayPrompt[];
 }
+
+export type HostedTraySendAnswer = TraySendAnswer & { readonly harness: 'claude_code' | 'codex_tab' };
 
 /* Mirrored as TrayStaleNotes: the 422 stale_passage body. */
 export interface TrayStaleNotes {
@@ -2130,6 +2154,8 @@ export interface TrayStaleNotes {
    key's `at` (the `started_at` cowork-hook.ts adds to each hook's body)
    never reads the send that key returned. */
 export interface TrayDelivery {
+  readonly anton_attempt_id?: string | null;
+  readonly recipient_session_id?: string | null;
   readonly result: TrayDeliveryResult;
   /* Required when `result` is `queued` or `removed`. */
   readonly reason: TrayQueuedReason | TrayRemovedReason | null;
@@ -2177,6 +2203,9 @@ export interface TraySentPassage extends TraySendNote {
 
 /* Mirrored as TraySendRow and TraySendList. */
 export interface TraySendRow {
+  readonly harness?: TrayWriterHarness;
+  readonly to?: TrayRecipientKind;
+  readonly intent?: TrayIntent;
   readonly send_id: string;
   readonly page_id: string;
   readonly project_id: string;
@@ -2241,6 +2270,7 @@ export interface TraySendList {
    send that isn't `queued` answers `send_not_queued`. Absent reads as null,
    the sidecar's default. */
 export interface TrayRelease {
+  readonly recipient_session_id?: string | null;
   readonly screen: TrayScreenRead | null;
   readonly send_now: boolean;
   readonly attempt_id?: string | null;

@@ -1,7 +1,7 @@
 import {
   FACTORY_DEFAULT_PICKS_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_STANDARDS_PATH, FACTORY_START_PREFILL_PATH,
   FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_RESOLVE_PATH,
-  FACTORY_TRAY_SENDS_PATH, FACTORY_TRAY_TAKE_BACK_PATH, isLibraryCreatePath,
+  FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_SENDS_PATH, FACTORY_TRAY_TAKE_BACK_PATH, isLibraryCreatePath,
 } from '../../shared/factory-contract';
 import type { FactoryEditScope } from '../server-process';
 
@@ -43,6 +43,9 @@ function routePattern(template: string): RegExp {
 }
 
 const TRAY_ROUTES: readonly TrayRoute[] = [
+  { method: 'GET', pattern: routePattern(FACTORY_TRAY_ANTON_RESPONSE_PATH), kind: 'read' },
+  { method: 'POST', pattern: routePattern(FACTORY_TRAY_ANTON_RESPONSE_PATH), kind: 'write' },
+  { method: 'POST', pattern: routePattern(FACTORY_TRAY_PREVIEW_PATH), kind: 'write' },
   { method: 'GET', pattern: routePattern(FACTORY_TRAY_NOTES_PATH), kind: 'read' },
   { method: 'GET', pattern: routePattern(FACTORY_TRAY_SENDS_PATH), kind: 'read' },
   { method: 'POST', pattern: routePattern(FACTORY_TRAY_NOTES_PATH), kind: 'write' },

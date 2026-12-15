@@ -13,6 +13,7 @@ import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, ses
 import { iterateSSE } from './lib/responseStreamAdapter';
 import { noteRefreshScopes } from './lib/modelRefresh';
 import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
+import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '../../shared/factory-contract';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
@@ -854,7 +855,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, trayAttemptId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -889,9 +890,10 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   (async () => {
     try {
       bumpIdle();
-      const res = await authFetch(`${BASE}/responses`, {
+      const url = trayAttemptId ? API_ORIGIN + FACTORY_TRAY_ANTON_RESPONSE_PATH : `${BASE}/responses`;
+      const res = await authFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(trayAttemptId && { [FACTORY_TRAY_ATTEMPT_HEADER]: trayAttemptId }) },
         body: JSON.stringify({
           input: text,
           model: sentModel,
