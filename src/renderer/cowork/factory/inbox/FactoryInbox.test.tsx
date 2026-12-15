@@ -74,11 +74,13 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
-  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
+  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models, openTodo }: {
   onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
   models?: ModelPickerSource[];
+  /* A to-do Capture's Open opens, by its ID, as a to-do. */
+  openTodo?: string;
 }) {
   const inbox = useFactoryInbox({ enabled: inboxEnabled, storeKey, onOpen });
   const lines = useIgnoredEnvLines(true, true);
@@ -86,6 +88,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
     <nav aria-label="Test sidebar">
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
+      {openTodo && <button type="button" onClick={() => inbox.showItem(openTodo, 'todo')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
     </nav>
@@ -2115,5 +2118,100 @@ describe("the side bar's work item in view", () => {
     fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+  });
+});
+
+describe("a to-do's page", () => {
+  it("opens a to-do on its own page, reads its comments again when one is added, and shows no Mark done on a work item's page", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    const comments = [{ id: 'c1', work_item_id: todoId, body: 'Seen twice on CI.', created_at: minutesAgo(30) }];
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => String(url).endsWith(`/factory/work-items/${todoId}/comments`)
+      ? json({ comments }) : original(url, init));
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toHaveTextContent('To-do · Engineering · added ');
+    expect(main.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    expect(await main.findByText('Seen twice on CI.')).toBeInTheDocument();
+
+    comments.push({ id: 'c2', work_item_id: todoId, body: 'Fails on Linux only.', created_at: minutesAgo(1) });
+    state = { ...state, as_of_seq: state.as_of_seq + 1 };
+    await act(async () => {
+      for (const stream of Stream.instances) stream.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'work_item.comment_added', seq: state.as_of_seq, work_item_id: todoId, project_id: 'p1', data: { comment_id: 'c2' },
+      }) }));
+    });
+    expect(await main.findByText('Fails on Linux only.')).toBeInTheDocument();
+
+    await userEvent.click(within(group('In progress')).getByRole('button', { name: /B runs/ }));
+    expect(await main.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull();
+    expect(main.queryByRole('button', { name: 'Start work' })).toBeNull();
+  });
+
+  it('keeps a to-do opened from its row on its to-do page when the Inbox drops it, and says it isn’t in the Inbox', async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toBeVisible();
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: state.work_items.filter(item => item.id !== todoId) },
+      'work_item.deleted');
+    expect(await main.findByText('This to-do isn’t in the Inbox.')).toBeVisible();
+    expect(main.queryByText(/This work item isn’t in the Inbox/)).toBeNull();
+  });
+
+  it("shows the work item's page once Start turns the open to-do into a work item", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toHaveTextContent('To-do · Engineering · added ');
+    expect(main.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    const started = state.work_items.map((item, index) => index === todo
+      ? { ...item, item_type: 'work_item' as const, state: 'in_progress' as const } : item);
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: started }, 'work_item.changed');
+    await waitFor(() => expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull());
+    expect(main.getByRole('heading', { name: 'D to-do' })).toBeVisible();
+    expect(main.queryByText(/^To-do · /)).toBeNull();
+  });
+
+  it("opens Capture's to-do as a to-do before the Inbox lists it, and shows it once the Inbox reads it", async () => {
+    const todoId = workItemUuid(30);
+    render(<Window openTodo={todoId} />);
+    await openStream();
+    await waitFor(() => expect(rowTitles('In progress')).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Open captured to-do' }));
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Loading the Inbox…')).toBeVisible();
+    expect(main.queryByText(/isn’t in the Inbox/)).toBeNull();
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1,
+      work_items: [...state.work_items, workItem(30, { item_type: 'todo', state: 'draft', title: 'Captured note' })] }, 'work_item.created');
+    expect(await main.findByRole('article', { name: 'Captured note' })).toBeVisible();
+  });
+
+  it("says a to-do Capture opened couldn't load when the Inbox fails, and Retry shows it", async () => {
+    stateStatus = 503;
+    const todoId = workItemUuid(30);
+    render(<Window openTodo={todoId} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open captured to-do' }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('alert')).toHaveTextContent('Couldn’t load this to-do.');
+    stateStatus = 200;
+    state = { ...state, work_items: [...state.work_items, workItem(30, { item_type: 'todo', state: 'draft', title: 'Captured note' })] };
+    await userEvent.click(main.getByRole('button', { name: 'Retry' }));
+    expect(await main.findByRole('article', { name: 'Captured note' })).toBeVisible();
   });
 });

@@ -340,7 +340,7 @@ describe('the tray send IPC', () => {
   });
 
   describe("a Sent row's Retry", () => {
-    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
     const retryCall = (event: object, ...args: unknown[]) => {
       const handler = electron.handlers.get(IPC.FACTORY_TRAY_RETRY);
       if (!handler) throw new Error('no tray retry handler');

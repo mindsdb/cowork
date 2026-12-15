@@ -17,11 +17,13 @@
     "reopen": "再度開く",
     "undo": "元に戻す",
     "closed": "閉じました：{titles}",
+    "markedDone": "完了にしました：{titles}",
     "stopUnavailable": "この段階では {name} を停止できないため、実行を継続します。",
     "dropped": "破棄しました：{titles}",
     "retry": "再試行",
     "changed": "確認結果が変わりました。もう一度確認してください。",
     "failure": "作業項目を更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
+    "todoFailure": "ToDoを更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
     "stopFailed": "{name} を停止できませんでした。エージェントを開いて、もう一度お試しください。",
     "closedRunning": "{count, plural, other {終了済み、# 件のエージェントが実行中}}",
     "droppedRunning": "{count, plural, other {破棄済み、# 件のエージェントが実行中}}",
@@ -78,8 +80,10 @@
   },
   "selection": {
     "cannotClose": "{titles} は閉じることができません。",
+    "cannotMarkDone": "{titles} は完了にできません。",
     "cannotDrop": "{titles} は破棄できません。",
     "cannotCloseOrDrop": "{titles} は閉じることも破棄することもできません。",
+    "cannotMarkDoneOrDrop": "{titles} は完了にすることも破棄することもできません。",
     "cannotRemind": "{titles} は後で通知できません。",
     "row": "{title}を選択",
     "all": "{total}件中{selected}件を選択中",
@@ -90,6 +94,7 @@
     "remind": "後で通知(Z)",
     "combine": "統合…",
     "close": "閉じる(E)",
+    "markDone": "完了にする(E)",
     "drop": "破棄(X)",
     "clear": "選択を解除",
     "apply": "適用",
@@ -147,6 +152,7 @@
     "inProgressFor": "進行中 · {time}",
     "todo": "ToDo",
     "done": "完了",
+    "markedDone": "完了 · 完了にしました",
     "dropped": "破棄",
     "combined": "統合"
   },
@@ -516,6 +522,31 @@
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "完了にする",
+    "meta": "ToDo · {project} · 追加（{day}）",
+    "startWork": "作業開始",
+    "more": "その他の操作",
+    "note": "メモ",
+    "comments": "コメント",
+    "commentsCount": "コメント {count}",
+    "addComment": "コメントを追加",
+    "commentFailed": "コメントを追加できませんでした。入力したテキストは残っています。",
+    "commentsFailed": "コメントを読み込めませんでした。",
+    "hint": "ToDoはエージェントを実行しません。作業開始を押すと、このメモが入力された状態でスタートボックスが開き、そこで作業の種類を選びます。",
+    "loadError": "このToDoを読み込めませんでした。",
+    "missing": "このToDoは受信トレイにありません。",
+    "stale": "再接続中… 最後に読み込んだToDoを表示しています",
+    "staleAsOf": "再接続中… {time}時点",
+    "source": {
+      "key": "C で取得、{day}",
+      "from": "{source} から取得、{day}",
+      "fromLine": "{source} の {line} 行目から取得、{day}",
+      "chat": "{source} のチャットから取得、{day}",
+      "aPage": "ライブラリのページ",
+      "anAgent": "エージェント"
     }
   },
   "filters": {

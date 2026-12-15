@@ -17,6 +17,10 @@ export interface LifecycleActions {
   close: (ids: readonly string[]) => void;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
+  /* A Draft to-do's Mark done, which moves it to Done with no checks. */
+  markDone: (id: string) => void;
+  /* A Draft to-do's Start work, which opens the Start box on it. */
+  start: (id: string) => void;
 }
 
 /* Remind me later and its clear, which WorkItemRemindHost supplies. */
@@ -43,8 +47,8 @@ export interface WorkItemActions {
   setReminder?: ReminderActions['setReminder'];
   clearReminder?: ReminderActions['clearReminder'];
   combine?: (ids: readonly string[]) => void;
-  markDone?: (id: string) => void;
-  start?: (id: string) => void;
+  markDone?: LifecycleActions['markDone'];
+  start?: LifecycleActions['start'];
   rename?: (id: string) => void;
   priority?: (id: string) => void;
   due?: (id: string) => void;
@@ -120,6 +124,9 @@ interface BulkBarProps {
   onClear: () => void;
   titleOf?: (id: string) => string;
   blockedTitles?: (ids: readonly string[], action: BlockableAction) => string[];
+  /* Every selected item is a to-do, which Close marks done, so the bar
+     names it Mark done, as the to-do's page does. */
+  todos?: boolean;
 }
 
 /* The IDs whose field edit failed. */
@@ -128,7 +135,7 @@ async function patchEach(targets: readonly string[], patch: Exclude<BulkPatch, {
   return targets.filter((_, index) => results[index].status === 'rejected');
 }
 
-export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBarProps) {
+export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = false }: BulkBarProps) {
   const { t } = useTranslation('factoryInbox');
   const actions = useWorkItemActions();
   const [dateOpen, setDateOpen] = useState(false);
@@ -173,11 +180,11 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
   const closeTitles = actions.close && formatList(blockedTitles?.(ids, 'done') ?? []);
   const dropTitles = actions.drop && formatList(blockedTitles?.(ids, 'drop') ?? []);
   const remindTitles = actions.remind && formatList(blockedTitles?.(ids, 'remind') ?? []);
-  const closeReason = closeTitles && t('selection.cannotClose', { titles: closeTitles });
+  const closeReason = closeTitles && t(todos ? 'selection.cannotMarkDone' : 'selection.cannotClose', { titles: closeTitles });
   const dropReason = dropTitles && t('selection.cannotDrop', { titles: dropTitles });
   const remindReason = remindTitles && t('selection.cannotRemind', { titles: remindTitles });
   const moveBlocked = closeTitles && closeTitles === dropTitles
-    ? t('selection.cannotCloseOrDrop', { titles: closeTitles })
+    ? t(todos ? 'selection.cannotMarkDoneOrDrop' : 'selection.cannotCloseOrDrop', { titles: closeTitles })
     : [closeReason, dropReason].filter(Boolean).join(' ');
   const blocked = [moveBlocked, remindReason].filter(Boolean).join(' ');
   const count = t('selection.count', { count: ids.length });
@@ -200,7 +207,9 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles }: BulkBa
         onClick={() => actions.remind?.(ids, until => { void apply(ids, { until }); })}>{t('selection.remind')}</Button>}
       {(actions.combine || actions.close || actions.drop) && <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />}
       {actions.combine && <Button size="sm" disabled={busy || ids.length < 2} onClick={() => actions.combine?.(ids)}>{t('selection.combine')}</Button>}
-      {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t('selection.close')} aria-label={t('keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>{t('selection.close')}</Button>}
+      {actions.close && <Button size="sm" disabled={busy || Boolean(closeReason)} title={closeReason || t(todos ? 'selection.markDone' : 'selection.close')}
+        aria-label={t(todos ? 'todoPage.markDone' : 'keys.close')} aria-keyshortcuts="E" onClick={() => actions.close?.(ids)}>
+        {t(todos ? 'selection.markDone' : 'selection.close')}</Button>}
       {actions.drop && <Button size="sm" variant="danger" disabled={busy || Boolean(dropReason)} title={dropReason || t('selection.drop')} aria-label={t('keys.drop')} aria-keyshortcuts="X" onClick={() => actions.drop?.(ids)}>{t('selection.drop')}</Button>}
     </div>}
     {ids.length > 0 && (blocked

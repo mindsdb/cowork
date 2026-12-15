@@ -32,7 +32,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, reviewCountLabel, type Translate } from './inboxLabels';
+import { calendarDate, closedLabel, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -40,7 +40,7 @@ import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
-import type { WorkKind } from '../workItems';
+import type { WorkItem, WorkKind } from '../workItems';
 import {
   FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
   type ChipValue, type DueWindow, type FilterProperty, type StepValue,
@@ -101,8 +101,9 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
   const { reopen } = useWorkItemActions();
-  const canReopen = showReopen && item.item_type === 'work_item' && reopen;
-  const retained = retainedLabel(t, entry);
+  /* Reopen returns a done work item or a done to-do to where it was. */
+  const canReopen = showReopen && reopen;
+  const closed = closedLabel(t, entry);
   const selected = keys.isSelected(item.id);
   const newLine = useNewLineText(entry);
   const review = reviewCountLabel(t, entry);
@@ -122,7 +123,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
       {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
-      {retained}
+      {closed}
       {review && <button type="button" className="factory-work-rules" onClick={onOpen}>{review}</button>}
     </>}
     chips={[
@@ -139,7 +140,8 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
 }
 
 function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
-  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean; showReopen: boolean;
+  list: ReturnType<typeof workItemsList>; onOpen: (id: string, itemType?: WorkItem['item_type']) => void; now: number; stale: boolean;
+  showReopen: boolean;
 }) {
   const { t } = useTranslation('factoryInbox');
   const folds = useGroupFolds<EntryStanding>();
@@ -166,12 +168,13 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
             {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
-              onOpen={() => onOpen(entry.item.id)} />)}
+              onOpen={() => onOpen(entry.item.id, entry.item.item_type)} />)}
           </div>
         </section>;
       })}
     </div>
-    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
+    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf}
+      todos={keys.selectedIds.length > 0 && keys.selectedIds.every(id => keys.itemTypeOf(id) === 'todo')} />
   </div>;
 }
 

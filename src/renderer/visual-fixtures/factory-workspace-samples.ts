@@ -112,6 +112,32 @@ export function boardSample(board: string) {
 /* The boards that draw this side bar. */
 export const SIDE_BAR_BOARDS = ['R14-Nav-n3b', 'R14-Tabs', 'R14-OpenB', 'R14-Split', 'R14-Relaunch', 'R14-Light', 'G-MoveTab'];
 
+/* The to-do boards, in the Normal style on R14's side bar: R10-Todo opens
+   the deploy key's to-do page, ST-Pages-Todo the same page with ?load=error
+   or ?load=stale, R11-Capture opens Capture over the flake's finding,
+   R8-Reader selects that finding's passage, and C-Done-Todo lists a to-do
+   that Mark done ended, under the "To-do added" toast. Their dates read as
+   the boards draw them on Saturday 12 Dec 2026 at 10:41 PM, the time the
+   canvas capture fixes the page's clock to. */
+export const TODO_BOARDS = ['R10-Todo', 'ST-Pages-Todo', 'R11-Capture', 'R8-Reader', 'C-Done-Todo'];
+export const TODO_NOTE = 'The staging deploy key expires on Dec 6. Rotate it in the vault, then update the CI secret.';
+/* R10-Todo's to-do: Low, due Dec 5, added on Monday 7 Dec, its note on a
+   page of its own. */
+export const deployKeyTodo = { ...todos[0], priority: 4 as const, due: '2026-12-05', notes_page_id: 'todo-note',
+  created_at: new Date(2026, 11, 7, 9, 30).toISOString() };
+export function todoBoardSample(board: string) {
+  const sampled = boardSample(board);
+  return { ...sampled, work_items: sampled.work_items.map(item => (item.id === deployKeyTodo.id ? deployKeyTodo : item)) };
+}
+/* The passage R11-Capture quotes and R8-Reader selects, the title the user
+   types over it in Capture, and the line Capture names its source with. */
+export const CAPTURE_QUOTE = 'run the login test 50 times before review';
+export const CAPTURE_TITLE = 'Run the login test 50 times before review tomorrow';
+export const CAPTURE_SOURCE = 'From the finding Login flake: the cookie parser throws… · on Fix the flaky login test';
+/* The to-do the "To-do added" toast names, as Capture's Add returns it. */
+export const capturedTodo = workItem(42, { title: 'Run the login test 50 times before review', item_type: 'todo', state: 'draft',
+  flow_step: null, agent_step: null });
+
 function page(id: string, title: string, body: string, kind: PageDetail['kind'], item = retry): PageDetail {
   return { page_id: id, title, kind, project_id: 'p1', project_name: 'engineering',
     work_item_id: item.id, work_item_title: item.title,
@@ -125,6 +151,23 @@ export const samplePages = [
   page('finding', 'Login flake: the cookie parser throws on an empty Set-Cookie header',
     '## What I found\n\nThe parser throws when an empty Set-Cookie header arrives.\n\n## Why it matters\n\nThe request can retry after a short network interruption.\n\n## Next check\n\nAdd a regression test for the empty header.', 'findings'),
   page('note', 'Add retry to the sync job', 'Retry the sync job on network errors and keep the original error if every retry fails.', 'note'),
+];
+/* The to-do boards' pages: the flake's finding as R8-Reader draws it, and
+   the deploy key's note. */
+export const todoPages = [
+  page('flake', 'Login flake: the cookie parser throws on an empty Set-Cookie header', [
+    '## What I found',
+    '17 of 20 runs passed. In the three that failed, every failure follows a login response with an empty `Set-Cookie` header. '
+      + 'The test isn’t flaky: the cookie parser throws.',
+    '## Where it stands',
+    'Part b is done. The header still arrives empty when the session store is down, so part a stays open.',
+    '## What I recommend',
+    'Keep both parts, and ' + CAPTURE_QUOTE + '.',
+    '## How I checked',
+    'I ran `pnpm test login --repeat 20` on the branch and logged each response’s headers.',
+  ].join('\n\n'), 'findings', login),
+  { ...page('todo-note', 'Rotate the staging deploy key', TODO_NOTE, 'note', deployKeyTodo), writer_name: null,
+    writer_flow_agent: null, writer_session_id: null },
 ];
 export const navigationPages = [
   { ...page('login-finding', 'Login flake: the cookie parser throws',
@@ -156,7 +199,15 @@ export function boardLayout(board: string) {
     return layout;
   }
   if (board === 'R10-Close') return layout;
-  if (board === 'C-Done') {
+  /* R10-Todo and ST-Pages-Todo open the to-do after the sync job, from its
+     side bar row (the fixture's OpenTodoBoard); R11-Capture and R8-Reader
+     open the flake's finding. */
+  if (board === 'R10-Todo' || board === 'ST-Pages-Todo') return layout;
+  if (board === 'R11-Capture' || board === 'R8-Reader') {
+    open({ kind: 'page', id: 'flake', title: todoPages[0].title });
+    return layout;
+  }
+  if (board === 'C-Done' || board === 'C-Done-Todo') {
     open({ kind: 'inbox', listTab: 'done' });
     return layout;
   }

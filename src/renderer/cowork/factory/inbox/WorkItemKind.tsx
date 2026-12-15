@@ -20,7 +20,7 @@ import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import { Icon } from '../../components/ui/Icon';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
-import { patchRetryable, patchWorkItem, WorkItemPatchError, type WorkItem } from '../workItems';
+import { patchWorkItem, retryable, WorkItemPatchError, type WorkItem } from '../workItems';
 
 export interface WorkItemKindProps {
   item: WorkItem;
@@ -60,7 +60,7 @@ export function WorkItemKind({ item, project }: WorkItemKindProps) {
       setFailed(null);
     } catch (error) {
       if (error instanceof WorkItemPatchError && error.status === 409 && error.code === WORK_KIND_FIXED) setFailed({ reason: 'fixed' });
-      else setFailed(patchRetryable(error) ? { reason: 'unanswered', kind } : { reason: 'refused' });
+      else setFailed(retryable(error) ? { reason: 'unanswered', kind } : { reason: 'refused' });
     } finally {
       running.current = false;
       setBusy(false);

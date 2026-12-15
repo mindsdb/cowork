@@ -17,11 +17,13 @@
     "reopen": "다시 열기",
     "undo": "실행 취소",
     "closed": "닫힘: {titles}",
+    "markedDone": "완료로 표시됨: {titles}",
     "stopUnavailable": "이 단계에서는 {name}을(를) 중지할 수 없어 계속 실행됩니다.",
     "dropped": "폐기됨: {titles}",
     "retry": "다시 시도",
     "changed": "검사 결과가 변경되었습니다. 다시 확인하세요.",
     "failure": "작업 항목을 업데이트할 수 없습니다. 현재 상태를 확인한 후 다시 시도하세요.",
+    "todoFailure": "할 일을 업데이트할 수 없습니다. 현재 상태를 확인한 후 다시 시도하세요.",
     "stopFailed": "{name} 에이전트를 중지할 수 없습니다. 에이전트를 열고 다시 시도하세요.",
     "closedRunning": "{count, plural, other {닫힘, 에이전트 #개가 아직 실행 중}}",
     "droppedRunning": "{count, plural, other {폐기됨, 에이전트 #개가 아직 실행 중}}",
@@ -78,8 +80,10 @@
   },
   "selection": {
     "cannotClose": "{titles}에는 닫기를 사용할 수 없습니다.",
+    "cannotMarkDone": "{titles}에는 완료로 표시를 사용할 수 없습니다.",
     "cannotDrop": "{titles}에는 폐기를 사용할 수 없습니다.",
     "cannotCloseOrDrop": "{titles}에는 닫기 및 폐기를 사용할 수 없습니다.",
+    "cannotMarkDoneOrDrop": "{titles}에는 완료로 표시 및 폐기를 사용할 수 없습니다.",
     "cannotRemind": "{titles}에는 나중에 알림을 사용할 수 없습니다.",
     "row": "{title} 선택",
     "all": "{total}개 중 {selected}개 선택됨",
@@ -90,6 +94,7 @@
     "remind": "나중에 알림 (Z)",
     "combine": "결합…",
     "close": "닫기 (E)",
+    "markDone": "완료로 표시 (E)",
     "drop": "폐기 (X)",
     "clear": "선택 해제",
     "apply": "적용",
@@ -147,6 +152,7 @@
     "inProgressFor": "진행 중 · {time}",
     "todo": "할 일",
     "done": "완료",
+    "markedDone": "완료 · 완료로 표시됨",
     "dropped": "폐기됨",
     "combined": "통합됨"
   },
@@ -516,6 +522,31 @@
         "sessionClose": "{agent}이(가) 종료를 요청합니다",
         "other": "{agent}이(가) 요청합니다"
       }
+    }
+  },
+  "todoPage": {
+    "markDone": "완료로 표시",
+    "meta": "할 일 · {project} · 추가됨({day})",
+    "startWork": "작업 시작",
+    "more": "추가 작업",
+    "note": "메모",
+    "comments": "코멘트",
+    "commentsCount": "코멘트 {count}",
+    "addComment": "코멘트 추가",
+    "commentFailed": "코멘트를 추가하지 못했습니다. 입력한 텍스트는 그대로 있습니다.",
+    "commentsFailed": "코멘트를 불러오지 못했습니다.",
+    "hint": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모가 채워진 시작 상자가 열리고, 거기에서 작업 종류를 고릅니다.",
+    "loadError": "이 할 일을 불러오지 못했습니다.",
+    "missing": "이 할 일은 받은 편지함에 없습니다.",
+    "stale": "다시 연결하는 중… 마지막으로 불러온 할 일을 표시합니다",
+    "staleAsOf": "다시 연결하는 중… {time} 기준",
+    "source": {
+      "key": "C로 가져옴, {day}",
+      "from": "{source}에서 가져옴, {day}",
+      "fromLine": "{source}의 {line}번째 줄에서 가져옴, {day}",
+      "chat": "{source}의 채팅에서 가져옴, {day}",
+      "aPage": "라이브러리 페이지",
+      "anAgent": "에이전트"
     }
   },
   "filters": {

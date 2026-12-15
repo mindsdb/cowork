@@ -1,8 +1,9 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
 import {
-  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
-  isWorkItemSnoozeRefusal, type FlowAgent, type InboxInViewReport, type SourceLink, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
+  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
+  FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
+  type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemOrigin, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
 } from '../../../shared/factory-contract';
 import { underBase } from './contractRoute';
 
@@ -44,7 +45,7 @@ export interface WorkItem {
   agent_step: string | null;
   project_id: string;
   sources: SourceLink[];
-  origin: { page_id: string | null; session_id: string | null; url: string | null; line: number | null } | null;
+  origin: WorkItemOrigin | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
   /* True once the kind can no longer change: a kind the user picked, from the
@@ -93,7 +94,9 @@ export interface WorkItemPatch {
   repositories?: { resource_id: string; base_branch?: string | null }[];
 }
 
-export class WorkItemPatchError extends Error {
+/** A refused work item request: its HTTP status, the sidecar's reason code
+    when it gave one, and the parsed body. */
+export class WorkItemRequestError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | null,
@@ -101,66 +104,99 @@ export class WorkItemPatchError extends Error {
     message: string,
   ) {
     super(message);
-    this.name = 'WorkItemPatchError';
+    this.name = 'WorkItemRequestError';
   }
 }
 
-/** A PATCH a later try can fix: one that never got the sidecar's answer, or
-    that the sidecar failed to answer. Any other answer, such as a 404 for a
-    work item combined into another, comes again on a resend. */
-export function patchRetryable(error: unknown): boolean {
-  return !(error instanceof WorkItemPatchError) || error.status >= 500;
+export class WorkItemPatchError extends WorkItemRequestError {
+  override name = 'WorkItemPatchError';
 }
 
-/* The refusal a work item write answered, with the sidecar's code when it names one. */
-async function workItemRefusal(response: Response): Promise<WorkItemPatchError> {
+/* Statuses a later try can get past: a timeout and a throttle. Any other
+   refusal, such as a 404 or a 409, answers a resend the same way, while a
+   request that got no answer and a server error are worth another try. */
+const RETRYABLE_REFUSALS: ReadonlySet<number> = new Set([408, 429]);
+
+/** Whether a later try of a failed work item request can succeed, so its line offers Retry. */
+export function retryable(cause: unknown): boolean {
+  return !(cause instanceof WorkItemRequestError) || cause.status >= 500 || RETRYABLE_REFUSALS.has(cause.status);
+}
+
+/* The refusal a work item request answered, with the sidecar's code when it names one. */
+async function refusal(response: Response, Kind: typeof WorkItemRequestError): Promise<WorkItemRequestError> {
   const text = await response.text().catch(() => '');
-  const refusal = parseRefusalBody(text);
-  const { body, message } = refusal;
-  let code = response.headers.get('X-Cowork-Reason') ?? refusal.code;
+  const parsed = parseRefusalBody(text);
+  const { body, message } = parsed;
+  let code = response.headers.get('X-Cowork-Reason') ?? parsed.code;
   if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
     code ??= body.error;
   }
-  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || isWorkItemSnoozeRefusal(message)) code ??= message;
-  return new WorkItemPatchError(response.status, code, body, message || code || `HTTP ${response.status}`);
+  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || isOneOf(TODO_REFUSALS, message)
+    || isWorkItemSnoozeRefusal(message)) {
+    code ??= message;
+  }
+  return new Kind(response.status, code, body, message || code || `HTTP ${response.status}`);
 }
 
-/* Sends one of the window's work item writes as JSON, and throws its refusal. */
-async function sendWorkItemWrite(path: string, method: 'PATCH' | 'POST' | 'PUT', body: unknown): Promise<Response> {
-  const response = await authFetch(BASE + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+/* Sends one of the window's work item requests to a route under BASE, as
+   JSON when it has a body, and throws its refusal. A 204 answers undefined. */
+async function send<T>(route: string, init: RequestInit, Kind: typeof WorkItemRequestError = WorkItemRequestError): Promise<T> {
+  const response = await authFetch(BASE + route, {
+    ...init,
+    headers: init.body === undefined ? init.headers : { 'Content-Type': 'application/json', ...init.headers },
   });
-  if (!response.ok) throw await workItemRefusal(response);
-  return response;
+  if (!response.ok) throw await refusal(response, Kind);
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-function workItemPath(contractPath: typeof FACTORY_WORK_ITEM_READ_PATH | typeof FACTORY_WORK_ITEM_SNOOZE_PATH, id: string): string {
+const itemPath = (id: string) => `${underBase(FACTORY_WORK_ITEMS_PATH)}/${encodeURIComponent(id)}`;
+
+function workItemPath(
+  contractPath: typeof FACTORY_WORK_ITEM_READ_PATH | typeof FACTORY_WORK_ITEM_SNOOZE_PATH | typeof FACTORY_WORK_ITEM_COMMENTS_PATH, id: string,
+): string {
   return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
 }
 
 /** Omitted fields keep their values. An empty repository selection clears the list. */
-export async function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
-  const response = await sendWorkItemWrite(`/factory/work-items/${encodeURIComponent(id)}`, 'PATCH', patch);
-  return response.json();
+export function patchWorkItem(id: string, patch: WorkItemPatch): Promise<WorkItem> {
+  return send(itemPath(id), { method: 'PATCH', body: JSON.stringify(patch) }, WorkItemPatchError);
 }
 
 /** Moves the work item's Inbox entry's read point to `throughSeq`, which clears its New mark at or below it. */
 export async function markWorkItemRead(id: string, throughSeq: number): Promise<void> {
   const body: WorkItemReadRequest = { through_seq: throughSeq };
-  await sendWorkItemWrite(workItemPath(FACTORY_WORK_ITEM_READ_PATH, id), 'POST', body);
+  await send(workItemPath(FACTORY_WORK_ITEM_READ_PATH, id), { method: 'POST', body: JSON.stringify(body) }, WorkItemPatchError);
 }
 
 /** Tells the sidecar which agents' pages the user has in view, so their events don't mark the Inbox New. */
 export async function reportAgentsInView(sessionIds: readonly string[]): Promise<void> {
   const body: InboxInViewReport = { session_ids: sessionIds };
-  await sendWorkItemWrite(underBase(FACTORY_INBOX_IN_VIEW_PATH), 'PUT', body);
+  await send(underBase(FACTORY_INBOX_IN_VIEW_PATH), { method: 'PUT', body: JSON.stringify(body) }, WorkItemPatchError);
 }
 
 /** Reminds the user about the work item at `until`, an ISO 8601 time with an offset; null clears the reminder. */
-export async function snoozeWorkItem(id: string, until: string | null): Promise<WorkItem> {
+export function snoozeWorkItem(id: string, until: string | null): Promise<WorkItem> {
   const body: WorkItemSnoozeRequest = { until };
-  const response = await sendWorkItemWrite(workItemPath(FACTORY_WORK_ITEM_SNOOZE_PATH, id), 'PUT', body);
-  return response.json();
+  return send(workItemPath(FACTORY_WORK_ITEM_SNOOZE_PATH, id), { method: 'PUT', body: JSON.stringify(body) }, WorkItemPatchError);
+}
+
+/** Capture's Add: a Draft to-do with no agent, its quote in its note. */
+export function captureTodo(capture: TodoCapture): Promise<WorkItem> {
+  return send(underBase(FACTORY_TODOS_PATH), { method: 'POST', body: JSON.stringify(capture) });
+}
+
+/** The Undo on Capture's toast. The sidecar refuses with `not_removable`
+    once the to-do has an agent, a comment or an edited note. */
+export function deleteTodo(id: string): Promise<void> {
+  return send(itemPath(id), { method: 'DELETE' });
+}
+
+export async function workItemComments(id: string, signal?: AbortSignal): Promise<WorkItemComment[]> {
+  const body = await send<{ comments: WorkItemComment[] }>(workItemPath(FACTORY_WORK_ITEM_COMMENTS_PATH, id), { method: 'GET', signal });
+  return body.comments;
+}
+
+/** Only a to-do takes a comment here; a work item's comments are its sends. */
+export function addWorkItemComment(id: string, text: string): Promise<WorkItemComment> {
+  return send(workItemPath(FACTORY_WORK_ITEM_COMMENTS_PATH, id), { method: 'POST', body: JSON.stringify({ body: text }) });
 }

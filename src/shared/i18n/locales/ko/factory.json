@@ -267,7 +267,9 @@
       "invalidInput": "설명과 프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
       "existingItem": "이 요청에 해당하는 작업 항목이 이미 있습니다. 받은 편지함에서 여세요.",
       "updatePageNotFound": "이 페이지는 더 이상 라이브러리에 없습니다. 페이지 없이 시작하려면 페이지 주소를 삭제하세요.",
-      "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 다시 시작하세요."
+      "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 다시 시작하세요.",
+      "notADraftTodo": "이 할 일은 이미 시작되었거나 닫혔습니다.",
+      "todoGone": "이 할 일은 더 이상 없습니다."
     },
     "prFixRefusals": {
       "pr_link_missing": "내 PR 수정을 사용하려면 내 PR의 링크를 붙여 넣으세요.",
@@ -276,6 +278,19 @@
       "pr_not_open": "이 PR은 닫혔습니다. 내 PR 수정은 열린 PR에서 작동합니다.",
       "pr_head_in_fork": "이 PR의 브랜치가 포크에 있습니다. 내 PR 수정은 {project} 저장소의 브랜치에만 푸시합니다.",
       "pr_not_yours": "이 PR은 다른 사람의 것입니다. PR 검토를 사용하세요."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "이 할 일의 메모를 저장할 수 없습니다. 페이지 파일이 심볼릭 링크입니다.",
+      "page_file_unreadable": "이 할 일의 메모를 저장할 수 없습니다. Cowork가 페이지 파일을 읽을 수 없습니다.",
+      "page_file_not_text": "이 할 일의 메모를 저장할 수 없습니다. 페이지 파일이 올바른 UTF-8 텍스트가 아닙니다.",
+      "page_file_too_large": "이 할 일의 메모를 저장할 수 없습니다. 페이지 파일이 너무 큽니다.",
+      "invalid_argument": "이 할 일의 메모를 저장할 수 없습니다. 라이브러리가 텍스트를 거부했습니다."
+    },
+    "todo": {
+      "starts": "할 일 시작: {title}",
+      "drop": "이 할 일 없이 시작",
+      "open": "열기",
+      "noteUnreadable": "이 할 일의 메모를 읽을 수 없습니다. 다시 시도하세요."
     },
     "coordinator": {
       "starts": "시작을 누르면 {project}의 코디네이터도 시작됩니다.",
@@ -1071,6 +1086,8 @@
     "retry": "다시 시도",
     "reconnecting": "다시 연결하는 중… {time} 기준 메모",
     "sendWaits": "Cowork가 다시 연결되면 보낼 수 있습니다.",
+    "makeTodo": "할 일 만들기",
+    "makeTodoLabel": "메모 {number}에서 할 일 만들기",
     "remove": "제거",
     "removeLabel": "메모 {number} 제거",
     "held": {
@@ -1158,7 +1175,13 @@
         "answered": "답변함",
         "resolved": "해결됨",
         "queued": "대기 중",
-        "queuedWhy": "대기 중: {reason}"
+        "queuedWhy": "대기 중: {reason}",
+        "queuedReasons": {
+          "needs_you": "{agent}에서 사용자의 응답을 기다립니다",
+          "no_input_state": "{agent}이(가) 텍스트를 받을 수 있을 때까지 기다립니다",
+          "stopped": "{agent}이(가) 재개될 때까지 기다립니다",
+          "writer_paused": "Factory가 {agent}을(를) 일시 중지한 동안 기다립니다"
+        }
       },
       "notDelivered": "{agent}이(가) Cowork의 메시지를 읽지 않았을 수 있습니다. 그 전에 세션이 끝났거나 다시 시작되었거나, Cowork가 이 전송을 놓쳤습니다. 메모가 트레이로 돌아왔습니다.",
       "resolve": "해결",
@@ -1179,7 +1202,8 @@
     "toolbar": {
       "label": "선택 영역",
       "highlight": "강조",
-      "note": "메모"
+      "note": "메모",
+      "todo": "할 일"
     }
   },
   "sendQueue": {
@@ -1575,6 +1599,57 @@
       "save": "저장함",
       "edit": "수정 후 저장",
       "drop": "버림"
+    }
+  },
+  "capture": {
+    "title": "할 일 기록",
+    "titleField": "할 일 제목",
+    "placeholder": "무엇을 해야 하나요?",
+    "escHint": "Esc를 누르면 입력한 내용이 다음을 위해 남습니다",
+    "startWork": "작업 시작",
+    "add": "추가",
+    "priority": "우선순위",
+    "due": "기한",
+    "dueOn": "기한 {day}",
+    "project": "프로젝트",
+    "projectIs": "프로젝트: {project}",
+    "noProject": "프로젝트 없음",
+    "source": {
+      "chat": "{agent}의 채팅에서",
+      "pages": {
+        "findings": "조사 결과 {title}에서",
+        "plans": "계획 {title}에서",
+        "answers": "답변 {title}에서",
+        "projectNotes": "프로젝트 노트 {title}에서",
+        "sources": "출처 {title}에서",
+        "other": "페이지 {title}에서"
+      },
+      "onWorkItem": "{source} · 작업 항목: {workItem}"
+    },
+    "errors": {
+      "failed": "할 일을 추가할 수 없습니다. 입력한 텍스트는 그대로 있으니 다시 추가해 보세요.",
+      "originPageUnknown": "이 텍스트의 원본 페이지가 더 이상 없어 할 일에는 링크 없이 텍스트만 남습니다. 다시 추가하여 저장하세요.",
+      "signIn": "Cowork에 로그인한 후 할 일을 다시 추가하세요.",
+      "reopen": "Cowork 창에서 할 일 기록을 다시 열고 시도하세요.",
+      "invalid": "입력한 내용으로는 할 일을 추가할 수 없습니다. 확인한 후 다시 추가하세요.",
+      "invalidField": "입력한 내용으로는 할 일을 추가할 수 없습니다. {field} 항목을 확인한 후 다시 추가하세요."
+    },
+    "fields": {
+      "title": "제목",
+      "project_id": "프로젝트",
+      "note": "메모",
+      "quote": "인용한 텍스트",
+      "origin": "출처",
+      "priority": "우선순위",
+      "due": "마감일",
+      "ticket_refs": "티켓"
+    },
+    "toast": {
+      "added": "할 일 추가됨: {title}",
+      "open": "열기",
+      "undo": "실행 취소",
+      "undoRefused": "이 할 일은 추가한 뒤 변경되어 그대로 남습니다.",
+      "undoFailed": "실행 취소할 수 없습니다. 할 일은 받은 편지함에 그대로 있습니다."
     }
   },
   "sendRecord": {

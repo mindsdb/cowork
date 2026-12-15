@@ -314,7 +314,11 @@ export function agentRuns(agent: InboxAgent): boolean {
    agent that can take another turn. A missing state gives no evidence it is live. */
 export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'failed', 'interrupted', 'done']);
 
+/* Whether Close (done) or Drop may move the item. A work item closes from In
+   progress and drops from Draft or In progress. A to-do runs no agents, so
+   Mark done and Drop both move it from Draft, with no checks. */
 export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
+  if (item.item_type === 'todo') return item.state === 'draft';
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
 }
 

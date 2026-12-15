@@ -7,7 +7,7 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import { WORK_KIND_FIXED } from '../../../../shared/factory-contract';
-import { patchRetryable, patchWorkItem, WorkItemPatchError, type WorkItemPatch } from '../workItems';
+import { patchWorkItem, retryable, WorkItemPatchError, type WorkItemPatch } from '../workItems';
 
 /* `fixed`: the PATCH's 409, since the kind became fixed after the apply.
    `unanswered`: a later try can fix it, so Undo stays. `refused`: any other
@@ -39,7 +39,7 @@ function subscribe(listener: () => void) {
 
 function failure(error: unknown): ChangeUndoFailure {
   if (error instanceof WorkItemPatchError && error.status === 409 && error.code === WORK_KIND_FIXED) return 'fixed';
-  return patchRetryable(error) ? 'unanswered' : 'refused';
+  return retryable(error) ? 'unanswered' : 'refused';
 }
 
 /** Sends one row's earlier value back through the work item PATCH, once at a

@@ -275,6 +275,8 @@ interface WorkItemDescriptionProps {
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
+  /** False for a to-do, which runs no agents: its edit line names the user alone. */
+  agentsEdit?: boolean;
 }
 
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
@@ -285,7 +287,7 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
    Versions panel. The window keys the edit by note, so a new version can
    refresh its History without replacing the user's draft. */
 function Description({
-  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true,
+  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
@@ -385,7 +387,7 @@ function Description({
           </section>
         </div>
         {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
-          <span>{t('descriptionEdit.shared')} ·</span>
+          <span>{t(agentsEdit ? 'descriptionEdit.shared' : 'descriptionEdit.yours')} ·</span>
           <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
