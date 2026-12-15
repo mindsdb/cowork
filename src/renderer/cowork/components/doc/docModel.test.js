@@ -334,6 +334,13 @@ describe('a chart whose table or columns are deleted', () => {
     expect(chart.source).toBe(source);
   });
 
+  it('names a series whose column had no name, as the format does', () => {
+    const blank = table('b_t');
+    blank.columns[1].name = '';
+    const unnamed = { ...chart, source: { table: 'b_t', x: 'Vendor', y: [''] } };
+    expect(chartAfter(docOf(blank, unnamed), del).series).toEqual([{ name: 'Series', values: [10, 20] }]);
+  });
+
   it('follows its table while that has a column to draw', () => {
     const doc = docOf(table('b_t'), chart);
     expect(chartAfter(doc, dropColumn('c_s'))).toEqual(linked);

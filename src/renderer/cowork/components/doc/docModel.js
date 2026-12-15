@@ -542,7 +542,7 @@ function keepChartData(before, after) {
       if (now.series.length && (now.table.id === drawn.table.id || !wasTab.blocks.some((x) => x.id === now.table.id)
         || sameValue({ labels, series }, { labels: now.labels, series: now.series }))) continue;
       delete b.source;
-      Object.assign(b, { x: labels, series, by: 'user' });
+      Object.assign(b, { x: labels, series: series.map((s) => ({ ...s, name: s.name || 'Series' })), by: 'user' });
     }
   }
 }
