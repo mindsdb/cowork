@@ -148,7 +148,9 @@ test('with no coordinator the start card sits 8px over the composer, which holds
   const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
   const card = panel.getByRole('heading', { name: 'Start a coordinator for general?' }).locator('xpath=..');
   const frame = panel.locator('.composer-frame');
-  await expect(card.getByRole('button')).toHaveText(['Not now']);
+  /* Every Cowork project has a coordinator, so the card holds its words alone, with no Not now. */
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(0);
   expect(Math.round((await box(frame)).y - ((await box(card)).y + (await box(card)).height))).toBe(8);
   const start = frame.getByRole('button', { name: 'Start the coordinator' });
   await expect(start).toBeEnabled();
