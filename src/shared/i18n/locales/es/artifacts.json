@@ -753,8 +753,7 @@
     "placeholderChat": "Pregunta sobre este artefacto o cámbialo…",
     "openInChat": "Abrir en el chat",
     "needsAnswer": "Necesita tu respuesta en el chat",
-    "workingInChat": "Trabajando en el chat…",
-    "sentToChat": "Enviado al chat.",
+    "workingOnIt": "Trabajando en ello…",
     "chatStopped": "El turno del chat se detuvo antes de responder.",
     "resolveThread": {
       "question": "¿Marcar el comentario como resuelto?",

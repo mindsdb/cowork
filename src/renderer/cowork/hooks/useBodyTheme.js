@@ -22,5 +22,3 @@ export function useBodyTheme() {
   }, []);
   return theme;
 }
-
-export default useBodyTheme;

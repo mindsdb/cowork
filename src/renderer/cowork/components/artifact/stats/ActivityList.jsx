@@ -275,5 +275,3 @@ export function ActivityList({ viewers, outline = NO_ROWS, timing = true, openVi
     </ul>
   );
 }
-
-export default ActivityList;

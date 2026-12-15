@@ -151,6 +151,8 @@ export class ReservedPaths {
     `reserved`. A name too long loses the end of its stem; an extension too
     long to keep is cut with the rest of the name. */
 export function uniqueDownloadPath(dir: string, suggested: string, reserved: ReservedPaths = new ReservedPaths()): string {
+  // Control characters are invalid in file names, so stripping them is the point.
+  // eslint-disable-next-line no-control-regex
   const base = path.basename(suggested.replace(/\\/g, '/')).replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim() || 'download';
   let ext = path.extname(base);
   if (Buffer.byteLength(ext) >= MAX_NAME_BYTES) ext = '';

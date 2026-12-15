@@ -33,6 +33,7 @@ export interface SignOutDeps {
   getRevokeToken: () => Promise<string | null>;
   getRefreshToken: () => string | null;
   revokeDeviceKeyAndEndSession: (accessToken: string | null, refreshToken: string | null) => Promise<void>;
+  holdKeycloakLogout: (refreshToken: string | null) => Promise<void>;
   cancelScheduledRefresh: () => void;
   cancelCurrentOAuth: () => void;
   clearTokens: () => void;
@@ -155,6 +156,11 @@ export async function performSignOutCleanup(deps: SignOutDeps): Promise<void> {
   } catch (err) {
     diagnostic("main.sign-out", "WARNING", "logout_could_not_clear_the_mindshub_credential", '[logout] could not clear the MindsHub credential:', err);
   }
+  // Hold the refresh token in the keychain before clearTokens() deletes the
+  // only copy: the detached chain below can take seconds on a slow network,
+  // and an exit or crash in that window would otherwise lose the revocation.
+  // The chain removes it once Keycloak confirms. Never throws.
+  await deps.holdKeycloakLogout(logoutRefreshToken);
   // ENG-498: the detached chain from above, started once the sidecar has let go.
   void deps.revokeDeviceKeyAndEndSession(revokeAccessToken, logoutRefreshToken);
   // Tear down any sign-in still waiting on its browser tab. Without

@@ -1391,10 +1391,6 @@
     "steer": "Steuern",
     "removeAriaLabel": "Eingereihte Anweisung {position} entfernen"
   },
-  "slashMenu": {
-    "ariaLabel": "Code-Befehle",
-    "label": "Befehle"
-  },
   "mentionMenu": {
     "ariaLabel": "Aufgabendateien",
     "label": "Dateien und Ordner in dieser Aufgabe"

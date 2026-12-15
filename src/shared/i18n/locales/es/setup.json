@@ -30,63 +30,6 @@
     "privacyHeading": "POLÍTICA DE PRIVACIDAD",
     "back": "← VOLVER"
   },
-  "terms": {
-    "title": "ACUERDO DE LICENCIA",
-    "subtitle": "toda aventura empieza con un pergamino",
-    "spriteTitle": "Pergamino de licencia",
-    "intro": "Antes de empezar, revisa y acepta nuestras políticas.",
-    "readTerms": "→ LEER TÉRMINOS DE SERVICIO",
-    "readPrivacy": "→ LEER POLÍTICA DE PRIVACIDAD",
-    "consentAriaLabel": "He leído y acepto los Términos de servicio y la Política de privacidad de MindsDB",
-    "consentBefore": "He leído y acepto los documentos de MindsDB:",
-    "consentAnd": "y",
-    "consentAfter": "Entiendo que, al marcar esta casilla, doy mi consentimiento para quedar obligado por estos términos.",
-    "accept": "ACEPTAR Y CONTINUAR ▶",
-    "nextInstall": "Ahora instalaremos las dependencias del sistema que necesita {product}.",
-    "takesAMinute": "Tarda alrededor de un minuto."
-  },
-  "theme": {
-    "title": "ELIGE TU PANTALLA",
-    "subtitle": "elige tu pantalla · cámbiala cuando quieras",
-    "groupAriaLabel": "Elige el tema de tu pantalla",
-    "presets": {
-      "midnight": {
-        "name": "MEDIANOCHE",
-        "sub": "ESTÁNDAR · OSCURO",
-        "desc": "El aspecto estándar sobre superficies azul noche con un acento cian neón."
-      },
-      "daylight": {
-        "name": "LUZ DE DÍA",
-        "sub": "ESTÁNDAR · CLARO",
-        "desc": "El aspecto estándar sobre superficies blancas y limpias con un acento verde azulado."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · CLARO",
-        "desc": "Papel oliva y tinta verde oscuro, letra monoespaciada. Nostalgia portátil para lugares con luz."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · OSCURO",
-        "desc": "Cian fosforescente sobre azul marino, líneas CRT y letra monoespaciada gruesa. El clásico de las maquinitas."
-      }
-    },
-    "custom": {
-      "name": "CREA EL TUYO",
-      "sub": "PERSONALIZADO",
-      "desc": "Diseña tu propio tema dentro de la app: acento, fondo, esquinas, letra y líneas de escaneo. Configuración → Apariencia → Estilo → Personalizado."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — diseña tu propio tema dentro de la app",
-    "pick": "PULSA ⏎ PARA ELEGIR {name}",
-    "customPrompt": "DISÉÑALO DENTRO DE LA APP — ELIGE UN TEMA PARA EMPEZAR",
-    "back": "← volver"
-  },
-  "launch": {
-    "tagline": "UNA APP. CUALQUIER AGENTE.",
-    "nowPlaying": "jugando ahora:",
-    "nowLoading": "CARGANDO…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "No se pudo guardar tu configuración. Inténtalo de nuevo.",

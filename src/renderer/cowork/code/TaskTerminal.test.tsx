@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { TerminalPage } from './api';
 
 const terminalWrite = vi.hoisted(() => vi.fn());
 const stream = vi.hoisted(() => ({
@@ -18,7 +19,7 @@ const api = vi.hoisted(() => ({
     id: terminalId, label, created_at: '2026-08-29T12:01:00Z', status: 'running',
   })),
   deleteTerminal: vi.fn(async () => undefined),
-  terminal: vi.fn(async (_id: string, _terminalId: string) => ({ status: 'stopped', items: [], first_seq: 0, next_seq: 0 })),
+  terminal: vi.fn<(id: string, terminalId: string) => Promise<TerminalPage>>(async () => ({ status: 'stopped', items: [], first_seq: 0, next_seq: 0 })),
   startTerminal: vi.fn(async (_id, terminalId) => ({ process_id: `p-${terminalId}`, status: 'running', items: [], first_seq: 0, next_seq: 0 })),
   terminalInput: vi.fn(async () => ({ process_id: 'p1', status: 'running', items: [], first_seq: 0, next_seq: 0 })),
   resizeTerminal: vi.fn(async () => ({ process_id: 'p1', status: 'running', items: [], first_seq: 0, next_seq: 0 })),

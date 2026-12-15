@@ -15,7 +15,7 @@ interface AntonTronAPI {
   startInstall: () => Promise<boolean>;
   cancelInstall: () => Promise<boolean>;
   onInstallLog: (cb: (msg: string) => void) => () => void;
-  onInstallProgress: (cb: (steps: any[]) => void) => () => void;
+  onInstallProgress: (cb: (steps: import('./platform/host').InstallStep[]) => void) => () => void;
   onInstallDone: (cb: () => void) => () => void;
   onInstallError: (cb: (err: string) => void) => () => void;
   onInstallCancelled: (cb: () => void) => () => void;

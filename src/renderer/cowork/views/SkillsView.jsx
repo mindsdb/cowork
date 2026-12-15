@@ -142,7 +142,7 @@ function SkillEnabledControl({ skill, checked, personal = false, disabledForEver
 }
 
 // The small tile before a skill's name.
-function SkillTile({ skill }) {
+function SkillTile() {
   return (
     <span
       aria-hidden="true"
@@ -231,7 +231,7 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -905,7 +905,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-8 mb-8',
+                className: 'mx-8 max-sm:mx-3.5 mb-8',
               }}
             >
               {orgSharingOn ? (

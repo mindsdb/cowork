@@ -530,7 +530,8 @@
       "requestTooLarge": "本次请求超过了大小限制。请尝试减少发送的内容。"
     },
     "projectUploads": {
-      "notUploaded": "未上传的文件：{files}。"
+      "notUploaded": "未上传的文件：{files}。",
+      "unsupportedType": "未上传的文件：{files}。不支持压缩包、可执行文件和 SVG 图片。"
     },
     "fileDrop": {
       "uploading": "正在上传…"
@@ -618,13 +619,8 @@
       "switchStyle": "切换到 {style} 风格"
     },
     "conversationHistory": {
-      "thinkingDots": "正在思考...",
       "thinking": "正在思考…",
       "runningTask": "正在运行任务…",
-      "finishedReasoning": "推理完成",
-      "updatedContext": "已更新上下文",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent} 正在处理",
       "unexpectedError": "发生意外错误。"
     },
     "cloudConnector": {

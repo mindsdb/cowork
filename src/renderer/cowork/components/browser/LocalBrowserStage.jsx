@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { BrowserNote } from './BrowserNote';
 import Ico from '../Icons';
@@ -179,12 +179,16 @@ export function LocalBrowserStage({
   // The page it shows, for whoever opened it (the off-task browser's
   // carry-over, which strips it before it reaches a prompt).
   const onPageUrlRef = useRef(onPageUrl);
-  onPageUrlRef.current = onPageUrl;
+  useInsertionEffect(() => {
+    onPageUrlRef.current = onPageUrl;
+  });
   const shownUrl = state?.url ?? '';
   useEffect(() => { onPageUrlRef.current?.(shownUrl); }, [shownUrl]);
   // Who holds the browser, reported once per change (state arrives on every page change too).
   const onControlRef = useRef(onControl);
-  onControlRef.current = onControl;
+  useInsertionEffect(() => {
+    onControlRef.current = onControl;
+  });
   const holder = state && state.open !== false ? state.control.holder : null;
   const controlReason = state?.control.reason ?? '';
   const controlWatching = state?.watching === true;

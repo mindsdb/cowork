@@ -362,6 +362,9 @@ export default function Sidebar({
   onRetryTasks,
   pins = [],
   inFlightIds = null,
+  // Asks for a background refresh of `tasks`: hovering the rail's recents
+  // calls it, so the list is current by the time it opens (ENG-5491).
+  onPeekTasks = null,
   scheduledCount = 0,
   projectsCount = 0,
   artifactsCount = 0,
@@ -412,7 +415,6 @@ export default function Sidebar({
   // (lib/scheduleRuns).
   schedules = [],
   onOpenSchedule,
-  onToggleServer,
   onShowServerHelp,
   // The single derived update banner (deriveUpdateBanner), or null.
   updateBanner = null,
@@ -696,6 +698,9 @@ export default function Sidebar({
             active={activeRoute === 'tasks'}
             tasks={railRecents(pinnedTasks, recentsAll)}
             selectedId={activeTaskId}
+            activeIds={activeTaskIds}
+            agentLabel={agentLabel}
+            onPeek={onPeekTasks}
             onViewAll={() => onNavigate('tasks')}
             onOpenTask={(task) => (task._scheduleGroup
               ? onOpenSchedule?.(task._scheduleGroup.scheduleId)

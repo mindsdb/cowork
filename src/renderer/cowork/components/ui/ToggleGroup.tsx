@@ -209,5 +209,3 @@ export function ToggleGroup({
     </BaseToggleGroup>
   );
 }
-
-export default ToggleGroup;

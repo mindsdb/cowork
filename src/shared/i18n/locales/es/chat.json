@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "Conector",
       "image": "Imagen",
+      "imageRef": "imagen {n}",
       "file": "Archivo",
       "queued": "En cola",
       "remove": "Quitar adjunto"
@@ -704,6 +705,8 @@
       "placeholder": "Elige un ejemplo o describe tu propia tarea"
     },
     "samplePrompts": "Ejemplos de instrucciones",
+    "startNew": "Empieza algo nuevo",
+    "allActions": "Todas las acciones",
     "pillsAriaLabel": "Tipos de tarea",
     "own-work": {
       "chipLabel": "Tu trabajo",
@@ -875,6 +878,7 @@
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
     "endedReason": "La llamada terminó ({reason}).",
+    "endedZdr": "La llamada terminó porque la retención cero de datos está activada.",
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
     "addCredits": "Agregar créditos",

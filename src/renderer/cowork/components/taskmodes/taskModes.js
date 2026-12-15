@@ -75,7 +75,7 @@ export const TASK_MODES = [
         attach: {
           title: 'Attach your deck',
           hint: 'PowerPoint or PDF',
-          accept: '.ppt,.pptx,.pdf',
+          accept: '.pptx,.pdf',
         },
         // For someone who has no deck at hand after all.
         fallback: { start: 'make', line: 'No deck to hand? Pick {start} instead.' },
@@ -92,7 +92,7 @@ export const TASK_MODES = [
         attach: {
           title: 'Attach your document',
           hint: 'Word, PDF or text, or paste it into the box',
-          accept: '.doc,.docx,.pdf,.txt,.md,.rtf',
+          accept: '.docx,.pdf,.txt,.md,.rtf',
         },
       },
     ],
