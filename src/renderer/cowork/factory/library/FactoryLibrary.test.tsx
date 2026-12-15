@@ -2008,6 +2008,38 @@ it('archives pages of the project’s own Library folder, says on Delete for goo
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+/* A listing that finds the person's own README.md, context.md, state.md or
+   log.md at the top of the project's Library folder lists it as the project's
+   page of that kind, and archives the page of that kind as Cowork first wrote
+   it from its template. No window archives such a kind, and Archived still
+   offers that page Restore and Delete. */
+it('lists the person’s own README.md as the project’s README, and offers Restore and Delete for the template README it replaced', async () => {
+  const user = userEvent.setup();
+  const state = fixture([
+    summary,
+    folderPage('file', 'readme', 'Auth service', 'README.md'),
+    { ...trashed('template', 'README', 'readme'), work_item_id: null, work_item_title: null, file_origin: 'cowork',
+      delete_keeps_file: false },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Project notes 1' }));
+  expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
+  expect(await screen.findByRole('menuitem', { name: /Remind me later/ })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
+  await user.keyboard('{Escape}');
+
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expectKindChip('template', 'Project notes');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · README' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Restore · README' }));
+  await waitFor(() => expect(state.pages.find(row => row.page_id === 'template')?.trashed_at).toBeNull());
+  expect(pageWrites()).toEqual([['POST', '/pages/template/restore']]);
+  await user.click(screen.getByRole('tab', { name: 'Project notes 2' }));
+  expect(screen.getByRole('button', { name: 'README' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Auth service' })).toBeInTheDocument();
+});
+
 /* An archived page stays in Archived while its archive runs and until a list
    read shows it archived: only that read carries the sidecar's word on its
    file, so Delete waits for it. */
