@@ -209,5 +209,3 @@ export function SaveDiscardButtons({ actions }) {
     </>
   );
 }
-
-export default LiveEditPanel;

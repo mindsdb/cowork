@@ -334,6 +334,11 @@
       "memory_change": "Memory change",
       "session_close": "End agent"
     },
+    "draftPr": {
+      "question": "Push {head} and open a draft PR on {repo} into {base}?",
+      "mergesAfter": "Merges after {prs}",
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
@@ -346,6 +351,7 @@
       "restarted": "Cowork restarted",
       "expired": "Expired",
       "terminal": "Answer in its terminal",
+      "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
       "remembered": "Rule approved by you",
       "timeUp": "Time is up",
@@ -360,6 +366,7 @@
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
+      "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
       "notStarted": "Not started",

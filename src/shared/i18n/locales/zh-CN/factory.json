@@ -334,6 +334,11 @@
       "memory_change": "记忆变更",
       "session_close": "结束智能体"
     },
+    "draftPr": {
+      "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
+      "mergesAfter": "在 {prs} 之后合并",
+      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。"
+    },
     "states": {
       "open": "待处理",
       "sent": "已发送",
@@ -346,6 +351,7 @@
       "restarted": "Cowork 已重启",
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
+      "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
       "denied": "你已拒绝",
       "remembered": "你已批准此规则",
       "timeUp": "时间已到",
@@ -360,6 +366,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
       "notStarted": "未启动",

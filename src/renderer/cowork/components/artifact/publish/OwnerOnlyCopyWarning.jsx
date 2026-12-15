@@ -31,5 +31,3 @@ export function OwnerOnlyCopyWarning({ onChooseWho, onCopyForMyself }) {
     </div>
   );
 }
-
-export default OwnerOnlyCopyWarning;

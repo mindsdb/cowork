@@ -729,6 +729,8 @@
       "placeholder": "サンプルを選ぶか、自分のタスクを入力してください"
     },
     "samplePrompts": "プロンプトの例",
+    "startNew": "新しいタスクを始める",
+    "allActions": "すべてのアクション",
     "pillsAriaLabel": "タスクの種類",
     "own-work": {
       "chipLabel": "自分の仕事",
@@ -900,6 +902,7 @@
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
     "endedReason": "通話が終了しました（{reason}）。",
+    "endedZdr": "データ保持ゼロが有効になったため、通話を終了しました。",
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",

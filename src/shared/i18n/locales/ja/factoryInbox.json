@@ -512,6 +512,7 @@
         "question": "{agent} が質問しています",
         "permission": "{agent} が許可を求めています",
         "reachesPeople": "{agent} が人に連絡する前に確認しています",
+        "draftPr": "{agent} が {head} をプッシュし、{repo} に下書き PR を作成することを求めています",
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }
@@ -562,7 +563,8 @@
       "next_agent_final": "{agent} が完了しました",
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
       "sign_off": "{agent} があなたの承認を求めています",
-      "reaches_people": "{agent} が次の操作を求めています: {target}"
+      "reaches_people": "{agent} が次の操作を求めています: {target}",
+      "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
     "waiting": "{agent} があなたを待っています",

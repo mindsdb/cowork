@@ -334,6 +334,11 @@
       "memory_change": "Alteração na memória",
       "session_close": "Encerrar agente"
     },
+    "draftPr": {
+      "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
+      "mergesAfter": "É mesclado depois de {prs}",
+      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir."
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",
@@ -346,6 +351,7 @@
       "restarted": "O Cowork foi reiniciado",
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
+      "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
       "denied": "Negado por você",
       "remembered": "Regra aprovada por você",
       "timeUp": "Tempo esgotado",
@@ -360,6 +366,7 @@
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
+      "superseded": "Substituída por uma solicitação mais recente",
       "planRevised": "O plano foi revisado",
       "conversationChanged": "A conversa mudou",
       "notStarted": "Não iniciado",

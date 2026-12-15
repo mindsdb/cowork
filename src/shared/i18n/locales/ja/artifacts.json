@@ -753,8 +753,7 @@
     "placeholderChat": "このアーティファクトについて質問または変更を依頼…",
     "openInChat": "チャットで開く",
     "needsAnswer": "チャットで回答が必要です",
-    "workingInChat": "チャットで処理中…",
-    "sentToChat": "チャットに送信しました。",
+    "workingOnIt": "作業中…",
     "chatStopped": "チャットのターンは回答前に停止しました。",
     "resolveThread": {
       "question": "コメントを解決済みにしますか？",

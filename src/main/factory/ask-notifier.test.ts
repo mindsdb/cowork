@@ -221,6 +221,36 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0].body).toBe('Build needs you');
   });
 
+  it("names a draft PR ask's asker by its kind, its branch and repository, and falls back to its summary without them", () => {
+    const d = desktop();
+    /* The session's own name, which the Activity line never shows. */
+    const named = (seq: number, asks: NotificationAsk[]) => ({ ...state(seq, asks),
+      sessions: [{ session_id: 's', name: 'build-3f9a1c2e', work_item_id: 'w1', flow_agent: 'build' }] });
+    const draft = ask(1, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const draftPr = { repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
+      body: 'Waits for the cookie.', merge_after: [], agent: 'build' };
+    d.notifier.onSnapshot(named(1, [draft]));
+    d.notifier.onEvent(opened(draft, { grant: null, draft_pr: draftPr }));
+    expect(d.banners[0].body).toBe('Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    const review = ask(2, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    d.advance(15_000);
+    d.notifier.onSnapshot(named(2, [review]));
+    /* The tool's own ask carries its grant, and the Depends-On lines after the body. */
+    d.notifier.onEvent(opened(review, { grant: { type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [] },
+      draft_pr: { ...draftPr, agent: 'review', published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12' } }));
+    expect(d.banners.at(-1)?.body).toBe('Review asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    /* A draft PR the window's card would refuse, such as one whose head isn't
+       text or whose agent never calls the tool, reads as the summary. */
+    for (const [seq, refused] of [[3, { ...draftPr, head: 7 }], [4, { ...draftPr, agent: 'answer' }]] as const) {
+      const people = ask(seq, { kind: 'reaches_people', summary: 'Post to the team channel?' });
+      d.advance(15_000);
+      d.notifier.onSnapshot(named(seq, [people]));
+      d.notifier.onEvent(opened(people, { grant: null, draft_pr: refused }));
+      expect(d.banners.at(-1)?.body).toBe('build-3f9a1c2e: Post to the team channel?');
+    }
+    expect(d.banners).toHaveLength(4);
+  });
+
   /* The sidecar gives a Codex tab's Plan mode question the tool's name as its
      summary, and the question itself shows in Codex's Terminal. */
   it.each([

@@ -398,6 +398,11 @@
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了"
     },
+    "draftPr": {
+      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "mergesAfter": "{prs} の後にマージされます",
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
@@ -410,6 +415,7 @@
       "restarted": "Coworkが再起動しました",
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
+      "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
       "remembered": "あなたがルールを承認しました",
       "timeUp": "時間切れ",
@@ -424,6 +430,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
       "notStarted": "未開始",
