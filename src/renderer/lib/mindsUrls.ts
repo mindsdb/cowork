@@ -232,9 +232,9 @@ export function coworkWelcomeUrl(source: SignupSource): string {
 //
 // A new account lands in Cowork web with the composer ready, not in the
 // console (ENG-4288): people should try the product before they meet budgets
-// and settings. Keycloak's public-client allowlists `https://cowork.<env>/*`
-// in prod, staging and dev, and `https://cowork-<env>.dev…/*` in every PR
-// environment, so this redirect URI is accepted everywhere the link is built.
+// and settings. Keycloak's public-client registers both exact landing URLs
+// (`/?welcome=1` and `/?welcome=1&from=desktop`) in prod, staging and dev, so
+// keep this query string and its parameter order unchanged.
 export function mindsRegisterUrl(source: SignupSource): string {
   return `${KEYCLOAK_BASE}/auth/realms/mindsdb/protocol/openid-connect/registrations?client_id=public-client&response_type=code&scope=openid&redirect_uri=${encodeURIComponent(coworkWelcomeUrl(source))}`;
 }

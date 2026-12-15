@@ -16,6 +16,8 @@ const instance = vi.hoisted(() => ({
   updateToken: vi.fn<(minValidity?: number) => Promise<boolean>>(async () => false),
   isTokenExpired: vi.fn<(minValidity?: number) => boolean>(() => false),
   clearToken: vi.fn(),
+  createLoginUrl: vi.fn(async (options?: { redirectUri?: string }) =>
+    `https://auth.example/auth?redirect_uri=${encodeURIComponent(options?.redirectUri ?? '')}&state=s-42`),
 }));
 vi.mock('keycloak-js', () => ({ default: vi.fn(function () { return instance; }) }));
 
@@ -150,8 +152,25 @@ describe('keycloak logout()', () => {
     await logout();
     expect(instance.logout).toHaveBeenCalledTimes(1);
     expect(instance.logout).toHaveBeenCalledWith(
-      expect.objectContaining({ redirectUri: expect.any(String) }),
+      expect.objectContaining({ redirectUri: `${window.location.origin}/` }),
     );
+  });
+});
+
+describe('keycloak sign-in after an auth error', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
+  });
+
+  it('signs in through the site root and holds the open page for the return', async () => {
+    window.history.replaceState(null, '', '/c/42');
+    instance.onAuthError?.();
+    expect(instance.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/` });
+    // keycloak-js's login builds its URL here, which picks the state.
+    await instance.createLoginUrl({ redirectUri: `${window.location.origin}/` });
+    expect(JSON.parse(window.localStorage.getItem('anton.signInReturn.s-42') ?? 'null'))
+      .toMatchObject({ path: '/c/42' });
   });
 });
 
