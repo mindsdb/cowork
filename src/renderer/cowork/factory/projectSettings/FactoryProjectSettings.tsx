@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ConnectorConnection } from '../../api';
 import { codingApi } from '../../code/api';
@@ -22,6 +22,7 @@ export interface FactoryProjectSettingsSources {
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
   skillScopeKey: string;
+  onOpenBackendSettings?: () => void;
   onOpenConnectors: () => void;
   /** Opens Cowork's Skills page, on the skill with this label when one is
    *  given, and with its Adapt dialog open when `adapt` asks. */
@@ -60,6 +61,7 @@ export interface OpenProjectSettingsOptions {
 }
 
 interface FactoryProjectSettingsOpeners {
+  openBackendSettings?: () => void;
   openProjectSettings: (projectId: string, options?: OpenProjectSettingsOptions) => void;
   openSkill: OpenFactorySkill;
   openSkillsLibrary: () => void;
@@ -115,13 +117,13 @@ export function FactoryProjectSettingsProvider({
     setOpened(null);
     setSkill(null);
   }
-  /* The openers below are made once, so they read App's latest
-     onShowFactory through this ref when a click calls them. */
+  /* Keep the openers stable when App updates its Factory and Skills callbacks. */
   const showFactory = useRef(sources.onShowFactory);
   useEffect(() => { showFactory.current = sources.onShowFactory; });
   const libraryOpener = useRef(sources.onOpenSkills);
   useEffect(() => { libraryOpener.current = sources.onOpenSkills; });
-  const [openers] = useState<FactoryProjectSettingsOpeners>(() => ({
+  const openers = useMemo<FactoryProjectSettingsOpeners>(() => ({
+    openBackendSettings: sources.onOpenBackendSettings,
     openProjectSettings: (id, options = {}) => {
       setSkill(null);
       setOpened({
@@ -143,7 +145,7 @@ export function FactoryProjectSettingsProvider({
       setOpened((open) => (open?.projectId === id && open.workspace === where ? open : null));
       setSkill({ label, projectId: id, workspace: where });
     },
-  }));
+  }), [sources.onOpenBackendSettings]);
   /* Settings that close, or that another opening or an account change
      replaces, tell their opener once. The effect compares with the settings it
      saw last, so a repeated run calls nothing twice. */
@@ -197,6 +199,10 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
   const openers = useContext(OpenProjectSettingsContext);
   if (!openers) throw new Error(`${hook} needs a FactoryProjectSettingsProvider above it; App mounts one at its root.`);
   return openers;
+}
+
+export function useOpenBackendSettings() {
+  return useOpeners('useOpenBackendSettings').openBackendSettings;
 }
 
 /** Opens Project settings for a Cowork project by id, with a repository's GitHub account picker in view and focused when the options name one. */

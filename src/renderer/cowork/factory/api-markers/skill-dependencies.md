@@ -1,1 +1,1 @@
-Factory resolves the selected agent’s skills and their requirements before launch. The preview reports missing skills, cycles, and warnings, and a session exposes its pinned skills.
+Factory resolves the selected agent’s skills and their requirements before launch. The preview reports missing skills, cycles, and warnings, and a session exposes its pinned skills. Anton uses the selected files on its first turn and verifies the launch snapshot before later turns.

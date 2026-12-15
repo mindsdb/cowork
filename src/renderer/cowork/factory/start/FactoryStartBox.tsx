@@ -4,8 +4,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
-  isOneOf, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS, type FactoryStartPick,
-  type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
+  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -29,7 +29,7 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
-import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
+import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
 
@@ -418,21 +418,23 @@ function StartDraftForm({
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
-  const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
+  const available = (harness: StartHarness | undefined) => isServiceHarness(harness) ? engine : claude;
   /* The harness the opening is read for: the user's pick, else the
      sidecar's choice where this shell runs every path, else the one kind of
      path it runs. */
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
-  const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
+  const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness);
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness,
+    engine && !claude);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
-  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(harness && harness !== 'claude_code' && { harness }),
+  const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
+  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
@@ -640,11 +642,11 @@ function StartDraftForm({
       const takesBranch = makesBranch(actual.flow_agent, actual.work_kind);
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, ...shownChecks,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
+        ...launchHarness(pick, codexCheckouts, receipt.id),
         ...(takesBranch && { branch: { workItemId: receipt.id, flowAgent: actual.flow_agent, workKind: actual.work_kind, name: null } }),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
-         checks its spawn refused. */
+         checks its spawn refused, or Anton's refusal. */
       keepSpawnChecks(actual.ask_id, result);
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
@@ -664,6 +666,7 @@ function StartDraftForm({
   /* Desktop keeps detailed spawn checks for the open ask. Its first-start
      record also carries the metering refusal across window restarts. */
   const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
+  const antonRefusal = useAntonRefusal(opening?.state === 'open' ? opening.ask_id : null, opening?.launch_failure_reason);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
@@ -736,7 +739,7 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held ?? spawnChecks
+      heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}

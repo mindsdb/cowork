@@ -64,6 +64,10 @@ vi.mock('../../../platform/host', async actual => ({
     },
   },
 }));
+vi.mock('./AntonAgentChat', () => ({
+  AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
+    <div data-testid="anton-chat" data-projected-questions={projectedQuestionIds.join(',')} data-conversation={sessionId} data-ended={ended} data-stopped={stopped}>{name}</div>,
+}));
 vi.mock('./EngineAgentChat', () => ({
   EngineAgentChat: ({ agent, active }: { agent: EngineAgentInfo; active: boolean }) =>
     <div data-testid="chat" data-active={String(active)}>{agent.name ?? agent.sessionId}</div>,
@@ -564,6 +568,29 @@ describe('an agent in the workspace', () => {
     await waitFor(() => expect(report).toHaveBeenCalledWith('missing', undefined));
   });
 
+  /* Desktop main's registry lists every Claude Code and Codex tab agent
+     whose process runs, and never an Anton agent, which runs in the sidecar. */
+  it.each([['claude_code', true], ['codex_tab', true], ['anton', false]] as const)(
+    'with a %s receipt the registry doesn’t list and no row yet, says it can’t open the agent: %s',
+    async (harness, missing) => {
+      launch.agents.mockResolvedValue([]);
+      const report = vi.fn();
+      const receipt = harness === 'anton'
+        ? { harness, sessionId: AGENT.sessionId, workItemId: item.id, flowAgent: 'build', name: AGENT.name }
+        : { ...AGENT, harness };
+      render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item] }))} onOutcome={report} receipt={receipt} />);
+      if (missing) {
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
+        expect(report).toHaveBeenCalledWith('missing', undefined);
+        expect(screen.queryByRole('tab')).toBeNull();
+      } else {
+        expect(await screen.findByTestId('anton-chat')).toBeVisible();
+        expect(report).toHaveBeenCalledWith('ready', 'Build');
+        expect(report).not.toHaveBeenCalledWith('missing', undefined);
+      }
+    },
+  );
+
   it("shows an engine agent's deleted records in its Chat while the window's snapshot says so", async () => {
     launch.agents.mockResolvedValue([]);
     const deleted = (records_deleted: boolean) => inboxWith(snapshot({ work_items: [item],
@@ -651,7 +678,20 @@ describe('an agent in the workspace', () => {
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+\+?$/, ''))).toEqual(['Chat', 'Messages', 'History']);
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
-    if (harness === 'codex_engine') expect(await screen.findByTestId('chat')).toHaveTextContent(row.name);
+    const chat = await screen.findByTestId(harness === 'codex_engine' ? 'chat' : 'anton-chat');
+    expect(chat).toHaveTextContent(row.name);
+    if (harness === 'anton') expect(chat).toHaveAttribute('data-conversation', row.session_id);
+    /* The harness label has its own class, not the position's. */
+    expect(document.querySelector('.factory-agent-tab__harness')?.textContent ?? null).toBe(harness === 'anton' ? 'Anton' : null);
+    /* An Anton tab says why it has no Terminal, under its title row and above its tabs. */
+    const note = screen.queryByText('Anton runs inside Cowork’s service, so this tab has Chat and Messages, and no Terminal.');
+    if (harness === 'anton') {
+      expect(note).toHaveClass('factory-agent-tab__note');
+      expect(document.querySelector('.factory-agent-tab__header')!.nextElementSibling).toBe(note);
+      expect(note!.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(note).toBeNull();
+    }
   });
 });
 
@@ -665,7 +705,18 @@ describe("an Anton agent's tab", () => {
       { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
   });
 
-  it('shows its own Anton asks in Chat above the build line, and answers them with no Inbox source', async () => {
+  it.each([
+    ['stopped', 'stopped', false], ['stopped', 'failed', false], ['stopped', 'interrupted', false], ['ended', 'done', true],
+  ] as const)('opens %s/%s with the conversation’s correct end state', async (group, state, ended) => {
+    launch.agents.mockResolvedValue([]);
+    const row = { ...agentRow, harness: 'anton' as const, group, state };
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} />);
+    const chat = await screen.findByTestId('anton-chat');
+    expect(chat).toHaveAttribute('data-ended', String(ended));
+    expect(chat).toHaveAttribute('data-stopped', String(group === 'stopped'));
+  });
+
+  it('shows its own Anton asks above its conversation, and answers them with no Inbox source', async () => {
     launch.agents.mockResolvedValue([]);
     const asks = [
       antonQuestion,
@@ -676,8 +727,9 @@ describe("an Anton agent's tab", () => {
     const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks, answer };
     render(<FactoryAgentTab {...props} inbox={inbox} />);
     const heading = screen.getByRole('heading', { name: 'Anton asks: Which database?' });
-    const buildLine = screen.getByText('Chat: not on this build yet');
-    expect(heading.compareDocumentPosition(buildLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const chat = screen.getByTestId('anton-chat');
+    expect(chat).toHaveAttribute('data-projected-questions', 'ask:1');
+    expect(heading.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/Other agent/)).toBeNull();
     expect(screen.queryByText(/Not Anton/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
@@ -692,6 +744,7 @@ describe("an Anton agent's tab", () => {
     /* The tab sends no source, so the sidecar's ask.answered says answered_in "tab". */
     view.rerender(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, state: 'answered_in_tab', closed_at: '2026-12-01T10:00:01Z' }])} />);
     expect(screen.queryByRole('button', { name: /· Sent$/ })).toBeNull();
+    expect(screen.getByTestId('anton-chat')).toHaveAttribute('data-projected-questions', '');
     await userEvent.click(screen.getByRole('tab', { name: /^History/ }));
     expect(within(screen.getByRole('region', { name: /^Your answers to / })).getByRole('listitem'))
       .toHaveTextContent('Answered in the agent’s chat');

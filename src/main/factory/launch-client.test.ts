@@ -7,6 +7,7 @@ import {
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
+import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
   createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript, sidecarTakesConfigDir, type SidecarTarget,
@@ -194,6 +195,19 @@ describe('the go check', () => {
     expect(JSON.parse(String(init.body))).toEqual(request);
   });
 
+  /* An Anton agent's first turn runs inside the go, so the sidecar has only
+     this header to say which language it answers in. */
+  it("names the app's language to the sidecar, and sends no language it wasn't given", async () => {
+    const fetch = vi.fn(async () => json(200, yes()));
+    await client(fetch).goCheck(request, 'pt-BR');
+    await client(fetch).goCheck(request, null);
+    await client(fetch).goCheck(request);
+    const headers = fetch.mock.calls.map((call) => (call as unknown as [string, RequestInit])[1].headers as Record<string, string>);
+    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, [UI_LOCALE_HEADER]: 'pt-BR' });
+    expect(UI_LOCALE_HEADER).toBe('X-Cowork-UI-Locale');
+    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers });
+  });
+
   it('asks nothing of a sidecar that is not protected or whose child exited', async () => {
     const fetch = vi.fn();
     const result = await client(fetch, () => null).goCheck(request);
@@ -213,6 +227,7 @@ describe('the go check', () => {
     /* The coordinator's: its project is gone, or it already runs. */
     [404, 'project_not_found'],
     [409, 'coordinator_running'],
+    [409, 'anton_git_source_unwritable'],
     /* The catalog of team skill sources can't be read. */
     [409, 'team_sources_unreadable'],
   ] as const)('reads a %i %s as that refusal', async (status, code) => {
@@ -262,6 +277,15 @@ describe('the go check', () => {
   it('reads a 5xx as unanswered, since the yes may have been written', async () => {
     const result = await client(vi.fn(async () => json(500, { detail: 'boom' }))).goCheck(request);
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'server_error', status: 500 } });
+  });
+
+  /* The Anton go was written, and a later step failed: no recovery read can
+     settle it sooner than a Retry. */
+  it('reads the 503 for an Anton start the sidecar couldn’t confirm as its own no', async () => {
+    const unconfirmed = await client(vi.fn(async () => json(503, { detail: 'anton_start_unconfirmed' }))).goCheck({ ...request, harness: 'anton' });
+    expect(unconfirmed).toEqual({ ok: false, no: { kind: 'anton_start_unconfirmed' } });
+    const other = await client(vi.fn(async () => json(503, { detail: 'go_check_late' }))).goCheck({ ...request, harness: 'anton' });
+    expect(other).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'server_error', status: 503 } });
   });
 
   it('reads a timeout as unanswered', async () => {
@@ -529,6 +553,57 @@ describe('the engine opening', () => {
     const used = client(vi.fn(async () => json(200, { ...receipt, state: 'used', session_id: SESSION })));
     expect(await used.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).toEqual({ flowAgent: 'start_work', sessionId: SESSION });
   });
+  it('only prepares an Anton go on its own approved opening', async () => {
+    const c = client(vi.fn(async () => json(200, { ...receipt, pick: { harness: 'anton' } })));
+    expect(await c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12, 'anton')).toEqual({ flowAgent: 'start_work', sessionId: null });
+    expect(await c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12, 'codex_engine')).toBeNull();
+  });
+
+  it.each([
+    [404, { detail: 'Not Found' }],
+    [200, { ...receipt, pick: { harness: 'anton' }, ask_id: 'other' }],
+    [200, { ...receipt, pick: { harness: 'anton' }, state: 'used', session_id: null }],
+  ] as const)('keeps an unreadable Anton opening uncertain after HTTP %s', async (status, row) => {
+    const c = client(vi.fn(async () => json(status, row)));
+    await expect(c.engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq, 'anton')).rejects.toThrow();
+  });
+
+  it('accepts a confirmed missing or superseded Anton opening', async () => {
+    const missing = client(vi.fn(async () => json(404, { detail: 'launch_opening_not_found' })));
+    const newer = client(vi.fn(async () => json(200, { ...receipt, pick: { harness: 'anton' }, opened_seq: 13 })));
+    for (const c of [missing, newer]) {
+      expect(await c.engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq, 'anton')).toBeNull();
+    }
+  });
+
+  it('carries validated installed and required versions and the problem for an incompatible Anton', async () => {
+    const c = (headers: Record<string, string>) => client(vi.fn(async () => Response.json({ detail: 'anton_too_old' }, {
+      status: 409, headers: { 'X-Cowork-Anton-Required': '2.26.12.1', ...headers },
+    })));
+    const go = (headers: Record<string, string>) => c(headers).goCheck({ ...request, harness: 'anton' });
+    expect(await go({ 'X-Cowork-Anton-Installed': '2.26.11.1rc1', 'X-Cowork-Anton-Problem': 'too_old' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old',
+        refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.26.11.1rc1', required: '2.26.12.1' } },
+    });
+    expect(await go({ 'X-Cowork-Anton-Installed': '2.26.12.2', 'X-Cowork-Anton-Problem': 'missing_support' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old',
+        refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.26.12.2', required: '2.26.12.1' } },
+    });
+    /* No anton-agent package: the sidecar sends no installed version. */
+    expect(await go({ 'X-Cowork-Anton-Problem': 'not_installed' })).toEqual({
+      ok: false, no: { kind: 'refused', code: 'anton_too_old', refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.26.12.1' } },
+    });
+    const unreadable: Record<string, string>[] = [
+      { 'X-Cowork-Anton-Installed': 'x'.repeat(81), 'X-Cowork-Anton-Problem': 'too_old' },
+      { 'X-Cowork-Anton-Problem': 'too_old' },
+      { 'X-Cowork-Anton-Installed': '2.26.11.1rc1' },
+      { 'X-Cowork-Anton-Installed': '2.26.11.1rc1', 'X-Cowork-Anton-Problem': 'broken' },
+    ];
+    for (const headers of unreadable) {
+      expect(await go(headers)).toMatchObject({ ok: false, no: { kind: 'unavailable' } });
+    }
+  });
+
   it.each([{ work_item_id: '00000001-0000-4000-8000-000000000001' }, { ask_id: 'ask_2' }, { opened_seq: 13 }, { pick: {} },
     { pick: { harness: 'claude_code' } }, { flow_agent: 'coordinator' }, { state: 'open' }, { state: 'used', session_id: null }])('rejects mismatched or unapproved receipts', async fields => {
     const c = client(vi.fn(async () => json(200, { ...receipt, ...fields })));
@@ -542,6 +617,20 @@ describe('the engine opening', () => {
     let target = TARGET;
     const c = client(vi.fn(async () => { target = { ...TARGET, generation: 'rotated' }; return json(200, receipt); }), () => target);
     await expect(c.engineOpening('00000012-0000-4000-8000-000000000012', 'ask_1', 12)).rejects.toThrow();
+  });
+  /* A Codex engine start keeps factory-m0's read: a 404 is no opening before
+     the generation check, so the launcher refuses go_changed. An Anton read
+     needs the 404's detail, so a restart during it stays uncertain. */
+  it.each([
+    ['launch_opening_not_found', () => json(404, { detail: 'launch_opening_not_found' })],
+    ['an HTML body', () => new Response('<html>404</html>', { status: 404 })],
+  ] as const)('reads a Codex engine 404 with %s as no opening when the sidecar restarts during the read', async (_name, reply) => {
+    const restarting = () => {
+      let target = TARGET;
+      return client(vi.fn(async () => { target = { ...TARGET, generation: 'rotated' }; return reply(); }), () => target);
+    };
+    expect(await restarting().engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq)).toBeNull();
+    await expect(restarting().engineOpening(receipt.work_item_id, receipt.ask_id, receipt.opened_seq, 'anton')).rejects.toThrow('Sidecar changed');
   });
 });
 

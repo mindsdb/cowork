@@ -11,6 +11,7 @@ import { PinnedAgentSkills } from './PinnedAgentSkills';
 import { parseSkillPreview } from './skillDependencies';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 
+const preflight = vi.hoisted(() => vi.fn(async () => []));
 const projectChecks = vi.hoisted(() => vi.fn<(context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>>());
 const open = vi.hoisted(() => vi.fn());
 const library = vi.hoisted(() => vi.fn());
@@ -25,7 +26,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('../../../platform/host', async actual => ({
   ...await actual<typeof import('../../../platform/host')>(),
   factoryLaunch: { supportsEngine: () => true, supportsHostedClaude: () => true,
-    preflight: async () => [], projectChecks, readMemory: async () => null },
+    preflight, projectChecks, readMemory: async () => null },
 }));
 
 const node = (name: string, requires: readonly string[] = []) => ({
@@ -74,6 +75,34 @@ it.each([
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+});
+
+it('holds an Anton go when a dependency disappears before Start and skips native terminal checks', async () => {
+  let preview = base;
+  serve(url => {
+    expect(url.searchParams.get('harness')).toBe('anton');
+    return preview;
+  });
+  const onStart = vi.fn();
+  render(<HostedStartComposer projectId="anton-project" workKind="feature" flowAgent="build" agent="Build"
+    pick={{ ...DEFAULT_START_PICK, harness: 'anton' }} onPick={() => {}} ready onStart={onStart} failureMessage="Start failed" />);
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+
+  preview = { ...base, refusal: { code: 'skill_missing', name: 'shared-core', chain: ['build-lite', 'shared-core'] } };
+  fireEvent.click(start);
+  expect(await screen.findByText('A required skill is missing: shared-core')).toBeVisible();
+  expect(start).toBeDisabled();
+  expect(onStart).not.toHaveBeenCalled();
+
+  preview = base;
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+  expect(onStart.mock.calls[0][0].harness).toBe('anton');
+  expect(preflight).not.toHaveBeenCalled();
+  expect(projectChecks).not.toHaveBeenCalled();
 });
 
 it('leaves Start on for an off-project skill and asks for a separate click on a newly over-budget listing', async () => {
