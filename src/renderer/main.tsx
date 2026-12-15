@@ -60,7 +60,7 @@ purgeOrganizationScopedState(shellSession?.organizationId ?? null);
 // pointer instead of silently falling through to the host-abstraction
 // web fallbacks (which would render the SPA against Electron's FastAPI
 // sidecar and look indistinguishable from the real web build).
-if (typeof window !== 'undefined' && !(window as any).antontron) {
+if (typeof window !== 'undefined' && !window.antontron) {
   document.body.innerHTML = `
     <div style="
       font-family: 'Inter', system-ui, sans-serif;

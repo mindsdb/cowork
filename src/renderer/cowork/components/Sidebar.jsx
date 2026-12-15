@@ -421,7 +421,6 @@ export default function Sidebar({
   // (lib/scheduleRuns).
   schedules = [],
   onOpenSchedule,
-  onToggleServer,
   onShowServerHelp,
   // The single derived update banner (deriveUpdateBanner), or null.
   updateBanner = null,

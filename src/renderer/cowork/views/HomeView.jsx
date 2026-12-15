@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import MobileTaskGrid from '../components/taskmodes/MobileTaskGrid';
@@ -342,7 +342,7 @@ export function HomeUpgradeButton() {
 }
 
 export default function HomeView({
-  greeting, showDots, onComposeTask,
+  greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
@@ -364,10 +364,9 @@ export default function HomeView({
   browserSwitch = null,
   onNavigateToConnectors,
   onCreateProject,
-  configReady, configError, onOpenSettings,
-  serverOnline = false, onShowServerHelp,
+  configReady, onOpenSettings,
+  serverOnline = false,
   skipIntro = false,
-  agentLabel,
   prefill = null,
   // Fills the composer without sending — task-mode sample prompts (ENG-1594)
   // and any other surface that pre-drafts text route through this.
@@ -638,7 +637,9 @@ export default function HomeView({
   }, [ownWork]);
   // Closing Home (opening a task, Settings) leaves the mode behind too.
   const ownWorkRef = useRef(false);
-  ownWorkRef.current = ownWork;
+  useInsertionEffect(() => {
+    ownWorkRef.current = ownWork;
+  });
   useEffect(() => () => {
     if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
   }, []);
@@ -1019,9 +1020,13 @@ export default function HomeView({
   // behind Code Mode), only fills the box once Home can take it: the send
   // needs a fresh click.
   const waitingPickRef = useRef(null);
-  waitingPickRef.current = galleryPick;
+  useInsertionEffect(() => {
+    waitingPickRef.current = galleryPick;
+  });
   const holdPickRef = useRef(onGalleryPickHeld);
-  holdPickRef.current = onGalleryPickHeld;
+  useInsertionEffect(() => {
+    holdPickRef.current = onGalleryPickHeld;
+  });
   useEffect(() => {
     if (galleryPick?.send && (blocked || !active)) onGalleryPickHeld?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
