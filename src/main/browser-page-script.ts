@@ -381,6 +381,27 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return true;
   };
 
+  /* A check box or radio a page hides and draws in its label (a styled box
+     there): what a person sees and clicks is the label, so its box stands in
+     for the input's. The input keeps its number, role and state. */
+  const MIN_DRAWN_PX = 4;
+  const labelOf = (el: Element): Element | null => {
+    const wrapping = el.parentElement?.closest('label');
+    if (wrapping) return wrapping;
+    const id = el.getAttribute('id');
+    if (!id) return null;
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return Array.from(root.querySelectorAll('label')).find((label) => label.htmlFor === id) ?? null;
+  };
+  const drawnBy = (el: Element): Element => {
+    if (tagOf(el) !== 'input' || (inputType(el) !== 'checkbox' && inputType(el) !== 'radio')) return el;
+    const box = boxOf(el);
+    const drawn = shown(el, box) && box.width >= MIN_DRAWN_PX && box.height >= MIN_DRAWN_PX;
+    if (drawn && !(inView(box) && covered(el, box))) return el;
+    const label = labelOf(el);
+    return label && shown(label, boxOf(label)) ? label : el;
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -397,15 +418,16 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     for (const el of root ? elementsIn(root) : []) {
       const role = roleOf(el);
       if (!role) continue;
-      const box = boxOf(el);
-      const isShown = shown(el, box);
+      const drawn = drawnBy(el);
+      const box = boxOf(drawn);
+      const isShown = shown(drawn, box);
       const visible = isShown && inView(box);
       if (tagOf(el) === 'iframe') {
         const src = (el as HTMLIFrameElement).src;
         if (src) frames.push({ url: src, visible });
       }
       if (!isShown) continue;
-      (visible && !covered(el, box) ? onScreen : offScreen).push({ el, role, box });
+      (visible && !covered(drawn, box) ? onScreen : offScreen).push({ el, role, box });
     }
     const elements: Record<string, unknown>[] = [];
     const boxes: ElementBox[] = [];
@@ -571,12 +593,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     case 'locate': {
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
-      if (request.reveal) el.scrollIntoView({ block: 'center', inline: 'center' });
-      const box = boxOf(el);
+      const drawn = drawnBy(el);
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      const box = boxOf(drawn);
       return {
         found: true,
         box,
-        shown: shown(el, box),
+        shown: shown(drawn, box),
         inViewport: box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
         secret: isSecret(el),
         disabled: isDisabled(el),

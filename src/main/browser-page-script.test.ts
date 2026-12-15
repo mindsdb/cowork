@@ -602,6 +602,44 @@ describe('covered elements', () => {
     }
   });
 
+  it('numbers a check box the page hides by its label, with the label\'s box', () => {
+    document.body.innerHTML = `
+      <label id="score"><input id="nine" type="checkbox" style="opacity: 0"><span></span> Superb: 9+</label>
+      <input id="kitchen" type="checkbox" checked><label id="kitchen-label" for="kitchen"><span></span> Kitchen</label>
+      <label id="pool-label"><input id="pool" type="checkbox"> Pool</label>`;
+    place(byId('score'), 10, 10, 200, 24);
+    place(byId('nine'), 10, 10, 20, 20);
+    place(byId('kitchen'), 0, 0, 0, 0);
+    place(byId('kitchen-label'), 10, 50, 200, 24);
+    place(byId('pool-label'), 10, 90, 200, 24);
+    place(byId('pool'), 12, 92, 16, 16);
+    const world = freshWorld();
+    const page = snapshot(world);
+    const box = (name: string) => page.boxes.find((b) => b.id === entry(page, name).id);
+    expect(entry(page, 'Superb: 9+')).toMatchObject({ role: 'checkbox', checked: false });
+    expect(entry(page, 'Kitchen')).toMatchObject({ role: 'checkbox', checked: true });
+    expect(box('Superb: 9+')).toMatchObject({ x: 10, y: 10, width: 200, height: 24 });
+    expect(box('Kitchen')).toMatchObject({ x: 10, y: 50, width: 200, height: 24 });
+    // A check box the page draws itself keeps its own box.
+    expect(box('Pool')).toMatchObject({ x: 12, y: 92, width: 16, height: 16 });
+    // A click on its number lands on the label.
+    const located = pageWorld(document, world, { kind: 'locate', id: entry(page, 'Kitchen').id, reveal: false }) as LocateResult;
+    expect(located).toMatchObject({ found: true, shown: true, box: { x: 10, y: 50, width: 200, height: 24 }, tag: 'input' });
+  });
+
+  it('numbers a check box by its label when something that is not its label covers it', () => {
+    document.body.innerHTML = `
+      <input id="wifi" type="checkbox"><div id="tile"></div>
+      <label id="wifi-label" for="wifi">Free WiFi</label>`;
+    place(byId('wifi'), 10, 10, 16, 16);
+    place(byId('tile'), 0, 0, 40, 40);
+    place(byId('wifi-label'), 50, 10, 100, 16);
+    stackOf(byId('wifi'), byId('tile'), byId('wifi-label'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Free WiFi').offscreen).toBeUndefined();
+    expect(page.boxes.find((b) => b.id === entry(page, 'Free WiFi').id)).toMatchObject({ x: 50, y: 10 });
+  });
+
   it('keeps a pointer-events: none element visible: no hit test can land on it', () => {
     document.body.innerHTML = '<button id="go" style="pointer-events: none">Go</button><span id="icon"></span>';
     place(byId('go'), 10, 10, 80, 20);
