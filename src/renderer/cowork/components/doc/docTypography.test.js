@@ -213,8 +213,10 @@ describe('tabs on top (doc.css)', () => {
 });
 
 describe('the strip\'s tab options (doc.css)', () => {
-  it('take no room until their tab is hovered or focused, or their menu is open', () => {
-    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'display')).toBe('none');
-    expect(value(['.doc-tabstrip__item:is(:hover,:focus-within,[data-menu-open]) .doc-tab__more'], 'display')).toBe('inline-flex');
+  it('keep their room in the tab, and show once it is hovered or focused or their menu is open', () => {
+    expect(value(['.doc-tab__more'], 'opacity')).toBe('0');
+    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'position')).toBe('absolute');
+    expect(value(['.doc-tabstrip__item .doc-tab__more'], 'pointer-events')).toBe('none');
+    expect(value(['.doc-tabstrip__item:is(:hover,:focus-within,[data-menu-open]) .doc-tab__more'], 'opacity')).toBe('1');
   });
 });

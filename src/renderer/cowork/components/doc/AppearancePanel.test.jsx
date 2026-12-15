@@ -185,7 +185,7 @@ describe('Save and Delete', () => {
     await tiles().findByRole('button', { name: 'Ocean' });
     const name = screen.getByLabelText('Theme name');
     await user.type(name, 'dark');
-    expect(screen.getByText('A built-in theme already has this name.')).toBeInTheDocument();
+    expect(screen.getByText('This name is reserved. Choose another.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
     await user.clear(name);
     await user.type(name, ' OCEAN ');
@@ -213,6 +213,21 @@ describe('Save and Delete', () => {
       expect(screen.getByRole('button', { name: 'Save theme' })).toBeEnabled();
     });
 
+    it('say that Save replaces it, and only under its own name', async () => {
+      const user = userEvent.setup();
+      const replaces = 'Saving replaces your theme “Ocean”.';
+      const { rerender } = setup({ theme: OCEAN_THEME });
+      await tiles().findByRole('button', { name: 'Ocean' });
+      expect(screen.queryByText(replaces)).toBeNull();
+      rerender({ theme: changed });
+      expect(screen.getByText(replaces)).toBeInTheDocument();
+      expect(screen.getByLabelText('Theme name')).toHaveAccessibleDescription(replaces);
+      await user.type(screen.getByLabelText('Theme name'), ' 2');
+      expect(screen.queryByText(replaces)).toBeNull();
+      rerender({ theme: changed, disabled: true });
+      expect(screen.queryByText(replaces)).toBeNull();
+    });
+
     it('overwrite it under its own name, and select its tile', async () => {
       const user = userEvent.setup();
       api.updateDocTheme.mockResolvedValue({ ...OCEAN, font: 'mono' });
@@ -224,6 +239,7 @@ describe('Save and Delete', () => {
       await waitFor(() => expect(tiles().getByRole('button', { name: 'Ocean' })).toHaveAttribute('aria-pressed', 'true'));
       // The doc holds these values already.
       expect(onApply).not.toHaveBeenCalled();
+      await waitFor(() => expect(tiles().getByRole('button', { name: 'Ocean' })).toHaveFocus());
       expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
     });
 
@@ -293,7 +309,7 @@ describe('Save and Delete', () => {
 
   it.each([
     [409, 'name_taken', 'You already have a theme with this name.'],
-    [409, 'name_reserved', 'A built-in theme already has this name.'],
+    [409, 'name_reserved', 'This name is reserved. Choose another.'],
     [409, 'limit_reached', 'You can save up to 50 themes. Delete one to save another.'],
     [403, 'no_person', 'Sign in to save themes.'],
     [422, 'invalid_theme', 'This theme has a value that can’t be saved.'],
@@ -320,7 +336,7 @@ describe('Save and Delete', () => {
     await waitFor(() => expect(api.fetchDocThemes).toHaveBeenCalledTimes(1));
   });
 
-  it('disable the tiles while a save is in flight', async () => {
+  it('turn every control off while a save is in flight, so no change is lost to it', async () => {
     const user = userEvent.setup();
     let finish;
     api.createDocTheme.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -328,9 +344,12 @@ describe('Save and Delete', () => {
     await tiles().findByRole('button', { name: 'Ocean' });
     await user.type(screen.getByLabelText('Theme name'), 'Night');
     await user.click(screen.getByRole('button', { name: 'Save theme' }));
-    for (const tile of tiles().getAllByRole('button')) expect(tile).toBeDisabled();
+    const controls = () => [...tiles().getAllByRole('button'), screen.getByLabelText('Text color'),
+      screen.getByLabelText('Background'), screen.getByLabelText('Theme name'),
+      ...['Mono', 'Wide', 'Top'].map((name) => screen.getByRole('button', { name }))];
+    for (const control of controls()) expect(isDisabled(control)).toBe(true);
     await act(async () => finish({ id: 'th_2', ...DARK, name: 'Night' }));
-    for (const tile of tiles().getAllByRole('button')) expect(tile).toBeEnabled();
+    for (const control of controls()) expect(isDisabled(control)).toBe(false);
   });
 
   it('show a save that failed without a server reply in the app\'s words', async () => {

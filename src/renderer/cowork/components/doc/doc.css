@@ -203,13 +203,15 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   width: 20px; height: 28px; border-radius: var(--r);
 }
 .doc-tabstrip__more:hover { background: var(--doc-hover); }
-/* A strip tab with its rename box and options, as the rail's row has them.
-   The options take no room until wanted: hidden by opacity alone, each would
-   leave a gap after every tab. An open menu keeps its button. */
-.doc-tabstrip__item { display: flex; align-items: center; flex: 0 0 auto; }
-.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 14ch; min-height: 30px; padding: 5px 8px; }
-.doc-tabstrip__item .doc-tab__more { display: none; opacity: 1; }
-.doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { display: inline-flex; }
+/* A strip tab with its rename box and options, as the rail's row has them. The
+   options sit in room the tab keeps for them, so no tab moves under the pointer
+   when they show, and a closed menu can give them the focus back. Unseen, they
+   leave clicks to the tab. */
+.doc-tabstrip__item { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
+.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: 5px 8px; }
+.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: 26px; }
+.doc-tabstrip__item .doc-tab__more { position: absolute; right: 2px; display: inline-flex; pointer-events: none; }
+.doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { opacity: 1; pointer-events: auto; }
 
 /* ─── Page ────────────────────────────────────────────────────────────── */
 

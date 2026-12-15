@@ -86,9 +86,24 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
   const name = typed.base === base ? typed.value : baseName;
   // The source's own name is free to it: saving under it overwrites the source.
   const problem = selected ? null : nameProblem(name, saved.themes.filter((s) => s !== source));
+  const overwrites = !!source && nameKey(name) === nameKey(source.name);
   const [busy, setBusy] = useState(false);
+  // While saving or deleting too: a change made then would be lost to the saved values.
+  const off = disabled || busy;
   const [confirming, setConfirming] = useState(false);
   const nameId = useId();
+  // Save and Delete go off while they run and drop the focus. Put back in the
+  // panel, the keys (the doc's Cmd+Z among them) still reach the pane.
+  const panelRef = useRef(null);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    const ended = wasBusy.current && !busy;
+    wasBusy.current = busy;
+    const at = document.activeElement;
+    if (!ended || (at && at !== document.body && !at.disabled)) return;
+    const el = panelRef.current?.querySelector('.doc-appearance__tile[aria-pressed="true"]') || document.getElementById(nameId);
+    el?.focus({ preventScroll: true });
+  }, [busy, nameId]);
 
   // Auto's colours are read once per picker use, not per `input` event of a
   // drag: reading them forces a style recalculation.
@@ -100,7 +115,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
     if (next) onApply(next);
   };
   const colourField = (which, label) => (
-    <ColourField label={label} value={current[which]} autoLabel={t('appearance.auto')} disabled={disabled}
+    <ColourField label={label} value={current[which]} autoLabel={t('appearance.auto')} disabled={off}
       autoValue={() => auto()[which]}
       onPreview={(value) => onPreview(value === null ? null : edit({ [which]: value }))}
       onCommit={(value) => change({ [which]: value })}
@@ -117,7 +132,6 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
     setBusy(true);
     try {
       const next = { ...themeParams(current), name: name.trim() };
-      const overwrites = source && nameKey(name) === nameKey(source.name);
       const made = await (overwrites ? overwriteDocTheme(source.id, next) : saveDocTheme(next));
       // Overwritten under its own name, the doc already holds these values.
       if (!sameTheme(made, theme)) await onApply(themeParams(made));
@@ -146,15 +160,17 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
     }
   };
 
-  const canSave = !disabled && !busy && !selected && saved.status === 'ready' && !problem;
-  const canDelete = !disabled && !busy && !!selected?.id;
+  const canSave = !off && !selected && saved.status === 'ready' && !problem;
+  const canDelete = !off && !!selected?.id;
   // Not while saving: the list holds the new name before the doc is on its tile.
   const hint = busy ? null
     : problem === 'reserved' ? t('appearance.nameReserved') : problem === 'taken' ? t('appearance.nameTaken') : null;
+  // Overwriting cannot be undone, so the field says it before Save does it.
+  const replaces = !hint && canSave && overwrites ? t('appearance.replaces', { name: source.name }) : null;
   const width = Object.keys(WIDTH_PRESETS).find((key) => WIDTH_PRESETS[key] === current.pageWidth) ?? '';
 
   return (
-    <section className="doc-appearance" aria-label={t('appearance.bar')}>
+    <section ref={panelRef} className="doc-appearance" aria-label={t('appearance.bar')}>
       <div className="doc-appearance__head">
         <span className="doc-appearance__title">{t('appearance.button')}</span>
         <Tooltip content={t('appearance.close')}>
@@ -167,7 +183,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
         {tiles.map((tile) => (
           <button key={tile.key} type="button" className="doc-appearance__tile" aria-label={tileName(tile)}
-            aria-pressed={tile.key === selectedKey} disabled={disabled || busy}
+            aria-pressed={tile.key === selectedKey} disabled={off}
             style={{
               fontFamily: FONT_STACKS[tile.theme.font],
               ...(tile.theme.text ? { background: tile.theme.background, color: tile.theme.text } : {}),
@@ -184,7 +200,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <div className="doc-appearance__controls">
         <div className="doc-appearance__control">
           <span className="doc-appearance__label">{t('appearance.font.label')}</span>
-          <ToggleGroup size="sm" aria-label={t('appearance.font.label')} disabled={disabled} value={current.font}
+          <ToggleGroup size="sm" aria-label={t('appearance.font.label')} disabled={off} value={current.font}
             onValueChange={(font) => change({ font })}
             options={FONTS.map((font) => ({ value: font, label: t(`appearance.font.${font}`) }))} />
         </div>
@@ -195,23 +211,24 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
         {lowContrast(current) && <p className="doc-appearance__hint">{t('appearance.lowContrast')}</p>}
         <div className="doc-appearance__control">
           <span className="doc-appearance__label">{t('appearance.width.label')}</span>
-          <ToggleGroup size="sm" aria-label={t('appearance.width.label')} disabled={disabled} value={width}
+          <ToggleGroup size="sm" aria-label={t('appearance.width.label')} disabled={off} value={width}
             onValueChange={(key) => change({ pageWidth: WIDTH_PRESETS[key] })}
             options={Object.keys(WIDTH_PRESETS).map((key) => ({ value: key, label: t(`appearance.width.${key}`) }))} />
         </div>
         <div className="doc-appearance__control">
           <span className="doc-appearance__label">{t('appearance.tabs.label')}</span>
-          <ToggleGroup size="sm" aria-label={t('appearance.tabs.label')} disabled={disabled} value={current.tabs}
+          <ToggleGroup size="sm" aria-label={t('appearance.tabs.label')} disabled={off} value={current.tabs}
             onValueChange={(tabs) => change({ tabs })}
             options={TAB_POSITIONS.map((side) => ({ value: side, label: t(`appearance.tabs.${side}`) }))} />
         </div>
         <div className="doc-appearance__control">
           <label htmlFor={nameId} className="doc-appearance__label">{t('appearance.name')}</label>
           <Input id={nameId} size="sm" className="doc-appearance__name" value={name} maxLength={NAME_MAX}
-            placeholder={t('appearance.namePlaceholder')} disabled={disabled || !!selected}
-            aria-describedby={hint ? `${nameId}-hint` : undefined}
+            placeholder={t('appearance.namePlaceholder')} disabled={off || !!selected}
+            aria-describedby={hint || replaces ? `${nameId}-hint` : undefined}
             onChange={(value) => setTyped({ base, value })} />
           {hint && <p id={`${nameId}-hint`} className="doc-appearance__hint">{hint}</p>}
+          {replaces && <p id={`${nameId}-hint`} className="doc-appearance__note">{replaces}</p>}
         </div>
         <div className="doc-appearance__actions">
           <Button size="sm" variant="primary" disabled={!canSave} onClick={save}>{t('appearance.save')}</Button>

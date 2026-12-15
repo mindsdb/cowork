@@ -31,6 +31,19 @@ describe('saved doc themes', () => {
     expect(api.fetchDocThemes).toHaveBeenCalledTimes(1);
   });
 
+  it('are read again by the next panel opened, which shows the list it had meanwhile', async () => {
+    api.fetchDocThemes.mockResolvedValueOnce([ROW]);
+    const first = renderHook(() => useDocThemes(true));
+    await waitFor(() => expect(first.result.current.status).toBe('ready'));
+    first.unmount();
+    let answer;
+    api.fetchDocThemes.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const next = renderHook(() => useDocThemes(true));
+    expect(next.result.current).toEqual({ status: 'ready', themes: [NIGHT] });
+    await act(async () => answer([{ ...ROW, font: 'mono' }]));
+    expect(next.result.current.themes).toEqual([{ ...NIGHT, font: 'mono' }]);
+  });
+
   it('are not read while no panel is open', () => {
     renderHook(() => useDocThemes(false));
     expect(api.fetchDocThemes).not.toHaveBeenCalled();

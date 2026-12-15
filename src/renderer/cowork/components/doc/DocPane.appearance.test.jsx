@@ -81,6 +81,7 @@ describe('DocPane appearance', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull());
     await user.click(palette);
     await user.click(screen.getByRole('button', { name: 'Close appearance panel' }));
+    expect(palette).toHaveFocus();
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull());
     expect(palette).toHaveAttribute('aria-pressed', 'false');
   });

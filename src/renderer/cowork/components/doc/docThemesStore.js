@@ -1,5 +1,6 @@
-// The person's saved doc themes, read once per app session and shared by every
-// open doc pane; Save and Delete change the list from their own answer, without
+// The person's saved doc themes, shared by every open doc pane and read again
+// each time the appearance panel opens (another window or device may have changed
+// them); Save and Delete change the list from their own answer, without
 // reading it again. A list that failed to load is empty (the appearance panel
 // then offers the built-in themes alone) and is read again the next time a panel
 // opens. Sign-out and organization switches drop it (lib/docThemesCache.js).
@@ -71,11 +72,11 @@ export async function removeDocTheme(id) {
   updateLoaded(gen, (list) => list.filter((s) => s.id !== id));
 }
 
-/** The saved themes as they stand; `enabled` reads them on first use. */
+/** The saved themes as they stand; `enabled` reads them, again if they were read before. */
 export function useDocThemes(enabled) {
   const snapshot = useSyncExternalStore(subscribeDocThemes, getDocThemes, getDocThemes);
   useEffect(() => {
-    if (enabled) loadDocThemes();
+    if (enabled) loadDocThemes({ force: getDocThemes().status === 'ready' });
   }, [enabled]);
   return snapshot;
 }

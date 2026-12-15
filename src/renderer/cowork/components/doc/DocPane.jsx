@@ -334,6 +334,12 @@ export default function DocPane({
   }, [inboxOpen]);
   // One side panel: opening the comments or the appearance settings closes the other.
   const closeAppearance = useCallback(() => setAppearance((was) => (was.open ? { ...was, open: false } : was)), []);
+  const paletteRef = useRef(null);
+  // From the panel's own close button, which goes with the panel: the focus moves to the palette.
+  const dismissAppearance = useCallback(() => {
+    closeAppearance();
+    paletteRef.current?.focus();
+  }, [closeAppearance]);
   const toggleAppearance = () => {
     setAppearance({ artifactId, open: !appearanceOpen });
     setCommentsOpen(false);
@@ -718,7 +724,7 @@ export default function DocPane({
         )}
         {doc && capabilities?.themes && (
           <Tooltip content={t('appearance.button')}>
-            <button type="button" className="doc-iconbtn" aria-label={t('appearance.button')}
+            <button type="button" ref={paletteRef} className="doc-iconbtn" aria-label={t('appearance.button')}
               aria-pressed={appearanceOpen} aria-controls={appearanceShown ? sidePanelId : undefined} onClick={toggleAppearance}>
               <Icon of={Palette} size={16} />
             </button>
@@ -852,7 +858,7 @@ export default function DocPane({
             label={sidePanel === 'appearance' ? t('appearance.button') : tArtifacts('layers.comments')}>
             {(mode) => (mode === 'appearance' ? (
               <AppearancePanel theme={pageTheme} disabled={!pageEditable} onApply={setTheme} onPreview={previewTheme}
-                autoColours={autoColours} onError={warn} onClose={closeAppearance} />
+                autoColours={autoColours} onError={warn} onClose={dismissAppearance} />
             ) : (
               <CommentsPanel
                 threads={threads}
