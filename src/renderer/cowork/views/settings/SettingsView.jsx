@@ -935,14 +935,15 @@ export default function SettingsView({
     if (viewedSection && viewedSection !== lastViewedRef.current) trackSettingsSectionViewed(viewedSection);
     lastViewedRef.current = viewedSection;
   }, [viewedSection, openedFrom]);
-  // Appearance changes save as the person drags or picks: count each one once
-  // per opening of Settings, not once per step of a colour picker.
-  const appearanceTrackedRef = useRef(new Set());
-  const trackAppearanceChange = (setting) => {
-    if (appearanceTrackedRef.current.has(setting)) return;
-    appearanceTrackedRef.current.add(setting);
-    trackSettingsChanged('appearance', [setting]);
+  // Some settings save as the person drags, types or picks: count each of
+  // those once per opening of Settings, not once per step.
+  const trackedOnceRef = useRef(new Set());
+  const trackChangeOnce = (sectionId, setting) => {
+    if (trackedOnceRef.current.has(setting)) return;
+    trackedOnceRef.current.add(setting);
+    trackSettingsChanged(sectionId, [setting]);
   };
+  const trackAppearanceChange = (setting) => trackChangeOnce('appearance', setting);
   const changeCustomTheme = (next) => {
     for (const key of Object.keys(next || {})) {
       if (next[key] !== customTheme?.[key]) trackAppearanceChange(`customTheme.${key}`);
@@ -1389,6 +1390,9 @@ export default function SettingsView({
     const submitted = draft.capture();
     const normalized = withResolvedRoles(clampBudgets(settings));
     const patch = clampBudgets(submitted.patch);
+    // An edit put back to its saved value is still in the patch, but changed nothing.
+    const changedKeys = Object.keys(submitted.patch)
+      .filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(committedSettings[key]));
     // Role resolution can add tombstones/provider changes to the user's patch.
     // Keep unrelated committed settings and appearance previews out of the write.
     for (const [key, value] of Object.entries(normalized)) {
@@ -1400,7 +1404,7 @@ export default function SettingsView({
     let result;
     try {
       result = await onSave(patch);
-      trackSettingsChanged(viewedSection, Object.keys(submitted.patch));
+      trackSettingsChanged(viewedSection, changedKeys);
       if (!mountedRef.current) return;
       draft.acknowledge(submitted.entries);
       setSaved(true);
@@ -2355,7 +2359,7 @@ export default function SettingsView({
       }
       try {
         await onSave({ [key]: value });
-        trackSettingsChanged(viewedSection, [key]);
+        trackChangeOnce(viewedSection, key);
         if (!mountedRef.current) return;
         const cleared = draft.acknowledge({ [key]: submitted });
         if (!cleared.includes(key)) return;

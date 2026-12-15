@@ -215,7 +215,7 @@ const EVENTS = {
   SETTINGS_OPENED:          'settings_opened',          // { section: the nav id shown, or 'list' on mobile's section list, from: 'nav'|'link'|'server_help'|'usage'|'other' } — every open
   SETTINGS_SECTION_VIEWED:  'settings_section_viewed',  // { section }  a move to another section while Settings is open
   SETTING_CHANGED:          'setting_changed',          // { section, setting } — one per setting the person changed, after the save where there is one to wait for; the setting's name only, never its value. The language picker, outside any section, sends section 'language'
-  TASK_OPENED:              'task_opened',              // { from: 'sidebar'|'home'|'tasks_page'|'project'|'search'|'artifact'|'schedule_run'|'voice_call' } — an existing chat the person chose to open
+  TASK_OPENED:              'task_opened',              // { from: 'sidebar'|'home'|'tasks_page'|'project'|'search'|'artifact'|'schedule_run'|'notification'|'voice_call' } — an existing chat the person chose to open
   // A message sent while a turn runs (ENG-4194). Never carries its text.
   ADDON_ADDED:              'addon_added',              // { decided_by: 'jev'|'user', via: 'send'|'queue' } — joined the running task
   ADDON_QUEUED:             'addon_queued',             // { reason } — queued as the next task: the server's reason, or 'attachments'|'no_conversation'|'no_live_stream'|'turn_ending'|'not_found'|'unsupported'|'timeout'|'error'|'unknown'
@@ -1445,7 +1445,7 @@ export function trackSettingsChanged(section, keys) {
   }
 }
 
-const TASK_OPENED_FROM = new Set(['sidebar', 'home', 'tasks_page', 'project', 'search', 'artifact', 'schedule_run', 'voice_call']);
+const TASK_OPENED_FROM = new Set(['sidebar', 'home', 'tasks_page', 'project', 'search', 'artifact', 'schedule_run', 'notification', 'voice_call']);
 export function trackTaskOpened(from) {
   capture(EVENTS.TASK_OPENED, { from: TASK_OPENED_FROM.has(from) ? from : 'other' });
 }

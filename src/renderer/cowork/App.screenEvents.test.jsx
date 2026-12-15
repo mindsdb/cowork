@@ -21,6 +21,15 @@ vi.mock('./views/HomeView', () => ({
   ),
 }));
 
+vi.mock('./views/ProjectsView', () => ({
+  default: ({ onCreateProject }) => (
+    <div>
+      <button type="button" onClick={() => onCreateProject({ name: 'Made by the dialog', _alreadyCreated: true })}>Dialog created</button>
+      <button type="button" onClick={() => onCreateProject({ name: 'Made here' })}>Create here</button>
+    </div>
+  ),
+}));
+
 vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', async (importOriginal) => ({
@@ -100,6 +109,18 @@ describe("Cowork's own screen events", () => {
     await screen.findByText(/^Chat task:/);
     expect(trackProjectCreated).not.toHaveBeenCalled();
     fetchProjects.mockResolvedValue([{ id: 'proj-general', name: 'general', path: '/tmp/general' }]);
+  });
+
+  it('leaves a project the new-project dialog made to the dialog, and counts one made here', async () => {
+    window.history.replaceState(null, '', '/projects');
+    render(<App />);
+    fetchProjects.mockClear();
+    fireEvent.click(await screen.findByRole('button', { name: 'Dialog created' }));
+    await waitFor(() => expect(fetchProjects).toHaveBeenCalled());
+    expect(trackProjectCreated).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create here' }));
+    await waitFor(() => expect(trackProjectCreated).toHaveBeenCalledExactlyOnceWith({ from: 'projects_page' }));
   });
 
   it('reports each route it lands on to the screen tracker', async () => {

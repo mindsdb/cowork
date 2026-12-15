@@ -68,7 +68,7 @@ export function trackSettingsSectionViewed(section: string | null): void;
 /** One setting_changed per key name; values are never sent. Never throws. */
 export function trackSettingsChanged(section: string | null, keys: string[]): void;
 /** An existing chat the person chose to open. Never throws. */
-export function trackTaskOpened(from: 'sidebar' | 'home' | 'tasks_page' | 'project' | 'search' | 'artifact' | 'schedule_run' | 'voice_call'): void;
+export function trackTaskOpened(from: 'sidebar' | 'home' | 'tasks_page' | 'project' | 'search' | 'artifact' | 'schedule_run' | 'notification' | 'voice_call'): void;
 /** A comparison was created on the server. Never throws. */
 export function trackComparisonStarted(
   comparison: { id: string; sourceProjectId?: string | null; sides?: { model?: string; reasoningEffort?: string | null }[] },

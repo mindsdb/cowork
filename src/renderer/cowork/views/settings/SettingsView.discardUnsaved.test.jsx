@@ -418,4 +418,43 @@ describe('SettingsView usage events', () => {
     fireEvent.click(screen.getByLabelText('Show where figures came from'));
     await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('appearance', ['showFigureSources']));
   });
+
+  it('counts a setting that saves on its own once per opening, however often it saves', async () => {
+    const onSave = vi.fn(async () => ({}));
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const toggle = () => fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    for (let saves = 1; saves <= 3; saves += 1) {
+      toggle();
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(saves));
+    }
+    expect(trackSettingsChanged).toHaveBeenCalledTimes(1);
+    reopen();
+    toggle();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(2));
+  });
+
+  it('counts nothing when a setting that saves on its own is refused', async () => {
+    const onSave = vi.fn(async () => { throw new Error('offline'); });
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    await screen.findByText(/couldn.t save|failed/i);
+    expect(trackSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('leaves out an edit put back to its saved value', async () => {
+    render(<Harness onSave={vi.fn(async () => ({}))} latest={{ current: null }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Settings' }));
+    const [first, second] = screen.getAllByRole('spinbutton');
+    const saved = second.value;
+    fireEvent.change(second, { target: { value: '9' } });
+    fireEvent.change(second, { target: { value: saved } });
+    fireEvent.change(first, { target: { value: '7' } });
+    clickSave();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(1));
+    expect(trackSettingsChanged.mock.calls[0][1]).not.toContain('maxContinuations');
+    expect(trackSettingsChanged.mock.calls[0][1]).toHaveLength(1);
+  });
 });

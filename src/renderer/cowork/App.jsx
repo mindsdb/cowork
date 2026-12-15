@@ -7344,9 +7344,9 @@ function AppCore() {
     },
   );
 
-  const openScheduleRun = (sessionId) => {
+  const openScheduleRun = (sessionId, from = 'schedule_run') => {
     if (!sessionId) return;
-    if (!(route === 'task' && activeTaskId === sessionId)) trackTaskOpened('schedule_run');
+    if (!(route === 'task' && activeTaskId === sessionId)) trackTaskOpened(from);
     // Scheduled runs create real conversations on the
     // server, but they may not be in our local recents list
     // yet (e.g. the run fired while we were on another
@@ -7393,7 +7393,7 @@ function AppCore() {
       if (!conversationId && !scheduleId) return;
       setWorkspaceMode('cowork');
       if (conversationId) {
-        openScheduleRun(conversationId);
+        openScheduleRun(conversationId, 'notification');
         return;
       }
       setSelectedScheduleId(scheduleId);
@@ -8279,7 +8279,7 @@ function AppCore() {
             onReviewedAutoPause={markAutoPauseReviewed}
             onStopRun={handleStopScheduleRun}
             onOpenSettings={(section) => openSettings(section)}
-            onOpenRunSession={openScheduleRun}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
           />
         )}
 
