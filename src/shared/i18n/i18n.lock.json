@@ -53617,6 +53617,40 @@
       "text": "5253040db864"
     }
   },
+  "chat:taskModes.allActions": {
+    "de": {
+      "from": "83140cf1308a",
+      "text": "94b971740b6c"
+    },
+    "es": {
+      "from": "83140cf1308a",
+      "text": "90961be19995"
+    },
+    "fr": {
+      "from": "83140cf1308a",
+      "text": "2e56a9c80901"
+    },
+    "it": {
+      "from": "83140cf1308a",
+      "text": "ef54428a3445"
+    },
+    "ja": {
+      "from": "83140cf1308a",
+      "text": "128bf47baa8d"
+    },
+    "ko": {
+      "from": "83140cf1308a",
+      "text": "c5f4a3dcc348"
+    },
+    "pt-BR": {
+      "from": "83140cf1308a",
+      "text": "ef3d75cdf9b5"
+    },
+    "zh-CN": {
+      "from": "83140cf1308a",
+      "text": "7e093a4e23d8"
+    }
+  },
   "chat:taskModes.apps.chipLabel": {
     "de": {
       "from": "80f226a41ef6",
@@ -55893,6 +55927,40 @@
     "zh-CN": {
       "from": "29a127249729",
       "text": "707db89bfabc"
+    }
+  },
+  "chat:taskModes.startNew": {
+    "de": {
+      "from": "52eb478981d1",
+      "text": "f06d095ee0f3"
+    },
+    "es": {
+      "from": "52eb478981d1",
+      "text": "8e49490539e4"
+    },
+    "fr": {
+      "from": "52eb478981d1",
+      "text": "f1cae7d9a7d0"
+    },
+    "it": {
+      "from": "52eb478981d1",
+      "text": "2372f9a9381f"
+    },
+    "ja": {
+      "from": "52eb478981d1",
+      "text": "9c133fe9eecf"
+    },
+    "ko": {
+      "from": "52eb478981d1",
+      "text": "ba8f6d166d2b"
+    },
+    "pt-BR": {
+      "from": "52eb478981d1",
+      "text": "f919706a27bd"
+    },
+    "zh-CN": {
+      "from": "52eb478981d1",
+      "text": "625aa91a0dec"
     }
   },
   "chat:taskModes.visualization.chipLabel": {

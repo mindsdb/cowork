@@ -1,9 +1,3 @@
-/*
- * The phone top-bar theme button with no deployment brand, as hosted web and
- * desktop run it: it opens Display settings when both Appearance switches are
- * on, and flips light and dark when the 8-bit switch is off.
- * App.styleLock.test.jsx covers a brand's style lock.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -38,21 +32,16 @@ async function renderPhoneApp(settings) {
   await act(async () => {});
 }
 
-describe('App phone top-bar theme button without a deployment brand', () => {
-  it('opens Display settings with both Appearance switches on', async () => {
+describe('Phone appearance settings without a deployment brand', () => {
+  it.each([true, false])('changes theme in Settings with show8bitToggle=%s', async (show8bitToggle) => {
     const user = userEvent.setup();
-    await renderPhoneApp({});
-    await user.click(await screen.findByRole('button', { name: 'Switch to light mode' }));
-    expect(await screen.findByText('Display Settings')).toBeInTheDocument();
-    expect(screen.getByText('Theme and style — applied live')).toBeInTheDocument();
+    await renderPhoneApp({ show8bitToggle });
+    await user.click(await screen.findByRole('button', { name: 'Open menu' }));
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Appearance' }));
+    const light = await screen.findByRole('button', { name: 'Light theme' });
     expect(document.body.dataset.theme).toBe('dark');
-  });
-
-  it('flips the theme without opening Display settings when the 8-bit switch is off', async () => {
-    const user = userEvent.setup();
-    await renderPhoneApp({ show8bitToggle: false });
-    await user.click(await screen.findByRole('button', { name: 'Switch to light mode' }));
+    await user.click(light);
     expect(document.body.dataset.theme).toBe('light');
-    expect(screen.queryByText('Display Settings')).toBeNull();
   });
 });

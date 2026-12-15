@@ -1,3 +1,4 @@
+import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -7725,9 +7726,14 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
+    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+      <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
+        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
+    ) : null,
     route,
     currentTask,
-    selectedProject,
+    selectedProject: route === 'home' ? runnableSelectedProject : selectedProject,
     tasks,
     projects,
     scheduled,
@@ -7767,22 +7773,6 @@ function AppCore() {
     navLogo: look.logo,
     navLogoWide: look.logoSource === 'org',
     navTitleHidden: look.navTitleHidden,
-    // Mobile has no room for the desktop floating-toggle-row (bottom-right,
-    // over the FAB) — the theme toggle moves into the top bar, opposite the
-    // hamburger, and the coding-mode toggle is dropped entirely rather than
-    // hunting for a second spot.
-    theme,
-    showThemeToggle: appearanceSettings.showThemeToggle !== false
-      && ['menu', 'theme'].includes(displayToggleMode(appearanceSettings, look.lockedByOrg)),
-    /* Opens Display settings only when the corner button would; otherwise it
-       flips the theme. */
-    onToggleTheme: () => {
-      if (displayToggleMode(appearanceSettings, look.lockedByOrg) === 'menu') {
-        setThemeModalOpen(true);
-      } else {
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-      }
-    },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
     callPays: walletCanPay(hubUsage),
@@ -8118,7 +8108,7 @@ function AppCore() {
             onSelectTask={selectTask}
             onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
-            project={canRunProject(selectedProject) ? selectedProject : null}
+            project={runnableSelectedProject}
             onProjectChange={setSelectedProject}
             model={selectedModel}
             onModelChange={setSelectedModel}

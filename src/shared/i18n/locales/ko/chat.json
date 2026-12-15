@@ -704,6 +704,8 @@
       "placeholder": "예제를 고르거나 직접 작업을 설명하세요"
     },
     "samplePrompts": "샘플 프롬프트",
+    "startNew": "새 작업 시작",
+    "allActions": "모든 작업",
     "pillsAriaLabel": "작업 유형",
     "own-work": {
       "chipLabel": "내 작업",

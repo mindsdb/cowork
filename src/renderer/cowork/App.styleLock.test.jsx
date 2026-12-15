@@ -1,7 +1,3 @@
-/*
- * A deployment brand's style lock in the app chrome: the phone top-bar button
- * flips light and dark instead of opening Display settings.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -33,12 +29,17 @@ afterEach(() => {
 });
 
 describe('App under a style lock', () => {
-  it('flips the theme from the phone top bar without opening Display settings', async () => {
+  it('keeps theme selection available in phone settings while locking the style', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Switch to light mode' }));
+    await user.click(await screen.findByRole('button', { name: 'Open menu' }));
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Appearance' }));
+    const light = await screen.findByRole('button', { name: 'Light theme' });
+    expect(screen.queryByRole('group', { name: 'Style' })).toBeNull();
+    expect(document.body.dataset.theme).toBe('dark');
+    await user.click(light);
     expect(document.body.dataset.theme).toBe('light');
-    expect(screen.queryByText('Display Settings')).toBeNull();
   });
 });
