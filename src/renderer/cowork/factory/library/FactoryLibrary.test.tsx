@@ -2008,36 +2008,50 @@ it('archives pages of the project’s own Library folder, says on Delete for goo
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-/* A listing that finds the person's own README.md, context.md, state.md or
-   log.md at the top of the project's Library folder lists it as the project's
-   page of that kind, and archives the page of that kind as Cowork first wrote
-   it from its template. No window archives such a kind, and Archived still
-   offers that page Restore and Delete. */
-it('lists the person’s own README.md as the project’s README, and offers Restore and Delete for the template README it replaced', async () => {
+/* A listing makes the person's own README.md, context.md, state.md or log.md
+   at the top of the project's Library folder the project's page of that kind
+   only while the project has none. That page lists under Project notes with
+   its path, and no window archives its kind. */
+it('lists the person’s own README.md as the project’s README while the project has none, with its path and no Archive', async () => {
   const user = userEvent.setup();
-  const state = fixture([
-    summary,
-    folderPage('file', 'readme', 'Auth service', 'README.md'),
-    { ...trashed('template', 'README', 'readme'), work_item_id: null, work_item_title: null, file_origin: 'cowork',
-      delete_keeps_file: false },
-  ]);
+  fixture([summary, folderPage('file', 'readme', 'Auth service', 'README.md')]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('tab', { name: 'Project notes 1' }));
+  expectKindChip('file', 'Project notes');
   expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
   await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
   expect(await screen.findByRole('menuitem', { name: /Remind me later/ })).toBeInTheDocument();
   expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
-  await user.keyboard('{Escape}');
+});
 
-  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
-  expectKindChip('template', 'Project notes');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · README' })).toBeEnabled());
-  await user.click(screen.getByRole('button', { name: 'Restore · README' }));
-  await waitFor(() => expect(state.pages.find(row => row.page_id === 'template')?.trashed_at).toBeNull());
-  expect(pageWrites()).toEqual([['POST', '/pages/template/restore']]);
-  await user.click(screen.getByRole('tab', { name: 'Project notes 2' }));
+/* Beside the project's page of that kind, such as the README the
+   coordinator's go made from its template, the file lists as a Source with
+   its path, and Archive takes it as any Source. The project's own page stays
+   under Project notes, and no listing archives it. */
+it('lists the person’s own README.md as a Source beside the project’s README, and archives it as any Source', async () => {
+  const user = userEvent.setup();
+  fixture([
+    summary,
+    { ...summary, page_id: 'template', kind: 'readme', title: 'README', path: 'README-template.md', work_item_id: null,
+      work_item_title: null, writer_session_id: null, writer_flow_agent: null, file_origin: 'cowork' },
+    folderPage('file', 'source', 'Auth service', 'README.md'),
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Project notes 1' }));
   expect(screen.getByRole('button', { name: 'README' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Auth service' })).toBeInTheDocument();
+  expect(pageRow('file')).toBeNull();
+
+  await user.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expectKindChip('file', 'Source');
+  expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  expect(pageRow('template')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(pageRow('file')).toBeNull());
+  expect(pageWrites()).toEqual([['DELETE', '/pages/file']]);
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  await waitFor(() => expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second'));
+  expect(pageRow('template')).toBeNull();
 });
 
 /* An archived page stays in Archived while its archive runs and until a list
