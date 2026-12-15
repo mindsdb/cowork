@@ -495,6 +495,9 @@ export type AntonApprovalGap = 'off' | 'unchecked' | 'unread';
 export function antonApprovalGap(approval: AntonWriteApproval | null): AntonApprovalGap | null {
   if (approval === null) return 'unread';
   if (!approval.on) return 'off';
+  /* An Anton that names no unchecked setting can't say which writes it
+     leaves unchecked, so the card reads it as unread rather than claim it. */
+  if (approval.unchecked === null) return 'unread';
   return approval.unchecked === 'all' ? null : 'unchecked';
 }
 

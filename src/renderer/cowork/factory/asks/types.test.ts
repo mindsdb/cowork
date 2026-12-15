@@ -185,7 +185,7 @@ describe("a next-agent ask's Anton write approval", () => {
     ['off', { on: false, unchecked: 'all' }, 'off'],
     ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unchecked'],
     ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unchecked'],
-    ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unchecked'],
+    ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unread'],
   ] as const)('reads an approval that is %s, and says what keeps Auto from an Anton writer', (_label, value, gap) => {
     expect(parseAntonWriteApproval(value)).toEqual(value);
     expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe(gap);
