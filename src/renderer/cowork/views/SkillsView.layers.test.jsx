@@ -155,12 +155,14 @@ describe('The Skills library labels each Factory skill with its layer', () => {
     expect(badges(ownRow('weekly-report'))).toBeNull();
   });
 
-  it('shows Built-in on the built-ins, each by its bare name', async () => {
+  it('shows Built-in on the built-ins, each by its bare name, and a replaced one by its line too', async () => {
     const user = userEvent.setup();
     await openLibrary(user);
 
     const names = within(builtInSection()).getAllByRole('article').map((row) => row.getAttribute('aria-label'));
-    expect(names).toEqual(['debug', 'feature', 'pdf', 'review-own-pr', 'security', 'security', 'start-work']);
+    expect(names).toEqual([
+      'debug', 'feature, Replaced by yours', 'pdf', 'review-own-pr', 'security', 'security, Replaced by your organization’s', 'start-work',
+    ]);
     expect(within(builtInSection()).queryByText(/cowork-factory:/)).toBeNull();
     expect(badges(builtInRow('debug'))).toEqual(['Built-in']);
     expect(badges(builtInRow('start-work'))).toEqual(['Built-in']);
@@ -171,9 +173,9 @@ describe('The Skills library labels each Factory skill with its layer', () => {
     const user = userEvent.setup();
     await openLibrary(user);
 
-    const rows = within(builtInSection()).getAllByRole('article', { name: 'security' });
-    const managed = rows.find((row) => badges(row)?.[0] === 'Managed');
-    const shipped = rows.find((row) => row !== managed);
+    /* Each row has a name of its own, which a screen reader can tell apart. */
+    const managed = builtInRow('security');
+    const shipped = builtInRow('security, Replaced by your organization’s');
     expect(badges(managed)).toEqual(['Managed']);
     expect(within(managed).getByText('security')).not.toHaveClass('text-ink-3');
     expect(badges(shipped)).toEqual(['Replaced by your organization’s']);
@@ -189,7 +191,7 @@ describe('The Skills library labels each Factory skill with its layer', () => {
     const user = userEvent.setup();
     await openLibrary(user);
 
-    const replaced = builtInRow('feature');
+    const replaced = builtInRow('feature, Replaced by yours');
     expect(badges(replaced)).toEqual(['Replaced by yours', 'Open yours']);
     expect(within(replaced).getByText('feature')).toHaveClass('text-ink-3');
     /* Its description keeps every row's --ink-3, above 4.5:1 contrast. */
@@ -278,6 +280,17 @@ describe('The Skills library reads the layers again after a change', () => {
 
     await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
     expect(mocks.saveSkillAndSync).toHaveBeenCalledExactlyOnceWith({ label: 'weekly-report', enabled: false }, true);
+  });
+
+  it("after the organization's managed skill is turned off just for the user, which gives its name to the layers below", async () => {
+    const user = userEvent.setup();
+    mocks.setSkillEnabledForMeAndSync.mockResolvedValue(undefined);
+    await openLibrary(user);
+    const managed = builtInRow('security');
+    await user.click(within(managed).getByRole('switch', { name: /^Turn off for me:/ }));
+
+    await waitFor(() => expect(mocks.reloadLayers).toHaveBeenCalledTimes(1));
+    expect(mocks.setSkillEnabledForMeAndSync).toHaveBeenCalledExactlyOnceWith('security', false);
   });
 
   it('after an adapt is saved', async () => {

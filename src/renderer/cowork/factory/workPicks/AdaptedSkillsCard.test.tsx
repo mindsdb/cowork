@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoworkSkill, SkillAdaptation, SkillCatalogueStatus } from '../../lib/skillsStore';
 
 const store = vi.hoisted(() => ({ skills: [] as CoworkSkill[] | null, catalogueStatus: 'loaded' as SkillCatalogueStatus }));
-const writes = vi.hoisted(() => ({ keepMine: vi.fn(), reset: vi.fn(), update: vi.fn(), reload: vi.fn() }));
+const writes = vi.hoisted(() => ({ keepMine: vi.fn(), reset: vi.fn(), update: vi.fn(), reload: vi.fn(), reloadLayers: vi.fn() }));
 const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(() => true), supportsEngine: vi.fn(() => true), launch: vi.fn() }));
 
 vi.mock('../../lib/skillsStore', async (importOriginal) => ({
@@ -26,7 +26,7 @@ vi.mock('./api', async (importOriginal) => ({
   listKindPicks: vi.fn(async () => []),
 }));
 vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: [] }) } }));
-vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
+vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: writes.reloadLayers }) }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactorySkill: () => () => {} }));
 
 import { AdaptedSkillsCard, hunksOnly } from './AdaptedSkillsCard';
@@ -95,6 +95,32 @@ describe('Your copies in Kinds of work', () => {
     expect(table.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(region).getAllByRole('listitem').map((item) => item.getAttribute('aria-label')))
       .toEqual(['small-fix', 'kickoff-ticket', 'debug', 'review-own-pr']);
+  });
+
+  it("reads the kinds' skill layers again after a Reset, and after Keep mine, but not after a dismissed Reset", async () => {
+    const user = userEvent.setup();
+    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} onOpenSkills={vi.fn()} />);
+    const resetButton = await screen.findByRole('button', { name: 'Reset to the built-in for debug' });
+    await user.click(resetButton);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Reset debug to the built-in?' })).getByRole('button', { name: 'Cancel' }));
+    expect(writes.reloadLayers).not.toHaveBeenCalled();
+
+    await user.click(resetButton);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Reset debug to the built-in?' })).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(writes.reloadLayers).toHaveBeenCalledTimes(1));
+
+    await user.click(row('small-fix').getByRole('button', { name: 'Keep mine for small-fix' }));
+    await waitFor(() => expect(writes.reloadLayers).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads nothing again when a Reset fails', async () => {
+    const user = userEvent.setup();
+    writes.reset.mockRejectedValue(new Error('boom'));
+    render(<AdaptedSkillsCard onChanged={writes.reloadLayers} />);
+    await user.click(row('debug').getByRole('button', { name: 'Reset to the built-in for debug' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Reset debug to the built-in?' })).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(writes.reset).toHaveBeenCalledTimes(1));
+    expect(writes.reloadLayers).not.toHaveBeenCalled();
   });
 
   it('lists the copies that need a decision first, then by name within each state', () => {

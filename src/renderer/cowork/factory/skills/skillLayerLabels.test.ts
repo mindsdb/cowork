@@ -87,13 +87,20 @@ describe("the Skills library's labels", () => {
     expect(builtInReplacedByYours('review-own-pr', libraryRead(YOURS_UNAVAILABLE, AUTH_ANSWER))).toBe(false);
   });
 
+  it("says a copy limited to some Projects can't be read when it can't be read in any of them", () => {
+    const unreadable = { ...AUTH_ANSWER, skills: { ...AUTH_ANSWER.skills, 'review-own-pr': YOURS_UNAVAILABLE } };
+    expect(libraryLabel('review-own-pr', libraryRead(BUILT_IN, unreadable, OPS_ANSWER))).toBe('Yours · can’t be read');
+    expect(builtInReplacedByYours('review-own-pr', libraryRead(BUILT_IN, unreadable))).toBe(false);
+    /* A Project whose team catalog can't be read says nothing about the copy. */
+    expect(libraryLabel('review-own-pr', libraryRead(BUILT_IN, { ...AUTH_ANSWER, error: 'team_sources_unreadable', skills: {} })))
+      .toBeNull();
+  });
+
   it("gives no label from the read when no answer resolves the slug to your copy", () => {
     expect(libraryLabel('kickoff-ticket', LAYERS)).toBeNull();
     expect(libraryLabel('security', LAYERS)).toBeNull();
     expect(libraryLabel('my-notes', LAYERS)).toBeNull();
     expect(libraryLabel('review-own-pr', libraryRead(BUILT_IN, OPS_ANSWER))).toBeNull();
-    expect(libraryLabel('review-own-pr', libraryRead(BUILT_IN, { ...AUTH_ANSWER, skills: { ...AUTH_ANSWER.skills, 'review-own-pr': YOURS_UNAVAILABLE } })))
-      .toBeNull();
   });
 
   it('marks the packaged row replaced only when your copy wins for a new Project', () => {

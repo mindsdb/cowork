@@ -221,11 +221,15 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects =
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
   const replaced = layer.kind === 'replaced';
   const layerLabel = layer.kind === 'label' ? layer.label : null;
+  /* A replaced built-in shares its bare name with the skill that replaces
+     it, so its name carries its "Replaced by" line too. */
+  const replacedLine = !replaced ? null
+    : layer.by === 'managed' ? replacedByManagedLabel() : replacedByYoursLabels().row;
   const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || layerLabel || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
-      aria-label={title}
+      aria-label={replacedLine ? t('skills.replacedRowName', { name: title, line: replacedLine }) : title}
       leading={<SkillTile skill={skill} />}
       /* The muted row's name in --ink-3. Its description keeps every row's
          --ink-3, so muted text stays above 4.5:1 contrast. */
@@ -736,7 +740,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     }
   };
   /* The switch "just for me" on a skill others see, or a built-in: the
-     same optimistic move and rollback, through the caller's own setting. */
+     same optimistic move and rollback, through the caller's own setting.
+     An organization's managed skill turned off for the caller gives its
+     name to the layers below, so a saved change reads the layers again. */
   const setSkillEnabledForMe = async (skill, next) => {
     const targetLabel = skill.label;
     const request = beginToggle('forMe', targetLabel, isEnabledForMe(skill));
@@ -744,6 +750,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     patchOpen(targetLabel, { enabledForMe: next });
     try {
       await setSkillEnabledForMeAndSync(skill.slug || targetLabel, next);
+      reloadLayers();
       request.succeeded(next);
     } catch (err) {
       if (!request.isLatest()) return;

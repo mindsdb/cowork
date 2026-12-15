@@ -89,6 +89,9 @@ export function parseSkillLayers(value: unknown, projectId: string | null): Fact
   if (!Array.isArray(body.projects)) throw new MalformedBody();
   const projects = body.projects.map((entry: unknown) => layerAnswer(entry, false));
   if (projectId !== null && (projects.length !== 1 || projects[0].project_id !== projectId)) throw new MalformedBody();
+  /* The kinds and agents must match this build's exactly, on purpose: a
+     sidecar with another set is another version, and the skill-layers marker
+     (servesFactoryApiMarker) keeps a mismatched pair from reading at all. */
   return {
     kinds: slugMap(WORK_KINDS, body.kinds),
     agents: slugMap(FLOW_AGENTS, body.agents),

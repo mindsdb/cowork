@@ -214743,6 +214743,40 @@
       "text": "c441f30bad8f"
     }
   },
+  "library:skills.replacedRowName": {
+    "de": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "es": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "fr": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "it": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "ja": {
+      "from": "bde780e556a7",
+      "text": "6b2b4b717b2c"
+    },
+    "ko": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "pt-BR": {
+      "from": "bde780e556a7",
+      "text": "bde780e556a7"
+    },
+    "zh-CN": {
+      "from": "bde780e556a7",
+      "text": "8a16c23e1f19"
+    }
+  },
   "library:skills.reset.action": {
     "de": {
       "from": "f1bb4285082b",

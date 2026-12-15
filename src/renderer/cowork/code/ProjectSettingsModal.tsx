@@ -123,7 +123,9 @@ export function ProjectSettingsModal({
   const [availability, setAvailability] = useState<ResourceAvailability[]>([]);
   const [commandDrafts, setCommandDrafts] = useState<Record<string, string>>({});
   const [selectedConnections, setSelectedConnections] = useState<string[]>([]);
-  const { page: skillLibrary, loading: skillsLoading, error: skillsError } = useSkillLibrary(undefined, { enabled: open });
+  /* Code's skill picker reads the library. Factory's Team sources, which
+     replaces the picker, reads it for itself. */
+  const { page: skillLibrary, loading: skillsLoading, error: skillsError } = useSkillLibrary(undefined, { enabled: open && !teamSources });
   const [selectedSkillSources, setSelectedSkillSources] = useState<ProjectSkillSource[]>([]);
   const [skillsSaving, setSkillsSaving] = useState(false);
   const [environmentText, setEnvironmentText] = useState('');
@@ -163,6 +165,9 @@ export function ProjectSettingsModal({
      node follows the scroll and puts it back when the body mounts again. */
   const bodyScroll = useRef(0);
   const scrollBack = useRef<number | null>(null);
+  /* The Team sources checked for an update during this opening of the
+     dialog. A suspension keeps it, and a close clears it. */
+  const [checkedTeamSources] = useState(() => new Set<string>());
   const detachBody = useRef<(() => void) | null>(null);
   const bodyStart = useCallback((node: HTMLSpanElement | null) => {
     detachBody.current?.();
@@ -223,6 +228,7 @@ export function ProjectSettingsModal({
       initializedProjectId.current = undefined;
       resumeWithoutReset.current = false;
       scrollBack.current = null;
+      checkedTeamSources.clear();
       return;
     }
     const nextProjectId = project?.id || null;
@@ -468,6 +474,7 @@ export function ProjectSettingsModal({
                   onChange={setSelectedSkillSources}
                   disabled={busy || skillsSaving || cloning}
                   onOpenSkill={teamSources.onOpenSkill}
+                  checked={checkedTeamSources}
                 />
               ) : (
                 <ProjectSkillSelector

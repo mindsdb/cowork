@@ -164,7 +164,7 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
   const [projectId, setProjectId] = useState(initialProjectId ?? null);
   const title = useId();
   /* Null reads the answer a new Project gets, which "all your projects" means. */
-  const { load } = useSkillLayers({ projectId, enabled: true });
+  const { load, reload: reloadLayers } = useSkillLayers({ projectId, enabled: true });
   const openSkill = useOpenFactorySkill();
   return <section className="work-picks-pane" aria-labelledby={title}>
     <header><h2 id={title}>{t('workPicks.kindsTitle')}</h2>
@@ -178,7 +178,9 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
     {projectId && <p className="work-picks-intro">{t('workPicks.projectPriority')}</p>}
     <KindTable key={projectId ?? ''} projectId={projectId} {...catalog}
       layers={load.status === 'ready' ? load.layers : null} onOpenSkill={slug => openSkill(slug, { projectId })} />
-    <AdaptedSkillsCard />
+    {/* A Reset hands the kind's skill back to the built-in, so the column
+        reads the layers again after each saved write. */}
+    <AdaptedSkillsCard onChanged={reloadLayers} />
   </section>;
 }
 

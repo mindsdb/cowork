@@ -84,8 +84,9 @@ function layers(load: SkillLayersView['load']) {
 /* The dialog's draft, as ProjectSettingsModal holds it, and what Save would send. */
 function Draft({ initial = [], ...options }: { initial?: ProjectSkillSource[] } & TeamSourcesOptions) {
   const [selected, setSelected] = useState(initial);
+  const [checked] = useState(() => new Set<string>());
   return <>
-    <FactoryTeamSources projectId={AUTH_PROJECT_ID} projectName="auth" selected={selected} onChange={setSelected} {...options} />
+    <FactoryTeamSources projectId={AUTH_PROJECT_ID} projectName="auth" selected={selected} onChange={setSelected} checked={checked} {...options} />
     <output aria-label="Draft">{JSON.stringify(selected)}</output>
   </>;
 }

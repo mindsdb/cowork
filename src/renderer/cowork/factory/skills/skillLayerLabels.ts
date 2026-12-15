@@ -68,15 +68,21 @@ export function layerOnlyBadge(state: SkillLayerState): string {
    the built-in", or "Yours · can't be read" when the copy can't be read,
    since every launch that needs it is refused. Otherwise, when the copy wins
    only in the Projects its `projects` field names, those Projects' names,
-   joined in the active locale: "Yours · auth and billing". Null when no
-   answer resolves the slug to the copy. */
+   joined in the active locale: "Yours · auth and billing". A limited copy
+   that can't be read in any of them reads "Yours · can't be read" too,
+   since a go there is refused. Null when no answer gives the slug to the
+   copy. */
 export function libraryLabel(slug: string, layers: FactorySkillLayers): string | null {
   const own = skillState(layers.default, slug);
   if (own?.layer === 'yours') return layerBadge(own);
-  const projects = layers.projects.flatMap((answer) => (
-    answer.project_name !== null && resolvedYours(skillState(answer, slug)) ? [answer.project_name] : []
+  const states = layers.projects.map((answer) => skillState(answer, slug));
+  const projects = layers.projects.flatMap((answer, index) => (
+    answer.project_name !== null && resolvedYours(states[index]) ? [answer.project_name] : []
   ));
-  if (projects.length === 0) return null;
+  if (projects.length === 0) {
+    const unreadable = states.find((state) => state?.state === 'unavailable' && state.layer === 'yours');
+    return unreadable ? layerBadge(unreadable) : null;
+  }
   const joined = new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(projects);
   return t('skillLayers.library.yoursInProjects', { projects: joined });
 }
@@ -152,7 +158,9 @@ export function skillLines(
 
 /* The reader's source line for a Factory skill, in the shape of the line it
    shows today: "kickoff-ticket · Team · factory-skills · replaces the
-   built-in", or "start-work · Built-in". */
+   built-in", or "start-work · Built-in". For translators: `{label}` in
+   skillLayers.readerSource is a whole layer label, already one message of its
+   own (layerBadge), so the key only places the name and the label. */
 export function readerSourceLine(slug: string, state: SkillLayerState): string {
   return t('skillLayers.readerSource', { skill: slug, label: layerBadge(state) });
 }

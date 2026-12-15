@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
-import type { SkillLayerAnswer, SkillSourceUpdate } from '../../../../shared/factory-contract';
+import type { SkillLayerAnswer, SkillSourceUpdate, SkillSourceUpdateRefusal } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { codingApi, type ProjectSkillSource, type SkillLibraryItem, type SkillLibrarySource } from '../../code/api';
 import { DiffPatchView } from '../../code/DiffPatchView';
@@ -37,6 +37,10 @@ interface FactoryTeamSourcesProps extends TeamSourcesOptions {
   readonly selected: ProjectSkillSource[];
   readonly onChange: (sources: ProjectSkillSource[]) => void;
   readonly disabled?: boolean;
+  /* The ids of the sources already checked for an update while the settings
+     show. The dialog holds the set, because a skill opened in the reader
+     unmounts this list, and its return checks nothing again. */
+  readonly checked: Set<string>;
 }
 
 /* Git's short form of a revision, as the board and `git log --oneline` show it. */
@@ -78,6 +82,13 @@ function SourceFiles({ update }: { update: SkillSourceUpdate }) {
   </>;
 }
 
+/* What each refusal of the update read tells the user. */
+const REFUSAL_LINES = {
+  skill_source_not_found: 'projectSettings.teamSources.refusals.skill_source_not_found',
+  skill_source_unavailable: 'projectSettings.teamSources.refusals.skill_source_unavailable',
+  team_sources_unreadable: 'projectSettings.teamSources.refusals.team_sources_unreadable',
+} as const satisfies Record<SkillSourceUpdateRefusal, string>;
+
 /* What a source's fetched update changes, read when Show changes opens it,
    and again on each opening, so a closed and reopened panel retries. */
 function SourceChanges({ id, sourceId }: { id: string; sourceId: string }) {
@@ -100,7 +111,7 @@ function SourceChanges({ id, sourceId }: { id: string; sourceId: string }) {
       {t('projectSettings.teamSources.changesFailed')}{' '}
       <Button size="xs" onClick={() => { setRead({ kind: 'loading' }); setAttempt((count) => count + 1); }}>{t('startBox.retry')}</Button>
     </p>;
-  } else if (read.kind === 'refused') body = <p role="alert">{t(`projectSettings.teamSources.refusals.${read.refusal}`)}</p>;
+  } else if (read.kind === 'refused') body = <p role="alert">{t(REFUSAL_LINES[read.refusal])}</p>;
   else body = <SourceFiles update={read.update} />;
   return <div id={id} className="factory-team-source__changes">{body}</div>;
 }
@@ -222,7 +233,9 @@ function SourceRows({
  * dialog's draft, which Save changes sends, because a write of its own would
  * change the project's settings revision under the open draft.
  */
-export function FactoryTeamSources({ projectId, projectName, selected, onChange, disabled = false, onOpenSkill }: FactoryTeamSourcesProps) {
+export function FactoryTeamSources({
+  projectId, projectName, selected, onChange, disabled = false, onOpenSkill, checked,
+}: FactoryTeamSourcesProps) {
   const { t } = useTranslation('factory');
   const labelId = useId();
   const library = useSkillLibrary(undefined);
@@ -231,13 +244,12 @@ export function FactoryTeamSources({ projectId, projectName, selected, onChange,
   const sources = library.page.sources;
   const [checkProblems, setCheckProblems] = useState<Readonly<Record<string, string>>>({});
   const [adding, setAdding] = useState(false);
-  /* Each source is checked once while the settings show, including one added here. */
-  const checked = useRef(new Set<string>());
 
+  /* Each source is checked once while the settings show, including one added here. */
   useEffect(() => {
-    const unchecked = sources.filter((source) => !checked.current.has(source.id));
+    const unchecked = sources.filter((source) => !checked.has(source.id));
     if (unchecked.length === 0) return;
-    for (const source of unchecked) checked.current.add(source.id);
+    for (const source of unchecked) checked.add(source.id);
     const fail = (sourceId: string, reason: string) => setCheckProblems((problems) => ({ ...problems, [sourceId]: reason }));
     void Promise.all(unchecked.map(async (source) => {
       try {
@@ -253,7 +265,7 @@ export function FactoryTeamSources({ projectId, projectName, selected, onChange,
     })).then((recorded) => {
       if (recorded.some(Boolean)) void reloadLibrary();
     });
-  }, [sources, reloadLibrary]);
+  }, [sources, reloadLibrary, checked]);
 
   /* Show changes reads the Factory's skill source route, which a sidecar
      serves when it answers the skill layer read (skill_layer_routes.py
@@ -288,7 +300,7 @@ export function FactoryTeamSources({ projectId, projectName, selected, onChange,
     </div>
     {adding && <AddTeamSourceDialog onClose={() => setAdding(false)} onAdded={(source) => {
       /* A new clone sits at its branch's latest revision, so it needs no check. */
-      checked.current.add(source.id);
+      checked.add(source.id);
       setAdding(false);
       void reloadLibrary();
     }} />}

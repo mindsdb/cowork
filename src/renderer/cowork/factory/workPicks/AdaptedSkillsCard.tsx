@@ -138,12 +138,14 @@ interface AdaptedSkillRowProps {
   cardHeading: RefObject<HTMLHeadingElement | null>;
   /** A Reset finished; the card says so in its status line. */
   onResetDone: (name: string) => void;
+  /** A write was saved. */
+  onChanged?: () => void;
 }
 
 /* One of the user's copies: its name, where it stands against the built-in,
    what they can do about it, and Reset to the built-in, which asks first.
    Each write refreshes the shared skills store, so the row follows. */
-function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone }: AdaptedSkillRowProps) {
+function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }: AdaptedSkillRowProps) {
   const { t } = useTranslation('factory');
   const [busy, setBusy] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
@@ -164,6 +166,7 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone }: AdaptedSki
     setWriteError(null);
     try {
       await write();
+      onChanged?.();
       return true;
     } catch (cause) {
       const failure = copyFailure(cause);
@@ -245,8 +248,9 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone }: AdaptedSki
    the pane shows, read from the shared skills store. Only a loaded list
    decides that something is absent (SkillCatalogueStatus): the card waits or
    offers Retry until then. A sidecar that offers no adapting (no skill with
-   `canAdapt` or `adaptation`) shows no card at all. */
-export function AdaptedSkillsCard() {
+   `canAdapt` or `adaptation`) shows no card at all. `onChanged` hears each
+   saved Keep mine, Got it and Reset, after which a copy's layer may differ. */
+export function AdaptedSkillsCard({ onChanged }: { onChanged?: () => void } = {}) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -262,7 +266,7 @@ export function AdaptedSkillsCard() {
       {adapted.length > 0 ? (
         <div role="list">
           {adapted.map((skill) => (
-            <AdaptedSkillRow key={skill.label} skill={skill} reload={reload} cardHeading={heading}
+            <AdaptedSkillRow key={skill.label} skill={skill} reload={reload} cardHeading={heading} onChanged={onChanged}
               onResetDone={(name) => setResetDone(t('library:skills.toast.reset', { name }))} />
           ))}
         </div>

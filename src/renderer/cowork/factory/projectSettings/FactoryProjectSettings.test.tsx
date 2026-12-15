@@ -58,6 +58,7 @@ import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import {
   FactoryProjectSettingsProvider,
   useOpenFactoryProjectSettings,
+  useOpenFactorySkill,
   type FactoryProjectSettingsSources,
 } from './FactoryProjectSettings';
 
@@ -347,6 +348,43 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('tells a project page once when another opening, or an account change, replaces its settings', async () => {
+    const closes = [vi.fn(), vi.fn(), vi.fn()];
+    /* The page's buttons sit behind the dialog, so a test clicks them past it. */
+    function Openers() {
+      const openSettings = useOpenFactoryProjectSettings();
+      const openSkill = useOpenFactorySkill();
+      return <>
+        {closes.map((onClose, index) => (
+          <button key={index} type="button" onClick={() => openSettings('alpha-id', { workspace: 'cowork', onClose })}>Settings {index}</button>
+        ))}
+        <button type="button" onClick={() => openSkill('kickoff-ticket', { projectId: 'beta-id', workspace: 'cowork' })}>Beta skill</button>
+      </>;
+    }
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
+    const view = (skillScopeKey: string) => <FactoryProjectSettingsProvider {...sources} skillScopeKey={skillScopeKey} workspace="cowork">
+      <Openers />
+    </FactoryProjectSettingsProvider>;
+    const { rerender } = render(view('signed-out'));
+
+    /* A skill of another project closes the settings. */
+    click('Settings 0');
+    await screen.findByRole('dialog');
+    click('Beta skill');
+    await waitFor(() => expect(closes[0]).toHaveBeenCalledOnce());
+
+    /* Another opening of the settings replaces them. */
+    click('Settings 1');
+    click('Settings 2');
+    await waitFor(() => expect(closes[1]).toHaveBeenCalledOnce());
+    expect(closes[2]).not.toHaveBeenCalled();
+
+    /* An account change closes them. */
+    rerender(view('signed-in:someone'));
+    await waitFor(() => expect(closes[2]).toHaveBeenCalledOnce());
+    expect(closes.map((close) => close.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
   it("shows a Factory view's settings only in Factory", async () => {
     const user = userEvent.setup({ delay: null });
     const view = (workspace: string) => <FactoryProjectSettingsProvider {...sources} workspace={workspace}>
@@ -435,6 +473,17 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     const backBody = within(back).getByRole('group', { name: 'Skills' }).closest('[style*="overflow"]') as HTMLElement;
     await waitFor(() => expect(backBody.scrollTop).toBe(480));
     expect(onShowFactory).not.toHaveBeenCalled();
+    /* The source was checked for an update once, when the settings opened;
+       the return from the reader checks nothing again. */
+    await within(back).findByRole('button', { name: 'kickoff-ticket' });
+    expect(codingApi.refreshSkillSource).toHaveBeenCalledOnce();
+
+    /* A new opening of the settings checks it again. */
+    await user.click(within(back).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    await within(await screen.findByRole('dialog')).findByRole('button', { name: 'kickoff-ticket' });
+    await waitFor(() => expect(codingApi.refreshSkillSource).toHaveBeenCalledTimes(2));
   });
 
   it('reads the project again on Refresh after a stale save, and then saves on the new revision', async () => {

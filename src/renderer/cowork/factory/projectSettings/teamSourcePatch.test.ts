@@ -48,6 +48,33 @@ describe('filesOfPatch', () => {
     ]);
   });
 
+  /* As git 2.x writes them: a name with a non-ASCII letter or a quote in
+     double quotes with C escapes, and a name with a space with a tab after
+     its `---` or `+++` side. */
+  it('names a file whose name git quotes, or ends with a tab, by its name', () => {
+    const patch = [
+      'diff --git "a/b\\303\\257n.png" "b/b\\303\\257n.png"',
+      'Binary files /dev/null and "b/b\\303\\257n.png" differ',
+      'diff --git "a/caf\\303\\251/SKILL.md" "b/caf\\303\\251/SKILL.md"',
+      '--- /dev/null',
+      '+++ "b/caf\\303\\251/SKILL.md"',
+      '@@ -0,0 +1 @@',
+      '+a',
+      'diff --git a/my file.md b/my file.md',
+      '--- a/my file.md\t',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      '-a',
+      'diff --git "a/say \\"hi\\".md" "b/say \\"hi\\".md"',
+      '--- /dev/null',
+      '+++ "b/say \\"hi\\".md"\t',
+      '@@ -0,0 +1 @@',
+      '+a',
+    ].join('\n');
+
+    expect(filesOfPatch(patch).map((file) => file.path)).toEqual(['bïn.png', 'café/SKILL.md', 'my file.md', 'say "hi".md']);
+  });
+
   it('changes no file for an empty patch', () => {
     expect(filesOfPatch('')).toEqual([]);
     expect(filesOfPatch('\n')).toEqual([]);

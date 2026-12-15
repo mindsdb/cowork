@@ -52,8 +52,8 @@ export type ProjectSettingsWorkspace = 'factory' | 'cowork';
 export interface OpenProjectSettingsOptions {
   /** Where it shows; Factory when not given. */
   workspace?: ProjectSettingsWorkspace;
-  /** Called once the dialog closes, so the view that opened it can read
-   *  the project again. */
+  /** Called once the dialog closes, or another opening replaces it, so the
+   *  view that opened it can read the project again. */
   onClose?: () => void;
 }
 
@@ -127,10 +127,16 @@ export function FactoryProjectSettingsProvider({
       setSkill({ label, projectId: id, workspace: where });
     },
   }));
-  const closeSettings = () => {
-    opened?.onClose?.();
-    setOpened(null);
-  };
+  /* Settings that close, or that another opening or an account change
+     replaces, tell their opener once. The effect compares with the settings it
+     saw last, so a repeated run calls nothing twice. */
+  const shownSettings = useRef<OpenSettings | null>(null);
+  useEffect(() => {
+    const before = shownSettings.current;
+    shownSettings.current = opened;
+    if (before !== null && before !== opened) before.onClose?.();
+  }, [opened]);
+  const closeSettings = () => setOpened(null);
   const closeAll = () => {
     setSkill(null);
     closeSettings();
