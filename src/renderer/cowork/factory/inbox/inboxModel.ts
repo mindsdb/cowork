@@ -322,11 +322,17 @@ export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, act
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
 }
 
+/* A work item or to-do that is still open: a Draft or in progress, not
+   done, dropped or combined. */
+export function isOpenWorkItem(item: Pick<WorkItem, 'state'>): boolean {
+  return item.state === 'draft' || item.state === 'in_progress';
+}
+
 /* Remind me later takes an open work item or to-do. A done, dropped or
    combined one has nothing to come back to, and the sidecar's snooze route
    refuses it; a reminder it still holds can only be cleared. */
 export function canRemindWorkItem(item: Pick<WorkItem, 'state'>): boolean {
-  return item.state === 'draft' || item.state === 'in_progress';
+  return isOpenWorkItem(item);
 }
 
 export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {

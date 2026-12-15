@@ -10,6 +10,7 @@ import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
 import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
+import { useRepositoryAccounts } from '../factory/projectSettings/useRepositoryAccounts';
 import { Field, FieldSet } from '../components/ui/Field';
 import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
@@ -81,6 +82,7 @@ export function ProjectSettingsModal({
   requireBaseBranch = false,
   cloneRepositories = false,
   baseBranchPlaceholder,
+  repositoryAccounts,
   teamSources,
 }: {
   open: boolean;
@@ -106,6 +108,9 @@ export function ProjectSettingsModal({
   /** Clone a repository added by URL into a folder the user picks, as Factory needs a checkout on this computer. */
   cloneRepositories?: boolean;
   baseBranchPlaceholder?: string;
+  /** Draw the Projects view's GitHub account picker on a line under each repository's row, as Factory needs.
+   *  `inView` names the repository whose line scrolls into view and whose picker takes the focus. */
+  repositoryAccounts?: { inView: string | null };
   /** Shows Factory's Team sources in place of Code's skill picker. Only
    *  Factory's Project settings passes it, so Code mode's dialog keeps its picker. */
   teamSources?: TeamSourcesOptions;
@@ -299,6 +304,17 @@ export function ProjectSettingsModal({
     if (added.length) setSelectedConnections((current) => [...new Set([...current, ...added])]);
   }, [project?.connections]);
 
+  const accounts = useRepositoryAccounts({
+    projectId: repositoryAccounts && project ? project.id : null,
+    revision: reloadCount,
+    resources,
+    inventory: connections,
+    selectedConnections,
+    disabled: busy || skillsSaving,
+    inView: repositoryAccounts?.inView ?? null,
+    onError: setError,
+  });
+
   useEffect(() => {
     if (!open) return undefined;
     let active = true;
@@ -365,7 +381,7 @@ export function ProjectSettingsModal({
       const parsedPortNames = parsePortNames(portNames);
       /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
       if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
-      await onSave({
+      const saved = await onSave({
         ...(project && initialRevision.current ? { expected_settings_revision: initialRevision.current } : {}),
         name: name.trim(), resources: normalizedResources, connections: projectConnections,
         environment: { variables, port_names: parsedPortNames },
@@ -376,6 +392,14 @@ export function ProjectSettingsModal({
         permission_mode: projectPermission,
         default_workspace_mode: projectWorkspaceMode,
       });
+      /* The repositories' accounts save after the project, so an account the
+         Connections card attached in this edit is attached when a pick names
+         it. A refused pick keeps the dialog open, and its next Save checks
+         against the revision this one saved. */
+      if (!await accounts.save()) {
+        if (saved.settings_revision) initialRevision.current = saved.settings_revision;
+        return;
+      }
       onClose();
     } catch (reason) {
       /* Only the stale-revision refusal reads as "settings changed". Any
@@ -448,14 +472,19 @@ export function ProjectSettingsModal({
             checkout={cloneRepositories ? { updateResources: setResources } : undefined}
             baseBranchPlaceholder={baseBranchPlaceholder}
             onBusyChange={setCloning}
+            repositoryLine={repositoryAccounts ? accounts.line : undefined}
           />
+          {accounts.notice}
 
           {/* Creating asks only for a name and code. Connectors, skills and
               task defaults are optional, so they wait for Project settings.
               A repository picked through a GitHub account still records that
-              connection, it just isn't shown here. */}
+              connection, it just isn't shown here. An account a repository
+              holds, or one picked for it on its line, stays checked. */}
           {project && <ProjectConnectedTools
-            required={resources.flatMap((resource) => resource.kind === 'repository' && resource.connector_name ? [`github:${resource.connector_name}`] : [])}
+            required={resources.flatMap((resource) => resource.kind === 'repository'
+              ? [resource.connector_name, accounts.picks[resource.id]].flatMap((name) => name ? [`github:${name}`] : [])
+              : [])}
             connections={availableConnections}
             selected={selectedConnections}
             onChange={setSelectedConnections}

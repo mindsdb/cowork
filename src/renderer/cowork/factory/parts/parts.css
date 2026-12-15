@@ -1,8 +1,8 @@
 /* Factory's shared parts: the view pill and its row, the chips, the effort
-   meter, the times, the state dots, the group bar, the dense row, and the
-   filter button, bar and menu, the right panel's toggle and its cards. Every
-   color is a Cowork theme token, or one of the five Factory part tokens
-   below, so a theme change reaches every part. */
+   meter, the times, the state dots, the group bar, the dense row, the
+   filter button, bar and menu, the right panel's toggle and its cards, and
+   the Due calendar. Every color is a Cowork theme token, or one of the five
+   Factory part tokens below, so a theme change reaches every part. */
 
 /* Five board colors that no Cowork token holds. The light values mix each
    from Cowork's tokens. They sit on body, not :root, because a custom theme
@@ -857,4 +857,93 @@ body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
 }
 .factory-panel-card__body {
   min-width: 0;
+}
+
+/* The Due calendar, as the Due row's popover holds it: 12px of padding
+   (--space-3) around a 28px head, the grid and the shortcuts, 8px apart. The
+   head is the month in 13px at 600 beside Previous and Next month, Cowork's
+   subtle small icon Buttons. The grid is seven 32px columns 2px apart under a
+   20px weekday row; each week row is display: contents, so its cells sit on
+   the grid's own tracks. A day is a 32px square in --text-sm, and a day of
+   the month beside it is --ink-5. Today has a 1px --line-2 ring, and the
+   selected day takes the solid accent fill. The shortcuts are Cowork's
+   default small Buttons, two to a row. */
+.factory-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: max-content;
+  padding: var(--space-3);
+  color: var(--ink-2);
+  font: 400 13px/1.5 var(--font-body);
+}
+.factory-calendar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+}
+.factory-calendar__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.factory-calendar__months {
+  display: flex;
+  gap: 4px;
+}
+.factory-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 32px);
+  gap: 2px;
+}
+.factory-calendar__row { display: contents; }
+.factory-calendar__weekday {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  color: var(--ink-4);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.factory-calendar__day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.factory-calendar__day--outside { color: var(--ink-5); }
+.factory-calendar__day:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.factory-calendar__day[aria-current="date"] {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.factory-calendar [aria-selected="true"] > .factory-calendar__day {
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  font-weight: 600;
+}
+.factory-calendar__day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.factory-calendar__shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }

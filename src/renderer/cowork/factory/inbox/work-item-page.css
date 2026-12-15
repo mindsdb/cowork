@@ -20,19 +20,22 @@
 }
 
 /* The title row: the title, then the ticket and the agent count in the
-   muted ink, then the state once, with its dot. */
+   muted ink, then the state once, with its dot, and its buttons at its end,
+   12px inside the column as WI-Linear-a5 draws them. The title field keeps
+   the gutter on both sides. */
 .factory-wi-title {
   display: flex;
   flex: none;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 14px 22px 4px;
+  padding: 14px 12px 4px 22px;
 }
 .factory-wi-title--editing {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
+  padding-right: 22px;
 }
 .factory-wi-title__heading {
   min-width: 0;
@@ -124,9 +127,12 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* A finding sits under its writer, on a tree line from the writer's dot. */
+/* A finding sits under its writer, on a tree line from the writer's dot.
+   Its line starts past that tree line. */
 .factory-wi-finding {
   position: relative;
+}
+.factory-wi-finding > .factory-row__line {
   padding-left: 48px;
 }
 .factory-wi-finding::before {
@@ -444,10 +450,15 @@
   padding: 0;
   list-style: none;
 }
+/* An entry is a grid, in the card as in the view: the icon, then the
+   words, with what an entry shows under its words (a description note's
+   quote, a comment's thread, the asks' cards) on its own row under them. */
 .factory-wi-event {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 6px;
   color: var(--ink-2);
   font-size: 12.5px;
   line-height: 1.45;
@@ -469,6 +480,23 @@
 }
 .factory-wi-event__done {
   color: var(--ok);
+}
+/* A comment's mark, as WI-Linear-a-Activity draws it: the user's initials
+   on a --surface-3 disc in --ink-2 at weight 600. In the card it is 14px,
+   with the view's share of initials to disc (9.5 / 24). */
+.factory-wi-event__avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 5.54px;
+  font-weight: 600;
+  user-select: none;
 }
 .factory-wi-event__text {
   display: inline-flex;
@@ -508,9 +536,20 @@
 }
 .factory-wi-event__more {
   display: flex;
+  grid-column: 2;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+/* A to-do comment's words, kept as the user wrote them, as the to-do's page
+   shows them (.factory-todo-comment__body). */
+.factory-wi-event__body {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .factory-wi-event__quote {
   overflow: hidden;
@@ -554,6 +593,12 @@
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface);
+}
+/* In the view, the avatar fills the 24px ring, over its border. */
+.factory-wi-events--full .factory-wi-event__avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
 }
 /* The view keeps each entry on one line: a long page title ends in an
    ellipsis before the time column. */

@@ -299,7 +299,8 @@ function engineLines(t: TFunction, shown: AskPermission | null, flowAgent: FlowA
 
 /* One row of the "Before <agent> starts" list, as D-NextMore draws it: an
    info or warning icon, the text, and an action at the row's right end. It
-   goes in a `factory-launch-checks` list, such as the agent's skill lines'. */
+   goes in a `factory-launch-checks` list, such as the agent's skill lines'.
+   The work item page's account line draws its warning rows with it too. */
 export function CheckRow({ level, icon, children, action }: { level?: 'warning'; icon: 'info' | 'warning'; children: ReactNode; action?: ReactNode }) {
   const Icon = icon === 'warning' ? TriangleAlert : Info;
   return <li className="factory-launch-checks__check factory-permission__row" data-level={level}>

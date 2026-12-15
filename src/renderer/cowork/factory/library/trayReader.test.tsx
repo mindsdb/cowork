@@ -260,7 +260,8 @@ describe('the reader with a tray', () => {
       send_id: 'snd_' + 'a'.repeat(32), page_id: 'pg', project_id: 'auth', session_id: 'build-1', agent_name: 'build-1',
       state: 'read', reason: null, note_count: 2, created_at: '2026-12-05T22:00:00Z', updated_at: '2026-12-05T22:00:00Z',
       read_at: '2026-12-05T22:01:00Z', answered_at: null, resolved_at: null, reply: null, answered_version: null,
-      closed: false, notes: [], passages: [passage('n7', anchor('runs passed', 3), 4), passage('n8', anchor('Part b', 5), 2)],
+      closed: false, notes: [], work_item_id: null, sent_notes: [], sent_message: null,
+      passages: [passage('n7', anchor('runs passed', 3), 4), passage('n8', anchor('Part b', 5), 2)],
     };
     const returned: TraySendRow = {
       ...sent, send_id: 'snd_' + 'b'.repeat(32), state: 'returned', passages: [passage('n9', anchor('login response', 3), 6)],

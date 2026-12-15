@@ -10,6 +10,7 @@ import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { followFactoryEvents } from '../followFactoryEvents';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { WorkItemFrameCounter } from '../asks/workItemChanges';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
@@ -110,7 +111,7 @@ function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, streamOpens: 0,
-      retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter() };
   });
 }
 
@@ -152,7 +153,7 @@ beforeEach(() => {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}) };
+      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter() };
   });
 });
 
@@ -436,10 +437,10 @@ describe("the coordinator's change card", () => {
   /* The asks' stream with this snapshot, whose answer the test reads. */
   function withChangeCard(sessions: InboxAgent[]) {
     const answer = vi.fn().mockResolvedValue(undefined);
+    const inbox = snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] });
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}),
-      snapshot: snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] }),
+      followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
     }));
     return answer;
   }
@@ -593,7 +594,7 @@ describe('with a running coordinator', () => {
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}),
+      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
     }));
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();

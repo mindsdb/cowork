@@ -40,7 +40,7 @@ import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
 import { useNow } from './useNow';
 import type { WorkItemPageProps } from './WorkItemPage';
-import { DueEditor, PriorityEditor, PropertyEditorForms, usePropertyEditor } from './WorkItemProperties';
+import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
 import './work-item-page.css';
 import './todo-page.css';
@@ -101,7 +101,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       meta={!draft && <span className="factory-wi-title__state" data-standing={entry.standing}>
         <StateDot state={standingDot(entry.standing)} />{stateLabel(t, entry, now, locale)}
       </span>} />
-    <TodoProperties item={item} meta={meta} navigationActive={navigationActive} actions={draft && <TodoActions id={item.id} />} />
+    <TodoProperties item={item} meta={meta} navigationActive={navigationActive} actions={draft && <TodoActions id={item.id} live={load.live} />} />
     {load.stale && <div className="factory-todo__stale"><StaleBar>{staleLine(t, load, locale, TODO_STALE)}</StaleBar></div>}
     <div className="factory-todo__body select-text">
       <section className="factory-todo__note" aria-labelledby={noteId}>
@@ -121,7 +121,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   </article>;
 }
 
-/* A pill's chevron, which says it opens a menu or a form. */
+/* A pill's chevron, which says it opens a menu or the Due calendar. */
 const PILL_CHEVRON = <Icon of={ChevronDown} size={12} className="factory-todo__chevron" />;
 
 /* The Priority and Due pills, which edit the to-do with the work item
@@ -143,7 +143,7 @@ function TodoProperties({ item, meta, navigationActive, actions }: {
       <span className="factory-todo__meta">{meta}</span>
       {actions}
     </div>
-    <PropertyEditorForms editor={editor} />
+    <PropertyEditorFailure editor={editor} />
   </div>;
 }
 
@@ -154,16 +154,19 @@ function KeyTip({ label, keyName }: { label: string; keyName: string }) {
 
 /* Mark done, Start work and More, which holds Drop and no Close, since Mark
    done ends a to-do. Each runs the action WorkItemLifecycleHost registers,
-   the one E, S and the list's E run. */
-function TodoActions({ id }: { id: string }) {
+   the one E, S and the list's E run. That host's Mark done and Drop wait for
+   the live stream, so while it is down both draw disabled, as the work item
+   page's Close and Drop do, and their tips say what they wait for. */
+function TodoActions({ id, live }: { id: string; live: boolean }) {
   const { t } = useTranslation('factoryInbox');
   const actions = useWorkItemActions();
   const markDone = t('todoPage.markDone');
   const startWork = t('todoPage.startWork');
   const more = t('todoPage.more');
   return <div className="factory-todo__actions">
-    <Tooltip content={<KeyTip label={markDone} keyName="E" />}>
-      <Button size="sm" disabled={!actions.markDone} aria-keyshortcuts="E" onClick={() => actions.markDone?.(id)}>{markDone}</Button>
+    <Tooltip content={live ? <KeyTip label={markDone} keyName="E" /> : t('todoPage.markDoneWaits')}>
+      <Button size="sm" disabled={!actions.markDone || !live} focusableWhenDisabled aria-keyshortcuts="E"
+        onClick={() => actions.markDone?.(id)}>{markDone}</Button>
     </Tooltip>
     <Tooltip content={<KeyTip label={startWork} keyName="S" />}>
       <Button size="sm" variant="primary" disabled={!actions.start} aria-keyshortcuts="S" onClick={() => actions.start?.(id)}>{startWork}</Button>
@@ -171,7 +174,8 @@ function TodoActions({ id }: { id: string }) {
     <Menu ariaLabel={more} align="end"
       trigger={<button type="button" className="factory-todo__pill factory-todo__more" disabled={!actions.drop} aria-label={more}>
         <MoreHorizontal size={16} aria-hidden /></button>}
-      items={[{ id: 'drop', label: t('keys.drop'), danger: true, onClick: () => actions.drop?.([id]) }]} />
+      items={[{ id: 'drop', label: t('keys.drop'), danger: true, disabled: !live, title: live ? undefined : t('lifecycle.dropWaits'),
+        onClick: () => actions.drop?.([id]) }]} />
   </div>;
 }
 

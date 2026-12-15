@@ -21,6 +21,7 @@ import Menu from '../../components/ui/Menu';
 import { Icon } from '../../components/ui/Icon';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
 import { patchWorkItem, retryable, WorkItemPatchError, type WorkItem } from '../workItems';
+import { isOpenWorkItem } from './inboxModel';
 
 export interface WorkItemKindProps {
   item: WorkItem;
@@ -70,8 +71,7 @@ export function WorkItemKind({ item, project }: WorkItemKindProps) {
   const kind = item.work_kind;
   const started = item.state !== 'draft';
   const label = kind ? t('workKinds.' + kind) : null;
-  const open = item.state === 'draft' || item.state === 'in_progress';
-  const changeable = open && (!kind || item.work_kind_fixed === false);
+  const changeable = isOpenWorkItem(item) && (!kind || item.work_kind_fixed === false);
   useLayoutEffect(() => {
     if (changeable || !changeHadFocus.current) return;
     changeHadFocus.current = false;

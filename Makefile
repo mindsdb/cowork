@@ -157,6 +157,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
+	  tests/factory/test_next_agent_http.py tests/factory/test_next_agent_both_ways.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
 	  tests/factory/test_pr_attribution.py tests/factory/test_pr_records.py tests/factory/test_ask_http.py \
 	  tests/factory/test_kind_of_work.py tests/factory/test_factory_lineage.py \
@@ -189,6 +190,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py tests/factory/test_todo_capture.py tests/factory/test_todo_comments.py \
 	  tests/factory/test_lifecycle_replay.py tests/factory/test_work_item_close_worktree.py tests/factory/test_work_item_lifecycle.py tests/factory/test_work_item_cleanup.py tests/factory/test_work_item_cost.py \
 	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
+	  tests/factory/test_work_item_events_http.py tests/factory/test_work_item_history_indexes.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_anton_bridge.py tests/factory/test_anton_tools_both_ways.py tests/test_anton_factory_turns.py \
 	  tests/factory/test_anton_wrap_up.py tests/factory/test_anton_wrap_up_races.py tests/factory/test_latest_page_ranking.py \

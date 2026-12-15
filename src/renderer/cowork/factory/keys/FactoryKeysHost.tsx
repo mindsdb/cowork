@@ -1,28 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
-import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
+import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
+import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
 import { captureSelection } from '../capture/captureSelection';
 import { openCapture } from '../capture/captureStore';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, FACTORY_NAV, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
+import { acceptsFactoryShortcut, FACTORY_NAV } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
-
-function focusAsk(scope: HTMLElement, ask: FactoryAsk, epoch: number, requireEpoch = false): boolean {
-  const key = askProjectionKey(ask);
-  /* The Inbox and the card store can observe a restore at different times.
-     Opening sequences and ask IDs can both be reused in the new epoch. */
-  const card = Array.from(scope.querySelectorAll<HTMLElement>('[data-factory-ask]')).find(element =>
-    element.dataset.factoryAsk === ask.ask_id && element.dataset.factoryOpening === key &&
-    element.dataset.factoryProject === ask.project_id &&
-    ((!requireEpoch && element.dataset.factoryEpoch === undefined) || element.dataset.factoryEpoch === String(epoch)) &&
-    element.dataset.factoryAskState === 'open' && isVisibleKeyTarget(element));
-  if (!card) return false;
-  card.focus();
-  return document.activeElement === card;
-}
 
 type PageShortcut = (item: WorkItem, actions: WorkItemActions) => (() => void) | undefined;
 const pageShortcuts = new Map<string, PageShortcut>([
@@ -67,32 +54,11 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       return;
     }
     request.visit = visit;
-    const observer = new MutationObserver(tryFocus);
-    function cleanUp() {
-      observer.disconnect();
-      document.removeEventListener('keydown', cancel, true);
-      document.removeEventListener('pointerdown', cancel, true);
-      document.removeEventListener('focusin', cancel, true);
-    }
-    function cancel() {
+    /* A card may appear after its work item first renders, and the user may
+       leave for a different control before the card stream answers. */
+    return focusAskOnceMounted(() => pending.current === request && focusAsk(view, ask, epoch, true), () => {
       if (pending.current === request) pending.current = null;
-      cleanUp();
-    }
-    function tryFocus() {
-      if (pending.current !== request || !view) return;
-      if (dialogOwnsFactoryKeys(document.activeElement) || isFactoryField(document.activeElement)) { cancel(); return; }
-      if (focusAsk(view, ask, epoch, true)) cancel();
-    }
-    tryFocus();
-    if (!pending.current) return;
-    /* A card may appear after its work item first renders. */
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-factory-ask', 'data-factory-opening', 'data-factory-epoch', 'data-factory-ask-state'] });
-    // The user may leave for a different control before the card stream answers.
-    document.addEventListener('keydown', cancel, true);
-    document.addEventListener('pointerdown', cancel, true);
-    document.addEventListener('focusin', cancel, true);
-    return cleanUp;
+    });
   }, [inbox, pageVisible, visit]);
 
   useEffect(() => {

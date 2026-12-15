@@ -34,7 +34,9 @@
     "stopHelp": "It writes a note on where it is, then stops.",
     "keepHelp": "The work item stays under In progress until the agent ends.",
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
-    "dropHelp": "The work item is dropped. You can undo the drop."
+    "dropHelp": "The work item is dropped. You can undo the drop.",
+    "closeWaits": "Close waits until Cowork reconnects.",
+    "dropWaits": "Drop waits until Cowork reconnects."
   },
   "keys": {
     "title": "Keys",
@@ -174,7 +176,9 @@
     "stale": "Reconnecting… showing the Inbox as last loaded",
     "staleAsOf": "Reconnecting… showing the Inbox as of {time}",
     "listStale": "Reconnecting… showing the list as last loaded. Answers wait until Cowork reconnects.",
-    "listStaleAsOf": "Reconnecting… showing the list as of {time}. Answers wait until Cowork reconnects."
+    "listStaleAsOf": "Reconnecting… showing the list as of {time}. Answers wait until Cowork reconnects.",
+    "pageStale": "Reconnecting… Answers wait until Cowork reconnects.",
+    "pageStaleAsOf": "Reconnecting… as of {time}. Answers wait until Cowork reconnects."
   },
   "envNotice": {
     "title": "Cowork ignored a line in .env",
@@ -452,6 +456,8 @@
     "today": "today",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
+    "loadError": "Couldn’t load this work item.",
+    "activityFailed": "Couldn’t load this work item’s activity.",
     "detailsSummary": "ID, sources, repositories, parts",
     "standing": {
       "todo": "To-do"
@@ -499,6 +505,7 @@
         "asks": "Asks",
         "agents": "Agents",
         "findings": "Findings",
+        "comments": "Comments",
         "description": "Description"
       },
       "today": "Today",
@@ -507,8 +514,16 @@
       "anAgent": "An agent",
       "started": "{agent} started",
       "finished": "{agent} finished",
+      "stopped": "{agent} stopped",
+      "youStopped": "You stopped {agent}",
+      "youStoppedAnAgent": "You stopped an agent",
+      "endedWithoutHandoff": "{agent} ended without a hand-off",
       "wrote": "{agent} wrote {title}",
       "description": "{agent} added a note to the description",
+      "commented": "You commented on {title}",
+      "commentedOnDescription": "You commented on the description",
+      "commentedOnPage": "You commented on a page",
+      "youCommented": "You commented",
       "created": "You created the work item",
       "createdBy": "{agent} created the work item",
       "ask": {
@@ -522,10 +537,60 @@
         "sessionClose": "{agent} asks to end",
         "other": "{agent} asks you"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time}:"
+    },
+    "controls": {
+      "notOpen": "This work item isn’t in progress.",
+      "gone": "This work item is gone."
+    },
+    "start": {
+      "label": "Next agent",
+      "lineSignedOffPr": "{agent} opened PR #{number}, and you signed it off. Start {next} when you’re ready.",
+      "lineSignedOff": "{agent} is signed off. Start {next} when you’re ready.",
+      "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
+      "line": "Start {next} when you’re ready.",
+      "lineAgain": "Start {agent} again when you’re ready.",
+      "lineAgainStartWork": "Start again when you’re ready.",
+      "button": "Start {agent}",
+      "failed": "Couldn’t start {agent}.",
+      "notNext": "{agent} isn’t this work item’s next agent.",
+      "redoUnavailable": "{agent} can’t run again: its last session’s records were deleted.",
+      "goPending": "{agent} is already starting.",
+      "running": "{agent} is still running.",
+      "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
+      "draftPrDue": "{agent} is opening its draft PR first.",
+      "refused": "Cowork didn’t start {agent}."
+    },
+    "signOff": {
+      "open": "Open {agent}’s sign-off",
+      "failed": "Couldn’t open {agent}’s sign-off.",
+      "signedOff": "{agent} is already signed off.",
+      "notCurrent": "{agent} isn’t this work item’s current agent.",
+      "noStep": "{agent} has no sign-off step.",
+      "nextStarting": "The agent after {agent} is already starting."
+    },
+    "draft": {
+      "title": "No agent yet.",
+      "description": "Start shows {agent}’s picks first.",
+      "starting": "{agent} is starting.",
+      "none": "Cowork can’t find this work item’s first start.",
+      "failed": "Couldn’t open {agent}’s picks."
+    },
+    "more": {
+      "label": "More for this work item",
+      "tooltip": "More",
+      "combine": "Combine into another work item…"
+    },
+    "account": {
+      "line": "{repo} has no GitHub connection.",
+      "pick": "Pick one in Project settings"
     }
   },
   "todoPage": {
     "markDone": "Mark done",
+    "markDoneWaits": "Mark done waits until Cowork reconnects.",
     "meta": "To-do · {project} · added {day}",
     "startWork": "Start work",
     "more": "More actions",
@@ -578,6 +643,10 @@
     "clear": "Clear filters",
     "noMatch": "No work items match these filters.",
     "hidden": "{count, plural, one {# work item hidden by filters} other {# work items hidden by filters}}"
+  },
+  "calendar": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month"
   },
   "changes": {
     "label": "Changes the coordinator proposes",

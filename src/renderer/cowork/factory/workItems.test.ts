@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
-import type { TodoCapture } from '../../../shared/factory-contract';
+import { WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type TodoCapture } from '../../../shared/factory-contract';
+import { MalformedBody } from './health/parseHelpers';
 import {
   addWorkItemComment, captureTodo, deleteTodo, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
-  WorkItemRequestError, workItemComments, type WorkItem, type WorkItemPatch,
+  WorkItemRequestError, workItemComments, workItemPath, type WorkItem, type WorkItemPatch,
 } from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
@@ -128,6 +129,29 @@ describe('the to-do requests', () => {
       [`${base}/${todo.id}/comments`, { method: 'GET', signal: undefined }],
       [`${base}/${todo.id}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"body":"Check the CI secret too"}' }],
     ]);
+  });
+
+  /* A comment the sidecar's WorkItemComment model would never send reaches
+     neither the to-do page nor Activity: a string `comments` would draw one
+     entry per character. */
+  it.each([
+    ['a body with no comments list', {}],
+    ['a string for the list', { comments: 'abc' }],
+    ['a comment with no ID', { comments: [{ work_item_id: 'w', body: 'b', created_at: '2026-12-14T10:00:00Z' }] }],
+    ['an empty body', { comments: [{ id: 'c1', work_item_id: 'w', body: '', created_at: '2026-12-14T10:00:00Z' }] }],
+    ['a time that does not parse', { comments: [{ id: 'c1', work_item_id: 'w', body: 'b', created_at: 'yesterday' }] }],
+  ])('refuses %s as malformed, and offers Retry for it', async (_name, body) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body));
+    const read = workItemComments(todo.id);
+    await expect(read).rejects.toBeInstanceOf(MalformedBody);
+    expect(retryable(await read.catch((cause: unknown) => cause))).toBe(true);
+  });
+});
+
+describe('workItemPath', () => {
+  it("fills a work item route under BASE with the item's ID as one encoded path segment", () => {
+    expect(workItemPath(WORK_ITEM_EVENTS_PATH, 'a/b c')).toBe('/factory/work-items/a%2Fb%20c/events');
+    expect(workItemPath(WORK_ITEM_NEXT_AGENT_PATH, item.id)).toBe(`/factory/work-items/${item.id}/next-agent`);
   });
 });
 
