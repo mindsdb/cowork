@@ -535,8 +535,10 @@ export const connectionKey = (connection) => `${connection.engine}-${connection.
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
+const NO_CONNECTORS = [];
+
 export default function CustomizeView({
-  connectors: initialConnectors = [],
+  connectors: initialConnectors = NO_CONNECTORS,
   onConnectNew,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
