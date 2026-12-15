@@ -98,7 +98,7 @@ export function useAgentStarts(live: boolean, onOpenAsk: ((workItemId: string, a
   }
 
   const confirm = ending && <EndAgentConfirm key={ending.ends.session_id} sessionId={ending.ends.session_id}
-    name={agentTitle(t, ending.ends)} handle={ending.ends.name} confirmLabel={t('add.endAndRunAgain')}
+    name={agentTitle(t, ending.ends)} handle={ending.ends.name} runAgain
     onClose={() => setEnding(null)} onEnded={() => { void start(ending.workItemId, ending.chosen); }} />;
   return { busy, notice, dismiss: () => setNotice(null), choose, confirm };
 }

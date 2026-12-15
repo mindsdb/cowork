@@ -1897,6 +1897,10 @@ describe('the "+" on a work item\'s bar', () => {
     menu = await openMenu('Fix the flaky login test');
     await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
     dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    /* The body says what comes after the end, not End agent's "start a new
+       Build from its page". */
+    expect(dialog.getByText(/the work item's page opens at the new Build's Start/)).toBeInTheDocument();
+    expect(dialog.queryByText(/You can start a new Build from its page/)).toBeNull();
     await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
     await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
     await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'start-ask'));
