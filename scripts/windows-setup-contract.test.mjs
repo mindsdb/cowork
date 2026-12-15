@@ -73,8 +73,12 @@ test('the release-server-install Windows jobs remove and check the same named ro
   const trim = job.slice(job.indexOf('- name: Remove the roots a fresh Windows downloads only on demand'), job.indexOf('- name: Verify real downloads on that store'));
   assert.match(trim, /import \{ ON_DEMAND_ROOTS \} from '\.\/scripts\/windows-setup-contract\.mjs'/);
   assert.match(trim, /"COWORK_ON_DEMAND_ROOTS=\$roots" >> \$env:GITHUB_ENV/);
-  assert.doesNotMatch(job, /[0-9A-F]{40}/i);
-  assert.doesNotMatch(readFileSync(resolve('scripts/test_install_release_server.py'), 'utf8'), /\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/i);
+  // An action pinned to a commit SHA is not a root list.
+  assert.doesNotMatch(job.replace(/^\s*(?:- )?uses: .*$/gm, ''), /[0-9A-F]{40}/i);
+  // ReleaseTests may hold commit ids and wheel digests; the trust and store tests come after it.
+  const python = readFileSync(resolve('scripts/test_install_release_server.py'), 'utf8');
+  assert.notEqual(python.indexOf('\nclass TrustTests('), -1);
+  assert.doesNotMatch(python.slice(python.indexOf('\nclass TrustTests(')), /\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/i);
 });
 
 test('the harness checks the emptied AuthRoot before it turns root downloads back on', () => {

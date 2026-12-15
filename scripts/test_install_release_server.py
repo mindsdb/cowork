@@ -568,7 +568,7 @@ def verifying_root(url):
 # The workflow removes ON_DEMAND_ROOTS (scripts/windows-setup-contract.mjs), the
 # roots a fresh Windows downloads only on demand, and passes their SHA-1
 # thumbprints in COWORK_ON_DEMAND_ROOTS.
-@unittest.skipUnless(os.name == "nt" and os.environ.get("COWORK_PUBLIC_ROOTS") and os.environ.get("COWORK_ON_DEMAND_ROOTS"), "needs a Windows store without PyPI's and GitHub's roots, and the runtime's roots file")
+@unittest.skipUnless(os.name == "nt" and os.environ.get("COWORK_PUBLIC_ROOTS"), "needs a Windows store without PyPI's and GitHub's roots, and the runtime's roots file")
 class WindowsStoreTests(unittest.TestCase):
     """Real downloads on a Windows store trimmed to what a fresh machine holds."""
 
