@@ -12,6 +12,7 @@ import {
   LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
+import { shownStep } from '../agentSteps';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
 import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
@@ -116,7 +117,7 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: re
       return {
         agent,
         dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
-        step: agentStep(entry.item, entry.agents, agent),
+        step: shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent)),
         state: agentRowState(agent, count, events),
         asks: count,
         time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],

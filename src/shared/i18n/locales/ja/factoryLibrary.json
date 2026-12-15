@@ -129,6 +129,7 @@
     "you": "あなた",
     "editor": "お使いのエディター",
     "agent": "エージェント",
+    "auto": "Auto",
     "outside": "Coworkの外部で変更",
     "outsideSuspected": "Cowork の外部で変更（{writer} が変更した可能性があります）",
     "restored": "バージョン{version}を復元",

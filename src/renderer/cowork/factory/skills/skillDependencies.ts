@@ -10,7 +10,7 @@ import { underBase } from '../contractRoute';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { servesFactoryApiMarker } from '../factoryVersion';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { useFactoryVersion } from '../useFactoryVersion';
+import { readFactoryVersion, useFactoryVersion } from '../useFactoryVersion';
 
 function list<T>(value: unknown, parse: (item: unknown) => T): T[] {
   if (!Array.isArray(value)) throw new MalformedBody();
@@ -108,6 +108,19 @@ export function useSkillPreview(enabled: boolean, projectId: string | null, kind
   const route = previewRoute(projectId, kind, agent, harness);
   const read = useCallback((signal: AbortSignal) => readRoute(route, parseSkillPreview, signal), [route]);
   return useSkillRead(enabled ? route : null, read, true, revision);
+}
+
+/* Whether the sidecar serves skill dependencies, for a Start that no card
+   sends, such as Auto's (useSkillDependenciesSupported). */
+export async function skillDependenciesServed(): Promise<boolean> {
+  return servesFactoryApiMarker(await readFactoryVersion(), SKILL_DEPENDENCIES_MARKER);
+}
+
+/* One read of the skill preview a Start's card reads (useSkillPreview), for
+   a Start that no card sends. It throws where the card's read fails. */
+export function readSkillPreview(projectId: string | null, kind: WorkKind | null, agent: FlowAgent, harness: StartHarness | 'anton',
+  signal: AbortSignal = new AbortController().signal): Promise<FactorySkillPreview> {
+  return readRoute(previewRoute(projectId, kind, agent, harness), parseSkillPreview, signal);
 }
 
 export function useKindSkillTree(projectId: string | null, kind: WorkKind, revision: number) {

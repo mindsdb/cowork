@@ -437,3 +437,25 @@ describe('explicit resume from a note', () => {
   });
 
 });
+
+describe("a held plan's go typed after the start again", () => {
+  it('waits for the launch the restart started, then types the line once under the turn lock', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0, hook_ready: false });
+    const typing = h.typeWhenReady('worker', 13, 'Your plan has the go. Go on to Code.', 5_000);
+    await vi.waitFor(() => expect(h.events.filter(event => event === 'GET worker/signal').length).toBeGreaterThan(0));
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: true });
+    await expect(typing).resolves.toBe(true);
+    expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter worker: Your plan has the go. Go on to Code.']);
+  });
+
+  it('types nothing into another launch, nor after the wait', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 14 });
+    await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, hook_ready: false });
+    await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+});

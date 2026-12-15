@@ -41,7 +41,8 @@ export function NewerVersionBar({
   const labels = useVersionLabels({ agent, writerSessionId });
   function savedLine(): string {
     switch (newer.actor.kind) {
-      case 'session': return t('edit.newer.session', { writer: labels.who(newer), version: newer.version });
+      case 'session':
+      case 'auto': return t('edit.newer.session', { writer: labels.who(newer), version: newer.version });
       case 'external': {
         const writer = suspectedWriter(newer);
         return writer === null

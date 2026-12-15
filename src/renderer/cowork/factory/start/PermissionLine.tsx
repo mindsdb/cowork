@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
-import type { AskAgentFolder, AskPermission } from '../asks/types';
+import type { AntonApprovalGap, AskAgentFolder, AskPermission } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
 import '../launch/launch-checks.css';
 import './permission-line.css';
@@ -308,6 +308,26 @@ export function CheckRow({ level, icon, children, action }: { level?: 'warning';
     <span className="factory-permission__text">{children}</span>
     {action}
   </li>;
+}
+
+/* The words for each gap in Anton's write approval (antonApprovalGap). */
+const ANTON_APPROVAL_LINES = {
+  off: 'permission.antonApprovalOff',
+  unchecked: 'permission.antonApprovalUnchecked',
+  unread: 'permission.antonApprovalUnread',
+} as const satisfies Record<AntonApprovalGap, string>;
+
+/* Why Auto won't start an Anton agent that writes code: one warning row of
+   the "Before <agent> starts" list, as the Codex · MindsHub line warns that
+   the Inbox gets no asks from its agent. Anton's write approval is the
+   server's own setting, so the row offers no pick and no copy. */
+export function AntonWriteApprovalLine({ gap }: { gap: AntonApprovalGap }) {
+  const { t } = useTranslation('factory');
+  return <ul className="factory-launch-checks" data-factory-permission="">
+    <CheckRow level="warning" icon="warning">
+      {withCode(t, ANTON_APPROVAL_LINES[gap], {}, { approval: 'ANTON_WRITE_APPROVAL', unchecked: 'ANTON_WRITE_APPROVAL_UNCHECKED', all: 'all' })}
+    </CheckRow>
+  </ul>;
 }
 
 /* A row that names a settings file keeping Start off draws as a warning; any
