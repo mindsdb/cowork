@@ -31,6 +31,7 @@ import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlin
 import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
+import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
 import { publishedFrameCredential } from '../../../lib/viewSession';
@@ -257,7 +258,10 @@ export async function loadHtmlPreview({
       signal,
       chatWorkspaces: false,
     }).catch(() => injectDraftBaseHref(doc.content, fetchUrl));
-    return result({ doc: limitArtifactFrames(html) });
+    // srcdoc inherits the shell's CSP, which blocks online images: they come
+    // through the server's image proxy, with a bounded wait (onlineImageProxy).
+    const withImages = await withOnlineImages(html, { signal });
+    return result({ doc: limitArtifactFrames(withImages) });
   }
 
   let mounted;
