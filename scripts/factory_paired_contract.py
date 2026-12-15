@@ -9,8 +9,8 @@ prepare  clones both repositories into the workspace, merges the PR head into
          its repository's integration branch, and merges the other repository's
          branch of the same name into that repository's integration branch, or
          takes that integration branch alone when no such branch exists. When
-         the other branch doesn't merge cleanly, it tests that branch as pushed
-         and warns.
+         the other branch doesn't merge cleanly, it tests both branches as
+         pushed and warns.
 test     runs every Cowork test file that reads FACTORY_SIDECAR_CHECKOUT. When a
          case fails, it runs the case's file again on the two integration
          tips alone, in the same folders, and says when the tips disagree too:
@@ -86,7 +86,8 @@ class Side:
     head: str | None = None
     tested: str = ""
     # "base": no branch, the integration tip alone. "merged": the head merged
-    # into the tip. "as-pushed": the head alone, since it conflicts with the tip.
+    # into the tip. "as-pushed": the head alone, since it or the other side's
+    # branch conflicts with its tip.
     kind: str = "base"
     conflicts: list[str] = field(default_factory=list)
 
@@ -96,7 +97,10 @@ class Side:
         if self.kind == "merged":
             return (f"{self.repo} {self.head_ref} at {self.head} merged into {self.base_ref} at {self.base},"
                     f" tested as {self.tested}")
-        return f"{self.repo} {self.head_ref} as pushed at {self.head}, which conflicts with {self.base_ref} at {self.base}"
+        if self.conflicts:
+            return (f"{self.repo} {self.head_ref} as pushed at {self.head}, which conflicts with {self.base_ref}"
+                    f" at {self.base}")
+        return f"{self.repo} {self.head_ref} as pushed at {self.head}, beside the other side's branch as pushed"
 
 
 @dataclass
@@ -283,6 +287,13 @@ def prepare(arguments: argparse.Namespace) -> State:
         head = None if heads[side] in (None, "none") else heads[side]
         sides[side] = prepare_side(workspace, side, urls[side], bases[side], arguments.base_name, head, head_refs[side],
                                    side == pr_side)
+    if any(side.kind == "as-pushed" for side in sides.values()):
+        # The other side's branch sits on an older tip. The PR merged with the
+        # current tip would meet other pairs' changes that branch never saw,
+        # so both branches are tested as pushed.
+        mine = sides[pr_side]
+        mine.kind, mine.tested = "as-pushed", mine.head
+        check_out(workspace / pr_side, mine.head)
     state = State(pr_side, sides)
     state.save(workspace)
     report_sides(state, warn=True)
@@ -296,10 +307,10 @@ def flag(repo: str) -> str:
 def report_sides(state: State, warn: bool) -> None:
     for side in state.sides.values():
         print(f"Testing {side.describe()}")
-        if warn and side.kind == "as-pushed":
+        if warn and side.conflicts:
             annotate("warning", f"{side.repo} {side.head_ref} needs {side.base_ref} merged in", (
                 f"{side.repo} {side.head_ref} at {side.head} doesn't merge cleanly with {side.base_ref} at"
-                f" {side.base}. Conflicting files: {', '.join(side.conflicts)}. This job tests that branch as"
+                f" {side.base}. Conflicting files: {', '.join(side.conflicts)}. This job tests both branches as"
                 f" pushed, so a difference that another pair made on {side.base_ref} can fail it. Merge"
                 f" {side.base_ref} into {side.head_ref} and push, then rerun this job."
             ))

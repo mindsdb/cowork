@@ -237,6 +237,26 @@ class PairedContractTest(unittest.TestCase):
         server = self.state()["sides"]["cowork-server"]
         self.assertEqual((server["kind"], server["tested"]), ("as-pushed", branch_head))
 
+    def test_a_pr_beside_a_conflicting_branch_is_tested_as_pushed_too(self):
+        # Another pair landed marker q on both tips after this pair branched.
+        server_branch = self.server.commit({"notes.txt": "branch\n"})
+        self.server.branch("feat/behind", server_branch)
+        self.server.git("reset", "-q", "--hard", self.server_root)
+        self.server.commit({"notes.txt": "tip\n", "markers/q.md": "q\n"})
+        cowork_branch = self.cowork.commit({"notes.txt": "cowork branch\n"})
+        self.cowork.branch("feat/behind", cowork_branch)
+        self.cowork.git("reset", "-q", "--hard", self.cowork_root)
+        self.cowork.commit({"markers/q.md": "q\n"})
+        result = self.run_script("--pr-side", "cowork", "--cowork-head", "feat/behind", "--pair-branch", "feat/behind")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("WARNING: "), 1, result.stdout)
+        self.assertIn("This job tests both branches as pushed", result.stdout)
+        self.assertIn(f"cowork feat/behind as pushed at {cowork_branch}, beside the other side's branch as pushed",
+                      result.stdout)
+        sides = self.state()["sides"]
+        self.assertEqual((sides["cowork"]["kind"], sides["cowork"]["tested"]), ("as-pushed", cowork_branch))
+        self.assertEqual(sides["cowork-server"]["tested"], server_branch)
+
     def test_a_pr_that_conflicts_with_its_own_tip_cannot_run(self):
         self.cowork.branch("feat/conflict", self.cowork.commit({"notes.txt": "branch\n"}))
         self.cowork.git("reset", "-q", "--hard", self.cowork_root)
