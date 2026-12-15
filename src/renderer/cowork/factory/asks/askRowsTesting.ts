@@ -10,11 +10,15 @@ export function askRow(name: string | RegExp): HTMLElement {
   return screen.getByRole('group', { name });
 }
 
+/* A row's Details button, whose name carries the row's kind and line after
+   "Details" (AskRow). */
+const DETAILS = /^Details /;
+
 /** Opens the row's Details, or the only row's with no name, and returns
  * queries inside the popup. */
 export async function openDetails(name?: string | RegExp) {
-  fireEvent.click(name === undefined ? await screen.findByRole('button', { name: 'Details' })
-    : within(await screen.findByRole('group', { name })).getByRole('button', { name: 'Details' }));
+  fireEvent.click(name === undefined ? await screen.findByRole('button', { name: DETAILS })
+    : within(await screen.findByRole('group', { name })).getByRole('button', { name: DETAILS }));
   return within(await screen.findByRole('dialog'));
 }
 

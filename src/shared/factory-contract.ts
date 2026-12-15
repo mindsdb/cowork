@@ -224,6 +224,7 @@ export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
+  'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
   'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
@@ -310,9 +311,11 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
    out when false. `restart` is true when the answer approved a Claude Code
    agent's own plan with an effort or Ultracode its process doesn't run at:
-   the sidecar holds the agent in plan mode, and once the ask closes desktop
-   main ends the agent's process and resumes it (plan-restart.ts). The
-   sidecar leaves it out when false. */
+   the sidecar holds the agent in plan mode and keeps the approval's note
+   for the agent's start again, so the window types no note into the process
+   that is about to end. The agent's row then says `plan_go_held`
+   (InboxAgent in src/renderer/cowork/factory/inbox/inboxModel.ts), which
+   is what starts it again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   readonly state: 'open' | 'answered';
@@ -1011,19 +1014,17 @@ interface RelaunchAnswerFields {
   readonly sideload_locked: boolean;
 }
 
-/* Mirrored as PLAN_GO_LINE in cowork-server's cowork/factory/contract.py:
-   the first prompt of a Claude Code writer that starts again after a held
-   approval of its plan. */
-export const PLAN_GO_LINE = 'Your plan has the go. Go on to Code.';
-
 /* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
    mode the process starts in, in place of plan mode: the one Approve plan
    sets, or `default` for Auto's approval. `line` is the first prompt desktop
-   main types once the process is ready. */
+   main types once the process is ready, and `note` is the note the user
+   wrote on the approval, which main types after the line and a blank line
+   in the same prompt; null when the approval carried none. */
 export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
 export interface HeldPlanGo {
   readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
   readonly line: string;
+  readonly note: string | null;
 }
 
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's
@@ -1125,6 +1126,27 @@ export const SESSION_CLOSE_CHECK_PATH = '/api/v1/factory/sessions/{session_id}/c
    POST the user's Cancel on an agent's own request to end: the agent keeps
    running. */
 export const SESSION_CLOSE_KEEP_PATH = '/api/v1/factory/sessions/{session_id}/close-request/keep';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET a file in one of an agent's working folders, named by its absolute
+   path in the `path` query: its bytes, typed and pinned as files-raw serves
+   a Project file. It takes the window proof, and answers when the path,
+   with no `..` part, lies below a folder the signed-in account's session
+   was given that Cowork hasn't removed, both as spelled (against the folder
+   as recorded or with its links resolved, checked before anything on disk
+   is asked about the path) and with its own links resolved: the session's
+   own folders and each branch folder it leased, after the agent ends or
+   another agent takes the branch folder too. Any other path gets 404 with
+   WORKTREE_FILE_NOT_FOUND. The Anton agent tab reads an image the agent
+   saved in its checkout through it. */
+export const SESSION_WORKTREE_FILE_PATH = '/api/v1/factory/sessions/{session_id}/worktree-file';
+export const WORKTREE_FILE_NOT_FOUND = 'worktree_file_not_found';
+
+/* SESSION_WORKTREE_FILE_PATH for one session's file, the id encoded as one
+   path segment and the path as the query's one value. */
+export function sessionWorktreeFilePath(sessionId: string, path: string): string {
+  return SESSION_WORKTREE_FILE_PATH.replace('{session_id}', () => encodeURIComponent(sessionId)) + '?' + new URLSearchParams({ path });
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    GET one session's stored chat events, a page at a time, as a
@@ -1664,6 +1686,9 @@ export const FACTORY_TRAY_PATH = '/api/v1/factory/library/tray';
 export const FACTORY_TRAY_NOTES_PATH = FACTORY_TRAY_PATH + '/notes';
 export const FACTORY_TRAY_NOTE_PATH = FACTORY_TRAY_NOTES_PATH + '/{note_id}';
 export const FACTORY_TRAY_SEND_PATH = FACTORY_TRAY_PATH + '/send';
+export const FACTORY_TRAY_ANTON_RESPONSE_PATH = '/api/v1/responses/factory-tray';
+export const FACTORY_TRAY_ATTEMPT_HEADER = 'X-Cowork-Tray-Attempt';
+export const FACTORY_TRAY_PREVIEW_PATH = FACTORY_TRAY_PATH + '/preview';
 export const FACTORY_TRAY_SENDS_PATH = FACTORY_TRAY_PATH + '/sends';
 export const FACTORY_TRAY_DELIVERY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/delivery';
 export const FACTORY_TRAY_RESOLVE_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/resolve';
@@ -1711,6 +1736,10 @@ export function trayReleasePath(sendId: string): string {
 export function traySendNotesPath(sendId: string): string {
   return FACTORY_TRAY_SEND_NOTES_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
+export const FACTORY_TRAY_COORDINATOR_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/coordinator';
+export function trayCoordinatorPath(sendId: string): string {
+  return FACTORY_TRAY_COORDINATOR_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
 export function trayRetryPath(sendId: string): string {
   return FACTORY_TRAY_RETRY_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
@@ -1718,6 +1747,12 @@ export function trayRetryPath(sendId: string): string {
 /* The longest message desktop main types into a Claude Code tab; a longer set
    types only the send id, and the writer reads the notes with tray_read. */
 export const TRAY_TYPED_MAX_CHARS = 16_000;
+export const TRAY_CODEX_ENGINE_MAX_CHARS = 200_000;
+export const TRAY_CODEX_TAB_MAX_CHARS = 1_048_576;
+
+export type TrayRecipientKind = 'writer' | 'coordinator';
+export type TrayIntent = 'discuss' | 'start_line';
+export type TrayWriterContext = 'same' | 'restarted' | 'ended' | 'unknown';
 /* The most code points in one note's text. */
 export const TRAY_NOTE_MAX_CHARS = 4_000;
 /* The most notes one send carries. */
@@ -1800,9 +1835,9 @@ export const TRAY_OPEN_STATES = [
 export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as const satisfies readonly TraySendState[];
 
 /* Why a send typed nothing, or waits in desktop main's send queue.
-   `stale_passage`, `no_writer` and `harness_not_supported` are the send's 422
-   refusals; a reason in TRAY_HOLD_REASONS holds a `queued` send; the others
-   return the notes to the tray. `input_not_clear` means the writer's input, by desktop
+   The sidecar refuses an unavailable recipient, stale passages, a full engine queue
+   or an oversized Codex message with 422. A reason in TRAY_HOLD_REASONS holds
+   a hosted send in the queue. `input_not_clear` means the writer's input, by desktop
    main's key counter or its screen check, holds what Cowork must not type
    after, so Send anyway is not offered. The window turns each into its own
    words.
@@ -1851,7 +1886,8 @@ export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as c
    (TRAY_ATTENTION_REASONS). */
 export const TRAY_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'tab_gone',
-  'stale_passage', 'no_writer', 'harness_not_supported', 'input_not_clear', 'not_delivered', 'taken_back',
+  'stale_passage', 'no_writer', 'harness_not_supported', 'queue_full', 'engine_unavailable', 'message_too_long', 'no_coordinator',
+  'input_not_clear', 'not_delivered', 'taken_back',
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
@@ -1989,8 +2025,9 @@ export type TrayDeliveryResult = (typeof TRAY_DELIVERY_RESULTS)[number];
 /* How a send's answer reached desktop main. `to_type` names the tab and the
    parts to type. `queued`: the sidecar holds the send, with its parts, and
    desktop main keeps it in its send queue. `held`: the sidecar returned the
-   notes with the answer's reason, which happens only for `tab_gone`. */
-export const TRAY_DELIVERED = ['to_type', 'queued', 'held'] as const;
+   notes with the answer's reason. A native engine answers `started` for a new turn.
+   A replay answers `already_dispatched` so the window refreshes Sent. */
+export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched'] as const;
 export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
 /* A typed part is the user's words, typed as keys; a pasted part is a fenced
    passage of the page's text, typed as one bracketed paste. */
@@ -2030,6 +2067,7 @@ export interface TrayNote {
 /* Mirrored as TrayWriter: the page's writer, from the page record and its
    launch. */
 export interface TrayWriter {
+  readonly state?: SessionState | null;
   readonly session_id: string;
   readonly agent_name: string;
   readonly harness: TrayWriterHarness;
@@ -2048,6 +2086,7 @@ export interface TrayReturned {
   readonly note_count: number;
 }
 export interface TrayNoteList {
+  readonly coordinator?: TrayWriter | null;
   readonly notes: readonly TrayNote[];
   readonly writer: TrayWriter | null;
   readonly returned: TrayReturned | null;
@@ -2072,7 +2111,9 @@ export interface TrayScreenRead {
 }
 export interface TraySendRequest {
   readonly page_id: string;
-  readonly to: 'writer';
+  readonly to: TrayRecipientKind;
+  readonly intent?: TrayIntent;
+  readonly summary?: string | null;
   readonly notes: readonly TraySendNote[];
   /* Null when the screen can't tell: no mirror, a screen with no positive
      sign of its turn, or a Codex tab. */
@@ -2120,10 +2161,13 @@ export interface TrayPrompt {
   readonly drained_at: string | null;
 }
 export interface TraySendAnswer {
+  readonly anton_attempt_id?: string;
   readonly send_id: string;
   readonly session_id: string;
   readonly agent_name: string;
-  readonly harness: 'claude_code' | 'codex_tab';
+  readonly harness: TrayWriterHarness;
+  readonly conversation_id?: string;
+  readonly project_id?: string;
   readonly delivered: TrayDelivered;
   /* Set with `queued`, from TRAY_HOLD_REASONS, and with `held`. */
   readonly reason: TrayReason | null;
@@ -2140,6 +2184,8 @@ export interface TraySendAnswer {
      Empty unless the answer is `to_type`. */
   readonly recent_prompts: readonly TrayPrompt[];
 }
+
+export type HostedTraySendAnswer = TraySendAnswer & { readonly harness: 'claude_code' | 'codex_tab' };
 
 /* Mirrored as TrayStaleNotes: the 422 stale_passage body. */
 export interface TrayStaleNotes {
@@ -2167,6 +2213,8 @@ export interface TrayStaleNotes {
    key's `at` (the `started_at` cowork-hook.ts adds to each hook's body)
    never reads the send that key returned. */
 export interface TrayDelivery {
+  readonly anton_attempt_id?: string | null;
+  readonly recipient_session_id?: string | null;
   readonly result: TrayDeliveryResult;
   /* Required when `result` is `queued` or `removed`. */
   readonly reason: TrayQueuedReason | TrayRemovedReason | null;
@@ -2214,6 +2262,9 @@ export interface TraySentPassage extends TraySendNote {
 
 /* Mirrored as TraySendRow and TraySendList. */
 export interface TraySendRow {
+  readonly harness?: TrayWriterHarness;
+  readonly to?: TrayRecipientKind;
+  readonly intent?: TrayIntent;
   readonly send_id: string;
   readonly page_id: string;
   readonly project_id: string;
@@ -2278,6 +2329,7 @@ export interface TraySendList {
    send that isn't `queued` answers `send_not_queued`. Absent reads as null,
    the sidecar's default. */
 export interface TrayRelease {
+  readonly recipient_session_id?: string | null;
   readonly screen: TrayScreenRead | null;
   readonly send_now: boolean;
   readonly attempt_id?: string | null;
@@ -3199,8 +3251,67 @@ export type ProposalLaunchMode = (typeof PROPOSAL_LAUNCH_MODES)[number];
 /** Mirrored in cowork-server's cowork/factory/contract.py (StartHarness):
     the paths the desktop Start box can offer when the shell carries their
     launcher. */
-export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
+export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab', 'anton'] as const;
 export type StartHarness = (typeof START_HARNESSES)[number];
+
+/** The harnesses the sidecar starts after desktop main prepares the worktree. */
+export type ServiceHarness = 'codex_engine' | 'anton';
+export function isServiceHarness(harness: unknown): harness is ServiceHarness {
+  return harness === 'codex_engine' || harness === 'anton';
+}
+
+/** Mirrored in cowork-server's cowork/factory/anton_launch.py: the headers of
+    the anton_too_old refusal, which the go check and an Anton opening's
+    worktree prepare answer. The required version comes always, the installed
+    one unless the anton-agent package isn't installed, and the problem names
+    one of ANTON_PROBLEMS. */
+export const ANTON_INSTALLED_HEADER = 'X-Cowork-Anton-Installed';
+export const ANTON_REQUIRED_HEADER = 'X-Cowork-Anton-Required';
+export const ANTON_PROBLEM_HEADER = 'X-Cowork-Anton-Problem';
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py (AntonProblem):
+   what keeps the sidecar's Anton from running a Factory agent. That is no
+   anton-agent package, a version below the required one, or a version at or
+   above it that lacks the worktree support Factory needs. */
+export const ANTON_PROBLEMS = ['not_installed', 'too_old', 'missing_support'] as const;
+export type AntonProblem = (typeof ANTON_PROBLEMS)[number];
+
+/* The anton_too_old refusal as the window shows it. */
+export type AntonTooOld =
+  | { readonly code: 'anton_too_old'; readonly problem: 'not_installed'; readonly required: string }
+  | { readonly code: 'anton_too_old'; readonly problem: Exclude<AntonProblem, 'not_installed'>; readonly installed: string; readonly required: string };
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py
+   (AntonReopenReason): the refusals of an Anton go that the same go meets
+   again until the user updates Anton or changes the Project. The worktree
+   prepare and the go check that refuse an unused go for one reopen its ask
+   with the refusal as the ask's launch_failure_reason, so the user can start
+   the agent on another harness. */
+export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
+export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
+
+export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
+  return isOneOf(ANTON_REOPEN_REASONS, value);
+}
+
+/* Mirrored in cowork-server's cowork/factory/anton_launch.py: the `detail`
+   of the go check's 503 after an Anton go was written and a later step failed
+   with an error that isn't a refusal. Retry reads the same opening. */
+export const ANTON_START_UNCONFIRMED = 'anton_start_unconfirmed';
+
+const ANTON_VERSION = /^[a-zA-Z0-9][a-zA-Z0-9.+!-]{0,79}$/;
+
+/* The anton_too_old refusal its headers describe, or null when the problem
+   is unknown or a version the problem needs is missing or isn't one.
+   `header` reads one header by name, as Headers.get does. */
+export function parseAntonTooOld(header: (name: string) => string | null): AntonTooOld | null {
+  const problem = header(ANTON_PROBLEM_HEADER);
+  const required = header(ANTON_REQUIRED_HEADER);
+  if (!isOneOf(ANTON_PROBLEMS, problem) || required === null || !ANTON_VERSION.test(required)) return null;
+  if (problem === 'not_installed') return { code: 'anton_too_old', problem, required };
+  const installed = header(ANTON_INSTALLED_HEADER);
+  return installed !== null && ANTON_VERSION.test(installed) ? { code: 'anton_too_old', problem, installed, required } : null;
+}
 
 /** Mirrored in cowork-server's cowork/factory/contract.py
     (HostedHarness): the harnesses desktop main runs in a hosted tab. */
@@ -3215,13 +3326,13 @@ export const CODEX_START_EFFORTS = ['none', 'minimal', ...CODEX_EFFORT_LEVELS] a
    Codex's for a Codex tab; for the Codex engine, any effort of
    ENGINE_EFFORT_PATTERN's shape, since the engine takes the levels its model
    advertises, such as "none", and the sidecar checks the level against that
-   listing; or none for Anton, which has no effort set on this build. No
+   listing; or the catalog's level for Anton. No
    effort, the harness's own default, fits every harness. */
 export type HarnessEffort =
   | { readonly harness: 'claude_code'; readonly effort: ClaudeEffortLevel | null }
   | { readonly harness: 'codex_tab'; readonly effort: CodexEffortLevel | null }
   | { readonly harness: 'codex_engine'; readonly effort: string | null }
-  | { readonly harness: 'anton'; readonly effort: null };
+  | { readonly harness: 'anton'; readonly effort: string | null };
 
 /* Mirrored as harness_offers in cowork-server's cowork/factory/ask_records.py:
    whether a harness offers an effort, read from untrusted JSON. A proposal's
@@ -3229,8 +3340,8 @@ export type HarnessEffort =
 export function harnessOffers(pair: { readonly harness: StartHarness | 'anton'; readonly effort: unknown }): pair is HarnessEffort {
   const { harness, effort } = pair;
   if (effort === null) return true;
-  if (typeof effort !== 'string' || harness === 'anton') return false;
-  if (harness === 'codex_engine') return ENGINE_EFFORT_PATTERN.test(effort);
+  if (typeof effort !== 'string') return false;
+  if (isServiceHarness(harness)) return ENGINE_EFFORT_PATTERN.test(effort);
   return isOneOf(harness === 'codex_tab' ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS, effort);
 }
 

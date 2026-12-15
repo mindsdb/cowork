@@ -13,9 +13,6 @@ const test = vi.hoisted(() => ({
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
   dropDone: vi.fn(),
-  watchOpenAsks: vi.fn(),
-  isOpen: vi.fn<(askId: string, openedSeq: number) => boolean | null>(() => true),
-  onOpenAsksChange: vi.fn<(listener: () => void) => () => void>(() => () => {}),
   stream: undefined as { onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void } | undefined,
 }));
 vi.mock('electron', () => ({
@@ -37,7 +34,6 @@ vi.mock('./worktrees', () => ({ factoryRunEnabled: () => true }));
 vi.mock('./launch-wiring', () => ({
   launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }),
   dropDoneFactoryChatDrafts: test.dropDone,
-  watchFactoryOpenAsks: test.watchOpenAsks,
 }));
 vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
   test.stream = options;
@@ -47,8 +43,6 @@ vi.mock('./ask-notifier', () => ({ FactoryAskNotifier: class {
   constructor(options: FactoryAskNotifierOptions) { test.options = options; }
   permissionRestored() { test.permissionRestored(); }
   onSnapshot() {}
-  isOpen(askId: string, openedSeq: number) { return test.isOpen(askId, openedSeq); }
-  onOpenAsksChange(listener: () => void) { return test.onOpenAsksChange(listener); }
 } }));
 vi.mock('./sender-frame', () => ({ fromMainWindowTopFrame: () => true }));
 
@@ -208,16 +202,4 @@ it("hands each snapshot's agents to the Chat drafts' Done drop, for the store th
   test.store = null;
   test.stream!.onSnapshot({ epoch: 1, as_of_seq: 5, open_asks: [], sessions, work_items: [] }, 5);
   expect(test.dropDone).toHaveBeenCalledOnce();
-});
-
-it("hands the ask notifier's open asks to the plan restart", () => {
-  test.watchOpenAsks.mockClear();
-  registerFactoryNotifications(() => null, vi.fn(), unknown);
-  expect(test.watchOpenAsks).toHaveBeenCalledOnce();
-  const [watch] = test.watchOpenAsks.mock.calls[0] as [{ isOpen(askId: string, openedSeq: number): boolean | null; onChange(listener: () => void): () => void }];
-  expect(watch.isOpen('plan-1', 3)).toBe(true);
-  expect(test.isOpen).toHaveBeenCalledExactlyOnceWith('plan-1', 3);
-  const listener = vi.fn();
-  watch.onChange(listener);
-  expect(test.onOpenAsksChange).toHaveBeenCalledExactlyOnceWith(listener);
 });

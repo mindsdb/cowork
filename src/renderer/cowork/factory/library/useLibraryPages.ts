@@ -172,6 +172,9 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
             if (frame.kind === REPORT_WRITTEN_KIND || frame.kind === 'work_item.changed' || frame.kind === 'library.watcher_stopped') {
               void refresh(after.epoch);
             }
+            if (['compacted', 'conversation.started', 'session.ended', 'session.started', 'adapter.degraded'].includes(frame.kind)) {
+              void refresh(after.epoch, true);
+            }
             const trayPageId = frame.kind === 'tray_send.changed' ? trayPage(frame.data) : null;
             if (trayPageId) setTrayChanges(rows => ({ ...rows, [trayPageId]: (rows[trayPageId] ?? 0) + 1 }));
           } catch { cursor.current = null; disconnect(); }

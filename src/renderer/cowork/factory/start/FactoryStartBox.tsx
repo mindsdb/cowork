@@ -4,8 +4,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
-  isOneOf, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS, type FactoryStartPick,
-  type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
+  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -28,7 +28,7 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
-import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
+import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
 
@@ -181,7 +181,9 @@ async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageU
   }
   const unsent = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
   let draft: StartDraft;
-  if (seed.workItemId !== undefined) {
+  if (!seed.updatePageId && seed.workItemId === undefined) {
+    draft = seededDraft(seed);
+  } else if (seed.workItemId !== undefined) {
     const edited = unsent && unsent.workItemId === seed.workItemId && unsent.text !== unsent.seedText ? unsent : null;
     draft = edited ? { ...edited, todoTitle: seed.todoTitle } : seededDraft(seed);
   } else {
@@ -197,6 +199,17 @@ async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageU
 /** "Update it with an agent": the page's address, project and grant. */
 export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
   return seedStartTab(storeKey, seed);
+}
+
+/** Seed a new Start draft with the sentence the recipient returned. */
+export async function seedTrayDraft(storeKey: string, projectId: string, text: string, confirmReplace: () => Promise<boolean>,
+  current: () => boolean): Promise<PageUpdateOpening | null | false> {
+  const key = draftStorageKey(storeKey, true);
+  const saved = readDraft(key, projectId);
+  if (!saved.request && !saved.receipt && (saved.text || saved.kind || saved.selectedHarness)) {
+    if (!await confirmReplace() || !current() || JSON.stringify(readDraft(key, projectId)) !== JSON.stringify(saved)) return false;
+  }
+  return seedStartTab(storeKey, { projectId, text });
 }
 
 /** A to-do's Start: its note, its project, and the to-do. */
@@ -416,21 +429,23 @@ function StartDraftForm({
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   /* Claude Code and the user's own Codex both run in terminal tabs. */
-  const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
+  const available = (harness: StartHarness | undefined) => isServiceHarness(harness) ? engine : claude;
   /* The harness the opening is read for: the user's pick, else the
      sidecar's choice where this shell runs every path, else the one kind of
      path it runs. */
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
-  const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
+  const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness);
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness,
+    engine && !claude);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
-  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(harness && harness !== 'claude_code' && { harness }),
+  const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
+  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
@@ -638,11 +653,11 @@ function StartDraftForm({
       const takesBranch = makesBranch(actual.flow_agent, actual.work_kind);
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, ...shownChecks,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
+        ...launchHarness(pick, codexCheckouts, receipt.id),
         ...(takesBranch && { branch: { workItemId: receipt.id, flowAgent: actual.flow_agent, workKind: actual.work_kind, name: null } }),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
-         checks its spawn refused. */
+         checks its spawn refused, or Anton's refusal. */
       keepSpawnChecks(actual.ask_id, result);
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
@@ -662,6 +677,7 @@ function StartDraftForm({
   /* Desktop keeps detailed spawn checks for the open ask. Its first-start
      record also carries the metering refusal across window restarts. */
   const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
+  const antonRefusal = useAntonRefusal(opening?.state === 'open' ? opening.ask_id : null, opening?.launch_failure_reason);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
@@ -679,14 +695,18 @@ function StartDraftForm({
     : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
-     text names the line as its description. */
+     box names a hidden copy of the reason as its description. */
   let offReason: string | null = null;
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
-  /* The coordinator's line sits right under the box, as its board draws
-     it, and the first agent's skill lines under it. Why Start is off
-     follows, then a refused Fix my PR, above the flow line, as their
-     boards draw them. */
+  /* Start's tooltip says why Start is off and which coordinator Start also
+     starts or resumes, as C-StartBox-k8a and Main-TryIt-a draw it. */
+  const startTip = offReason || coordinatorLine
+    ? <>{[offReason, coordinatorLine].filter(Boolean).map(line => <span key={line} className="block">{line}</span>)}</>
+    : null;
+  /* Under the box, only what holds in one state, most of it with a button:
+     a coordinator that didn't start, the first agent's skill lines, a
+     refused Fix my PR or to-do, and starting picks that didn't load. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -694,9 +714,8 @@ function StartDraftForm({
         ? <button type="button" className="factory-start__coordinator-open" onClick={() => onOpenCoordinator(coordinatorMissed.id)}>
           {t('startBox.coordinator.openPage')}</button>
         : t('startBox.coordinator.openPage')}</p>}
-    {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
     {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
-    {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
+    {offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
@@ -705,18 +724,8 @@ function StartDraftForm({
         <button type="button" className="factory-ask__link" onClick={() => onOpenItem(todoRefused)}>{t('startBox.todo.open')}</button>
       </>}</span>
     </div>}
-    {(shownKind || shownSource || resolution.failed) && <div className="factory-start__flow">
-      {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
-      {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
-        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
-      {shownKind && <>
-        <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
-        <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
-          {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
-          <span className="factory-start__chip">{writer('writers.' + agent)}</span>
-        </span>)}</div>
-      </>}
-    </div>}
+    {resolution.failed && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
+      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
   </>;
 
   const Frame = embedded ? 'div' : 'main';
@@ -725,7 +734,6 @@ function StartDraftForm({
     {/* Outside the composer, which a launch remounts with a new draft: the
         toast shows once per failure. */}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
-    {!shownKind && <p className="m-0 text-[13px] text-ink-3">{t('startBox.noKindLead')}</p>}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent}
       startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
@@ -734,11 +742,12 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held ?? spawnChecks
+      heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
-      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
+      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary} startTip={startTip}
+      pickSource={shownSource ? t('startBox.prefillSource.' + shownSource) : null}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
         {draft.workItemId !== undefined && <span className="factory-start__todo">
@@ -760,8 +769,11 @@ function StartDraftForm({
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
-            { value: NO_KIND, label: t('startBox.noKind') },
-            ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
+            /* Each kind names the agents it runs, and "auto" says what Start
+               work does with no kind, as the line under the menu's label. */
+            { value: NO_KIND, label: t('startBox.noKind'), description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
+            ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
+              description: <KindNote>{flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')}</KindNote> })),
             ...(onOpenSkills ? [
               { separator: true },
               {
@@ -791,4 +803,10 @@ function StartDraftForm({
     {/* The sample clones into the home folder, which only the desktop has. */}
     {embedded && !isWeb && !draft.request && <TrySample projects={projects} onReady={fillSample} />}
   </Frame>;
+}
+
+/* An option's second line in the kind menu, which wraps rather than ending
+   in an ellipsis, so the whole note reads. */
+function KindNote({ children }: { children: string }) {
+  return <span className="block whitespace-normal">{children}</span>;
 }

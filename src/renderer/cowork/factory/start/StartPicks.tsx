@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type FactoryStartPick,
+  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type ClaudeEffortLevel, type FactoryStartPick,
 } from '../../../../shared/factory-contract';
 import type { CodexBundledModel } from '../../../../shared/factory-cli';
 import { host } from '../../../platform/host';
@@ -13,7 +13,7 @@ import { canonicalCodingModel, DEFAULT_CODING_AGENT_MODEL } from '../../code/def
 import { modelLabel } from '../../lib/settingsTransform';
 import { isFrozenAlias } from '../../lib/modelCatalog';
 import ModelSelect from '../../components/ModelSelect';
-import Menu from '../../components/ui/Menu';
+import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Button from '../../components/ui/Button';
 import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
@@ -108,6 +108,20 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   /* The user's own Codex takes Codex's levels: those its bundled catalog,
      else MindsHub's catalog, lists for the picked model, else every level,
      which the sidecar checks too. */
+  if (pick.harness === 'anton') {
+    if (!pick.model) return [];
+    const id = pick.model;
+    const catalog = meta?.modelEfforts;
+    const key = catalog && (Object.hasOwn(catalog, id) ? id : id.startsWith('claude-') ? id.slice(7) : id);
+    const offered = effortLevelsFor(key ?? id, catalog);
+    if (offered) return offered.levels;
+    /* Offline, or with a catalog that doesn't list the model, keep the effort
+       the pick holds, as a kind's row in Settings sets it. General's shipped
+       row requests medium, which stays offered after Default effort. */
+    if (key && catalog?.[key]) return [];
+    const general = (id === 'sonnet-5-5' || id === 'claude-sonnet-5-5') && pick.effort !== 'medium' ? ['medium'] : [];
+    return pick.effort ? [...general, pick.effort] : general;
+  }
   if (pick.harness === 'codex_tab') {
     const advertised = pick.model
       ? codexModels?.find(({ id }) => id === pick.model)?.efforts ?? effortLevelsFor(pick.model, meta?.modelEfforts)?.levels
@@ -140,6 +154,43 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
     return id === 'gpt-sol-6-1' ? ['low', 'medium', 'high', 'xhigh'] : [];
   }
   return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
+}
+
+/** The Claude Code levels `model` takes, as a running agent's composer
+ * offers them (a null model is the agent's own default, which takes them all). */
+export function claudeEffortLevels(model: string | null, meta: StartCatalog['modelMeta']): ClaudeEffortLevel[] {
+  const levels = effortLevels({ ...DEFAULT_START_PICK, model }, meta, 'running');
+  return CLAUDE_EFFORT_LEVELS.filter(level => levels.includes(level));
+}
+
+/** An effort pill and its menu, as the Start box draws it: the level it
+ * shows, the "Suggested" tag while the pick holds a suggestion, and a chevron.
+ * Its name is `label`, or the element `labelledBy` names, and its hidden
+ * description says the selected level and the tag. */
+export function EffortPill({ label, labelledBy, shown, selected, suggested, disabled, items }: {
+  label: string;
+  labelledBy?: string;
+  /* The pill's text. */
+  shown: string;
+  /* The selected level, as its description reads it. */
+  selected: string;
+  suggested: boolean;
+  disabled?: boolean;
+  items: MenuItem[];
+}) {
+  const { t } = useTranslation('factory');
+  const description = useId();
+  const tag = suggested ? t('startBox.suggested') : null;
+  return <>
+    <Menu ariaLabel={label} side="bottom" items={items}
+      trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={disabled}
+        aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} aria-describedby={description}>
+        <span>{shown}</span>
+        {tag && <span className="factory-start__suggested" aria-hidden>{tag}</span>}<ChevronDown size={12} aria-hidden />
+      </button>} />
+    {/* The button's description: hidden, so it stays out of the button's own text. */}
+    <span id={description} hidden>{t('shell:ui.select.selected', { label: selected + (tag ? ' · ' + tag : '') })}</span>
+  </>;
 }
 
 /* Ultracode is Claude Code's alone. */
@@ -199,6 +250,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const { t } = useTranslation('factory');
   const engine = pick.harness === 'codex_engine';
   const tab = pick.harness === 'codex_tab';
+  const anton = pick.harness === 'anton';
   const harnessPath = startHarnessPath(pick);
   const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
   const [codexModels, setCodexModels] = useState<readonly CodexBundledModel[] | null>(null);
@@ -207,7 +259,6 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const [customModel, setCustomModel] = useState<string | null>(null);
   const [invalidModel, setInvalidModel] = useState(false);
   const customModelInput = useRef<HTMLInputElement>(null);
-  const effortDescription = useId();
   const needsCatalog = engine && (!settings || (modelMenuOpen && engineIds === null));
   useEffect(() => {
     /* A settings table can contain several engine rows. Each uses the saved
@@ -231,9 +282,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     return () => { active = false; };
   }, [needsCodexModels]);
   const labels = new Map(models.map(model => [model.id, model.name]));
+  const antonModels = anton && pick.model && !labels.has(pick.model)
+    ? [...models, { id: pick.model, name: modelLabel(pick.model) }] : models;
   const engineOptions = buildModelPickerOptions(Array.from(new Set([...(engineIds ?? []), ...(engine && pick.model ? [pick.model] : [])]),
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
-  const modelEffortDisabled = disabled || waitingForPrefill || !(engine ? engineSupported : supported);
+  const modelEffortDisabled = disabled || waitingForPrefill || !((engine || anton) ? engineSupported : supported);
   const ids = claudeCodeModels(models, modelMeta);
   if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
   if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
@@ -250,7 +303,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
   const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
-  const suggestedLabel = holdsSuggestion(pick, suggested) ? t('startBox.suggested') : null;
+  const suggestedPick = holdsSuggestion(pick, suggested);
   function changeEffort(effort: FactoryStartPick['effort']) {
     onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
@@ -274,7 +327,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
       options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
-        ...(engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
+        ...(anton ? buildModelPickerOptions(antonModels, modelMeta) : engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
         ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
       onValueChange={value => {
         if (settings && value === '__custom__') {
@@ -285,22 +338,16 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
         }
       }} />
     {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
-    {(levels.length > 0 || pick.effort || harnessLocked) && <><Menu ariaLabel={t('startBox.effort')} side="bottom"
-      trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={modelEffortDisabled} aria-label={t('startBox.effort')}
-        aria-describedby={effortDescription}>
-        <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span>
-        {suggestedLabel && <span className="factory-start__suggested" aria-hidden>{suggestedLabel}</span>}<ChevronDown size={12} aria-hidden />
-      </button>}
+    {(levels.length > 0 || pick.effort || harnessLocked) && <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
+      shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel} suggested={suggestedPick}
       items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
         aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
         ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
           aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
         ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,
           hint: pick.ultracode ? '✓' : undefined, aria: { role: 'menuitemcheckbox', 'aria-checked': pick.ultracode },
-          onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />
-      {/* The button's description: hidden, so it stays out of the button's own text. */}
-      <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel + (suggestedLabel ? ' · ' + suggestedLabel : '') })}</span></>}
-    {settings === 'defaults' && !engine && !tab && <label className="work-picks-switch">
+          onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />}
+    {settings === 'defaults' && !engine && !tab && !anton && <label className="work-picks-switch">
       {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
         onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
     </label>}

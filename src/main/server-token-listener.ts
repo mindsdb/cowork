@@ -4,7 +4,7 @@ import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH,
-  FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
+  FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
   factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
   STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
@@ -207,7 +207,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
 
 function needsFactoryAssertion(method: string, path: string): boolean {
   return method === 'PATCH' || (method === 'POST' && isLibraryCreatePath(path))
-    || (method === 'GET' && path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH) || trayStoreRequest(path, method) === 'write';
+    || (method === 'GET' && (path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH || path === FACTORY_TRAY_ANTON_RESPONSE_PATH)) || trayStoreRequest(path, method) === 'write';
 }
 
 /* In development the listener sees the request to Vite, which proxies only

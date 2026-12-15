@@ -144,8 +144,8 @@
     "noKindName": "Art: „Arbeit starten“ wählt",
     "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "offReasons": {
-      "project": "Wählen Sie ein Projekt",
-      "text": "Beschreiben Sie die Arbeit"
+      "project": "Wählen Sie ein Projekt, um zu starten.",
+      "text": "Beschreiben Sie die Arbeit, um zu starten."
     },
     "model": "Modell",
     "effort": "Aufwand",
@@ -162,22 +162,8 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
-    "flows": {
-      "feature": "Drei Agenten für eine Funktion",
-      "small_fix": "Drei Agenten für eine kleine Korrektur",
-      "debug": "Drei Agenten für die Fehlersuche",
-      "pr_review": "Ein Agent für ein PR-Review",
-      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
-      "refactor": "Drei Agenten für ein Refactoring",
-      "tests": "Drei Agenten für Tests",
-      "docs": "Drei Agenten für Dokumentation",
-      "dependency_update": "Drei Agenten für eine Abhängigkeitsaktualisierung",
-      "security": "Drei Agenten für Sicherheitsarbeit",
-      "ops": "Drei Agenten für Betriebsarbeit",
-      "architecture": "Drei Agenten für Architekturarbeit",
-      "general": "Zwei Agenten für eine allgemeine Frage"
-    },
     "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "kindLabels": {
@@ -461,12 +447,20 @@
     "plan": {
       "keepPlanning": "Weiter planen",
       "approveFix": "Korrekturplan genehmigen",
+      "approveBuild": "Build-Plan genehmigen",
       "fixQuestion": "Korrekturplan von {agent} genehmigen?",
       "questionNoAgent": "Plan genehmigen?",
       "ready": "Der Plan von {agent} ist fertig",
       "fixReady": "Der Korrekturplan von {agent} ist fertig",
       "readyNoAgent": "Ein Plan ist fertig",
       "effort": "Aufwand für den Build: {effort}",
+      "effortRow": "Aufwand für den Build",
+      "ultracodeRow": "Ultracode für den Build",
+      "on": "An",
+      "off": "Aus",
+      "defaultEffort": "seinem Standardaufwand",
+      "restart": "{agent} läuft mit {running} {runningUltracode, select, on {und mit Ultracode} other {und ohne Ultracode}}. Genehmigen startet ihn in derselben Unterhaltung mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu.",
+      "restartNote": "Genehmigen startet {agent} mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu",
       "picksUnavailable": "Die Auswahl für den Build ließ sich nicht anwenden, daher ist der Plan nicht genehmigt. Versuchen Sie es erneut.",
       "input": "Ihre Ergänzung (optional)",
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
@@ -718,6 +712,17 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Nutzungsübersicht",
+      "title": "Nutzungsübersicht exportieren",
+      "line": "Eine .zip-Datei Ihrer Factory-Aufzeichnungen für jeden bisherigen Tag: Zeit, Kosten, Rückfragen und Antworten. Keine Transkripte und kein Code.",
+      "button": "Exportieren…",
+      "exporting": "Wird exportiert…",
+      "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
+      "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
+      "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
+    },
     "states": {
       "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
       "stale": "Aktualisierung fehlgeschlagen. Stand {time}.",
@@ -728,11 +733,25 @@
   },
   "agent": {
     "position": "Agent {position} von {total}",
+    "waitingOnYou": "Wartet auf Sie",
+    "signOffStep": {
+      "name": "Freigabe",
+      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "signedOff": "Freigegeben {time}"
+    },
+    "continue": {
+      "label": "{agent} fortsetzen",
+      "head": "Sie haben um {time} freigegeben, und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
+      "button": "Fortfahren",
+      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
+    },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
     "backgroundOff": "Hintergrundsitzungen sind in Cowork-Tabs aus, und /fork startet einen Subagenten.",
     "messagesUnchecked": "Nachrichten Ihrer anderen Agenten kommen hier ungeprüft an.",
+    "antonNoTerminal": "Anton läuft im Dienst von Cowork, daher hat dieser Tab Chat und Nachrichten, aber kein Terminal.",
     "ownCodex": "Das eigene Codex von {agent}, mit Ihrer Anmeldung, ausgeführt in Cowork. Der Chat zeigt dieselbe Sitzung in den Worten von Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
@@ -768,6 +787,7 @@
     "startAgainNotListed": "Die Hooks von Codex sind noch ausgeschaltet oder nicht geladen. Schalten Sie sie in der config.toml von Codex ein und starten Sie dann erneut.",
     "startAgainUnread": "Cowork konnte Codex nicht fragen, ob es den Hooks von Cowork vertraut. Versuchen Sie es erneut.",
     "pickHint": "In der Auswahl von Codex ist die Unterhaltung dieses Agents die, die mit dieser Zeile beginnt. Beginnt keine so, wurde die Startzeile dieses Agents nie ausgeführt: Drücken Sie Esc und fügen Sie sie ein.",
+    "planGoNotTyped": "Cowork hat {agent} mit der Freigabe für seinen Plan neu gestartet, die Freigabe aber nicht in sein Terminal eingegeben. Wartet {agent} noch an seiner Eingabeaufforderung, fügen Sie diese Zeile dort ein.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -906,6 +926,18 @@
       "go_cancelled": "Dieser Start wurde abgebrochen.",
       "not_main_frame": "Starten geht nur im Hauptfenster von Cowork.",
       "launch_running": "{agent} startet bereits.",
+      "antonTooOld": "Anton {installed} ist für Factory zu alt",
+      "antonUpdate": "Factory benötigt Anton {required} oder neuer. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie ihn dann erneut.",
+      "antonNotInstalled": "Anton ist im Dienst von Cowork nicht installiert",
+      "antonMissingSupport": "Anton {installed} bietet nicht die Worktree-Unterstützung, die Factory benötigt",
+      "antonInstallSupported": "Installieren Sie {required} oder einen späteren Build, der sie bietet.",
+      "anton_start_failed": "Anton konnte nicht starten. Versuchen Sie es erneut.",
+      "anton_git_source_unwritable": "Anton kann Änderungen in einem Repository außerhalb dieses Projekts nicht zum Commit vormerken. Öffnen Sie das Repository als Projektordner und starten Sie erneut.",
+      "anton_port_name_not_supported": "Anton kann einen konfigurierten Port nicht an seine Zellen weitergeben. Benennen Sie den Port in den Projekteinstellungen um und starten Sie erneut.",
+      "anton_too_old": "Anton im Dienst von Cowork kann keine Factory-Agenten ausführen. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie dann erneut.",
+      "antonPortName": "Anton kann den Port {port} nicht an seine Zellen weitergeben. Benennen Sie ihn in den Projekteinstellungen um und starten Sie erneut.",
+      "anton_start_unconfirmed": "Cowork konnte nicht bestätigen, ob Anton gestartet ist. Versuchen Sie es erneut, um diesen Start zu prüfen.",
+      "anton_worktree_not_ready": "Der Arbeitsbaum des Agenten ist noch nicht bereit. Versuchen Sie es erneut.",
       "engine_start_failed": "Die Engine konnte nicht starten. Versuchen Sie es erneut.",
       "engine_worktree_not_ready": "Der Arbeitsbaum des Agenten ist noch nicht bereit. Versuchen Sie es erneut.",
       "folder_busy": "Ein anderer Agent arbeitet in diesem Ordner. Versuchen Sie es erneut, wenn er fertig ist.",
@@ -982,8 +1014,7 @@
     "history": "Verlauf",
     "whereYouAre": "Aktueller Ort",
     "welcome": "Willkommen",
-    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
-    "welcomeLead": "Sagen Sie, was erledigt werden soll. Factory plant es, lässt Agenten daran arbeiten und fragt Sie, wenn eine Entscheidung nötig ist."
+    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement"
   },
   "parts": {
     "asks": "{count, plural, one {# Frage} other {# Fragen}}",
@@ -1094,6 +1125,10 @@
       "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
+      "no_coordinator": "Für dieses Cowork-Projekt läuft kein Koordinator.",
+      "message_too_long": "Die formatierte Nachricht ist für den Empfänger zu lang. Kürzen Sie die Notizen und versuchen Sie es erneut.",
+      "queue_full": "Die Engine hat bereits 20 Anweisungen in der Warteschlange. Ihre Notizen sind wieder in der Ablage.",
+      "engine_unavailable": "Die Engine konnte die Notizen nicht annehmen. Versuchen Sie es erneut.",
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü",
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",
@@ -1277,6 +1312,7 @@
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
     "noMessages": "Noch keine Nachrichten.",
+    "terminalWaits": "Das Terminal des Koordinators erscheint hier, sobald er startet.",
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",

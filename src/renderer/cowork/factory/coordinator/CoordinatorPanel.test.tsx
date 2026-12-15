@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow } from '../../../../shared/factory-contract';
+import type {
+  FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
+} from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { useSessionEvents, type SessionEvents } from '../agent/useSessionEvents';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { followFactoryEvents } from '../followFactoryEvents';
@@ -44,6 +47,7 @@ vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
 vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
 vi.mock('../followFactoryEvents', () => ({ followFactoryEvents: vi.fn() }));
+vi.mock('../agent/useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
 vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn() }));
 vi.mock('../agents/agentsRequests', async importActual => ({
   ...await importActual<typeof import('../agents/agentsRequests')>(), readCloseCheck: vi.fn(),
@@ -122,6 +126,33 @@ function returned(more: Partial<ReturnedText> = {}): ReturnedText {
   };
 }
 
+/* What the coordinator's session holds, as its stored events; none unless a test lists some. */
+function history(state: Partial<SessionEvents> = {}) {
+  vi.mocked(useSessionEvents).mockReturnValue({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: vi.fn(), ...state });
+}
+
+function sessionEvent(seq: number, at: string, harness: 'claude_code' | 'codex_tab' = 'claude_code') {
+  return { seq, at, session_id: 'coord-1', harness, source: 'hook', prompt_id: null, partial_fields: [] };
+}
+
+function prompted(seq: number, at: string, prompt: string, harness?: 'claude_code' | 'codex_tab'): SessionEvent {
+  const data: TurnStartedData = { turn_index: seq, opened_by: 'user', prompt, spans: [], command: null };
+  return { ...sessionEvent(seq, at, harness), kind: 'turn.started', data };
+}
+
+function stepped(seq: number, at: string, more: Partial<ToolUsedData>, harness?: 'claude_code' | 'codex_tab'): SessionEvent {
+  const data: ToolUsedData = {
+    tool_name: 'Bash', tool_use_id: `t${seq}`, turn_index: null, success: true, input: null, output: null, from_agent: false, measurement_source: null, ...more,
+  };
+  return { ...sessionEvent(seq, at, harness), kind: 'tool.used', data };
+}
+
+function answered(seq: number, at: string, reply: string | null, harness?: 'claude_code' | 'codex_tab'): SessionEvent {
+  return { ...sessionEvent(seq, at, harness), kind: 'turn.ended', data: {
+    turn_index: 1, reason: 'stop', reply, historical: false, phantom: false, restored: false,
+  } };
+}
+
 /* The send's line under the panel's box. */
 const footLine = () => screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer > p[role="status"]');
 /* The coordinator runs: its chat shows its messages area, empty here. */
@@ -148,6 +179,7 @@ beforeEach(() => {
     return () => {};
   });
   vi.mocked(listSendRecords).mockResolvedValue([]);
+  history();
   asksState = { asks: [], error: false };
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
@@ -169,13 +201,24 @@ describe('with no coordinator', () => {
     expect(readCoordinator).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
     await waitFor(() => expect(startButton()).toBeEnabled());
 
-    /* The picks keep one row beside Send at the panel's width. */
+    /* The card holds its words and Not now. Start the coordinator stands in
+       Send's place, in the composer's row with the picks, right under the card. */
+    const card = cardTitle()!.closest('section')!;
+    expect(within(card).getByText('No coordinator yet.')).toBeVisible();
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Not now']);
+    const composer = box().closest('footer')!;
+    expect(composer).toContainElement(card);
+    expect(card.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Start the coordinator' })).toHaveLength(1);
+
+    /* The picks show their whole labels beside Start the coordinator. */
     const harness = screen.getByRole('button', { name: 'Agents Claude · your sign-in' });
     expect(within(harness).getByText('Agents')).toHaveClass('sr-only');
     expect(within(harness).getByText('Claude · your sign-in')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
     expect(harness.parentElement).toContainElement(screen.getByRole('combobox', { name: 'Model' }));
-    expect(harness.parentElement).not.toHaveClass('flex-wrap');
+    expect(harness.parentElement!.compareDocumentPosition(startButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/keeps its model and effort/)).toBeNull();
 
     await userEvent.click(harness);
@@ -250,9 +293,14 @@ describe('with no coordinator', () => {
     expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
     expect(host.preflight).toHaveBeenCalledWith();
     expect(host.projectChecks).toHaveBeenCalledWith({ projectId: 'p1', flowAgent: 'coordinator' });
+    const shown = screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer')!.textContent;
     await userEvent.click(anyway);
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
     await runs();
+    /* The running coordinator's footer keeps none of the checks the start showed. */
+    const footer = screen.getByRole('region', { name: 'Coordinator' }).querySelector('footer')!;
+    expect(shown).toMatch(/Claude Code needs an update/);
+    expect(footer).not.toHaveTextContent(/Claude Code needs an update/);
   });
 
   it('launches a held go again as recorded, with its picks frozen, and posts no second start', async () => {
@@ -391,14 +439,15 @@ describe('with no coordinator', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('dismisses the card on Not now for this opening of the page only', async () => {
+  it('dismisses the card on Not now for this opening of the page only, and keeps the start in the composer', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     const panel = render(<CoordinatorPanel {...props} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     expect(cardTitle()).toBeNull();
-    expect(startButton()).toBeVisible();
-    /* Focus goes to the lone Start, not back to the top of the window. */
-    expect(startButton()).toHaveFocus();
+    /* The button that had focus is gone, so the line it leaves takes it, not the top of the window. */
+    expect(screen.getByText('No coordinator yet.')).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: 'Start the coordinator' })).toHaveLength(1);
+    await waitFor(() => expect(startButton()).toBeEnabled());
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     panel.unmount();
@@ -412,18 +461,146 @@ describe('with no coordinator', () => {
     render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(host.preflight).toHaveBeenCalled());
     await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    /* A disabled Start can't take focus, so the line above it does. */
     expect(startButton()).toBeDisabled();
     expect(screen.getByText('No coordinator yet.')).toHaveFocus();
   });
+
+  describe('with text in the box', () => {
+    const started = { kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } } as const;
+
+    it('starts the coordinator with the picks and types the text into it as its first message', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      const queue = fakeQueue();
+      queue.bridge.type.mockResolvedValue({ kind: 'queued', id: REC, agentName: 'Coordinator', reason: 'needs_you' });
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+      await userEvent.type(box(), 'What waits on me?');
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+      await userEvent.click(startButton());
+      await runs();
+      expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: expect.objectContaining({ effort: 'high' }) }));
+      expect(host.launch).toHaveBeenCalledOnce();
+      /* To the session the launch answered with, once, after the launch. */
+      expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What waits on me?' });
+      expect(host.launch.mock.invocationCallOrder[0]).toBeLessThan(queue.bridge.type.mock.invocationCallOrder[0]);
+      expect(box()).toHaveValue('');
+      expect(send()).toBeVisible();
+    });
+
+    it('starts on Enter in the box, as a click on Start the coordinator does', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      const queue = fakeQueue();
+      queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'Coordinator', state: 'typed' });
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), 'What waits on me?{Enter}');
+      await runs();
+      expect(startCoordinator).toHaveBeenCalledOnce();
+      expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What waits on me?' });
+    });
+
+    it('starts with an empty box and types nothing', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      const queue = fakeQueue();
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await runs();
+      expect(host.launch).toHaveBeenCalledOnce();
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text in the box and types nothing when the launch starts no coordinator', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(none);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      host.launch.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } });
+      const queue = fakeQueue();
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), 'What waits on me?');
+      await userEvent.click(startButton());
+      expect(await screen.findByText('This start was cancelled.')).toBeVisible();
+      expect(box()).toHaveValue('What waits on me?');
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+      expect(startButton()).toBeVisible();
+    });
+
+    it('keeps the text and types nothing at a warning first seen at the launch, until Start anyway', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [warning] } }).mockResolvedValue(success);
+      const queue = fakeQueue();
+      queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'Coordinator', state: 'typed' });
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), 'What waits on me?');
+      await userEvent.click(startButton());
+      const anyway = await screen.findByRole('button', { name: 'Start anyway' });
+      expect(box()).toHaveValue('What waits on me?');
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+      await waitFor(() => expect(anyway).toBeEnabled());
+      await userEvent.click(anyway);
+      await runs();
+      expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What waits on me?' });
+      expect(box()).toHaveValue('');
+    });
+
+    it('keeps the text for Send when another window started the coordinator first', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
+      const queue = fakeQueue();
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), 'What waits on me?');
+      await userEvent.click(startButton());
+      await runs();
+      expect(host.launch).not.toHaveBeenCalled();
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+      expect(box()).toHaveValue('What waits on me?');
+      expect(send()).toBeEnabled();
+      /* The running coordinator's composer shows no note of the start. */
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('turns Start the coordinator off after a failed setup, whose note offers Retry', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(none);
+      vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+      host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'setup_failed', output: '', timedOut: false } });
+      renderWith(fakeQueue());
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+      expect(startButton()).toBeDisabled();
+    });
+
+    it('keeps the text in the box, with its line, when the new coordinator can’t take it', async () => {
+      vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+      vi.mocked(startCoordinator).mockResolvedValue(started);
+      const queue = fakeQueue();
+      queue.bridge.type.mockResolvedValue({ kind: 'refused', refusal: 'command' });
+      renderWith(queue);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.type(box(), '/status');
+      await userEvent.click(startButton());
+      await runs();
+      expect(box()).toHaveValue('/status');
+      expect(footLine()).not.toBeEmptyDOMElement();
+    });
+  });
 });
 
-it("keeps an ended coordinator's replies under the start card", async () => {
+it("keeps an ended coordinator's replies over the start card", async () => {
   vi.mocked(readCoordinator).mockResolvedValue({ ...none, replies: [reply] });
   render(<CoordinatorPanel {...props} />);
   expect(await screen.findByText('No coordinator yet.')).toBeVisible();
-  expect(cardTitle()).toBeVisible();
-  expect(within(screen.getByRole('list', { name: 'Messages' })).getByText('Two items wait on review.')).toBeVisible();
+  const lines = screen.getByRole('list', { name: 'Messages' });
+  expect(within(lines).getByText('Two items wait on review.')).toBeVisible();
+  expect(lines.compareDocumentPosition(cardTitle()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 describe("the coordinator's change card", () => {
@@ -460,7 +637,7 @@ describe("the coordinator's change card", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: true }] });
   });
 
-  it('keeps the card after its coordinator ended, under the start card and its lines, with the ended line', async () => {
+  it('keeps the card after its coordinator ended, under its lines and over the start card, with the ended line', async () => {
     vi.mocked(readCoordinator).mockResolvedValue({ ...none, replies: [reply] });
     asksState.asks = [change];
     withChangeCard([agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', group: 'ended', state: 'done' })]);
@@ -470,8 +647,8 @@ describe("the coordinator's change card", () => {
     expect(within(card).getByRole('button', { name: 'Apply selected' })).toHaveTextContent('Apply selected⌘↵');
     const start = cardTitle()!;
     const lines = screen.getByRole('list', { name: 'Messages' });
-    expect(start.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(lines.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says the coordinator ended once the panel reads no coordinator, while the snapshot still lists it', async () => {
@@ -616,11 +793,20 @@ describe('with a running coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
   });
 
-  it('says why its picks are off while it runs', async () => {
+  it('shows its harness as words with no menu, its model and effort turned off, and says why', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     render(<CoordinatorPanel {...props} />);
-    expect(await screen.findByText('Coordinator keeps its model and effort while it runs.')).toBeVisible();
+    const why = await screen.findByText('Coordinator keeps its model and effort while it runs.');
+    expect(why).toBeVisible();
+    expect(box().compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const harness = screen.getByText('Claude · your sign-in');
+    expect(harness).toBeVisible();
+    expect(harness.closest('button, [role="combobox"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
+    expect(send()).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
   });
 
   it('says nothing about running picks once it has stopped', async () => {
@@ -643,6 +829,139 @@ describe('with a running coordinator', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
   });
 
+  describe('what its session shows', () => {
+    const coordinatorRow = (harness: 'claude_code' | 'codex_tab') => snapshot({ sessions: [agent('coord-1', null, {
+      name: 'alpha coordinator', flow_agent: 'coordinator', harness,
+    })] });
+    /* Each row of the messages area, as its first words. */
+    const rows = () => [...screen.getByRole('list', { name: 'Messages' }).children].map(row => row.textContent ?? '');
+
+    it("lists a Claude Code coordinator's prompts, tool steps with their output and answers, in time order with its own lines", async () => {
+      vi.mocked(readCoordinator).mockResolvedValue({ ...running, started: [started], replies: [reply] });
+      const inbox = coordinatorRow('claude_code');
+      withInbox(inbox);
+      history({ events: [
+        prompted(1, '2026-12-04T11:01:00Z', 'What’s left on the sync job retry?'),
+        stepped(2, '2026-12-04T11:02:00Z', { input: { command: 'cowork factory items' }, output: 'Add retry to the sync job: Build' }),
+        answered(3, '2026-12-04T11:03:00Z', 'Add retry to the sync job is in Build.'),
+        prompted(4, '2026-12-04T11:06:00Z', 'Start its review.'),
+      ] });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(rows()).toHaveLength(4));
+      /* The first turn, the agent it started at 11:04, its message at 11:05, then the later prompt. */
+      expect(rows()[0]).toContain('What’s left on the sync job retry?');
+      expect(rows()[0]).toContain('cowork factory items');
+      expect(rows()[0]).toContain('Add retry to the sync job is in Build.');
+      expect(rows()[1]).toContain('Started Review on Add retry to the sync job');
+      expect(rows()[2]).toContain('Two items wait on review.');
+      expect(rows()[3]).toContain('Start its review.');
+      const answer = screen.getByRole('article', { name: 'Coordinator’s reply' });
+      expect(answer).toHaveTextContent('Add retry to the sync job is in Build.');
+      /* The coordinator's name sits over its answer, as over its message. */
+      expect(answer.previousElementSibling).toHaveTextContent(/^Coordinator$/);
+      /* A step opens on its output, as on an agent's Chat. */
+      expect(screen.queryByText('Add retry to the sync job: Build')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: /cowork factory items/ }));
+      expect(screen.getByText('Add retry to the sync job: Build')).toBeVisible();
+      expect(useSessionEvents).toHaveBeenLastCalledWith('coord-1', { active: true, recordsDeleted: false, store: inbox });
+      expect(screen.queryByText('No messages yet.')).toBeNull();
+    });
+
+    it("lists a Codex coordinator's prompts and steps, and says its replies show in its terminal", async () => {
+      vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: { ...running.coordinator!, harness: 'codex_tab' } });
+      withInbox(coordinatorRow('codex_tab'));
+      history({ events: [
+        prompted(1, '2026-12-04T11:01:00Z', 'Which items are blocked?', 'codex_tab'),
+        stepped(2, '2026-12-04T11:02:00Z', { tool_name: 'exec_command', input: { command: 'cowork factory items' }, output: 'none blocked' }, 'codex_tab'),
+        answered(3, '2026-12-04T11:03:00Z', null, 'codex_tab'),
+      ] });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(rows()[0]).toContain('Which items are blocked?');
+      expect(rows()[0]).toContain('cowork factory items');
+      expect(rows()[0]).toContain('replies show in the terminal');
+    });
+
+    it('opens its Terminal from a note under an item the store cut', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ events: [{ ...prompted(1, '2026-12-04T11:01:00Z', 'A long prompt'), partial_fields: ['prompt'] }] });
+      render(<CoordinatorPanel {...props} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Open Terminal' }));
+      expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('coord-1');
+    });
+
+    it('says a first read failed, with Retry, and says nothing of no messages meanwhile', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      const retry = vi.fn();
+      history({ loaded: false, error: true, retry });
+      render(<CoordinatorPanel {...props} />);
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Couldn’t load this agent’s chat.');
+      expect(screen.queryByText('No messages yet.')).toBeNull();
+      await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+      expect(retry).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the list, with no alert, when a later read fails', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ error: true, events: [prompted(1, '2026-12-04T11:01:00Z', 'What’s left on the sync job retry?')] });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says nothing of no messages before the first read answers', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ loaded: false });
+      render(<CoordinatorPanel {...props} />);
+      await waitFor(() => expect(useSessionEvents).toHaveBeenCalledWith('coord-1', expect.anything()));
+      expect(screen.getByPlaceholderText('Ask the coordinator')).toBeVisible();
+      expect(screen.queryByText('No messages yet.')).toBeNull();
+    });
+
+    it('shows a session that holds only its opening mark as no messages', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      history({ events: [{ ...sessionEvent(1, '2026-12-04T11:00:00Z'), kind: 'conversation.started', data: { opened_by: 'startup' } }] });
+      render(<CoordinatorPanel {...props} />);
+      expect(await screen.findByText('No messages yet.')).toBeVisible();
+      expect(screen.queryByRole('list', { name: 'Messages' })).toBeNull();
+    });
+
+    it('reads no session events while its chat is not the section in view', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(running);
+      withInbox(coordinatorRow('claude_code'));
+      render(<CoordinatorPanel {...props} active={false} />);
+      await runs();
+      expect(useSessionEvents).toHaveBeenLastCalledWith('coord-1', expect.objectContaining({ active: false }));
+    });
+  });
+
+  it('shows one card at most of the start card, the restart card and the replace card', async () => {
+    const note = { page_id: 'n', version: 1, markdown: 'Next step', written_at: '2026-12-04T11:40:00Z',
+      writer_name: 'alpha coordinator', writer_kind: 'session' as const, changed_since_stop: false };
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    const cards = () => ['Start a coordinator for alpha?', 'Restart the coordinator from its note?', 'Replace the coordinator?']
+      .filter(title => screen.queryByRole('heading', { name: title }));
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped,
+      lifecycle: { ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note, stopped_at: note.written_at } });
+    const restart = render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(cards()).toEqual(['Restart the coordinator from its note?']));
+    restart.unmount();
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running,
+      lifecycle: { ask_id: 'b', kind: 'coordinator_replace', stage: 'offer', session_id: running.coordinator!.session_id, note: null, stopped_at: null } });
+    const replace = render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(cards()).toEqual(['Replace the coordinator?']));
+    replace.unmount();
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(cards()).toEqual(['Start a coordinator for alpha?']));
+  });
+
   it('types Send into its tab through the send queue, empties the box, and says how it went', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue();
@@ -656,7 +975,6 @@ describe('with a running coordinator', () => {
     expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
     expect(box()).toHaveValue('');
     expect(footLine()).toHaveTextContent('Coordinator reads it at its next step');
-    expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeDisabled();
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     /* Desktop main types it; the panel writes nothing to the pty itself. */
@@ -1059,7 +1377,7 @@ it('keeps its content while reconnecting, holds Send and Start, and reads again 
   expect(cardTitle()).toBeVisible();
   expect(startButton()).toBeDisabled();
   await userEvent.type(box(), 'Still there?');
-  expect(send()).toBeDisabled();
+  expect(startButton()).toBeDisabled();
 
   vi.mocked(readCoordinator).mockResolvedValue(running);
   asksState.error = false;

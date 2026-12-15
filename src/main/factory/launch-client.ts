@@ -12,9 +12,9 @@ import {
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
-  GO_REFUSALS,
+  GO_REFUSALS, ANTON_START_UNCONFIRMED, parseAntonTooOld, isServiceHarness, type AntonTooOld, type ServiceHarness,
   HELD_PLAN_GO_MODES,
-  HOSTED_HARNESSES,
+  HOSTED_HARNESSES, START_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
@@ -59,11 +59,12 @@ import {
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
-  validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+  refusedPortName, validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
 import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+import { UI_LOCALE_HEADER, type SupportedLocale } from '../../shared/i18n/locales';
 
 /*
  * Desktop main's calls to the sidecar for a Claude Code launch. Every call goes
@@ -97,11 +98,17 @@ export interface LaunchClientDeps {
    A skill_unavailable refusal names the skill the same way. The folder and
    the skill go only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'anton_too_old' | 'anton_port_name_not_supported'> }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly skill: RefusedSkill | null }
+  | { readonly kind: 'refused'; readonly code: 'anton_port_name_not_supported'; readonly port: string | null }
+  | { readonly kind: 'refused'; readonly code: 'anton_too_old'; readonly refusal: AntonTooOld }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
+  /* The Anton go was written, and a later step failed with an error that
+     isn't a refusal, so the sidecar can't say whether its first turn started
+     (503 ANTON_START_UNCONFIRMED). */
+  | { readonly kind: 'anton_start_unconfirmed' }
   /* The yes may have been written: the caller ends that launch. */
   | { readonly kind: 'unanswered'; readonly reason: WriteUnansweredReason; readonly status: number | null }
   /* Nothing was written. */
@@ -175,8 +182,10 @@ export interface LaunchClient {
   previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
-  engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
-  goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
+  engineOpening(workItemId: string, askId: string, openedSeq: number, harness?: ServiceHarness): Promise<EngineOpening | null>;
+  /* `uiLocale` names the app's language to the sidecar in UI_LOCALE_HEADER,
+     and null sends no header. */
+  goCheck(request: GoCheckRequest, uiLocale?: SupportedLocale | null): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
   repairMcpShim(helper: 'cowork-mcp' | 'cowork-mail'): Promise<CallResult>;
   /* Whether the user's last managed settings lock the sideload flags, and
@@ -333,7 +342,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
-  if (harness === 'codex_engine' && workItem.work_item_id === null) return null;
+  if (isServiceHarness(harness) && workItem.work_item_id === null) return null;
   const launchMode = b.launch_mode === undefined && harness === 'claude_code' ? 'own_login' : b.launch_mode;
   if (launchMode !== null && launchMode !== 'own_login' && launchMode !== 'mindshub') return null;
   if (b.harness !== harness || (harness === 'claude_code') !== (launchMode !== null)) return null;
@@ -429,6 +438,20 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
   return tabs;
 }
 
+/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
+   the go starts in, a line with no NUL to type, and the approval's note,
+   also with no NUL, or null. A note a sidecar from before it leaves out
+   reads as null, as a blank one does. Any other value reads as none, so the
+   relaunch starts as one without it would, and types nothing. */
+export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
+  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
+  const { line } = value;
+  const note = value.note ?? null;
+  if (typeof line !== 'string' || line.trim() === '' || line.includes('\0')) return undefined;
+  if (note !== null && (typeof note !== 'string' || note.includes('\0'))) return undefined;
+  return { permission_mode: value.permission_mode, line, note: note !== null && note.trim() !== '' ? note : null };
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
@@ -443,15 +466,6 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
    it. A Codex field that a sidecar from before it leaves out, or sends as
    null, reads as empty: false for trust_step, ask_first and plan_approved,
    and null for the others. */
-/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
-   the go starts in and a line with no NUL to type. Any other value reads as
-   none, so the relaunch starts as one without it would, and types nothing. */
-export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
-  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
-  const { line } = value;
-  return typeof line === 'string' && line.trim() !== '' && !line.includes('\0') ? { permission_mode: value.permission_mode, line } : undefined;
-}
-
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -736,7 +750,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const call = await worktreeCall(await send('POST', WORKTREE_REACQUIRE_PATH, reacquireBody(session_id, expected_holder_session_id)), acquired);
       return call.kind === 'ok' ? { kind: 'ok', value: true } : call;
     },
-    async engineOpening(workItemId, askId, openedSeq) {
+    async engineOpening(workItemId, askId, openedSeq, harness = 'codex_engine') {
       const target = deps.sidecar();
       if (!target) throw new Error('Sidecar unavailable');
       const url = target.origin + '/api/v1/factory/work-items/' + encodeURIComponent(workItemId)
@@ -744,18 +758,32 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const response = await deps.fetch(url, {
         headers: { ...target.headers, [FACTORY_SIGNED_IN_HEADER]: '1' }, redirect: 'error', signal: AbortSignal.timeout(callTimeoutMs),
       });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error('Launch opening unavailable');
+      /* Any other harness reads every 404 as no opening, even from a sidecar
+         that restarted during the read, so the launcher refuses go_changed. */
+      if (response.status === 404 && harness !== 'anton') return null;
       const row = await readJson(response);
       if (deps.sidecar()?.generation !== target.generation) throw new Error('Sidecar changed');
-      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || row.opened_seq !== openedSeq
-        || !isRecord(row.pick) || row.pick.harness !== 'codex_engine' || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
+      if (response.status === 404 && isRecord(row) && row.detail === 'launch_opening_not_found') return null;
+      if (!response.ok) throw new Error('Launch opening unavailable');
+      // Only a confirmed missing or superseded opening lets recovery release
+      // an Anton worktree. An unreadable reply may hide a committed first turn.
+      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || !isPositiveInteger(row.opened_seq)
+        || !isRecord(row.pick) || !isOneOf(START_HARNESSES, row.pick.harness)
+        || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') {
+        if (harness === 'anton') throw new Error('Unreadable launch opening');
+        return null;
+      }
+      if (row.opened_seq !== openedSeq || row.pick.harness !== harness) return null;
       if (row.state === 'approved' && row.session_id === null) return { flowAgent: row.flow_agent, sessionId: null };
-      if (row.state === 'used' && typeof row.session_id === 'string' && SESSION_ID_PATTERN.test(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (row.state === 'used' && isSessionId(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (harness === 'anton') throw new Error('Unreadable launch opening');
       return null;
     },
-    async goCheck(request) {
-      const sent = await callSidecar(deps, { method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs });
+    async goCheck(request, uiLocale = null) {
+      const sent = await callSidecar(deps, {
+        method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs,
+        headers: uiLocale === null ? {} : { [UI_LOCALE_HEADER]: uiLocale },
+      });
       if (sent.kind === 'no_sidecar') return { ok: false, no: { kind: 'sidecar_untrusted' } };
       if (sent.kind === 'failed') return { ok: false, no: writeNotAnswered(sent.error) };
       const { response, target } = sent;
@@ -766,6 +794,18 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'anton_port_name_not_supported') {
+            let port: string | null = null;
+            try {
+              port = refusedPortName(decodeURIComponent(response.headers.get('X-Cowork-Port-Name') ?? ''));
+            } catch { /* Keep the generic port refusal for an unreadable name. */ }
+            return { ok: false, no: { kind: 'refused', code: detail, port } };
+          }
+          if (detail === 'anton_too_old') {
+            const refusal = parseAntonTooOld((name) => response.headers.get(name));
+            if (!refusal) return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+            return { ok: false, no: { kind: 'refused', code: detail, refusal } };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
           }
@@ -774,6 +814,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           }
           return { ok: false, no: { kind: 'refused', code: detail } };
         }
+        if (response.status === 503 && detail === ANTON_START_UNCONFIRMED) return { ok: false, no: { kind: 'anton_start_unconfirmed' } };
         /* A 5xx can follow a committed yes. */
         if (response.status >= 500) {
           return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status: response.status } };

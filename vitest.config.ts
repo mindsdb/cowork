@@ -16,8 +16,9 @@ export default defineConfig({
     // `--shard` splits by recorded time; see tests/shard-sequencer.mjs.
     sequence: { setupFiles: 'list', sequencer: DurationSequencer },
     /* Vitest never loads the renderer's Vite config, so the document preview
-       bundles and their registry are generated here before any test imports them. */
-    globalSetup: ['scripts/preview-bundles.mjs'],
+       bundles and their registry are generated here before any test imports them.
+       The paired sidecar's tests get make test's own environment. */
+    globalSetup: ['scripts/preview-bundles.mjs', 'tests/paired-sidecar-environment.ts'],
     /* The generator runs on Node's own loader in its tests, as it does in the
        npm hooks, so its import() of a renderer's build.config.mjs works. */
     server: { deps: { external: [/\/scripts\/preview-bundles\.mjs$/] } },

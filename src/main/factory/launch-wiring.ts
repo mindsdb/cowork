@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -39,7 +39,7 @@ import {
   type LaunchOptions, type LaunchResult, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
-import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
+import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
 } from '../../shared/factory-send-queue';
@@ -88,7 +88,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
-import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type OpenAsksWatch, type PlanRestart } from './plan-restart';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -99,7 +99,7 @@ import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADA
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, isRecord, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, isRecord, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -567,24 +567,28 @@ export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | nu
 
 function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
-  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
+  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, antonWorkItemId, branch, branchApproval } = value;
+  if (engineWorkItemId !== undefined && antonWorkItemId !== undefined) return false;
+  const serviceItem = antonWorkItemId !== undefined ? antonWorkItemId : engineWorkItemId;
+  const serviceHarness = antonWorkItemId !== undefined ? 'anton' : 'codex_engine';
   const target = parseBranchTarget(branch);
-  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
+  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && serviceItem === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
     && (value.hostedProjectId === undefined || validProjectId(value.hostedProjectId))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
+    && (value.uiLocale === undefined || typeof value.uiLocale === 'string')
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
-      && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
+      && (serviceItem === undefined || serviceItem === target.workItemId)
       && (branchApproval === 'approved' || (record(branchApproval) && branchApproval.decision === 'start'
         && branchApproval.opened_seq === expectedOpenedSeq && record(branchApproval.pick)
-        && (branchApproval.pick.harness === 'codex_engine') === (engineWorkItemId !== undefined)
+        && (serviceItem === undefined ? !isServiceHarness(branchApproval.pick.harness) : branchApproval.pick.harness === serviceHarness)
         && (branchApproval.start_line === undefined || typeof branchApproval.start_line === 'string')
         && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))
         && (branchApproval.by_auto === undefined || branchApproval.by_auto === true)))))
     && (expectedOpenedSeq === undefined || (typeof expectedOpenedSeq === 'number' && Number.isSafeInteger(expectedOpenedSeq) && expectedOpenedSeq > 0))
-    && (engineWorkItemId === undefined || (typeof engineWorkItemId === 'string' && WORK_ITEM_ID_PATTERN.test(engineWorkItemId) && expectedOpenedSeq !== undefined))
+    && (serviceItem === undefined || (typeof serviceItem === 'string' && WORK_ITEM_ID_PATTERN.test(serviceItem) && expectedOpenedSeq !== undefined))
     && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
       && acknowledgedWarnings.every(warning => record(warning) && warning.level === 'warning' && (LAUNCH_CHECK_CODES as readonly unknown[]).includes(warning.code))));
 }
@@ -1169,19 +1173,17 @@ export function registerFactoryLaunchHandlers(
   });
 }
 
-/* The window's hand-off of a plan approval whose receipt said `restart`, or
-   null for one out of shape. The note is the approval's own input, at most
-   PLAN_NOTE_MAX_CHARS, which the send queue checks again when it types. */
+/* The window's request to start an agent again for its plan's held
+   approval: the agent and the launch its row named, or null for one out of
+   shape. */
 export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
   if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
-    || typeof value.askId !== 'string' || value.askId === '' || !positive(value.openedSeq)) return null;
-  const { note } = value;
-  if (note !== null && (typeof note !== 'string' || note.trim() === '' || note.includes('\0'))) return null;
-  return { sessionId: value.sessionId, askId: value.askId, openedSeq: value.openedSeq, note };
+    || !positive(value.launchSeq)) return null;
+  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
 }
 
 /* Only the main window's top frame, on a document that can reach the
-   store, hands a plan's restart over. */
+   store, asks for a plan's restart. */
 export function registerFactoryPlanRestartHandler(
   restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
@@ -1228,7 +1230,7 @@ export function registerFactoryResumeHandlers(
 export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTraySendRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1246,7 +1248,7 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
 export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTrayRetryRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1358,15 +1360,8 @@ let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
-/* The start again of a writer whose plan's approval saved new picks. */
+/* The start again of a writer whose plan's approval the sidecar holds. */
 let planRestart: PlanRestart | undefined;
-/* The ask notifier's open asks, which notification-wiring.ts hands over. */
-let openAsksWatch: OpenAsksWatch | null = null;
-
-/* The ask notifier's view of the open asks, which the plan restart waits on. */
-export function watchFactoryOpenAsks(watch: OpenAsksWatch): void {
-  openAsksWatch = watch;
-}
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1445,10 +1440,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
-    asks: () => openAsksWatch,
-    restart: (sessionId) => currentLauncher.restartAgent(sessionId),
+    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
-    clock: { setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>) },
+    untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);
   const typing = createTrayTyping({
@@ -1481,6 +1475,21 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
+  const trayCaller = trustedCaller(mainWindow, documentCanAccess);
+  ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
+    if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };
+    const read = readTrayTransferRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await typing.transfer(read);
+    return trayCaller(event) && documents.get(window) === origin ? outcome : { kind: 'failed', failure: 'not_main_frame' };
+  });
+  ipcMain.handle(IPC.FACTORY_TRAY_ANTON_RECEIPT, async (event, receipt: unknown) => {
+    if (!trayCaller(event) || !isRecord(receipt) || typeof receipt.sendId !== 'string'
+      || typeof receipt.sessionId !== 'string' || typeof receipt.attemptId !== 'string' || (receipt.result !== 'written' && receipt.result !== 'not_delivered')) return;
+    await typing.antonReceipt({ attemptId: receipt.attemptId, sendId: receipt.sendId, sessionId: receipt.sessionId, result: receipt.result });
+  });
   registerFactorySendQueueHandlers(queue, mainWindow);
   registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => currentLauncher.endedForGood(sessionId));
 }

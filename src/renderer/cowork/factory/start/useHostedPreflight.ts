@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import type { FactoryStartPick, FlowAgent, HostedHarness, StartHarness } from '../../../../shared/factory-contract';
+import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type StartHarness } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
@@ -10,10 +10,10 @@ import { factoryLaunch } from '../../../platform/host';
 export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
 
 /* The context a start's checks run with: Claude Code's alone, since a Codex
-   tab or the Codex engine runs none of the checks that depend on the project
-   and the agent. */
+   tab, and a harness the sidecar runs (the Codex engine or Anton), run none
+   of the checks that depend on the project and the agent. */
 export function startCheckContext(projectId: string | null, flowAgent: FlowAgent, harness: StartHarness | undefined): LaunchCheckContext | undefined {
-  return projectId && harness !== 'codex_tab' && harness !== 'codex_engine' ? { projectId, flowAgent } : undefined;
+  return projectId && harness !== 'codex_tab' && !isServiceHarness(harness) ? { projectId, flowAgent } : undefined;
 }
 
 /* What a Start carries into its launch options from the checks: the
@@ -75,6 +75,23 @@ function sharedAsk(harness: HostedHarness, checkouts: readonly CodexCheckout[]):
   return checkouts.length ? () => factoryLaunch.preflight(harness, checkouts) : () => factoryLaunch.preflight(harness);
 }
 
+/* A project and agent's own checks. A shell from before the project checks
+   has none to run. */
+function projectAsk(context: LaunchCheckContext): () => Promise<readonly LaunchCheck[]> {
+  return () => factoryLaunch.projectChecks?.(context) ?? Promise.resolve(NONE);
+}
+
+/* One read of the checks a Start's card reads, for a Start that no card
+   sends: those of every card on `harness` with these `checkouts`, then the
+   project and agent's own when a context names them. It keeps nothing: a
+   card that shows the same Start reads its own. */
+export async function readStartChecks(
+  harness: HostedHarness, checkouts: readonly CodexCheckout[] = NO_CHECKOUTS, context?: LaunchCheckContext,
+): Promise<readonly LaunchCheck[]> {
+  const [all, own] = await Promise.all([sharedAsk(harness, checkouts)(), context ? projectAsk(context)() : NONE]);
+  return own.length ? [...all, ...own] : all;
+}
+
 function show(entry: Read, next: readonly LaunchCheck[] | null) {
   entry.activeRead = undefined;
   entry.checks = next;
@@ -130,10 +147,7 @@ function entryFor(context: LaunchCheckContext): ProjectRead {
   const key = contextKey(context);
   const known = byContext.get(key);
   if (known) return known;
-  /* A shell from before the project checks has none to run. */
-  const entry: ProjectRead = {
-    ask: () => factoryLaunch.projectChecks?.(context) ?? Promise.resolve(NONE), listeners: new Set(), checks: null, activeRead: undefined,
-  };
+  const entry: ProjectRead = { ask: projectAsk(context), listeners: new Set(), checks: null, activeRead: undefined };
   byContext.set(key, entry);
   return entry;
 }

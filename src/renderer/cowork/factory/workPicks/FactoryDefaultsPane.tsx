@@ -1,5 +1,5 @@
 import { useTranslation } from '../../../lib/i18n';
-import { DEFAULT_FAMILY, type FactoryStartPick } from '../../../../shared/factory-contract';
+import { DEFAULT_FAMILY, isServiceHarness, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { SettingsGroup } from '../../views/settings/settingsLayout';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { listDefaultPicks, removeDefaultPick, saveDefaultPick, type DefaultFamily, type DefaultPickFields, type DefaultPickRow } from './api';
@@ -38,11 +38,11 @@ function DefaultLine({ path, first, row, onStored, ...catalog }: StartCatalog & 
      take different models. */
   const label = t(harness === 'claude_code' ? 'workPicks.claudeCode' : 'harnessMenu.' + path);
   /* Settings lists a terminal path only where terminal tabs run (availablePicks). */
-  const engine = harness === 'codex_engine';
+  const service = isServiceHarness(harness);
   return <div className="work-picks-default-row" role="group" aria-label={label}>
     <div><strong>{label}</strong>{first && <p>{t('workPicks.firstDefault')}</p>}</div>
     <div className="work-picks-controls"><StartPicks {...catalog} fixedHarness settings="defaults" flexibleUltracode
-      supported={!engine} engineSupported={engine} disabled={busy} pick={pick} onChange={change} /></div>
+      supported={!service} engineSupported={service} disabled={busy} pick={pick} onChange={change} /></div>
     {error && <p className="work-picks-error" role="alert">{t(error)}</p>}
   </div>;
 }

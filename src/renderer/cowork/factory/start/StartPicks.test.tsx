@@ -8,7 +8,7 @@ import { useState } from 'react';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { codingApi } from '../../code/api';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
-import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick } from './StartPicks';
+import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -126,6 +126,40 @@ it.each([
   }
   await userEvent.click(button!);
   expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', ...expected]);
+});
+
+/* A kind's Anton row in Settings › Factory › Kinds may name any model. */
+describe("Anton's effort without the model in the catalog", () => {
+  const anton = { ...DEFAULT_START_PICK, harness: 'anton' } as const;
+  it.each<[string, StartCatalog['modelMeta']]>([
+    ['offline', undefined],
+    ['listing other models', { modelEfforts: { 'sonnet-5-5': { efforts: ['low', 'medium'] } } }],
+  ])('keeps and offers the pick’s own effort with the catalog %s', async (_case, meta) => {
+    const pick = { ...anton, model: 'gpt-6-luna', effort: 'high' };
+    expect(supportedStartPick(pick, meta, false)).toEqual(pick);
+    render(<StartPicks {...props} pick={pick} modelMeta={meta} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', 'High']);
+  });
+
+  it('offers no effort for a model the catalog lists with none', () => {
+    const pick = { ...anton, model: 'gpt-6-luna', effort: 'high' };
+    expect(supportedStartPick(pick, { modelEfforts: { 'gpt-6-luna': { efforts: [] } } }, false)).toEqual({ ...pick, effort: null });
+  });
+
+  /* General's shipped Anton row requests medium, so Default effort can be
+     undone offline. */
+  it.each<[string | null, string[]]>([
+    [null, ['Medium']],
+    ['medium', ['Medium']],
+    ['high', ['Medium', 'High']],
+  ])('offers medium offline for General’s model with the pick’s effort %s', async (effort, expected) => {
+    const pick = { ...anton, model: 'sonnet-5-5', effort };
+    expect(supportedStartPick(pick, undefined, false)).toEqual(pick);
+    render(<StartPicks {...props} pick={pick} modelMeta={undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', ...expected]);
+  });
 });
 
 describe('claudeCodeModels', () => {
@@ -325,7 +359,7 @@ describe("the user's own Codex", () => {
     await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
-      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in']);
+      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
     expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');

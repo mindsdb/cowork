@@ -12,8 +12,9 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld,
+  type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
+  type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -39,6 +40,7 @@ export interface LaunchOptions {
   readonly branchApproval?: LaunchAnswer | 'approved';
   /** Main re-reads the approved opening for this work item before preparing its worktrees. */
   readonly engineWorkItemId?: string;
+  readonly antonWorkItemId?: string;
   readonly expectedOpenedSeq?: number;
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
@@ -56,6 +58,12 @@ export interface LaunchOptions {
      the launch, and one with no entry is a warning the window
      acknowledges. */
   readonly codexCheckouts?: readonly CodexCheckout[];
+  /* The app's language as the window shows it (currentServerLocale in
+     src/renderer/lib/i18n.ts). The go check names it to the sidecar in
+     UI_LOCALE_HEADER, so an Anton agent's first turn answers in it. Desktop
+     main reads it with normalizeLocale, and a language it doesn't know sends
+     no header. */
+  readonly uiLocale?: string;
 }
 
 /* A repository checkout a Codex tab's launch names before the go, as the
@@ -100,6 +108,8 @@ export type LaunchRefusal =
   | HeldSetup
   | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
+  | AntonTooOld
+  | { readonly code: 'anton_port_name_not_supported'; readonly port: string }
   | { readonly code: 'row_pending'; readonly sessionId: string }
   /* The call came from a subframe or another window. */
   | { readonly code: 'not_main_frame' }
@@ -108,11 +118,14 @@ export type LaunchRefusal =
   /* A check refused, or the sidecar isn't ready: the Start box or the ask
      shows these checks, and Start stays off. */
   | { readonly code: 'checks'; readonly checks: readonly LaunchCheck[] }
-  /* The sidecar answered no for this go. */
+  /* The sidecar answered no for this go. Desktop main reads anton_too_old
+     with its versions as AntonTooOld; a window names it by this code only for
+     a reopened ask after a reload (useAntonRefusal). */
   | { readonly code: 'go_refused'; readonly go: GoRefusal }
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
+  | { readonly code: 'anton_start_unconfirmed' }
   /* The go check's yes came from a sidecar older than this desktop: it left
      out a field this desktop requires, which the go check reads as the
      unanswered reason version_mismatch (unusableAnswer() in
@@ -141,6 +154,22 @@ export type LaunchRefusal =
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
 
+/* A refusal of an Anton go for the sidecar's Anton or the Project, which the
+   same go meets again (ANTON_REOPEN_REASONS): the sidecar reopens the go's
+   ask, and the user can start the agent on another harness. A refusal named
+   by its code alone is one desktop main heard without more detail, or a
+   reopened ask's launch_failure_reason after a reload emptied the refusal
+   the window kept (useAntonRefusal). */
+export type AntonRefusal =
+  | AntonTooOld
+  | { readonly code: 'anton_port_name_not_supported'; readonly port: string }
+  | { readonly code: 'go_refused'; readonly go: AntonReopenReason };
+
+export function isAntonRefusal(refusal: LaunchRefusal): refusal is AntonRefusal {
+  return refusal.code === 'anton_too_old' || refusal.code === 'anton_port_name_not_supported'
+    || (refusal.code === 'go_refused' && isAntonReopenReason(refusal.go));
+}
+
 export type LaunchResult =
   | { readonly ok: true; readonly agent: FactoryAgentInfo }
   | { readonly ok: false; readonly refusal: LaunchRefusal };
@@ -152,7 +181,7 @@ export type LaunchResult =
    so a Start surface freezes its picks until then. */
 export function isHeldRefusal(refusal: LaunchRefusal): boolean {
   return refusal.code === 'setup_failed' || refusal.code === 'row_pending' || refusal.code === 'checks'
-    || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy';
+    || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed';
 }
 
 /* End agent's outcome. `not_found`: the sidecar holds no agent with that id.
@@ -165,10 +194,12 @@ export type EndAgentResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: 'not_found' | 'failed' | 'close_check_changed' };
 
-export type FactoryAgentInfo = HostedAgentInfo | EngineAgentInfo;
+export type FactoryAgentInfo = HostedAgentInfo | ServiceAgentInfo<'codex_engine'> | ServiceAgentInfo<'anton'>;
 
-export interface EngineAgentInfo {
-  readonly harness: 'codex_engine';
+export type EngineAgentInfo = ServiceAgentInfo<'codex_engine'>;
+
+export interface ServiceAgentInfo<Harness extends ServiceHarness> {
+  readonly harness: Harness;
   readonly sessionId: string;
   readonly workItemId: string | null;
   readonly flowAgent: string;
@@ -203,6 +234,13 @@ export interface HostedAgentInfo {
      starts with it. null on every other Codex relaunch, and absent on a go
      and on Claude Code. */
   readonly pickHint?: string | null;
+  /* The go of a Claude Code agent's plan that desktop main didn't type into
+     this launch after it started the agent again for a held approval: the
+     go's line, with the approval's note after a blank line. The Terminal
+     shows it with Copy while the launch runs, for the user to paste. null on
+     a relaunch that typed its go or carried none, and absent on a go and on
+     Codex. */
+  readonly untypedPlanGo?: string | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -335,23 +373,22 @@ export type ResumeResult =
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
-/* The window's hand-off of a Claude Code agent's plan whose approval's
-   receipt said `restart` (AnswerReceipt): desktop main waits for that ask to
-   close, ends the agent's process and resumes it, and types the go's line
-   with `note`, the input the user added to the approval, after it
+/* The window's request to start a Claude Code agent again for the approval
+   of its plan that the sidecar holds: the agent's row said `plan_go_held`
+   on the launch `launchSeq` (InboxAgent). Desktop main ends that launch's
+   process and resumes the agent, and the relaunch's answer carries the go
    (src/main/factory/plan-restart.ts). */
 export interface PlanRestartRequest {
   readonly sessionId: string;
-  readonly askId: string;
-  readonly openedSeq: number;
-  readonly note: string | null;
+  readonly launchSeq: number;
 }
 
-/* `still_open`: the ask stayed open for the whole wait, and the agent runs
-   as it did. `not_restarted`: the relaunch refused, for `reason`. */
+/* `not_restarted`: main ended the process, or found none of that launch to
+   end, and the relaunch refused for `reason`. `refused`: the request was
+   out of shape or came from another frame, and nothing ended. A second
+   request for the same agent and launch answers the first one's outcome. */
 export type PlanRestartOutcome =
   | { readonly kind: 'restarted' }
-  | { readonly kind: 'still_open' }
   | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure }
   | { readonly kind: 'refused' };
 
@@ -507,9 +544,9 @@ export interface FactoryLaunchBridge {
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
-  /* Starts a Claude Code agent again on the picks its plan's approval saved,
-     once that plan's ask closes (PlanRestartRequest). `refused` answers a
-     request out of shape or from another frame. */
+  /* Starts a Claude Code agent again for the approval of its plan that the
+     sidecar holds, once for each agent and launch (PlanRestartRequest).
+     `refused` answers a request out of shape or from another frame. */
   restartForPlan?(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's

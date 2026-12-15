@@ -5,8 +5,8 @@ import { GO_REFUSALS, isWorktreesFolderUnavailable, LAUNCH_FAILED_REASONS } from
 import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 
-const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
+const { openProjectSettings, openBackendSettings } = vi.hoisted(() => ({ openBackendSettings: vi.fn(), openProjectSettings: vi.fn<(projectId: string) => void>() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenBackendSettings: () => openBackendSettings, useOpenFactoryProjectSettings: () => openProjectSettings }));
 
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard, refusalFailsStart } from './LaunchChecks';
@@ -231,6 +231,51 @@ describe('RefusalCard', () => {
 });
 
 describe('LaunchRefusalNote', () => {
+  it.each<{ refusal: LaunchRefusal & { code: 'anton_too_old' }; title: string; body: string }>([
+    { refusal: { code: 'anton_too_old', problem: 'too_old', installed: '2.1', required: '2.2' },
+      title: 'Anton 2.1 is too old for Factory', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then start again.' },
+    { refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.2' },
+      title: 'Anton isn’t installed in Cowork’s service', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then start again.' },
+    /* At or above the required version, without the support Factory needs. */
+    { refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.3', required: '2.2' },
+      title: 'Anton 2.3 doesn’t have the worktree support Factory needs', body: 'Install 2.2 or a later build that has it.' },
+  ])('says what is wrong for $refusal.problem and opens Backend settings from the refusal', async ({ refusal, title, body }) => {
+    openBackendSettings.mockClear();
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={refusal} />);
+    const card = screen.getByRole('alert');
+    expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent(title);
+    expect(bodyOf(card)).toBe(body);
+    await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+    expect(openBackendSettings).toHaveBeenCalledOnce();
+  });
+
+  it.each(['Build', 'Review'])('tells %s how to stage changes in the repository when its source is outside the Project', agent => {
+    render(<LaunchRefusalNote agent={agent} harness="anton" refusal={{ code: 'go_refused', go: 'anton_git_source_unwritable' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Open that repository as the Project folder, then start again.');
+  });
+
+  it('names the refused Anton port and tells the user where to change it', () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('PYTHON_APP_PORT');
+    expect(screen.getByRole('alert')).toHaveTextContent('Rename it in Project settings, then start again.');
+  });
+
+  /* Retry would meet Anton's standing refusals again, so their cards offer
+     none, while a refusal a retry can clear keeps its Retry. */
+  it.each([
+    { code: 'go_refused', go: 'anton_git_source_unwritable' },
+    { code: 'anton_port_name_not_supported', port: 'PYTHON_APP_PORT' },
+  ] as const)('offers no Retry on $code', refusal => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={refusal} onRetry={vi.fn()} />);
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('keeps Retry on a refusal that a retry can clear', () => {
+    render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'go_refused', go: 'anton_worktree_not_ready' }} onRetry={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+
   /* D-Refusals v2's card: the folder in its title, Retry, and Project
      settings beside it. */
   it('names a missing extra folder, with Retry and Project settings', async () => {
@@ -261,7 +306,7 @@ describe('LaunchRefusalNote', () => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" projectId="p-auth"
       refusal={{ code: 'launch_failed', reason: 'extra_folder_unavailable' }} />);
     const card = screen.getByRole('alert');
-    expect(within(card).getByText('Build didn\'t start')).toBeVisible();
+    expect(within(card).getByText('Build didn’t start')).toBeVisible();
     expect(bodyOf(card)).toBe('Build didn\'t start: one of the project’s extra folders is missing, moved or can’t be read.');
     await userEvent.click(within(card).getByRole('button', { name: 'Project settings' }));
     expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
@@ -280,7 +325,7 @@ describe('LaunchRefusalNote', () => {
     expect(proceed).toHaveBeenCalledOnce();
   });
 
-  it.each([...GO_REFUSALS])('says why a %s go launched nothing', (go) => {
+  it.each(GO_REFUSALS.filter(go => go !== 'anton_too_old'))('says why a %s go launched nothing', (go) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
@@ -318,7 +363,7 @@ describe('LaunchRefusalNote', () => {
   ] as const)('names the refused skill %j and where to fix it', (skill, body) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'skill_unavailable', skill }} />);
     const card = screen.getByRole('alert');
-    expect(within(card).getByText("Build didn't start")).toBeVisible();
+    expect(within(card).getByText("Build didn’t start")).toBeVisible();
     expect(bodyOf(card)).toBe(body);
   });
 
@@ -330,7 +375,7 @@ describe('LaunchRefusalNote', () => {
 
   it.each(LAUNCH_FAILED_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('says why a launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn’t start/);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
@@ -348,6 +393,9 @@ describe('LaunchRefusalNote', () => {
     ['claude_code', 'spawn_failed', "Build didn't start: Claude Code didn't start."],
     ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command."],
     [undefined, 'model_refused', "Build didn't start: Claude Code can't take this model name."],
+    /* The sidecar reopens a failed Anton first turn or engine start as spawn_failed. */
+    ['anton', 'spawn_failed', "Build didn't start: Anton didn't start."],
+    ['codex_engine', 'spawn_failed', "Build didn't start: Codex didn't start."],
   ] as const)('names the %s CLI that refused with %s', (harness, reason, body) => {
     render(<LaunchRefusalNote agent="Build" harness={harness} refusal={{ code: 'launch_failed', reason }} />);
     expect(bodyOf(screen.getByRole('alert'))).toBe(body);
@@ -375,7 +423,7 @@ describe('LaunchRefusalNote', () => {
     const view = render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} onRetry={onRetry} />);
     const card = screen.getByRole('alert');
     expect(card.querySelector('.factory-launch-checks__kicker')).toHaveTextContent('Refused');
-    expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent("Build didn't start");
+    expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent("Build didn’t start");
     expect(bodyOf(card)).toBe(body);
     await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();

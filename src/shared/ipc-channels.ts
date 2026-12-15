@@ -100,6 +100,8 @@ export const IPC = {
   FACTORY_AGENT_OPENED: 'factory:agent-opened',
   FACTORY_TRAY_SEND: 'factory:tray-send',
   /* A Sent row's Retry or Ask again (src/shared/factory-tray.ts's TrayRetryIpcRequest). */
+  FACTORY_TRAY_TRANSFER: 'factory:tray-transfer',
+  FACTORY_TRAY_ANTON_RECEIPT: 'factory:tray-anton-receipt',
   FACTORY_TRAY_RETRY: 'factory:tray-retry',
   /* The send queue (src/shared/factory-send-queue.ts): the window's text
      send, its action on a queued item and its snapshot read, and the
@@ -127,8 +129,8 @@ export const IPC = {
   FACTORY_RESUME_CONTINUE: 'factory:resume-continue',
   FACTORY_RESUME_PREVIEW: 'factory:resume-preview',
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
-  /* Starts a Claude Code agent again once its plan's approval that saved new
-     picks closes the plan's ask (FactoryLaunchBridge.restartForPlan). */
+  /* Starts a Claude Code agent again for the approval of its plan that the
+     sidecar holds (FactoryLaunchBridge.restartForPlan). */
   FACTORY_PLAN_RESTART: 'factory:plan-restart',
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */

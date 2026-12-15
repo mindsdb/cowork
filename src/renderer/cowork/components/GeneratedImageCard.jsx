@@ -7,6 +7,12 @@
 // blob: URL (useBlobImageSrc). A direct <img src> would be refused by the
 // desktop shell's CSP and would carry no bearer on an org deployment.
 //
+// A Factory agent works in its own checkout, outside the project, so its tab
+// reads an image saved there by its absolute path through the session's
+// worktree file route. The route serves a folder the session was given that
+// Cowork hasn't removed: the session's own folders and each branch folder it
+// leased, after the agent ends or another agent takes the branch folder too.
+//
 // A file the card can't read (moved, deleted, outside the project, or not an
 // image after all) shows its name and says so, never a broken-image icon.
 // Clicking a loaded image opens it in the file viewer, which can save it or,
@@ -16,8 +22,8 @@ import { useState } from 'react';
 import Ico from './Icons';
 import { Tooltip } from './ui';
 import { useBlobImageSrc } from './AttachmentThumbnail';
-import { projectFileDownloadUrl } from '../api';
-import { projectRelativeImagePath } from '../lib/generatedImage';
+import { factoryWorktreeFileUrl, projectFileDownloadUrl } from '../api';
+import { absoluteImagePath, projectRelativeImagePath } from '../lib/generatedImage';
 import { useTranslation } from '../../lib/i18n';
 
 // Stands in for the file name so the sentence stays one catalog message.
@@ -33,16 +39,19 @@ const MAX_EDGE_PX = 360;
  *   projectName?: string | null,
  *   projectPath?: string,
  *   onOpen?: ((relPath: string) => void) | null,
+ *   worktreeSessionId?: string | null,
  * }} props
  */
-export function GeneratedImageCard({ image, projectName = null, projectPath = '', onOpen = null }) {
+export function GeneratedImageCard({ image, projectName = null, projectPath = '', onOpen = null, worktreeSessionId = null }) {
   const { t } = useTranslation('chat');
   // Until the chat knows its project (a cold start, before the projects list
   // lands) there is nothing to read the file from yet: that is loading, not a
   // missing file, so the card waits rather than say it can't show the image.
   const waitingForProject = !projectName;
   const relPath = waitingForProject ? null : projectRelativeImagePath(image?.path, projectPath);
-  const url = relPath ? projectFileDownloadUrl(projectName, relPath) : null;
+  const worktreePath = !waitingForProject && !relPath && worktreeSessionId ? absoluteImagePath(image?.path) : null;
+  const url = relPath ? projectFileDownloadUrl(projectName, relPath)
+    : worktreePath ? factoryWorktreeFileUrl(worktreeSessionId, worktreePath) : null;
   const blob = useBlobImageSrc({ url });
   const src = waitingForProject ? '' : blob.src;
   const failed = !waitingForProject && blob.failed;

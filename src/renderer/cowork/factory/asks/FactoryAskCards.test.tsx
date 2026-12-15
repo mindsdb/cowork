@@ -1162,11 +1162,15 @@ it('approves the exact Build plan after showing the parts under review', async (
   expect(screen.getByText('Proposed rollout')).toBeVisible();
   expect(screen.getByText('Parse the new syntax.')).toBeVisible();
   expect(screen.getByText('1–3 hours')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 21 });
   view.rerender(list([{ ...plan, handoff: null, opened_seq: 22 }]));
-  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Approve .*plan$/ })).toBeNull();
 });
+
+/* Approve plan names the plan its agent's step makes: Build's build plan,
+   Debug's fix plan, and Review's plan where its step is unknown. */
+const APPROVE = { build: 'Approve build plan', debug: 'Approve fix plan', review: 'Approve plan' } as const;
 
 it.each<[string, 'build' | 'debug' | 'review', string]>([
   ["Build's unsplit plan", 'build', 'Approve Build’s plan?'], ["Debug's plan for the fix", 'debug', 'Approve Debug’s plan?'],
@@ -1178,14 +1182,14 @@ it.each<[string, 'build' | 'debug' | 'review', string]>([
   expect(planBody(codexPlanText)).toBeVisible();
   expect(planBody(codexPlanText)).toHaveClass('whitespace-pre-wrap');
   expect(screen.queryByRole('list')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: APPROVE[flowAgent] }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
 it.each(['build', 'debug', 'review'] as const)('approves the current hosted Codex %s plan', async (role) => {
   render(list([{ ...codexPlan(role), harness: 'codex_tab' }]));
   expect(planBody(codexPlanText)).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  await userEvent.click(screen.getByRole('button', { name: APPROVE[role] }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
@@ -1198,10 +1202,10 @@ it('offers Open the agent on a Codex · MindsHub plan, except in the agent’s o
   expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
   view.rerender(cards([codexPlan('debug')], true));
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Approve fix plan' })).toBeEnabled();
   /* A Claude Code split plan keeps its card as it was. */
   view.rerender(cards([{ ...codexPlan('build'), harness: 'claude_code', parts: [planPart] }]));
-  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Approve build plan' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
   view.rerender(cards([{ ...codexPlan('debug'), state: 'answered', decision: 'approve_review_edits' }]));
   expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
@@ -1218,7 +1222,7 @@ it.each<[string, Partial<FactoryAsk>]>([
 ])('offers no Approve plan on %s, which the sidecar refuses', (_name, change) => {
   render(list([{ ...base, kind: 'plan_review', grant: null, opened_seq: 24, plan: 'Patch the retry loop', source: 'sidecar',
     handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, ...change }]));
-  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Approve .*plan$/ })).toBeNull();
 });
 
 /* A Claude Code agent's own AskUserQuestion the Inbox can't answer: its
@@ -1757,7 +1761,7 @@ describe('a History row', () => {
 
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Details / }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
   });
 

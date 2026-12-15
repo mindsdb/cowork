@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "File",
       "queued": "Queued",
       "remove": "Remove attachment"

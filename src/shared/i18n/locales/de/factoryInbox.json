@@ -109,10 +109,6 @@
   },
   "inbox": "Posteingang",
   "sidebar": {
-    "agentsOn": "Agenten für {title}",
-    "findings": "Erkenntnisse",
-    "findingsFrom": "Erkenntnisse zu {title}",
-    "showAll": "Alle anzeigen",
     "openInSplit": "In geteilter Ansicht öffnen"
   },
   "workItems": "Arbeitselemente",
@@ -302,21 +298,6 @@
     "failed": "Fehlgeschlagen",
     "done": "Erledigt"
   },
-  "sideBarAgentStates": {
-    "starting": "startet",
-    "waiting_on_trust": "wartet auf Vertrauen",
-    "waiting_on_approval": "wartet auf Genehmigung",
-    "working": "arbeitet",
-    "needs_you": "braucht Sie",
-    "waiting_outside": "wartet extern",
-    "limit_reached": "Nutzungslimit",
-    "idle": "inaktiv",
-    "stopping": "wird gestoppt",
-    "stopped": "gestoppt",
-    "interrupted": "unterbrochen",
-    "failed": "fehlgeschlagen",
-    "done": "erledigt"
-  },
   "partStates": {
     "proposed": "Vorgeschlagen",
     "running": "Läuft",
@@ -450,9 +431,8 @@
     "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
-    "panel": "Seitenleiste des Arbeitselements",
-    "panelToggle": "Seitenleiste",
-    "today": "heute",
+    "rightHalf": "Was auf Sie wartet, die Agenten, die Erkenntnisse und die Details",
+    "cardsToggle": "Details",
     "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
@@ -462,11 +442,27 @@
       "todo": "To-do"
     },
     "groupDone": "Fertig",
+    "rowState": {
+      "waiting": "Wartet auf Sie",
+      "working": "Arbeitet",
+      "signed_off": "Freigegeben {time}",
+      "idle": "Inaktiv",
+      "done": "Erledigt",
+      "stopped": "Gestoppt",
+      "failed": "Fehlgeschlagen"
+    },
     "cards": {
       "description": "Beschreibung",
+      "findings": "Erkenntnisse",
       "properties": "Eigenschaften",
       "steps": "Schritte",
       "cost": "Zeit und Kosten"
+    },
+    "findings": {
+      "list": "Erkenntnisnotizen, neueste zuerst",
+      "today": "heute, {time}",
+      "rowBy": "{title}, eine Erkenntnisnotiz von {agent}, {date}",
+      "row": "{title}, eine Erkenntnisnotiz, {date}"
     },
     "properties": {
       "due": "Fällig",

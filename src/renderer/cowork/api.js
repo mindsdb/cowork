@@ -3,7 +3,7 @@ import { planFailureFields } from './lib/subscriptionPlan';
 import { PLATFORM_UI } from '../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../lib/modelPicker';
 import { STOCK_PRODUCT_NAME } from '../../shared/product-name';
-import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT } from '../../shared/factory-contract';
+import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, sessionWorktreeFilePath } from '../../shared/factory-contract';
 // API client — talks to the FastAPI backend at /v1/*.
 // The origin comes from the host abstraction: packaged Electron addresses
 // the loopback server on the per-OS-user port main resolved (ENG-439); Vite
@@ -13,6 +13,7 @@ import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT } fr
 import { iterateSSE } from './lib/responseStreamAdapter';
 import { noteRefreshScopes } from './lib/modelRefresh';
 import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
+import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '../../shared/factory-contract';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
@@ -21,6 +22,7 @@ import { host } from '../platform/host';
 import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
+import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
 import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
@@ -118,7 +120,7 @@ function hasHeader(headers, name) {
   return Object.keys(headers).some((key) => key.toLowerCase() === wanted);
 }
 
-export const UI_LOCALE_HEADER = 'X-Cowork-UI-Locale';
+export { UI_LOCALE_HEADER };
 
 export function withUiLocale(options = {}) {
   if (hasHeader(options.headers, UI_LOCALE_HEADER)) return options;
@@ -853,7 +855,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, trayAttemptId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -888,9 +890,10 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   (async () => {
     try {
       bumpIdle();
-      const res = await authFetch(`${BASE}/responses`, {
+      const url = trayAttemptId ? API_ORIGIN + FACTORY_TRAY_ANTON_RESPONSE_PATH : `${BASE}/responses`;
+      const res = await authFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(trayAttemptId && { [FACTORY_TRAY_ATTEMPT_HEADER]: trayAttemptId }) },
         body: JSON.stringify({
           input: text,
           model: sentModel,
@@ -1704,6 +1707,12 @@ export async function mountProjectFilePreview(projectName, path) {
 export function projectFileDownloadUrl(projectName, path) {
   const safe = path.split('/').map(enc).join('/');
   return `${BASE}/projects/${enc(projectName)}/files-raw/${safe}`;
+}
+
+// Absolute URL for a file in one of a Factory agent's working folders, by its
+// absolute path, typed and pinned as files-raw serves a project file.
+export function factoryWorktreeFileUrl(sessionId, path) {
+  return ROOT_BASE + sessionWorktreeFilePath(sessionId, path);
 }
 
 export async function writeProjectFile(projectName, path, content) {

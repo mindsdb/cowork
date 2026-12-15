@@ -14,7 +14,8 @@
    TraySendFailure, such as unavailable or page_check_failed) makes it fail
    that way. Without any of them, the tray gets the real module's answer for
    a shell with no tray. */
-import type { FactoryTrayBridge, ScreenBlocker, TraySendFailure, TraySendOutcome } from '../../src/shared/factory-tray';
+import type { FactoryTrayBridge, FactoryTrayClient, ScreenBlocker, TraySendFailure, TraySendOutcome } from '../../src/shared/factory-tray';
+import { deliveryBridge } from './tray-pages';
 import { factoryTrayHost as shellTray } from '../../src/renderer/platform/factory-tray';
 
 /* Every blocker, so a new one fails the type check here until it is named. */
@@ -57,8 +58,15 @@ function heldAnswer(params: URLSearchParams): TraySendOutcome | null {
   return STOPS[stop];
 }
 
-export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayBridge {
+export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayClient {
+  if (new URLSearchParams(location.search).get('tray') === 'delivery') {
+    return {
+      send: request => deliveryBridge!.send(request),
+      transfer: request => deliveryBridge!.transfer(request),
+      retry: request => deliveryBridge!.retry(request),
+    };
+  }
   const held = heldAnswer(new URLSearchParams(location.search));
   if (held === null) return shellTray(bridge);
-  return { send: async () => held, retry: async () => held };
+  return { send: async () => held, retry: async () => held, transfer: async () => held };
 }

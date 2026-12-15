@@ -297,6 +297,7 @@
     "attachment": {
       "connector": "커넥터",
       "image": "이미지",
+      "imageRef": "이미지 {n}",
       "file": "파일",
       "queued": "대기 중",
       "remove": "첨부 파일 제거"

@@ -280,7 +280,7 @@ describe("the plan restart IPC", () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
   const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
-  const request = { sessionId: SESSION_ID, askId: 'ask-plan', openedSeq: 7, note: 'Run the migration first.' };
+  const request = { sessionId: SESSION_ID, launchSeq: 41 };
 
   function call(event: object, ...args: unknown[]) {
     const handler = electron.handlers.get(IPC.FACTORY_PLAN_RESTART);
@@ -298,11 +298,12 @@ describe("the plan restart IPC", () => {
     let current = true;
     registerFactoryPlanRestartHandler(restart, () => window, () => current);
     expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'restarted' });
-    expect(await call({ senderFrame: top }, { ...request, note: null })).toEqual({ kind: 'restarted' });
+    /* Only the agent and its launch reach the restart, whatever else the window sends. */
+    expect(await call({ senderFrame: top }, { ...request, launchSeq: 44, note: 'Run the migration first.' })).toEqual({ kind: 'restarted' });
     expect(restart.request).toHaveBeenNthCalledWith(1, request);
-    expect(restart.request).toHaveBeenNthCalledWith(2, { ...request, note: null });
-    for (const bad of [null, { ...request, sessionId: 'build-12' }, { ...request, askId: '' }, { ...request, openedSeq: 0 },
-      { ...request, openedSeq: '7' }, { ...request, note: '   ' }, { ...request, note: 'a\0b' }, { ...request, note: undefined }]) {
+    expect(restart.request).toHaveBeenNthCalledWith(2, { sessionId: SESSION_ID, launchSeq: 44 });
+    for (const bad of [null, 'restart', { ...request, sessionId: 'build-12' }, { launchSeq: 41 }, { sessionId: SESSION_ID }, { ...request, launchSeq: 0 },
+      { ...request, launchSeq: '41' }, { ...request, launchSeq: 41.5 }, { ...request, launchSeq: null }]) {
       expect(parsePlanRestartRequest(bad)).toBeNull();
       expect(await call({ senderFrame: top }, bad)).toEqual({ kind: 'refused' });
     }
@@ -330,6 +331,8 @@ describe('the tray send IPC', () => {
     registerFactoryLaunchIpc(() => null);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_SEND)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_RETRY)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_TRANSFER)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_ANTON_RECEIPT)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_LAUNCH)).toBe(true);
   });
 
@@ -884,6 +887,33 @@ describe('the launch IPC', () => {
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
     for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: WORK_ITEM_ID, expectedOpenedSeq: 3 }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it("passes the window's language to the launch, and refuses one that isn't text", async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale: 'pt-BR' });
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { uiLocale: 'pt-BR' });
+    for (const uiLocale of [7, null, ['pt-BR']]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it('accepts an Anton work item for its own opening and refuses crossed harnesses and work items', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const branch = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const branchApproval = { decision: 'start', opened_seq: 8, pick: { harness: 'anton', model: null, effort: null, ultracode: false } };
+    const options = { expectedOpenedSeq: 8, branch, branchApproval, antonWorkItemId: WORK_ITEM_ID };
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, options);
+    for (const bad of [{ ...options, antonWorkItemId: '00000013-0000-4000-8000-000000000013' }, { ...options, antonWorkItemId: null },
+      { ...options, engineWorkItemId: WORK_ITEM_ID }, { ...options, harness: 'codex_tab' },
+      { ...options, branchApproval: { ...branchApproval, pick: { ...branchApproval.pick, harness: 'codex_engine' } } }]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, bad)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     }
     expect(fake.launch).toHaveBeenCalledOnce();
   });

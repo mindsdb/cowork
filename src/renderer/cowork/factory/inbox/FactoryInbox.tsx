@@ -20,7 +20,7 @@ import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isEndedCard, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -76,6 +76,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    /* Auto's kept Starts of this store's work items that the tab shows. */
+    const epoch = load.snapshot?.epoch;
+    const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
+      ask.storeEpoch === epoch && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
@@ -94,7 +98,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
@@ -139,16 +143,14 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const agent = agents.get(sessionId);
     return agent && askAgentRow(agent, entry);
   };
-  /* The open asks' cards. Overview draws every one, and the Activity view
-     leaves out an ended card, since its agent's end entry already says the
-     agent ended without a hand-off (activityEntries). */
-  const askCards = (leaveOut?: (ask: FactoryAsk) => boolean) => <>
+  /* The open asks' cards, which the page's right half draws on every view. */
+  const askCards = <>
     {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
     <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
     {storeKey !== undefined
       ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
           answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-          models={models} modelMeta={modelMeta} onStarted={onStarted} leaveOut={leaveOut} />
+          models={models} modelMeta={modelMeta} onStarted={onStarted} />
       : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
           agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} />}
@@ -159,7 +161,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={askCards()} activityAsks={askCards(isEndedCard)}
+      asks={askCards}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

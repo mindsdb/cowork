@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
-  AUTO_DECLINED, CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent,
+  AUTO_DECLINED, CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent, type ServiceHarness,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -26,10 +26,11 @@ import type {
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
-  WORKTREE_UNREACHABLE, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
+  WORKTREE_UNREACHABLE, refusedPortName, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
   type WorktreePreview, type WorktreeTarget,
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
+import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales';
 import type { ClaudeProcess } from './agent-list';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
@@ -75,7 +76,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { TerminalWriteReceipt, TypingClock, TypingHarness, TypingTarget } from './terminal-typing';
-import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import type { PrepareRequest, PrepareResult, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
@@ -331,7 +332,7 @@ export interface FactoryLauncherDeps {
   readonly branch: FactoryBranch;
   /* An older approval without a bound branch operation cannot start a writer by default. */
   readonly launchable?: (agent: FlowAgent) => boolean;
-  readonly prepareWorktrees: (request: PrepareRequest) => Promise<WorktreesResult>;
+  readonly prepareWorktrees: (request: PrepareRequest) => Promise<PrepareResult>;
   readonly releaseWorktrees: (sessionId: string, launchSeq?: number) => Promise<ReleaseResult>;
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
@@ -521,11 +522,18 @@ export interface FactoryLauncher {
   revokeInferenceAccess(): Promise<void>;
   mindsHubNotices(): MindsHubNotice[];
   resumeMindsHub(sessionId: string, mode: 'own_login' | 'mindshub'): Promise<ResumeResult>;
-  /* Ends the running process of this store's agent with no ended card, as
-     the MindsHub resume does, and resumes its conversation in its newest
-     launch, with no page opened. A plan approval that saved new picks starts
-     the agent this way (plan-restart.ts). */
-  restartAgent(sessionId: string): Promise<ResumeResult>;
+  /* Ends the running Claude Code process of this store's agent with no
+     ended card, as the MindsHub resume does, and resumes its conversation,
+     with no page opened. A held approval of the agent's plan starts it again
+     this way (plan-restart.ts). Only while the agent's tab runs the launch
+     `launchSeq`: any other answers not_found and ends nothing. A relaunch
+     that starts no process leaves the tab as one whose process exited
+     alone, so its page offers Resume. */
+  restartAgent(sessionId: string, launchSeq: number): Promise<ResumeResult>;
+  /* Shows `text` on the agent's page as the plan's go that Cowork didn't
+     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), while
+     that launch runs. */
+  planGoUntyped(sessionId: string, launchSeq: number, text: string): void;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
@@ -591,6 +599,10 @@ const START_TIMEOUT_MS = 15_000;
    claude's process group. Claude Code runs its SessionEnd hooks as it exits,
    for 1.5 s by default. */
 const CLAUDE_EXIT_WAIT_MS = 5_000;
+/* How long a recovered Anton start reads its opening for the saved first
+   question, and how often. */
+const ANTON_RECOVERY_MS = 60_000;
+const ANTON_RECOVERY_POLL_MS = 750;
 /* What a launch the user ended answers: the start reads as canceled, and the
    sidecar is told nothing more. */
 const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } };
@@ -860,6 +872,8 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
    the folder, and a refused skill names the skill, when the sidecar's
    headers held one desktop main could read. */
 function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
+  if (no.code === 'anton_too_old') return no.refusal;
+  if (no.code === 'anton_port_name_not_supported' && no.port) return { code: no.code, port: no.port };
   if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
   if (no.code === 'skill_unavailable' && no.skill !== null) return { code: 'skill_unavailable', skill: no.skill };
   return { code: 'go_refused', go: no.code };
@@ -2173,7 +2187,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed();
   }
 
-  async function launchEngine(scope: string, askId: string, key: string, workItemId: string, openedSeq: number, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+  async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number,
+    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2182,6 +2197,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ((parseInt(hash[16], 16) & 3) | 8).toString(16) + hash.slice(17, 20), hash.slice(20, 32)].join('-');
     const abort = new AbortController();
     const unavailable: LaunchResult = { ok: false, refusal: { code: 'go_unanswered' } };
+    const unconfirmed: LaunchResult = { ok: false, refusal: { code: 'anton_start_unconfirmed' } };
     const changed: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
     /* The holder a prepare may have taken the branch's folder from. */
     let tookFrom: string | null = null;
@@ -2193,12 +2209,36 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const generation = deps.generation();
       const active = () => confirmationCurrent() && generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
+      async function recoverAnton(): Promise<LaunchResult> {
+        /* This fence and the go serialize under the same sidecar write lock.
+           A committed turn can still save and end before the fence arrives.
+           A first turn that hasn't saved its question by the deadline leaves
+           Retry, which reads the same opening again. */
+        const deadline = now() + ANTON_RECOVERY_MS;
+        try {
+          const fence = await deps.client.launchFailed(sessionId, 'go_check_unanswered', askId, openedSeq);
+          while (active() && now() < deadline) {
+            const saved = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton');
+            if (!active()) break;
+            if (saved?.sessionId) return { ok: true, agent: { harness: 'anton', workItemId, flowAgent: saved.flowAgent, sessionId: saved.sessionId } };
+            if (!fence.ok) break;
+            if (!saved) {
+              await releaseAndGiveBack();
+              return { ok: false, refusal: { code: 'go_refused', go: 'anton_start_failed' } };
+            }
+            await new Promise(resolve => setTimeout(resolve, ANTON_RECOVERY_POLL_MS));
+          }
+        } catch {
+          // Retry reads the same opening after the service returns.
+        }
+        return unconfirmed;
+      }
       preparing.set(sessionId, abort);
       try {
-        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq);
+        const opening = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
         if (!active()) return unavailable;
         if (!opening) return changed;
-        const info = { harness: 'codex_engine', workItemId, flowAgent: opening.flowAgent } as const;
+        const info = { harness, workItemId, flowAgent: opening.flowAgent };
         if (opening.sessionId) return { ok: true, agent: { ...info, sessionId: opening.sessionId } };
         if (makesBranch(opening.flowAgent, branched?.workKind) && (branched?.workItemId !== workItemId || branched.flowAgent !== opening.flowAgent)) {
           return { ok: false, refusal: { code: 'launch_failed', reason: 'branch_missing' } };
@@ -2213,11 +2253,39 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (writes.has(cleanupKey) || !active()) return unavailable;
         }
         tookFrom = writesCode(opening.flowAgent) ? target?.expectedHolder ?? null : null;
+        /* A service agent's prepare names its opening, readers' included, so
+           the sidecar refuses an opening whose go picked an Anton it can't run
+           before it makes a worktree or runs setup. A writer's prepare sends
+           its own opening, with the holder it expects. */
         const prepared = await prepare({
           sessionId, workItemId, flowAgent: opening.flowAgent, retrySetup: action === 'retry', maySend: active, signal: abort.signal,
+          opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null },
         }, askId, openedSeq, target, action !== undefined);
+        /* A retry of a committed handoff can find the next flow agent already
+           assigned before its first question is visible in the opening. Only
+           an opening that still reads approved or used can hold that go, and
+           an unreadable read may hide one, so both fence and follow it. A
+           confirmed missing, superseded or cancelled opening releases with no
+           fence, which would reopen an ask no go used. */
+        if (active() && harness === 'anton' && !prepared.ok && prepared.status === 409 && prepared.error === 'opening_changed') {
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, 'anton').catch(() => undefined);
+          if (latest !== null) return await recoverAnton();
+          await releaseAndGiveBack();
+          return changed;
+        }
         if (!active() || !prepared.ok) {
           await releaseAndGiveBack();
+          if (active() && harness === 'anton' && !prepared.ok && prepared.error === 'anton_too_old') {
+            return { ok: false, refusal: prepared.refusal };
+          }
+          if (active() && harness === 'anton' && !prepared.ok && prepared.status === 422) {
+            if (prepared.error === 'anton_git_source_unwritable') {
+              return { ok: false, refusal: { code: 'go_refused', go: prepared.error } };
+            }
+            if (prepared.error === 'anton_port_name_not_supported') {
+              return { ok: false, refusal: goRefusal({ kind: 'refused', code: prepared.error, port: refusedPortName(prepared.git) }) };
+            }
+          }
           const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
           return { ok: false, refusal: { code: 'launch_failed', reason } };
         }
@@ -2230,13 +2298,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         heldSetups.delete(key);
         const go = await deps.client.goCheck({
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
-          harness: 'codex_engine', harness_version: null, telemetry: 'cowork',
+          harness, harness_version: null, telemetry: 'cowork',
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
-        });
-        if (!active()) return unavailable;
+        }, uiLocale);
+        if (!active()) return harness === 'anton' ? unconfirmed : unavailable;
         if (go.ok) return { ok: true, agent: { ...info, sessionId, name: go.answer.name } };
+        if (go.no.kind === 'anton_start_unconfirmed') return unconfirmed;
         if (go.no.kind === 'unanswered' || (go.no.kind === 'refused' && go.no.code === 'go_used')) {
-          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq);
+          if (harness === 'anton') return await recoverAnton();
+          const latest = await deps.client.engineOpening(workItemId, askId, openedSeq, harness);
           if (active() && latest?.sessionId) return { ok: true, agent: { ...info, sessionId: latest.sessionId } };
           /* An in-flight commit can still win. Keep its worktree for a retry. */
           return { ok: false, refusal: goUnansweredRefusal(go.no) };
@@ -2298,12 +2368,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       heldBranches.set(key, refusal);
       return { ok: false, refusal };
     }
-    if (options.engineWorkItemId && expected !== undefined) {
+    const uiLocale = normalizeLocale(options.uiLocale);
+    const serviceItem = options.antonWorkItemId ?? options.engineWorkItemId;
+    if (serviceItem && expected !== undefined) {
       if (branch) {
         const refused = await prepareBranch(branch);
         if (refused) return refused;
       }
-      return launchEngine(scope, askId, key, options.engineWorkItemId, expected, confirmationCurrent, branch, options.worktree);
+      return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale,
+        confirmationCurrent, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     /* The context goes only when set, as the window's own read sends it. */
@@ -2351,7 +2424,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...(codex?.trustStep && { trust_step: true }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
       ...(expected !== undefined && { expected_opened_seq: expected }),
-    });
+    }, uiLocale);
     if (!go.ok) {
       // A launch the user ended while the check waited keeps its end. A
       // version_mismatch reports go_check_unanswered too, since the older
@@ -2784,7 +2857,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode, cwd: answer.cwd, commit,
+          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: null,
         },
         row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
@@ -2853,6 +2926,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function endForRelaunch(tab: HostedTab, scope: string): Promise<boolean> {
     if (tab.host && !tab.exit) await ended(tab, null, 'relaunch');
     return deps.currentScope() === scope;
+  }
+
+  /* Leaves a tab that endForRelaunch ended, and whose relaunch started no
+     process, as one whose process exited alone: its page offers Resume, and
+     its queued sends wait for it (agentEnded). The sidecar takes that Resume,
+     since the ended launch left its exit receipt. Not for a tab a newer
+     launch replaced, an agent the user ended, or a quit. */
+  function offerResume(tab: HostedTab): void {
+    const { sessionId } = tab.info;
+    if (tabs.get(sessionId) !== tab || tab.rowState !== 'confirmed' || !tab.exit || endedSessions.has(sessionId) || stopping || deps.quitting()) return;
+    tab.info = { ...tab.info, resumable: true };
+    if (deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode: tab.info.exitCode, resumable: true });
+    deps.agentEnded?.(sessionId, true, true);
   }
 
   function currentTab(sessionId: string): HostedTab | undefined {
@@ -3194,15 +3280,32 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
       });
     },
-    async restartAgent(sessionId) {
+    async restartAgent(sessionId, launchSeq) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
       const tab = currentTab(sessionId);
-      if (!tab) return { ok: false, reason: 'not_found' };
-      if (!await endForRelaunch(tab, scope)) return { ok: false, reason: 'unavailable' };
-      return relaunch(sessionId, {
-        intent: 'resume', harness: tab.info.harness ?? 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
-      });
+      /* The check and the end run in one turn, so a second call for the
+         same launch finds its process ended and ends nothing. */
+      if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
+        return { ok: false, reason: 'not_found' };
+      }
+      let result: ResumeResult;
+      try {
+        result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
+          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
+        }) : { ok: false, reason: 'unavailable' };
+      } catch (error) {
+        offerResume(tab);
+        throw error;
+      }
+      if (!result.ok) offerResume(tab);
+      return result;
+    },
+    planGoUntyped(sessionId, launchSeq, text) {
+      const tab = currentTab(sessionId);
+      if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit) return;
+      tab.info = { ...tab.info, untypedPlanGo: text };
+      deps.emit({ type: 'relaunched', sessionId });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {
       awaitingCredentialHandoff = beforeCredentialHandoff;

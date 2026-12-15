@@ -375,6 +375,27 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 }
 .factory-ask__plan:focus-visible { outline: none; }
 .factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+/* R7-PlanAsk: a Codex writer's plan says the build's effort as one
+   read-only row, 30px tall, in the card's text color. */
+.factory-ask__effort--read-only { display: flex; align-items: center; min-height: 30px; margin: 0; color: var(--ink); font-size: 12.5px; }
+/* R7-PlanAsk: the Effort and Ultracode rows, 30px tall with 2px
+   between them, each a 148px label then its control 10px after it, and 10px
+   between the rows, the restart line and the parts around them. The card's
+   column puts 6px between its parts, so the block adds 4px on each side. */
+.factory-ask__plan-build { display: grid; gap: 10px; min-width: 0; margin: 4px 0; }
+.factory-ask__plan-picks { display: flex; flex-direction: column; gap: 2px; }
+.factory-ask__plan-pick { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.factory-ask__plan-pick-label { flex: none; width: 148px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.factory-ask__plan-control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* The tag sits 6px after the level in the pill, and 6px after On or Off,
+   on the board's 1.5 line. */
+.factory-ask__plan-picks .factory-start__suggested { margin-left: 0; line-height: 1.5; }
+.factory-ask__plan-picks .meta-pill { line-height: 1.5; }
+.factory-ask__plan-switch { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* --ink-3 falls below WCAG AA on the amber tint in the light theme, so the
+   rows' labels and the restart line take --ink-2 there. */
+body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-restart) { color: var(--ink-2); }
 /* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own
    fill. A question's Your answer takes the same box (R7-Asks-v3). */
 .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) {
@@ -387,6 +408,18 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
   resize: none;
 }
 .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: var(--ink-3); }
+/* R7-PlanAsk's plan input: 8px 10px in, an 8px corner and a --line
+   border, with 12.5px text. Its fill and placeholder no token holds, so they
+   take the board's values in the look it draws, Normal Dark. */
+.factory-ask .factory-ask__plan-input {
+  min-height: 0;
+  padding: 8px 10px;
+  border-color: var(--line);
+  border-radius: 8px;
+  font: 400 12.5px/1.45 var(--font-sans);
+}
+body[data-skin="normal"][data-theme="dark"] .factory-ask .factory-ask__plan-input { background: #0B1322; }
+body[data-skin="normal"][data-theme="dark"] .factory-ask .factory-ask__plan-input::placeholder { color: #5A6A8A; }
 .factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 .factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__untyped textarea { min-height: 38px; }

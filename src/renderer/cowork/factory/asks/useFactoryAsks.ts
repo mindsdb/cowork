@@ -51,25 +51,6 @@ function signOffLineTab(opening: FactoryAsk | undefined): string | null {
    its prompt, so the answer still stands and the failure is logged. The
    agent's frame then makes the person's own "continue" read the sign-off
    (`agent_frame` in cowork-server's cowork/factory/launch_frame.py). */
-/* Hands a Claude Code agent's plan whose approval's receipt said `restart`
-   to desktop main, which waits for the plan's ask to close, ends the
-   agent's process and resumes it, then types the go's line with the
-   approval's input after it (src/main/factory/plan-restart.ts). An outcome
-   that restarted nothing leaves the agent held in plan mode, and is
-   logged. */
-async function restartForPlan(opening: FactoryAsk, sessionId: string, note: string | null): Promise<void> {
-  if (!hasOpeningSequence(opening.opened_seq) || !factoryLaunch.restartForPlan) {
-    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_unavailable');
-    return;
-  }
-  try {
-    const outcome = await factoryLaunch.restartForPlan({ sessionId, askId: opening.ask_id, openedSeq: opening.opened_seq, note });
-    if (outcome.kind !== 'restarted') diagnostic(LOGGER, 'WARNING', `factory_plan_restart_${outcome.kind}`);
-  } catch (error) {
-    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', error);
-  }
-}
-
 async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
   try {
     const outcome = await deliverFactorySignOff(sessionId, askId);
@@ -131,6 +112,11 @@ export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, 
   if (!('decision' in body) || body.decision !== 'sign_off' || ask?.handoff?.flow_agent !== 'start_work') return null;
   return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
+
+/* The answer path sent nothing: the window's view of the store is changing,
+   or a Start of the ask already runs. Nothing reached the sidecar, so the
+   same answer may go again later. */
+export class AnswerNotSent extends Error {}
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
     throws an Error whose message is the body's reason or detail. A refused
@@ -226,9 +212,11 @@ export async function postFirstStartAnswer(
     signal.throwIfAborted();
     if (error instanceof StartRequestError) throw error;
     // A lost response can follow a committed answer. Recover only the exact
-    // opening and model controls this click submitted.
+    // opening and model controls this click submitted. Auto's Start sends no
+    // start line, so the sidecar records the proposal's own for it, and only
+    // a line the body carries is compared.
     const actual = later ? await readLaunchOpening(workItemId, signal, askId) : await readFirstStart(workItemId, signal);
-    if (later && (!actual || !('start_line' in actual) || actual.start_line !== body.start_line)) throw error;
+    if (later && (!actual || !('start_line' in actual) || (body.start_line !== undefined && actual.start_line !== body.start_line))) throw error;
     if (actual?.ask_id === askId && actual.opened_seq === body.opened_seq && actual.state !== 'open' && samePick(actual.pick, body.pick)) {
       if (actual.state === 'approved' && actual.session_id) throw new StartRequestError(sharedTranslator('factory')('startBox.preparing'));
       return { ask_id: askId, state: 'answered' };
@@ -914,10 +902,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     const epoch = answerEpoch.current;
-    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new Error('Factory store changed');
-    if (!synchronized.current) throw new Error('Factory is reconnecting');
+    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new AnswerNotSent('Factory store changed');
+    if (!synchronized.current) throw new AnswerNotSent('Factory is reconnecting');
     if (sending.current.has(askId)) {
-      if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
+      if ('decision' in body && body.decision === 'start') throw new AnswerNotSent('Launch already in progress');
       return;
     }
     sending.current.add(askId);
@@ -950,7 +938,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -969,13 +957,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
            failed Approve plan kept no longer holds. */
         dropUntypedNote(plan);
         if (!opening?.session_id) return;
-        /* An approval that saved new picks held the agent in plan mode: its
-           process starts again on them, and the input follows the go's line
-           there, so nothing types into the process that ends. */
-        if (result.restart) {
-          void restartForPlan(opening, opening.session_id, planNote ?? null);
-          return;
-        }
+        /* An approval that saved new picks held the agent in plan mode, and
+           its process ends for a start again on them. The sidecar keeps the
+           input and hands it to that start, which types it after the go's
+           line (HeldPlanGo.note), so nothing types into the process that
+           ends. The agent's row starts the restart (usePlanRestarts). */
+        if (result.restart) return;
         /* The hook's allow that ends a Claude Code agent's plan mode carries
            no words, so the input added to Approve plan types into the
            agent's Terminal after the receipt, as the user's own words. A
@@ -996,7 +983,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {

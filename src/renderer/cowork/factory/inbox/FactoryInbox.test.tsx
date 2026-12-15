@@ -16,7 +16,7 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, AskQuestion, FactoryAsk } from '../asks/types';
+import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
 import { factoryCountsOf } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -178,6 +178,113 @@ describe('the side bar', () => {
     if (surface === 'agent tab') await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  describe("a Start that Auto sent and whose launch started no agent", () => {
+    const pick = { model: null, effort: null, ultracode: false };
+    const offer = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, auto: { decision: 'start' },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', ...pick, start_line: 'Inspect parser.', repositories: [],
+        proposed_by_session_id: null, proposed_by_name: null } });
+    const setupFailed = { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } as const;
+    /* The go as the sidecar saved it for Auto's Start, with the line it recorded for the pick. */
+    const savedGo = { work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved', pick,
+      work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null };
+
+    /* The sidecar takes Auto's Start and closes the ask, and answers the
+       saved go's read with `go`, or 404 for null. */
+    function sidecar(go: () => object | null) {
+      state.open_asks = [offer];
+      const posted: unknown[] = [];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          state.open_asks = [];
+          return json({ ask_id: 'offer', state: 'answered' });
+        }
+        if (String(url).includes('/launch-opening?ask_id=offer')) {
+          const saved = go();
+          return saved ? json(saved) : json({ detail: 'not_found' }, 404);
+        }
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      return posted;
+    }
+
+    it('stays in the Inbox as a click’s kept Start does, over the go the sidecar saved, and its Retry launches that go', async () => {
+      const posted = sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      const started = { sessionId: 'b7', name: 'answer-1', workItemId: workItemUuid(1), flowAgent: 'answer', cliVersion: '2.1.322',
+        model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
+      const launch = vi.spyOn(factoryLaunch, 'launch').mockResolvedValueOnce({ ok: false, refusal: setupFailed })
+        .mockResolvedValue({ ok: true, agent: started });
+      render(<Window storeKey="test" />);
+      await openStream();
+      /* No click: Auto's Start goes once the view is live, and its launch ends on the failed setup. */
+      await waitFor(() => expect(launch).toHaveBeenCalledOnce());
+      expect(posted).toEqual([{ decision: 'start', opened_seq: 39, pick, memory_level: null, by_auto: true }]);
+      expect(launch.mock.calls[0].slice(0, 2)).toEqual(['offer', undefined]);
+      expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      await waitFor(() => expect(retry).toBeEnabled());
+      await userEvent.click(retry);
+      await waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+      expect(launch.mock.calls[1].slice(0, 2)).toEqual(['offer', 'retry']);
+      expect(launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 39 });
+      expect(posted).toHaveLength(1);
+      /* The Retry started the agent, so the kept Start leaves. */
+      await waitFor(() => expect(screen.queryByText('Checkout needs attention.')).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it.each([
+      ['the sidecar holds no go for the ask, as when it closed another way', null],
+      ['the go is for another opening of the ask', { ...savedGo, opened_seq: 40 }],
+      ["the go's agent started", { ...savedGo, state: 'used', session_id: 'b7' }],
+    ])('leaves the list once %s', async (_case, go) => {
+      vi.mocked(authFetch).mockImplementation(async url => (
+        go && String(url).includes('/launch-opening?ask_id=offer') ? json(go) : json({ detail: 'not_found' }, 404)));
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      const started = vi.fn();
+      const kept = new Map([[askProjectionKey(offer), { ask: offer, refusal: { code: 'worktree_busy' } as const }]]);
+      render(<FactoryAskCards asks={[]} retainStarts autoStarts={{ kept, answered: vi.fn(), started }} onAnswer={async () => undefined}
+        onOpenTerminal={() => {}} />);
+      await waitFor(() => expect(started).toHaveBeenCalledOnce());
+      expect(started.mock.calls[0][0]).toMatchObject({ ask_id: 'offer', opened_seq: 39 });
+      expect(screen.queryByRole('article')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    /* No composer ran Auto's launch, so the kept Start's note names a held
+       refusal that only a launching composer holds. */
+    it.each([
+      ['a busy folder', { code: 'worktree_busy' }, /Another agent is working in this branch/],
+      ['an unconfirmed Anton start', { code: 'anton_start_unconfirmed' }, /Cowork couldn’t confirm whether Anton started/],
+    ] as const)("shows the launch's refusal under the kept Start while the sidecar holds its go: %s", async (_case, refusal, text) => {
+      sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal });
+      render(<Window storeKey="test" />);
+      await openStream();
+      expect(await screen.findByText(text)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Open work item' })).toBeVisible();
+      /* The Done tab lists none of the work item, so it shows none of its kept Start either. */
+      await userEvent.click(screen.getByRole('tab', { name: /^Done/ }));
+      expect(screen.queryByText(text)).toBeNull();
+      await userEvent.click(screen.getByRole('tab', { name: /^Open/ }));
+      expect(await screen.findByText(text)).toBeVisible();
+      /* A restored store starts a new epoch, whose list keeps nothing of the
+         old one. A restore reaches the stream as a state change. */
+      state = { ...state, epoch: state.epoch + 1, as_of_seq: 5 };
+      await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); });
+      await waitFor(() => expect(Stream.instances[1]).toBeDefined());
+      await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+      await act(async () => { Stream.instances[1].onopen?.(); });
+      expect(screen.queryByText(text)).toBeNull();
+    });
   });
 
   it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {
@@ -649,7 +756,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    const details = await openDetails();
+    const details = await openDetails(/Merge conflict/);
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
     expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
@@ -679,7 +786,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    await openDetails();
+    await openDetails(/Which database\?/);
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -1541,10 +1648,9 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
-  /* Review's open ended card says what its agent's end entry says, so the
-     Activity view leaves its card out even while another ask's cards sit
-     under that ask's entry, and Overview keeps the card's Rerun. */
-  it("leaves an open ended card out of the Activity view beside another open ask, and keeps it on Overview", async () => {
+  /* The open asks' cards sit in the right half on every view, once. The
+     Activity timeline says once that Review ended, and draws no card. */
+  it("keeps the open asks' cards in the right half on Activity and Overview, and draws none in the timeline", async () => {
     state.work_items[0] = workItem(1, { title: 'A asks', session_ids: ['a1', 'r1'], work_kind: 'feature', flow_step: 'review' });
     state.sessions.push(agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended',
       state_since: minutesAgo(9) }));
@@ -1568,9 +1674,12 @@ describe('Work items and the work item page', () => {
     expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
       .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
     expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
-    expect(within(view).getByRole('group', { name: /Which task comes first\?/ })).toBeVisible();
+    expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
+    const right = page.getByRole('complementary', { name: /What waits on you/ });
+    expect(within(right).getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
     await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
-    expect(page.getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(page.getAllByRole('button', { name: 'Rerun' })).toHaveLength(1);
   });
 
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
@@ -1654,7 +1763,7 @@ describe('Work items and the work item page', () => {
     await openStream();
     const page = await openFirstItem();
     const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
-    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve build planCtrl↵', 'Details']);
     const question = page.getByRole('group', { name: /Which parser\?$/ });
     expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
     expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
@@ -1965,7 +2074,7 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /^Details ID, sources/ })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it("shows where a captured work item came from beside its times", async () => {
@@ -1973,7 +2082,7 @@ it("shows where a captured work item came from beside its times", async () => {
     origin: { page_id: null, session_id: null, url: 'https://github.com/example/repo/issues/7', line: null },
   })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Details ID, sources/ }));
   expect(screen.getByText('Captured from')).toBeVisible();
   expect(screen.getByRole('link', { name: 'https://github.com/example/repo/issues/7' })).toBeVisible();
 });
@@ -1984,7 +2093,7 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  const toggle = screen.getByRole('button', { name: /^Details/ });
+  const toggle = screen.getByRole('button', { name: /^Details ID, sources/ });
   await userEvent.click(toggle);
   const details = within(toggle.closest('[data-open]') as HTMLElement);
   expect(details.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
@@ -2122,8 +2231,8 @@ describe("the side bar's work item in view", () => {
   const pages = [
     finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),
     finding('f3', workItemUuid(2), '2026-12-03T10:00:00Z'), finding('f4', workItemUuid(2), '2026-12-03T11:00:00Z'),
-    finding('other', workItemUuid(1), '2026-12-03T13:00:00Z'),
   ];
+  /* The Library answers with B runs' findings, so a side bar that read them would have them to draw. */
   beforeEach(() => {
     const original = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) =>
@@ -2133,57 +2242,68 @@ describe("the side bar's work item in view", () => {
   function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
     const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
     return <nav aria-label="Test sidebar">
-      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} online />
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} />
     </nav>;
   }
-  const row = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name });
+  const sideBar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+  const row = (name: RegExp) => sideBar().getByRole('button', { name });
   const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
 
-  it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
-    const onOpen = vi.fn();
-    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
+  /* B runs has a working Build agent and four findings. The side bar draws no row for any of them, no group
+     for either kind and no "Show all", and never reads the Library's pages. */
+  function expectNoChildRows() {
+    expect(sideBar().queryByRole('group', { name: /^Agents on / })).toBeNull();
+    expect(sideBar().queryByRole('group', { name: /^Findings from / })).toBeNull();
+    expect(sideBar().queryByRole('button', { name: /^Build/ })).toBeNull();
+    expect(sideBar().queryByText(/^Finding /)).toBeNull();
+    expect(sideBar().queryByRole('button', { name: 'Show all' })).toBeNull();
+    expect(within(row(/^B runs/).closest('li')!).getAllByRole('button')).toHaveLength(1);
+    expect(vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/library/pages?'))).toEqual([]);
+  }
+
+  it('marks the open work item and draws no agent, finding or Show all under it', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveTextContent(/Build.*working/);
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Finding f2', 'Finding f4', 'Finding f3', 'Show all']);
-    expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
     expect(row(/A asks/)).not.toHaveAttribute('aria-current');
-    await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
-    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: workItemUuid(2) }, { otherPane: false });
-    await userEvent.click(within(agents).getByRole('button'));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
+    expectNoChildRows();
   });
 
-  it('lists three or fewer findings with no Show all', async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(1) }} onOpen={vi.fn()} />);
-    await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
-  });
-
-  it("marks the agent in view, and its work item's row as the current work item", async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
+  it('keeps the mark on the work item whose agent or finding is in view, with no row for either', async () => {
+    const view = render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveAttribute('aria-current', 'page');
+    expectNoChildRows();
+    view.rerender(<SideBar selection={{ workItemId: workItemUuid(2), pageId: 'f2' }} onOpen={vi.fn()} />);
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
+    expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    expectNoChildRows();
   });
 
-  it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
+  it('moves J and K from the open work item to the next work item and back, and Tab to the next group', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
+    await openStream();
+    const open = row(/^B runs/);
+    await act(async () => { open.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(3));
+    await userEvent.keyboard('k');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(2));
+    /* Nothing under the open row takes Tab: it goes on to the next group's heading. */
+    await act(async () => { open.focus(); });
+    await userEvent.tab();
+    expect(sideBar().getByRole('button', { name: /^Idle\s*1$/ })).toHaveFocus();
+  });
+
+  it('opens a row in the other pane on a modifier click, and from the right-click menu', async () => {
     const onOpen = vi.fn();
     render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: workItemUuid(2) }, { otherPane: true });
     fireEvent.click(row(/A asks/), otherPaneClick);
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true });
-    fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
+    fireEvent.contextMenu(row(/^B runs/));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(2) }, { otherPane: true });
   });
 });
 

@@ -1,5 +1,6 @@
 import type { LibraryFileAction, LibraryFileProblem } from '../../shared/library-attachment';
 import { diagnostic } from '../../shared/diagnostics';
+import { DEFAULT_SERVER_PORT } from '../../shared/server-port';
 // Host platform abstraction for the cowork SPA.
 //
 // The cowork renderer ships in two shells:
@@ -54,7 +55,8 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
-import { factoryLaunchHost } from './factory-launch';
+import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
+import { currentServerLocale } from '../lib/i18n';
 import { factoryTrayHost } from './factory-tray';
 import { factorySendQueueHost } from './factory-send-queue';
 import { factoryChatDraftsHost } from './factory-chat-drafts';
@@ -79,7 +81,6 @@ import {
   type CustomMcpWebAnswer,
 } from '../cowork/lib/customMcpWebConnect';
 
-const ANTON_SERVER_PORT = 26866;
 
 // The release manifest (same URL main's ui-updater defaults to). Hardcoded on
 // purpose: the renderer-side shell check exists precisely for shells too old to
@@ -183,7 +184,7 @@ export function getApiOrigin(): string {
   if (typeof window === 'undefined') return '';
   const protocol = window.location?.protocol;
   if (protocol === 'file:' || protocol === 'app:') {
-    const port = isElectron && typeof bridge.serverPort === 'number' ? bridge.serverPort : ANTON_SERVER_PORT;
+    const port = isElectron && typeof bridge.serverPort === 'number' ? bridge.serverPort : DEFAULT_SERVER_PORT;
     return `http://127.0.0.1:${port}`;
   }
   return window.location.origin;
@@ -213,7 +214,7 @@ export function getCodeControlPlaneOrigin(): string {
         // explain that loopback cannot be reached by another computer.
       }
     }
-    const port = typeof bridge.serverPort === 'number' ? bridge.serverPort : ANTON_SERVER_PORT;
+    const port = typeof bridge.serverPort === 'number' ? bridge.serverPort : DEFAULT_SERVER_PORT;
     return `http://127.0.0.1:${port}`;
   }
   return getApiOrigin();
@@ -270,7 +271,7 @@ export async function serverInfo(): Promise<ServerInfo> {
       restarting: !!info?.restarting,
       stopping: !!info?.stopping,
       port: info?.port ?? null,
-      origin: info?.origin || `http://127.0.0.1:${info?.port ?? ANTON_SERVER_PORT}`,
+      origin: info?.origin || `http://127.0.0.1:${info?.port ?? DEFAULT_SERVER_PORT}`,
     };
   }
   return {
@@ -854,7 +855,7 @@ export async function restartServer(): Promise<void> {
 }
 
 export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
-export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
+export const factoryLaunch = launchesInLanguage(factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined), currentServerLocale);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
 export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {

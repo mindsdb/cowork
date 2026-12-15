@@ -14,7 +14,7 @@ import {
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome } from '../../../../shared/factory-tray';
+import type { ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
 
@@ -30,6 +30,7 @@ vi.mock('../../api', async importOriginal => ({
 }));
 const requestResume = vi.hoisted(() => vi.fn<(id: string, options: { origin: string }) => Promise<boolean>>());
 vi.mock('../resume/AgentResume', () => ({ useAgentResume: () => ({ requestResume, popover: null, pending: false }) }));
+const trayTransfer = vi.hoisted(() => vi.fn<(request: TrayTransferIpcRequest) => Promise<TrayRetryOutcome>>());
 const traySend = vi.hoisted(() => vi.fn<(request: TraySendIpcRequest) => Promise<TraySendOutcome>>());
 const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>>());
 /* factory-m0's folder authority read, which the tray makes for a writer that
@@ -38,7 +39,7 @@ const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promi
 const worktreeAuthority = vi.hoisted(() => vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>());
 vi.mock('../../../platform/host', async importOriginal => {
   const host = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...host, factoryTray: { send: traySend, retry: trayRetry }, factoryLaunch: { ...host.factoryLaunch, worktreeAuthority } };
+  return { ...host, factoryTray: { send: traySend, retry: trayRetry, transfer: trayTransfer }, factoryLaunch: { ...host.factoryLaunch, worktreeAuthority } };
 });
 
 import { authFetch } from '../../api';
@@ -168,6 +169,9 @@ interface Sidecar {
   sends: TraySendRow[];
   /* What the notes list names as the page's writer and its latest return. */
   writer: TrayWriter | null;
+  coordinator: TrayWriter | null;
+  size: { length: number; limit: number };
+  preview?: (body: { notes: { resolved_version: number }[] }) => Response;
   returned: TrayReturned | null;
   notesStatus: number;
   sendsStatus: number;
@@ -198,7 +202,7 @@ interface Sidecar {
 
 function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
   const state: Sidecar = {
-    pages: { pg: detail() }, notes: [], sends: [], writer: START_WORK, returned: null, notesStatus: 200, sendsStatus: 200,
+    pages: { pg: detail() }, notes: [], sends: [], writer: START_WORK, coordinator: null, size: { length: 100, limit: 200000 }, returned: null, notesStatus: 200, sendsStatus: 200,
     notesWait: null, sendsWait: null, created: [], carried: {}, sweeps: true, removed: [], resolved: [], takenBack: [],
     takeBackStatus: 200, takeBackWait: null, reads: { notes: 0, sends: 0, page: 0 }, sendQueries: [], ...seed,
   };
@@ -223,11 +227,12 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
     const path = url.pathname;
+    if (path === '/api/v1/factory/library/tray/preview' && method === 'POST') return state.preview?.(JSON.parse(String(options.body))) ?? json(state.size);
     if (path === '/api/v1/factory/library/tray/notes' && method === 'GET') {
       state.reads.notes += 1;
       sweep(url.searchParams.get('page_id'));
       const pageId = url.searchParams.get('page_id');
-      const body = { notes: state.notes.filter(row => row.page_id === pageId), writer: state.writer, returned: state.returned };
+      const body = { notes: state.notes.filter(row => row.page_id === pageId), writer: state.writer, coordinator: state.coordinator, returned: state.returned };
       await state.notesWait;
       if (state.notesStatus !== 200) return json({}, state.notesStatus);
       return json(body);
@@ -347,6 +352,7 @@ function queueBridge(initial: SendQueueSnapshot = { queues: [], returned: [] }) 
 
 interface ShowOptions {
   summary?: PageSummary;
+  opened?: PageDetail;
   connected?: boolean;
   changed?: number;
   inbox?: InboxSnapshot | null;
@@ -354,10 +360,10 @@ interface ShowOptions {
   queue?: SendQueueStore;
 }
 
-function page({ summary = SUMMARY, connected = true, changed = 0, inbox = snapshot('idle'), queue }: ShowOptions = {}) {
+function page({ summary = SUMMARY, opened = detail(summary), connected = true, changed = 0, inbox = snapshot('idle'), queue }: ShowOptions = {}) {
   return <SendQueueStoreProvider value={queue ?? null}>
     <InboxSnapshotProvider value={inbox}>
-      <LibraryPage summary={summary} listed connected={connected} opened={detail(summary)} trayChanged={changed}
+      <LibraryPage summary={summary} listed connected={connected} opened={opened} trayChanged={changed}
         onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
     </InboxSnapshotProvider>
   </SendQueueStoreProvider>;
@@ -443,6 +449,7 @@ beforeEach(() => {
   requestResume.mockReset().mockResolvedValue(true);
   traySend.mockReset();
   trayRetry.mockReset();
+  trayTransfer.mockReset();
   worktreeAuthority.mockReset();
   worktreeAuthority.mockResolvedValue(WORKTREE_UNREACHABLE);
 });
@@ -1275,31 +1282,124 @@ describe('the page’s writer', () => {
     sidecar({ notes: [RUNS], writer: null });
     const view = await show({ summary: { ...SUMMARY, writer_session_id: null, writer_flow_agent: null } });
     const panel = await openTray();
-    expect(panel.getByText('No writer: you wrote this page.')).toBeInTheDocument();
+    expect(panel.getByText('No agent wrote this page. You added it, so notes go to the coordinator.')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
     await sendFromReader(view.container);
     expect(traySend).not.toHaveBeenCalled();
   });
 
-  it('follows the notes list when it says the page has no writer', async () => {
+  it('preserves the byline when the recorded writer no longer has a launch', async () => {
     sidecar({ notes: [RUNS], writer: null });
-    await show();
+    await show({ opened: { ...detail(), writer_context: 'ended' } });
     const panel = await openTray();
-    expect(panel.getByText('No writer: you wrote this page.')).toBeInTheDocument();
+    expect(panel.queryByText(/No agent wrote this page/)).toBeNull();
+    expect(screen.getByText('Build ended: notes go to the coordinator')).toBeInTheDocument();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /^Build/ })).toBeDisabled();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
   });
 
   it.each(['codex_tab', 'codex_engine', 'anton'] as const)(
-    'shows a %s writer disabled until tray sends reach its harness, whatever the snapshot says', async harness => {
+    'delivers to a %s writer by default', async harness => {
       sidecar({ notes: [RUNS], writer: { ...START_WORK, harness } });
-      const view = await show({ inbox: snapshot('idle') });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Build', state: 'typed' });
+      const view = await show();
       const panel = await openTray();
-      expect(panel.getByText('Tray sends to this harness arrive in a later build')).toBeInTheDocument();
-      expect(panel.getByRole('button', { name: /^Send/ })).toHaveTextContent(/^Send to Build$/);
-      expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
-      readerPane(view.container).focus();
-      fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
-      await settle();
+      await waitFor(() => expect(panel.getByRole('button', { name: 'Send to Build' })).toBeEnabled());
+      await sendFromReader(view.container);
+      expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'writer', intent: 'discuss', summary: null }));
+    });
+
+  const coordinator: TrayWriter = { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'idle' };
+  it.each([true, false])('selects only the coordinator on a page with an ended or absent writer (ended: %s)', async ended => {
+    sidecar({ notes: [RUNS], writer: ended ? { ...START_WORK, state: 'done' } : null, coordinator });
+    const view = await show({ inbox: snapshot(ended ? 'done' : null),
+      summary: ended ? SUMMARY : { ...SUMMARY, writer_session_id: null, writer_flow_agent: null } });
+    const panel = await openTray();
+    expect(panel.getByRole('button', { name: 'Send to Coordinator' })).toBeEnabled();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /^Coordinator/ })).toBeChecked();
+    const writer = panel.queryByRole('radio', { name: /^Build/ });
+    if (ended) expect(writer).toBeEnabled();
+    else expect(writer).toBeNull();
+    traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'typed' });
+    await sendFromReader(view.container);
+    expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator' }));
+  });
+
+  it.each([
+    ['same', 'Same context'],
+    ['restarted', 'Build restarted since it wrote this'],
+    ['ended', 'Build ended: notes go to the coordinator'],
+  ] as const)('shows the saved writer’s %s context at the foot of the page', async (context, line) => {
+    sidecar({ notes: [RUNS], coordinator });
+    await show({ opened: { ...detail(), writer_context: context } });
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('keeps Send on while the context is unknown, and reads it again on Retry', async () => {
+    sidecar({ notes: [RUNS], pages: { pg: { ...detail(), writer_context: 'same' } } });
+    await show({ opened: { ...detail(), writer_context: 'unknown' } });
+    const panel = await openTray();
+    expect(panel.getByRole('button', { name: 'Send to Build' })).toBeEnabled();
+    const message = screen.getByText('Couldn’t check the writer’s context. Send stays on.');
+    fireEvent.click(within(message).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Same context')).toBeInTheDocument();
+  });
+
+  it('shows the last check time while the page reconnects', async () => {
+    sidecar({ notes: [RUNS] });
+    await show({ connected: false, opened: { ...detail(), writer_context: 'same' } });
+    expect(screen.getByText(/Reconnecting… as of/)).toBeInTheDocument();
+  });
+
+  it('sends the explicitly chosen recipient, intent and summary from the reader shortcut', async () => {
+    sidecar({ notes: [RUNS], coordinator });
+    traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'typed' });
+    const view = await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /The agent on Fix the flaky login test/ })).toBeChecked();
+    fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
+    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'Check the race' } });
+    await sendFromReader(view.container);
+    expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line', summary: 'Check the race' }));
+  });
+
+  it('opens a fresh batch on the live writer with Discuss and an empty summary', async () => {
+    const state = sidecar({ notes: [RUNS], coordinator });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'typed' };
+    });
+    const view = await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
+    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'First batch' } });
+    await sendFromReader(view.container);
+    await waitFor(() => expect(panel.queryByRole('textbox', { name: 'Add a summary (optional)' })).toBeNull());
+    state.notes = [PART];
+    view.again({ changed: 1 });
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Send to Build' })).toBeEnabled());
+    expect(panel.getByRole('radio', { name: 'Discuss' })).toBeChecked();
+    expect(panel.getByRole('textbox', { name: 'Add a summary (optional)' })).toHaveValue('');
+  });
+
+  it.each([['codex_engine', 200000], ['codex_tab', 1048576]] as const)(
+    'admits an exact-limit %s send and refuses the next character in the picker', async (harness, limit) => {
+      const state = sidecar({ notes: [RUNS], writer: { ...START_WORK, harness }, size: { length: limit, limit } });
+      const view = await show();
+      const panel = await openTray();
+      const send = panel.getByRole('button', { name: 'Send to Build' });
+      await waitFor(() => expect(send).toBeEnabled());
+      state.size = { length: limit + 1, limit };
+      fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'x' } });
+      await waitFor(() => expect(panel.getByRole('status')).toHaveTextContent(/The message is/));
+      expect(send).toBeDisabled();
+      await sendFromReader(view.container);
       expect(traySend).not.toHaveBeenCalled();
     });
 });
@@ -1317,7 +1417,7 @@ describe('Send', () => {
     const panel = await openTray();
     await user.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
-    expect(traySend).toHaveBeenCalledWith({ pageId: 'pg', notes: [{ note_id: 'n1', resolved_version: 3, line: 3, number: 1 }], sendAnyway: false });
+    expect(traySend).toHaveBeenCalledWith({ harness: 'claude_code', pageId: 'pg', notes: [{ note_id: 'n1', resolved_version: 3, line: 3, number: 1 }], sendAnyway: false, to: 'writer', intent: 'discuss', summary: null });
     expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveAttribute('aria-expanded', 'true');
     expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus();
     expect(panel.getByText('Typed into Build')).toBeInTheDocument();
@@ -1468,7 +1568,7 @@ describe('Send', () => {
 
   it.each(reasons)('keeps the notes and says why when the send comes back %s', async (reason, words) => {
     sidecar({ notes: [RUNS] });
-    traySend.mockResolvedValue({ kind: 'returned', sendId: null, agentName: reason === 'no_writer' ? null : 'build-1', reason, staleNoteIds: [] });
+    traySend.mockResolvedValue({ kind: 'returned', sendId: null, agentName: reason === 'no_writer' ? null : 'build-1', reason, draftSessionId: reason === 'unsent_text' ? 'build-1' : undefined, staleNoteIds: [] });
     await show();
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
@@ -1483,6 +1583,8 @@ describe('Send', () => {
     sidecar({ notes: [RUNS], sends: [sendRow('s0', 'typed', 5)] });
     const view = await show();
     const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /Build takes no input until/ })).toBeChecked();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
     readerPane(view.container).focus();
     fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
@@ -1611,7 +1713,7 @@ describe('Send', () => {
   it('keeps the reason’s own words when a screen blocker comes with another reason', async () => {
     sidecar({ notes: [RUNS] });
     traySend.mockResolvedValue({
-      kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [], detail: 'screen', screen: 'menu',
+      kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [], detail: 'screen', screen: 'menu',
     });
     await show();
     const panel = await openTray();
@@ -1759,7 +1861,7 @@ describe('Send', () => {
 
   it('sends again with sendAnyway after unsent text in the writer’s tab', async () => {
     sidecar({ notes: [RUNS] });
-    traySend.mockResolvedValueOnce({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] })
+    traySend.mockResolvedValueOnce({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] })
       .mockResolvedValueOnce({ kind: 'typed', sendId: 's2', agentName: 'build-1', state: 'typed' });
     await show();
     const panel = await openTray();
@@ -1767,7 +1869,23 @@ describe('Send', () => {
     await settle();
     fireEvent.click(panel.getByRole('button', { name: 'Send anyway' }));
     await settle();
-    expect(traySend.mock.calls.map(([request]) => request.sendAnyway)).toEqual([false, true]);
+    expect(traySend.mock.calls[1][0]).toMatchObject({ sendAnyway: true, confirmedSessionId: 'build-1' });
+  });
+
+  it('re-places a stale Codex preview on the new head before enabling Send', async () => {
+    const versions: number[] = [];
+    sidecar({ notes: [RUNS], writer: { ...START_WORK, harness: 'codex_tab' }, pages: { pg: detail(SUMMARY, 4) },
+      preview: body => {
+        const version = body.notes[0].resolved_version;
+        versions.push(version);
+        return version === 3 ? new Response(JSON.stringify({ notes: ['n1'] }), { status: 422, headers: { 'X-Cowork-Reason': 'stale_passage' } })
+          : json({ length: 200, limit: 1048576 });
+      } });
+    await show({ opened: detail(SUMMARY, 3) });
+    const panel = await openTray();
+    await waitFor(() => expect(versions).toContain(4));
+    expect(versions[0]).toBe(3);
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Send to Build' })).toBeEnabled());
   });
 
   it('reads the notes and the page again after stale_passage, and marks the stale notes until a newer version places them', async () => {
@@ -1821,7 +1939,7 @@ describe('Send', () => {
   it('takes the last answer and its Send anyway away while the next send goes out, and leaves none once it is typed', async () => {
     const state = sidecar({ notes: [RUNS] });
     const typing = later<TraySendOutcome>();
-    traySend.mockResolvedValueOnce({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] })
+    traySend.mockResolvedValueOnce({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] })
       .mockReturnValueOnce(typing.promise);
     await show();
     const panel = await openTray();
@@ -1871,7 +1989,7 @@ describe('Send', () => {
 
   it('drops its answer and Send anyway once the sidecar reads the returned send and takes its note out of the tray', async () => {
     const state = sidecar({ notes: [RUNS] });
-    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
     const view = await show();
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
@@ -1890,7 +2008,7 @@ describe('Send', () => {
   it.each(['read', 'answered', 'resolved', 'typed', 'next_step'] as const)(
     'drops its answer once the sends list shows the returned send %s, even when the notes read after it fails', async moved => {
       const state = sidecar({ notes: [RUNS] });
-      traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+      traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
       const view = await show();
       const panel = await openTray();
       fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
@@ -1925,7 +2043,7 @@ describe('Send', () => {
     state.sends = [];
     state.sendsWait = new Promise<void>(() => {});
     await act(async () => {
-      typing.settle({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+      typing.settle({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
     });
     await settle();
     expect(panel.getByText(UNSENT)).toBeInTheDocument();
@@ -1934,7 +2052,7 @@ describe('Send', () => {
 
   it('keeps its answer while one of the send’s notes is in the tray, and drops it once the last one is removed', async () => {
     sidecar({ notes: [RUNS, PART] });
-    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
     await show();
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
@@ -1952,7 +2070,7 @@ describe('Send', () => {
 
   it('drops its answer once the send’s notes left the tray, though the tray holds a note the send held back', async () => {
     sidecar({ notes: [RUNS, CHANGED] });
-    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+    traySend.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
     await show();
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
@@ -2019,7 +2137,7 @@ describe('Send', () => {
     await settle();
     expect(traySend.mock.calls.map(([request]) => request.pageId)).toEqual(['pg', 'pg2']);
     await act(async () => {
-      typing.settle({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] });
+      typing.settle({ kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] });
     });
     await settle();
     expect(tray().queryByText('Build may have your unsent text or an open menu')).toBeNull();
@@ -2087,7 +2205,7 @@ describe('Send', () => {
     const state = sidecar({ notes: [RUNS] });
     traySend.mockImplementation(async () => {
       state.returned = { send_id: 's1', agent_name: 'build-1', reason: 'unsent_text', returned_at: new Date().toISOString(), note_count: 1 };
-      return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', staleNoteIds: [] };
+      return { kind: 'returned', sendId: 's1', agentName: 'build-1', reason: 'unsent_text', draftSessionId: 'build-1', staleNoteIds: [] };
     });
     const view = await show();
     const panel = await openTray();
@@ -4412,7 +4530,7 @@ describe('a queued send in the Sent tab', () => {
     await user.click(within(row()).getByRole('button', { name: 'Remove' }));
     await queue.push({ queues: [], returned: [] });
     await settle();
-    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1' });
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1', sessionId: 'build-1' });
     expectNotes(2);
     expect(notesHead()).toHaveFocus();
     expect(panel.getByRole('status')).toHaveTextContent('Removed from the queue. Your notes are back in the tray.');
@@ -4566,6 +4684,68 @@ describe('a send that stalled after it left the tray', () => {
     expect(panel.getByRole('button', { name: 'Resolved (2)' })).toBeInTheDocument();
   });
 
+  it.each(['idle', 'done'] as const)('checks whether the writer of a stalled send is still running (%s)', async state => {
+    sidecar({
+      sends: [sendRow('s1', 'needs_attention', 1, { reason: 'tab_gone' })],
+      coordinator: { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' },
+    });
+    await show({ inbox: snapshot(state) });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    const transfer = panel.queryByRole('button', { name: 'Send to the coordinator' });
+    if (state === 'done') expect(transfer).toBeEnabled();
+    else expect(transfer).toBeNull();
+  });
+
+  it('moves a stalled writer send only on the explicit coordinator action', async () => {
+    const { state, panel } = await sentTab({
+      sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })],
+      coordinator: { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' },
+    });
+    expect(trayTransfer).not.toHaveBeenCalled();
+    trayTransfer.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'read', 0, { to: 'coordinator', session_id: 'coord-auth' })];
+      return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'read' };
+    });
+    panel.getByRole('button', { name: 'Send to the coordinator' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resolve' })).toHaveFocus());
+    expect(trayTransfer).toHaveBeenCalledExactlyOnceWith({ harness: 'anton', sendId: 's1', pageId: 'pg', noteCount: 2, notes: [] });
+    expect(trayRetry).not.toHaveBeenCalled();
+    expect(traySend).not.toHaveBeenCalled();
+  });
+
+  it('recovers a transferred row from Sent even when the coordinator needs attention', async () => {
+    const { state, panel } = await sentTab({
+      sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended' })],
+      coordinator: { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' },
+    });
+    const before = state.reads.sends;
+    trayTransfer.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'needs_attention', 0, {
+        to: 'coordinator', session_id: 'coord-auth', agent_name: 'Coordinator', reason: 'turn_error',
+      })];
+      return { kind: 'already_transferred' };
+    });
+    panel.getByRole('button', { name: 'Send to the coordinator' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    const row = within(rowOf(panel, 's1'));
+    expect(await row.findByText(/Coordinator’s turn ended with an error/)).toBeInTheDocument();
+    await waitFor(() => expect(row.getByRole('button', { name: 'Resolve' })).toHaveFocus());
+    expect(row.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(row.queryByRole('alert')).toBeNull();
+    expect(state.reads.sends).toBeGreaterThan(before);
+  });
+
+  it('keeps the native waiting reason and Anton chat acknowledgement in the Sent list', async () => {
+    const { panel } = await sentTab({ sends: [
+      sendRow('engine', 'next_step', 0, { reason: 'needs_you', harness: 'codex_engine' }),
+      sendRow('chat', 'read', 0, { harness: 'anton' }),
+    ] });
+    expect(rowOf(panel, 'engine')).toHaveTextContent('Waiting for your answer in Build.');
+    expect(rowOf(panel, 'chat')).toHaveTextContent('Typed into Anton’s chat');
+  });
+
   it('retries once through desktop main with the send, its writer and its note count, and lists the send as typed', async () => {
     const { state, panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent', note_count: 3 })] });
     trayRetry.mockImplementation(async () => {
@@ -4575,7 +4755,7 @@ describe('a send that stalled after it left the tray', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(trayRetry).toHaveBeenCalledTimes(1);
-    expect(trayRetry).toHaveBeenCalledWith({ sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3, notes: [] });
+    expect(trayRetry).toHaveBeenCalledWith({ harness: 'claude_code', sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 3, notes: [] });
     const row = rowOf(panel, 's1');
     expect(row).toHaveTextContent('Typed into Build');
     expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
@@ -4590,7 +4770,7 @@ describe('a send that stalled after it left the tray', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(trayRetry).toHaveBeenCalledWith({
-      sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 1, notes: [{ note_id: 'n2', resolved_version: 3, line: 5 }],
+      harness: 'claude_code', sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 1, notes: [{ note_id: 'n2', resolved_version: 3, line: 5 }],
     });
   });
 

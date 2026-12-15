@@ -30,12 +30,12 @@ const appStyles = readCss('src/renderer/styles.css');
 const startBox = readCss('src/renderer/cowork/factory/start/start-box.css');
 
 describe('the rows of open asks', () => {
-  it('draws the picks in the action row of Details as bordered pills, as on the card', () => {
+  it("draws the picks in the action row of Details and in a plan's Effort row as bordered pills, as on the card", () => {
     /* The rule's selector list ends with its combobox line, which also names the meta pills above it. */
-    const pill = declarations(startBox, ':is(.factory-start__picks, .factory-ask-details__actions) [role="combobox"]');
+    const pill = declarations(startBox, ':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]');
     expect(pill.get('border')).toBe('1px solid var(--line-2)');
     expect(pill.get('height')).toBe('30px');
-    expect(startBox).toContain(':is(.factory-start__picks, .factory-ask-details__actions) .meta-pill,');
+    expect(startBox).toContain(':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill,');
   });
   it('shows four 44 px rows and scrolls a fifth', () => {
     const list = declarations(asks, '.factory-ask-rows__list');

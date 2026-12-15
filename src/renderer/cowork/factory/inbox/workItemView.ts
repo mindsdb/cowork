@@ -2,7 +2,8 @@
  * What a work item's page shows, worked out from the Inbox's entry, the
  * snapshot's costs, the Library's pages on the work item, the description's
  * versions and the work item's history (useWorkItemHistory), with no
- * drawing: the agents grouped by state with each finding under its writer,
+ * drawing: the agents grouped by state with each one's state words, the
+ * Findings card's pages,
  * the Steps card's rows, the Time and cost card's sums and shares, the
  * Activity timeline with its filters, and the labels over the description's
  * blocks that agents added. WorkItemPage draws it.
@@ -13,6 +14,7 @@ import {
 import { agentStep } from '../../../../shared/factory-worktree';
 import { shownStep } from '../agentSteps';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
+import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import { dotState, type DotState } from '../parts/StateDot';
@@ -21,6 +23,7 @@ import {
   AGENT_GROUPS, BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry, type SessionCost,
 } from './inboxModel';
 import type { SegmentState } from './progress';
+import { signedOffAt } from './workItemControlView';
 
 /* The dot each group's bar shows. The sidecar files only `done` under
    `ended` (state_group in cowork-server's cowork/factory/session_state.py),
@@ -36,16 +39,23 @@ const GROUP_TIMES: Readonly<Record<AgentGroup, PartTimeKind>> = {
   needs_you: 'waiting', working: 'running', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
+/* The words an agent's row reads in its state column (WI-Linear-a6):
+   "Waiting on you" while it waits on the user, "Working" while a turn runs,
+   "Signed off 2:16 PM" once the user signed it off, and otherwise Idle,
+   Stopped, Failed or Done. */
+export type AgentRowState =
+  | { kind: 'waiting' | 'working' | 'idle' | 'stopped' | 'failed' | 'done' }
+  | { kind: 'signed_off'; at: string };
+
 export interface AgentRowView {
   agent: InboxAgent;
   dot: DotState;
   /* The agent's current step, such as `plan`, or null. */
   step: string | null;
+  state: AgentRowState;
   /* Its open asks that wait on the user. */
   asks: number;
   time: PartTimeKind;
-  /* The Library pages it wrote on this work item, newest first. */
-  findings: PageSummary[];
 }
 
 export interface AgentGroupView {
@@ -83,18 +93,36 @@ export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): n
   return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
 }
 
-/* One group per state that has agents, in the Agents list's order, each
-   agent with the findings it wrote nested under it. */
-export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: readonly FactoryAsk[], findings: readonly PageSummary[]): AgentGroupView[] {
+/* A row's state words: waiting while the agent has an open ask or sits in
+   Needs you, working while a turn runs, then the user's sign-off with its
+   time (signedOffAt), then the agent's group. */
+export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | 'group'>, asks: number,
+  events: readonly WorkItemEvent[]): AgentRowState {
+  if (asks > 0 || agent.group === 'needs_you') return { kind: 'waiting' };
+  if (agent.group === 'working') return { kind: 'working' };
+  const at = signedOffAt(events, agent.session_id);
+  if (at) return { kind: 'signed_off', at };
+  if (agent.state === 'failed') return { kind: 'failed' };
+  return { kind: agent.group === 'ended' ? 'done' : agent.group };
+}
+
+/* One group per state that has agents, each sorted as the Agents list sorts
+   it (GROUP_ORDER), so Done lists the latest end first. The agents' pages
+   show once, in the Findings card (workItemFindings), never under an agent. */
+export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, asks: readonly FactoryAsk[],
+  events: readonly WorkItemEvent[]): AgentGroupView[] {
   return AGENT_GROUPS.flatMap(group => {
-    const rows = entry.agents.filter(agent => agent.group === group).map((agent): AgentRowView => ({
-      agent,
-      dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
-      step: shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent)),
-      asks: agentAskCount(asks, agent),
-      time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],
-      findings: findings.filter(page => page.writer_session_id === agent.session_id),
-    }));
+    const rows = entry.agents.filter(agent => agent.group === group).sort(GROUP_ORDER[group]).map((agent): AgentRowView => {
+      const count = agentAskCount(asks, agent);
+      return {
+        agent,
+        dot: agent.state ? dotState(agent.state) : GROUP_DOTS[group],
+        step: shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent)),
+        state: agentRowState(agent, count, events),
+        asks: count,
+        time: agent.state === 'failed' ? 'failed' : GROUP_TIMES[group],
+      };
+    });
     return rows.length ? [{ group, dot: GROUP_DOTS[group], rows }] : [];
   });
 }
