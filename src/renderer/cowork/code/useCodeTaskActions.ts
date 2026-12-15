@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 import {
   codingApi,
@@ -65,10 +65,12 @@ export function useCodeTaskActions({
   const sessionsRef = useRef(sessions);
   const onSessionsChangeRef = useRef(onSessionsChange);
   const onSelectionChangeRef = useRef(onSelectionChange);
-  selectedIdRef.current = selectedId;
-  sessionsRef.current = sessions;
-  onSessionsChangeRef.current = onSessionsChange;
-  onSelectionChangeRef.current = onSelectionChange;
+  useInsertionEffect(() => {
+    selectedIdRef.current = selectedId;
+    sessionsRef.current = sessions;
+    onSessionsChangeRef.current = onSessionsChange;
+    onSelectionChangeRef.current = onSelectionChange;
+  });
 
   const reconcile = async (
     action: () => Promise<unknown>,

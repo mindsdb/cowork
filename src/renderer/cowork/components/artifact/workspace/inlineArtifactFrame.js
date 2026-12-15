@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { host } from '../../../../platform/host';
 import { inlineHtmlFromApi } from '../../../lib/inlineHtmlAssets';
+import { withOnlineImages } from '../onlineImageProxy';
+import { findOnlineImageUrls } from '../onlineImages';
 import {
   canFetchDraftWithCredentials,
   draftDirectoryUrl,
@@ -13,6 +15,8 @@ import {
  * own requests for files beside it carry no credential, and on desktop they
  * resolve against the shell's file:// URL. So those files are read with the
  * viewer's credential and put inside the document, as the web Preview does.
+ * The shell's CSP blocks the page's online images there too, so those come
+ * through the server's image proxy (onlineImageProxy.js).
  */
 
 /** The draft's URL on the API origin; '' when there is none. */
@@ -31,21 +35,25 @@ function canInline(documentUrl) {
  * @param {string} html the document to show, already built for the frame
  * @param {string} documentUrl its absolute URL (`absoluteDraftUrl`)
  * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<string>} the document with its folder files inlined, or
- *   `html` unchanged when nothing may or could be inlined; never rejects
+ * @returns {Promise<string>} the document with its folder files inlined and
+ *   its online images swapped in, or `html` unchanged when nothing may or
+ *   could be; never rejects
  */
 export async function inlineArtifactFrameDocument(html, documentUrl, { signal } = {}) {
-  if (!canInline(documentUrl)) return html;
-  try {
-    return await inlineHtmlFromApi(html, {
-      rootUrl: draftDirectoryUrl(documentUrl),
-      filePath: draftFileName(documentUrl),
-      signal,
-      chatWorkspaces: false,
-    });
-  } catch {
-    return html;
+  let inlined = html;
+  if (canInline(documentUrl)) {
+    try {
+      inlined = await inlineHtmlFromApi(html, {
+        rootUrl: draftDirectoryUrl(documentUrl),
+        filePath: draftFileName(documentUrl),
+        signal,
+        chatWorkspaces: false,
+      });
+    } catch {
+      inlined = html;
+    }
   }
+  return withOnlineImages(inlined, { signal });
 }
 
 /**
@@ -58,7 +66,8 @@ export async function inlineArtifactFrameDocument(html, documentUrl, { signal } 
  * @returns {{ content: string | null, pending: boolean }}
  */
 export function useInlinedFrameDocument(html, documentUrl) {
-  const inline = canInline(documentUrl);
+  const hasOnlineImages = useMemo(() => findOnlineImageUrls(html, { max: 1 }).length > 0, [html]);
+  const inline = canInline(documentUrl) || hasOnlineImages;
   const [result, setResult] = useState(null);
 
   useEffect(() => {

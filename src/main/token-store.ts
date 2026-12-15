@@ -11,7 +11,6 @@ import {
   markActiveAccountUnresolved,
   markOrganizationUnresolvedInMemory,
   markSessionUnresolvedInMemory,
-  readActiveOrg,
   readOrgClaim,
   writeActiveAccountSync,
   writeActiveOrgSync,
@@ -86,8 +85,8 @@ function decryptToken(data: Buffer): string {
 // ENOENT is the expected case (nothing to remove); anything else means a
 // stale token may survive and shadow a rotated one later — say so.
 function removeStaleStore(file: string): void {
-  try { fs.unlinkSync(file); } catch (e: any) {
-    if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_remove_stale_token_store", `[token-store] could not remove stale token store ${file}`, e);
+  try { fs.unlinkSync(file); } catch (e) {
+    if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_remove_stale_token_store", `[token-store] could not remove stale token store ${file}`, e);
   }
 }
 
@@ -98,8 +97,8 @@ function mtimeMs(file: string): number | null {
 function readFallbackFile(): string | null {
   try {
     return decryptToken(fs.readFileSync(fallbackFile()));
-  } catch (e: any) {
-    if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_fallback_file_unreadable", '[token-store] fallback token file is unreadable', e);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_fallback_file_unreadable", '[token-store] fallback token file is unreadable', e);
     return null;
   }
 }
@@ -256,9 +255,9 @@ async function loadAtStartup(): Promise<void> {
       const decrypted = await safeStorage.decryptStringAsync(fs.readFileSync(secureFile()));
       token = decrypted.result;
       reEncrypt = decrypted.shouldReEncrypt;
-    } catch (e: any) {
+    } catch (e) {
       // ENOENT: the file vanished meanwhile (a sign-out), not a decrypt failure.
-      if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_secure_file_unreadable", '[token-store] secure token file cannot be decrypted', e);
+      if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_secure_file_unreadable", '[token-store] secure token file cannot be decrypted', e);
       // The secure file is lost for good, so an older fallback file costs nothing to try.
       if (fallbackTime !== null) {
         token = readFallbackFile();
@@ -273,8 +272,8 @@ async function loadAtStartup(): Promise<void> {
   if (from === 'secure' && process.platform !== 'win32') {
     // The previous build wrote this file without a mode; nothing may be queued
     // to rewrite it, so tighten it here.
-    try { fs.chmodSync(secureFile(), 0o600); } catch (e: any) {
-      if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_restrict_secure_file_mode", '[token-store] could not restrict the secure token file mode', e);
+    try { fs.chmodSync(secureFile(), 0o600); } catch (e) {
+      if ((e as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_restrict_secure_file_mode", '[token-store] could not restrict the secure token file mode', e);
     }
   }
 

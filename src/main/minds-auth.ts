@@ -2,9 +2,9 @@ import { diagnostic } from '../shared/diagnostics';
 import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired, flushTokenStore } from './token-store';
 import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot, restoreFactoryOwnerAfterRefresh, runServerStoreMoveHook } from './server-process';
 import { checkInstallStatus } from './installer';
-import { claimDefaultRoot, writeActiveOrgSync } from './account-data';
+import { writeActiveOrgSync } from './account-data';
 import { accountIdFromToken, activeOrgClaim, decodeJwtPayload, orgIdFromClaim } from './jwt';
-import { accountDataRoot, coworkHome, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
+import { accountDataRoot, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
 import { getInstallationId } from './installation-id';
 import { authHeader } from './server-auth';
 import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
@@ -19,7 +19,6 @@ import {
   brandIconFromAttributes,
   chooseMindsOrg,
   organizationLabel,
-  personalOrgName,
   rankMindsOrgs,
   readOrgPreference,
   type StoredOrgPick,
@@ -33,7 +32,6 @@ import {
   MINDS_CONSOLE_HOST,
 } from './minds-urls';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
 
@@ -379,7 +377,7 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
     cancelCredentialHandoffRetry();
     settleMindsResumeCredentialGate(true);
     return { status: 'ok', token: data.access_token };
-  } catch (e: any) {
+  } catch (e) {
     if (
       credentialHandoffCancellationEpoch
       !== _credentialHandoffCancellationEpoch
@@ -453,17 +451,25 @@ export function signedInAccountId(): string | null {
   return accountIdFromToken(getAccessToken());
 }
 
-function normalizeOrgRef(value: any, source: string): OrgRef | null {
-  const raw = value?.organization ?? value;
+/** An organization as the auth service and the token claim describe it. */
+interface RawOrg {
+  displayName?: string;
+  display_name?: string;
+  name?: string;
+  attributes?: unknown;
+}
+
+function normalizeOrgRef(value: unknown, source: string): OrgRef | null {
+  const raw = (value as { organization?: unknown } | null | undefined)?.organization ?? value;
   if (!raw || typeof raw !== 'object') return null;
   const id = orgIdFromClaim(raw);
   if (!id) return null;
   return {
     id,
-    name: raw.displayName ?? raw.display_name ?? raw.name ?? undefined,
-    slug: raw.name ? String(raw.name) : undefined,
+    name: (raw as RawOrg).displayName ?? (raw as RawOrg).display_name ?? (raw as RawOrg).name ?? undefined,
+    slug: (raw as RawOrg).name ? String((raw as RawOrg).name) : undefined,
     source,
-    iconUrl: brandIconFromAttributes(raw.attributes),
+    iconUrl: brandIconFromAttributes((raw as RawOrg).attributes),
   };
 }
 
@@ -516,10 +522,11 @@ async function getCurrentActiveOrg(accessToken: string): Promise<OrgRef | null> 
     );
     if (!res.ok) return null;
     const body = await res.json() as unknown;
-    const raw = Array.isArray((body as any)?.results)
-      ? (body as any).results?.[0]
+    const results = (body as { results?: unknown } | null)?.results;
+    const raw = Array.isArray(results)
+      ? results[0]
       : Array.isArray(body)
-        ? (body as any[])[0]
+        ? body[0]
         : body;
     return normalizeOrgRef(raw, 'active-organization-endpoint');
   } catch {
@@ -975,11 +982,19 @@ export async function getRevokeToken(timeoutMs = 5_000): Promise<string | null> 
 // "token isn't accepted at all" from "token is valid but the user
 // can't create LLM keys" — those two failure modes need different
 // recovery UX, and the create endpoint alone can't tell them apart.
+/** The HUB-scoped entitlements `/authenticate/` returns. */
+interface HubEntitlements {
+  permissions?: { agents?: { use?: unknown }; api_keys?: { create?: unknown } };
+  allocations?: { deploy_agents?: unknown };
+}
+
+type AuthContextBody = { entitlements?: HubEntitlements; error?: string } | null;
+
 async function fetchAuthContext(accessToken: string): Promise<{
   ok: boolean;
   status: number;
-  body: any;
-  entitlements?: any;
+  body: AuthContextBody;
+  entitlements?: HubEntitlements;
 }> {
   try {
     const res = await timedFetch(`${AUTH_SERVICE_URL}/authenticate/`, {
@@ -992,7 +1007,7 @@ async function fetchAuthContext(accessToken: string): Promise<{
         'X-MindsDB-Product': 'hub',
       },
     });
-    let body: any = null;
+    let body: AuthContextBody = null;
     try { body = await res.json(); } catch { /* non-JSON */ }
     const ent = body?.entitlements;
     // Diagnostic: the exact HUB-scoped entitlement set the auth-service
@@ -1007,14 +1022,14 @@ async function fetchAuthContext(accessToken: string): Promise<{
       ent?.allocations?.deploy_agents,
     );
     return { ok: res.ok, status: res.status, body, entitlements: body?.entitlements };
-  } catch (e: any) {
-    return { ok: false, status: 0, body: { error: e?.message || String(e) } };
+  } catch (e) {
+    return { ok: false, status: 0, body: { error: (e as Error | null)?.message || String(e) } };
   }
 }
 
-function normalizeHubEntitlements(entitlements: any) {
-  const permissions = entitlements?.permissions || {};
-  const allocations = entitlements?.allocations || {};
+function normalizeHubEntitlements(entitlements: HubEntitlements | undefined) {
+  const permissions: NonNullable<HubEntitlements['permissions']> = entitlements?.permissions || {};
+  const allocations: NonNullable<HubEntitlements['allocations']> = entitlements?.allocations || {};
   return {
     permissions: {
       agents: {
@@ -1031,7 +1046,7 @@ function normalizeHubEntitlements(entitlements: any) {
 // also required `api_keys.create`, because the app had to mint a key here; it
 // presents the user's own credential now, so the ability to create a key says
 // nothing about whether the account can use the product.
-function entitledToUseAnton(entitlements: any): boolean {
+function entitledToUseAnton(entitlements: HubEntitlements | undefined): boolean {
   const normalized = normalizeHubEntitlements(entitlements);
   return (
     normalized.allocations.deploy_agents > 0 &&
@@ -1490,14 +1505,14 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
   // after a flush).
   const statePath = coworkStatePath();
   try {
-    let state: any = { preferences: {} };
+    let state: { preferences?: { providers?: unknown; [key: string]: unknown }; [key: string]: unknown } = { preferences: {} };
     if (fs.existsSync(statePath)) {
       try { state = JSON.parse(fs.readFileSync(statePath, 'utf-8')); } catch { state = { preferences: {} }; }
     }
     if (!state.preferences) state.preferences = {};
     // Keep only minds-cloud; remove any other provider entries.
-    const existingProviders: any[] = Array.isArray(state.preferences.providers) ? state.preferences.providers : [];
-    const mindsEntry = existingProviders.find((p: any) => p?.type === 'minds-cloud') ?? { type: 'minds-cloud' };
+    const existingProviders: Array<{ type?: unknown; isDefault?: boolean } | null> = Array.isArray(state.preferences.providers) ? state.preferences.providers : [];
+    const mindsEntry = existingProviders.find((p) => p?.type === 'minds-cloud') ?? { type: 'minds-cloud' };
     mindsEntry.isDefault = true;
     state.preferences.providers = [mindsEntry];
     ensureAccountDataRoot();

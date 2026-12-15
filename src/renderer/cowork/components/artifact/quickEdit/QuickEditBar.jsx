@@ -307,7 +307,7 @@ function ReplySide({ reply, canUndo, busy, onUndo, onAskAgent }) {
   return null;
 }
 
-function ReplyStatus({ reply, canUndo, busy, onUndo, onAskAgent, onOpenChat, chatMessages, resolve }) {
+function ReplyStatus({ reply, onOpenChat, chatMessages, resolve }) {
   const { t } = useTranslation('artifacts');
   if (reply.state === 'running' || reply.state === 'handing-off') {
     const stage = reply.state === 'handing-off'
@@ -400,7 +400,7 @@ export function QuickEditBar({
     dismiss: (reply) => chooseResolve(reply.id, 'dismissed'),
     resolve: async (reply) => {
       chooseResolve(reply.id, 'resolving');
-      let ok = false;
+      let ok;
       try { ok = await onResolveThread(reply.threadId); } catch { ok = false; }
       chooseResolve(reply.id, ok === false ? 'failed' : 'resolved');
     },
@@ -513,7 +513,7 @@ export function QuickEditBar({
 
   const saveAndSend = useCallback(async () => {
     setConfirm('saving');
-    let revisionId = null;
+    let revisionId;
     try {
       revisionId = await onSaveUnsaved?.();
     } catch {

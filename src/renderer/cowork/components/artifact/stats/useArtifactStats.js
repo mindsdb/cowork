@@ -9,7 +9,7 @@
 // change saved in one is announced to the other (`trackingChanges`), so the
 // two never disagree about whether analytics is on.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   deletePublishStats,
   fetchPublishStats,
@@ -73,10 +73,14 @@ export function useArtifactStats(artifact, { enabled = false } = {}) {
   const [viewerEntry, setViewerEntry] = useState(null);
 
   const artifactRef = useRef(artifact);
-  artifactRef.current = artifact;
+  useInsertionEffect(() => {
+    artifactRef.current = artifact;
+  });
   const identity = identityOf(artifact);
   const identityRef = useRef(identity);
-  identityRef.current = identity;
+  useInsertionEffect(() => {
+    identityRef.current = identity;
+  });
   // Bumped by every load and by every close, so a response that belongs to
   // an earlier open or to another artifact is dropped instead of painted.
   const requestRef = useRef(0);
