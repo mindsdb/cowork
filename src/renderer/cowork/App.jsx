@@ -5,7 +5,6 @@ import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useM
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
-import { pickConnectWelcome } from './lib/connectWelcomes';
 import { connectSpecFor, desktopOnlyOffer, mayConnectThroughChat, toCustomConnectionRows } from './lib/customConnect';
 import { composerConnectorList } from './lib/composerConnectors';
 import { toDatasourceRows } from './lib/datasourceConnectionRows';
@@ -37,7 +36,7 @@ import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
+import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
@@ -177,10 +176,10 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          allocateConversationId, uploadAttachments, openBrowserAt,
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
-         runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
+         runScheduleNow, fetchScheduleRuns, fetchDatasources,
+         renameConversation, deleteConversation, deleteConversationTurn, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
-         fetchSavedConnection, deleteDatasource, deletePickedFile,
+         deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
@@ -190,13 +189,11 @@ import { rebaseFigureSources } from './lib/figureSources';
 import { frameScheduler } from './lib/frameScheduler';
 import {
   stripStreaming,
-  reconcileTaskMessages,
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
   applySessionMessages,
   persistTurnState,
-  mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
 import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
@@ -208,7 +205,7 @@ import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
          mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
-import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
+import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
@@ -1388,6 +1385,18 @@ function AppCore() {
   // a stream that dies with no terminal pins the slot forever, so the in-flight
   // poll releases it once the server lists then stops listing the task.
   const staleReservationRef = useRef({ cid: null, misses: 0, seen: false, lastMissAt: 0 });
+  // Every stream site reserves its turn here. The tally above belongs to the
+  // turn before, and nothing cleared it when that turn ended: with no poll in
+  // between (the heartbeat stops once nothing is in flight), a follow-up in the
+  // same conversation inherited its `seen`. The poll then read this turn's
+  // registration lag as the previous turn vanishing, counted its events for
+  // nothing, and reaped the live stream at two misses: the indicator went, the
+  // next message started a second turn the server refused (ENG-5257).
+  const reserveStreamSlot = (cid) => {
+    activeStreamingTaskIdRef.current = cid;
+    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    staleReservationRef.current = { cid: null, misses: 0, seen: false, lastMissAt: 0 };
+  };
 
   // Serializes refreshInFlightSet so overlapping interval/focus polls can't
   // double-count a miss (see the wrapper below).
@@ -1496,7 +1505,11 @@ function AppCore() {
   })), []);
 
   const reconcileInFlight = useCallback(async () => {
+    const reservationAtStart = staleReservationRef.current;
     const items = await fetchInFlightList();
+    // Polls are serialized. A new reservation replaces the tally even for the
+    // same conversation, so this snapshot could mark a later turn as seen.
+    if (reservationAtStart !== staleReservationRef.current) return;
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
     // reports nothing" would clear inFlightSet and count a false miss, so two blips
     // could abort a healthy turn. Skip; the tally is preserved for the next poll.
@@ -3267,8 +3280,7 @@ function AppCore() {
 
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
 
-    activeStreamingTaskIdRef.current = taskId;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(taskId);
     const ctrl = tailInFlight(taskId, {
       fromSeq: 0, // Replay from the start — the reducer is idempotent
                   // over text deltas, and from_seq=0 keeps the rebuild
@@ -3680,220 +3692,6 @@ function AppCore() {
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
   // Leaving Connectors ends it, so it never replays on the next visit.
   if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
-  // Modify-existing-connection flow: same chat-task + form shape as
-  // handleConnectorPicked, but skips the picker (engine is known)
-  // and pre-fills every field the renderer is allowed to see —
-  // non-secrets verbatim from the vault, secrets as the
-  // `ANTON_VAULT_KEEP` sentinel. Saving via the existing submission
-  // path runs the server-side merge: any field still carrying the
-  // sentinel resolves to its prior on-disk value, so the user only
-  // re-types what they actually want to change.
-  const handleModifyConnection = async (connection) => {
-    if (!connection?.engine) return;
-    // Connector spec + saved record fetched in parallel — both feed
-    // into the injected form. The spec gives us field shape (types,
-    // labels, descriptions, secret flags); the saved record gives
-    // us the values to pre-fill.
-    const [full, savedRaw] = await Promise.all([
-      fetchConnector(connection.engine).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
-        return null;
-      }),
-      fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
-        return null;
-      }),
-    ]);
-    const saved = savedRaw || { fields: {}, secureKeys: [] };
-    const savedFields = saved.fields || {};
-
-    const label = full?.label || connection.engine;
-    const tempId = 'tmp-modify-' + Date.now();
-    const hasLiteralForm = !!(full && full.form);
-
-    setTasks((prev) => [{
-      id: tempId,
-      title: tApp('modify.taskTitle', { name: connection.name || label }),
-      subtitle: tApp('common.justNow'),
-      status: hasLiteralForm ? 'idle' : 'active',
-      messages: hasLiteralForm
-        ? [
-            {
-              role: 'assistant',
-              _kind: 'connect_intro',
-              connector: {
-                id: full.id,
-                label,
-                logo: full.form?.logo || full.logo,
-                logo_color: full.form?.logo_color || full.logo_color,
-              },
-              content: tApp('modify.taskTitle', { name: connection.name || label }),
-              // Modify-specific metadata so ChatView can render the
-              // intro card with Cancel + Disconnect actions instead
-              // of the plain "fill out the form" affordance.
-              _modify: true,
-              _engine: connection.engine,
-              _existing_name: connection.name,
-              _client_only: true,
-            },
-            {
-              role: 'assistant',
-              content: tApp('modify.body', { name: connection.name }),
-              _client_only: true,
-            },
-          ]
-        : [
-            {
-              role: 'assistant',
-              content: tApp('modify.intro', { name: connection.name || label }),
-              _client_only: true,
-            },
-          ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
-      model: selectedModel?.id || null,
-      reasoningEffort: selectedEffort || null,
-      attachments: [],
-    }, ...prev]);
-    setActiveTaskId(tempId);
-    setRoute('task');
-
-
-    if (hasLiteralForm) {
-      // Underscore-prefixed keys in the vault record are metadata
-      // stamps from previous saves (e.g. `_method`, `_connector_id`)
-      // — not user-typed inputs. Read what we need before filtering.
-      const savedMethodId = savedFields._method || null;
-      // Build the value map for actual user fields. Strip the meta
-      // stamps so they never render as form inputs.
-      const valueByName = Object.fromEntries(
-        Object.entries(savedFields).filter(([k]) => !k.startsWith('_'))
-      );
-
-      // Pure synthesis — the synthetic method's fields come from
-      // the saved record alone, with NO attribute borrowing from
-      // any spec method. The user's intent: "append a new option,
-      // not append to the attributes of an existing option". So we
-      // build each field from scratch using only what we know
-      // about the saved key — the key name (titlecased into a
-      // human label) and whether it was classified secret on save.
-      // The rendered form is exactly what's in the vault: same
-      // keys, no spec leakage, no surprise fields.
-      const niceLabel = (name) => String(name || '')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-      const syntheticFields = Object.keys(valueByName).map((k) => {
-        const isSecret = (saved.secureKeys || []).includes(k);
-        return {
-          name: k,
-          label: niceLabel(k),
-          type: isSecret ? 'password' : 'text',
-          secret: isSecret,
-          required: false,
-          default: valueByName[k],
-        };
-      });
-
-      const isMultiMethod = Array.isArray(full.form.methods) && full.form.methods.length > 0;
-      const matchedSpecMethod = isMultiMethod
-        ? (full.form.methods.find((m) => m && m.id === savedMethodId) || null)
-        : null;
-
-      let nextSpec;
-      if (isMultiMethod) {
-        // Synthesize a NEW method option with id `__edit_current__`.
-        // The original methods stay in the array untouched — the
-        // picker shows the synthetic *plus* every original, so the
-        // user can edit current values OR start fresh on any method.
-        //
-        // `_underlying_method` carries the saved method's real id
-        // through to submit. The form panel reads this and sends it
-        // as the `method` / `auth_method` to the server, so server-
-        // side validation accepts the submit (it sees a real id).
-        // OAuth submit_action / oauth metadata / actions are
-        // inherited from the matched original so the OAuth launch
-        // path still triggers when the original method was OAuth.
-        // When the saved method id no longer matches anything in
-        // the spec (renamed / removed in a connector update), we
-        // still publish the synthetic — `_underlying_method` is
-        // null and the submit falls through the agent's custom
-        // save path, which doesn't validate against the spec's
-        // method list.
-        const synthMethod = {
-          id: '__edit_current__',
-          label: tApp('modify.savedValuesLabel'),
-          description: tApp('modify.savedValuesDescription'),
-          fields: syntheticFields,
-          // No `submit_action` / `oauth` / `actions` inherited from
-          // any spec method — the synthetic stands on its own. The
-          // submit goes through the regular agent path; if the user
-          // wants to re-run OAuth (or any other launch flow), they
-          // click "Back to options" and pick the original method,
-          // which still has those affordances.
-          //
-          // Hidden marker — server-side validation rejects unknown
-          // method ids, so on submit the form panel sends the saved
-          // method's real id (resolved through `_underlying_method`)
-          // as the `method` / `auth_method`. Synthetic id stays
-          // local, used only for picker selection + state keying.
-          _underlying_method: matchedSpecMethod?.id || null,
-        };
-        nextSpec = {
-          ...full.form,
-          // ADD, don't replace. Synthetic at the front so the picker
-          // shows it first (and so `selected_method = __edit_current__`
-          // resolves to it on initial render).
-          methods: [synthMethod, ...full.form.methods],
-          selected_method: '__edit_current__',
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      } else {
-        // Single-method form — there's no method picker, so we just
-        // replace top-level fields with the synthetic ones. There's
-        // nothing to "go back to" anyway.
-        nextSpec = {
-          ...full.form,
-          fields: syntheticFields,
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      }
-      setDataVaultForm(tempId, nextSpec);
-      // Cache the spec on the connect_intro message so the bubble
-      // can re-publish it (re-open the panel) if the user closes
-      // the form and clicks the card.
-      setTasks((prev) => prev.map((t) => t.id !== tempId ? t : {
-        ...t,
-        messages: t.messages.map((m) =>
-          m && m._kind === 'connect_intro' ? { ...m, _form_spec: nextSpec } : m
-        ),
-      }));
-    } else {
-      // No registry entry — fall back to the chat-agent flow. Anton
-      // can still walk the user through the change.
-      Promise.resolve().then(() => sendFromApp(tApp('modify.chatRequest', { name: connection.name, label })));
-    }
-  };
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -4555,7 +4353,7 @@ function AppCore() {
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
   const projectMergeContext = useMemo(() => ({
-    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey,
+    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
     projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
   }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
@@ -4715,6 +4513,14 @@ function AppCore() {
     requestSkillsLibrarySkill(label, options);
     navigate('skills');
   };
+  /* Factory's skill view draws only while Settings is closed and Factory
+     shows, so a skill opened from Settings' Kinds of work closes Settings
+     and brings Factory forward first (FactoryProjectSettingsProvider's
+     opener calls this). */
+  const showFactoryForSkill = () => {
+    setSettingsOpen(false);
+    changeWorkspace('factory');
+  };
 
 
   // URL → state sync for the route elements. enterRoute is the single place a
@@ -4776,10 +4582,6 @@ function AppCore() {
     setConversationError(null);
     refreshSchedules().catch(() => {});
   }, [refreshSchedules]);
-
-  const attachmentProjectPath = currentTask?.projectPath || runnableSelectedProject?.path || null;
-  const attachmentProjectName = currentTask?.projectName || runnableSelectedProject?.name || null;
-  const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
 
   const handleAttachFiles = (files) => {
     const { allowed, refused } = splitRefusedUploads(files);
@@ -5227,8 +5029,7 @@ function AppCore() {
       registerStream(taskId, sessionCtrl);
       // Tag which task is mid-flight so reconcileTaskMessages can
       // tell legitimate running indicators from zombies on reload.
-      activeStreamingTaskIdRef.current = taskId;
-      activeStreamProducedRef.current = false; // fresh stream: no events yet
+      reserveStreamSlot(taskId);
       markInFlight(taskId);
     };
     // Before the session-start event, which clears the console attribution this reads.
@@ -5618,9 +5419,8 @@ function AppCore() {
     // before our awaits resolve sees us as "in flight." That check reads this
     // conversation's own entry: another conversation's send may take the
     // shared slot before this stream registers.
-    activeStreamingTaskIdRef.current = id;
+    reserveStreamSlot(id);
     settingUpRef.current.add(id);
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
     // The next turn to end here is this message's own (sendForOwnTurn).
     opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
@@ -6768,8 +6568,7 @@ function AppCore() {
       }));
     };
 
-    activeStreamingTaskIdRef.current = id;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(id);
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
     // Same superseded guard the other three stream sites carry, in the same
     // order: read → release → (`cancelled` bail, where the transport
@@ -9492,7 +9291,8 @@ function AppCore() {
               <UnifiedProjectsContext.Provider value={projectMergeContext}>
                 <CoworkProvider value={coworkValue}>
                   <FactoryProjectSettingsProvider
-                    suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
+                    suspended={settingsOpen}
+                    workspace={effectiveWorkspaceMode}
                     connections={connectors}
                     defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
                     defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
@@ -9502,6 +9302,7 @@ function AppCore() {
                     onOpenConnectors={openFactoryConnectors}
                     onOpenSkills={openFactorySkills}
                     onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
+                    onShowFactory={showFactoryForSkill}
                   >
                     <AgentResumeProvider scope={codeSkillScopeKey}>
                       <CoworkRouterProvider router={routerRef.current} />

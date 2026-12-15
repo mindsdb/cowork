@@ -92,6 +92,26 @@ export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harnes
   return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
 }
 
+/** The translate function claudeQuestionHeading takes: the renderer's `t`
+    of any namespace, or desktop main's ask notifier's translator, whose
+    catalog is the factory namespace and which leaves `ns` unused. */
+export interface FactoryHeadingTranslate {
+  (key: string, values: { ns: 'factory'; count?: number }): string;
+}
+
+/** The heading of a Claude Code agent's own question, whose summary is only
+    its tool's name (CLAUDE_QUESTION_TOOL): its one question's text, a count
+    of several, or, with no question or one with no text, that it asks in its
+    Terminal. The sidecar keeps the texts of a question the Inbox can't
+    answer, such as one whose option label holds ", ", and only the tab takes
+    its answer. The ask's card and rows, End agent's confirm, the work item's
+    Done dialog and desktop main's banner all read it here. */
+export function claudeQuestionHeading(texts: readonly string[], translate: FactoryHeadingTranslate): string {
+  if (texts.length > 1) return translate('asks.questionCount', { ns: 'factory', count: texts.length });
+  const [only] = texts;
+  return only?.trim() ? only : translate('asks.claudeTabQuestion', { ns: 'factory' });
+}
+
 export function isNotificationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -169,8 +189,24 @@ const countedKinds = new Set([
 
 type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'coordinator_writing'>;
 
+/** A coordinator's restart or replace card that waits on the user. The
+ * Inbox makes a project group for each, so only these belong here. */
 export function isActionableCoordinatorAsk(ask: CountableAsk): boolean {
   return isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && countsAsOpenFactoryAsk(ask);
+}
+
+/** The coordinator's change card while it waits on the user. It blocks no
+ * agent, so the coordinator's own state never reads Needs you for it, and the
+ * Inbox makes no row for it. */
+export function isWaitingChangeCard(ask: CountableAsk): boolean {
+  return ask.kind === 'work_item_change' && countsAsOpenFactoryAsk(ask);
+}
+
+/** Whether an open ask lights the coordinator's own marks: the side bar's
+ * Coordinator row, and a notification's landing on the coordinator's chat,
+ * where both kinds of card show. */
+export function lightsCoordinator(ask: CountableAsk): boolean {
+  return isActionableCoordinatorAsk(ask) || isWaitingChangeCard(ask);
 }
 
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {

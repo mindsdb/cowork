@@ -23,7 +23,7 @@ import {
   WORK_ITEM_EVENTS_PATH, WORK_ITEM_EVENTS_MAX_LIMIT, type TraySendRow, type WorkItemComment, type WorkItemEvent, type WorkItemEventsPage,
 } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
-import type { WorkItemChange } from '../asks/workItemChanges';
+import type { WorkItemFrameCounts } from '../asks/workItemChanges';
 import { FACTORY_READ_TIMEOUT_MS, FactoryReadFailed } from '../factoryRead';
 import { MalformedBody, record, text } from '../health/parseHelpers';
 import { listWorkItemSends } from '../library/trayRequests';
@@ -142,9 +142,9 @@ function appendEvents(events: readonly WorkItemEvent[] | null, added: readonly W
 /**
  * The history of `workItemId` in the store on `epoch`. `live` is the Inbox
  * stream's (InboxLoad.live), and `change` the frames that named the work
- * item (useWorkItemChange). Nothing reads before the page knows the epoch.
+ * item (useWorkItemFrameCounts). Nothing reads before the page knows the epoch.
  */
-export function useWorkItemHistory(workItemId: string, epoch: number | undefined, live: boolean, change: WorkItemChange): WorkItemHistory {
+export function useWorkItemHistory(workItemId: string, epoch: number | undefined, live: boolean, change: WorkItemFrameCounts): WorkItemHistory {
   const [state, setState] = useState<HistoryState>({ key: '', ...EMPTY });
   const request = useRef<((kinds: readonly ReadKind[]) => void) | null>(null);
   const key = epoch === undefined ? '' : JSON.stringify([workItemId, epoch]);

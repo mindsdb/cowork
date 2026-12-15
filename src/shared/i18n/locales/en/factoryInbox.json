@@ -648,6 +648,65 @@
     "previousMonth": "Previous month",
     "nextMonth": "Next month"
   },
+  "changes": {
+    "label": "Changes the coordinator proposes",
+    "appliedLabel": "Changes applied",
+    "heading": "Plan · waits on you",
+    "applied": "Applied, {applied} of {total}",
+    "dismiss": "Dismiss",
+    "apply": "Apply selected",
+    "ended": "The coordinator ended. You can still apply these changes.",
+    "changed": "The coordinator added a change since you looked. Check the list, then apply again.",
+    "skipped": "Skipped",
+    "appliedJustNow": "Applied just now",
+    "appliedAgo": "Applied {time} ago",
+    "undo": "Undo",
+    "undoLabel": "Undo: {change}",
+    "undoFailed": "Couldn’t undo it. Try again.",
+    "undoRefused": "Couldn’t undo it.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Make {title} urgent} high {Make {title} high priority} medium {Make {title} medium priority} low {Make {title} low priority} other {Clear the priority of {title}}}",
+      "set_kind": "Change {title} to {kind}",
+      "combine": "Combine {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {Made {title} urgent} high {Made {title} high priority} medium {Made {title} medium priority} low {Made {title} low priority} other {Cleared the priority of {title}}}",
+      "set_kind": "Changed {title} to {kind}",
+      "combine": "Combined {title} into {target}",
+      "split": "{count, plural, one {Split {title} into # part} other {Split {title} into # parts}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Couldn’t make {title} urgent} high {Couldn’t make {title} high priority} medium {Couldn’t make {title} medium priority} low {Couldn’t make {title} low priority} other {Couldn’t clear the priority of {title}}}",
+      "set_kind": "Couldn’t change {title} to {kind}",
+      "combine": "Couldn’t combine {title} into {target}",
+      "split": "{count, plural, one {Couldn’t split {title} into # part} other {Couldn’t split {title} into # parts}}"
+    },
+    "effect": {
+      "top": "It moves to the top of {group}.",
+      "up": "It moves up in {group}.",
+      "down": "It moves down in {group}.",
+      "same": "It keeps its place in {group}.",
+      "set_kind": "Its next agents follow the {kind} flow.",
+      "combine": "Its notes, agents and PRs move over.",
+      "split": "{count, plural, one {Build plans it in up to # part.} other {Build plans it in up to # parts.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combine isn’t available yet.",
+      "split_unavailable": "Split isn’t available yet.",
+      "unknown": "Cowork couldn’t apply this change."
+    },
+    "receiptLabel": "The coordinator’s change",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {The coordinator made this urgent} high {The coordinator made this high priority} medium {The coordinator made this medium priority} low {The coordinator made this low priority} other {The coordinator cleared this item’s priority}}",
+      "set_kind": "The coordinator changed this to {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} {priority, select, urgent {It’s urgent again.} high {It’s high priority again.} medium {It’s medium priority again.} low {It’s low priority again.} other {It has no priority again.}}",
+      "set_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It’s {kind} again.",
+      "no_kind": "{ago, select, now {Undone just now.} other {Undone {time} ago.}} It has no kind again."
+    }
+  },
   "newLine": {
     "label": "New",
     "ask": {

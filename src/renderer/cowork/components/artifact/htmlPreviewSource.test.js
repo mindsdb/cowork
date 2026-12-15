@@ -9,6 +9,7 @@ const loadArtifactDraftDocument = vi.fn();
 const loadArtifactRevision = vi.fn();
 const inlineHtmlFromApi = vi.fn();
 const publishedFrameCredential = vi.fn();
+const fetchAuthenticatedResponse = vi.fn();
 const hostState = vi.hoisted(() => ({ isWeb: false, isElectron: true, local: true }));
 
 vi.mock('../../api', () => ({ mountArtifactPreview: (...a) => mountArtifactPreview(...a) }));
@@ -19,6 +20,9 @@ vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactRevision: (...a) => loadArtifactRevision(...a),
 }));
 vi.mock('../../lib/inlineHtmlAssets', () => ({ inlineHtmlFromApi: (...a) => inlineHtmlFromApi(...a) }));
+vi.mock('../../lib/authenticatedResource', () => ({
+  fetchAuthenticatedResponse: (...a) => fetchAuthenticatedResponse(...a),
+}));
 vi.mock('../../lib/draftLinkRules', () => ({
   draftLinkUrl: (link) => link.url,
   draftLinksWithdrawal: vi.fn(async () => null),
@@ -38,6 +42,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 
 import { HtmlPreviewError, loadHtmlPreview, loadHtmlRevision, usesDraftLink } from './htmlPreviewSource';
+import { clearOnlineImageCache } from './onlineImageProxy';
 
 const base = { actionPath: '/p/.anton/artifacts/chart/index.html', hasActionPath: true, cacheVersion: '7.0' };
 
@@ -88,6 +93,28 @@ describe('loadHtmlPreview', () => {
     const out = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/artifacts/drafts/p/a/index.html' } });
     expect(out.url).toBe('');
     expect(out.doc).toContain('<p>inlined</p>');
+  });
+
+  // ENG-5493: srcdoc inherits the shell's CSP, so online images go through
+  // the server's image proxy; one the proxy refuses stays as written.
+  it('shows an org draft\'s online images through the image proxy', async () => {
+    clearOnlineImageCache();
+    Object.assign(hostState, { isWeb: true, isElectron: false, local: false });
+    const page = '<img src="https://example.com/logo.png"><div style="background:url(https://example.com/private.png)"></div>';
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: page });
+    inlineHtmlFromApi.mockImplementation(async (html) => html);
+    fetchAuthenticatedResponse.mockImplementation(async (url) => {
+      if (url.includes('private')) throw Object.assign(new Error('Forbidden'), { status: 403 });
+      return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    });
+    const out = await loadHtmlPreview({ ...base, artifact: { draftUrl: '/api/v1/artifacts/drafts/p/a/index.html' } });
+    expect(fetchAuthenticatedResponse.mock.calls.map(([url]) => url)).toEqual([
+      `https://cowork.example/api/v1/assets/image?url=${encodeURIComponent('https://example.com/logo.png')}`,
+      `https://cowork.example/api/v1/assets/image?url=${encodeURIComponent('https://example.com/private.png')}`,
+    ]);
+    expect(out.doc).toContain('<img src="data:image/png;base64,AQID">');
+    expect(out.doc).not.toContain('https://example.com/logo.png');
+    expect(out.doc).toContain('url(https://example.com/private.png)');
   });
 
   it('opens a signed link when draft links are on, and reports when it expires', async () => {

@@ -112,7 +112,9 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners).toHaveLength(1);
     expect(d.banners[0].title).toBe('Coordinator · Team Docs');
     d.banners[0].click();
-    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id, sessionId: 'coord' });
+    /* The change card shows in the coordinator's Chat, so its click opens there. */
+    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id,
+      sessionId: 'coord', section: 'chat' });
     expect(d.setBadge).toHaveBeenLastCalledWith(1);
     d.notifier.onEvent(event(10, 'ask.withdrawn', { ask_id: '[redacted]', opened_seq: 8 }));
     expect(d.setBadge).toHaveBeenLastCalledWith(0);
@@ -328,6 +330,29 @@ describe('Factory ask notifications in desktop main', () => {
     ])('reads %s, never AskUserQuestion', (_, questions, body) => {
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
       expect(banner(question, { questions }, 'build')).toBe(body);
+    });
+
+    /* A question the Inbox can't answer, such as one whose multi-select option
+       label holds ", ", goes to the tab alone, and the sidecar keeps its
+       questions for display, a blank text included. */
+    const checks = { text: 'Which checks run?', options: [{ label: 'Lint, format' }, { label: 'Unit tests' }], multi_select: true, is_other: false };
+    it.each([
+      ['a question only its tab can answer by its text', { questions: [checks] }, 'build-12: Which checks run?'],
+      ['a question with a blank text as asked in its Terminal', { questions: [{ ...checks, text: ' ' }] },
+        'build-12: Claude Code asks a question in its Terminal'],
+      ['a question its preview carries no question for as asked in its Terminal', {},
+        'build-12: Claude Code asks a question in its Terminal'],
+    ])('reads %s, never AskUserQuestion', (_, data, body) => {
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(question, data, 'build')).toBe(body);
+    });
+
+    it('words the Terminal line in the window’s language', () => {
+      const d = desktop('de');
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      d.notifier.onSnapshot(state(1, [question]));
+      d.notifier.onEvent(opened(question, { questions: [{ ...checks, text: '' }] }));
+      expect(d.banners[0].body).toBe('build-12: Claude Code stellt in seinem Terminal eine Frage');
     });
 
     it('keeps the summary of a form an MCP server asks for, which names the server', () => {

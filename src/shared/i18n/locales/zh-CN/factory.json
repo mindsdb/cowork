@@ -402,6 +402,7 @@
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
     "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
     "codexTabQuestion": "Codex 正在其终端中提问",
+    "claudeTabQuestion": "Claude Code 正在其终端中提问",
     "earlierAskFirst": "请先答复 {agent} 之前的请求。",
     "earlierAskFirstUnknown": "请先答复该智能体之前的请求。",
     "reconnecting": "正在重新连接 Cowork…",
@@ -575,6 +576,42 @@
         "overlaps_project_folder": "{folder} 是某个项目的文件夹或 Cowork 的工作树文件夹，或包含它，或位于其中。智能体在那里使用各自的工作树工作。请选择其他文件夹。",
         "unsupported_characters": "{folder} 包含 Cowork 无法传给智能体的字符：* ? [ ] 或 \"。请重命名该文件夹，或选择其他文件夹。"
       }
+    },
+    "teamSources": {
+      "title": "团队来源",
+      "loading": "正在加载团队来源…",
+      "none": "还没有团队来源。",
+      "revision": "修订版本 {revision}",
+      "unversioned": "无版本",
+      "showChanges": "显示更改",
+      "apply": "应用",
+      "applying": "正在应用…",
+      "appliesEverywhere": "会更新所有使用 {source} 的项目",
+      "checkFailed": "无法检查更新：{reason}",
+      "applyFailed": "无法应用更新：{reason}",
+      "changesLoading": "正在加载更改…",
+      "changesFailed": "无法加载更改。",
+      "changesIn": "{path} 中的更改",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "这两个修订版本之间没有文件更改。",
+      "truncated": "此更新太长，无法完整显示，更改只显示到这里。",
+      "refusals": {
+        "skill_source_not_found": "Cowork 已找不到此来源。请关闭项目设置后重新打开。",
+        "skill_source_unavailable": "此来源在这台电脑上的副本已不存在。请在代码模式的技能库中重新连接它。",
+        "team_sources_unreadable": "Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源。"
+      },
+      "skillInProject": "{project} 中的 {skill}",
+      "add": "添加来源",
+      "addTitle": "添加来源",
+      "addLead": "包含团队技能的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启其中的技能。",
+      "repository": "Git URL 或文件夹",
+      "chooseFolder": "选择文件夹…",
+      "name": "名称",
+      "nameHelp": "此来源的技能会在标签中显示这个名称。留空则使用仓库名称。",
+      "branch": "分支",
+      "addAction": "添加来源",
+      "adding": "正在添加…",
+      "addFailed": "无法添加该来源。"
     }
   },
   "health": {
@@ -1418,7 +1455,6 @@
     "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“开始工作”的启动选项，以及新工作项的初始模式。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
-    "addSkill": "+ 添加类型：在“技能”中创建对应的技能",
     "kind": "类型",
     "skill": "技能",
     "startPicks": "“开始工作”的运行环境、模型和推理强度",
@@ -1600,6 +1636,25 @@
       "edit": "已编辑并保存",
       "drop": "已丢弃"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "内置",
+      "managed": "托管",
+      "yours": "我的",
+      "yoursReplacesBuiltIn": "我的 · 替换内置版本",
+      "team": "团队 · {source}",
+      "teamReplacesBuiltIn": "团队 · {source} · 替换内置版本",
+      "unavailable": "{layer, select, managed {托管 · 无法读取} yours {我的 · 无法读取} team {团队 · {source} · 无法读取} other {内置 · 无法读取}}"
+    },
+    "library": {
+      "yoursInProjects": "我的 · {projects}",
+      "replacedByYours": "已被你的版本替换",
+      "replacedByManaged": "已被你所在组织的版本替换",
+      "openYours": "打开你的版本"
+    },
+    "startLine": "{layer, select, yours {{agent} 运行你的 {skill}（替换内置版本）。} team {{agent} 运行团队的 {skill}（替换内置版本）。} other {{agent} 运行你所在组织的 {skill}（替换内置版本）。}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "记录待办事项",

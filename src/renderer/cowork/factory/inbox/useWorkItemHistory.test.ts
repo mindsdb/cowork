@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TraySendRow, WorkItemComment, WorkItemEvent, WorkItemEventsPage } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
-import type { WorkItemChange } from '../asks/workItemChanges';
+import type { WorkItemFrameCounts } from '../asks/workItemChanges';
 import { listWorkItemSends } from '../library/trayRequests';
 import { WorkItemRequestError, workItemComments } from '../workItems';
 import { HISTORY_RETRY_MS, useWorkItemHistory } from './useWorkItemHistory';
@@ -49,9 +49,9 @@ const queries = () => vi.mocked(authFetch).mock.calls.map(([url]) => {
   return [parsed.pathname.split('/').at(-2), parsed.searchParams.get('after'), parsed.searchParams.get('epoch')];
 });
 
-const UNCHANGED: WorkItemChange = { events: 0, sends: 0, chat: 0, comments: 0 };
+const UNCHANGED: WorkItemFrameCounts = { events: 0, sends: 0, chat: 0, comments: 0 };
 
-interface Props { id: string; epoch: number | undefined; live: boolean; change: WorkItemChange }
+interface Props { id: string; epoch: number | undefined; live: boolean; change: WorkItemFrameCounts }
 function mount(props: Partial<Props> = {}) {
   return renderHook(({ id, epoch, live, change }: Props) => useWorkItemHistory(id, epoch, live, change),
     { initialProps: { id: ITEM, epoch: 1, live: true, change: UNCHANGED, ...props } });

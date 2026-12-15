@@ -17,6 +17,8 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
 import { flowFor } from '../flow';
+import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillLayers } from '../skills/useSkillLayers';
 import { markWorkItemRead } from '../workItems';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
@@ -406,6 +408,7 @@ function StartDraftForm({
   const branch = useBranchLine(draft.receipt?.id, firstAgent, shownKind, branchRefused);
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null });
   const projectLabel = project ? project.display_name || project.name : '';
   const coordinator = useCoordinatorOnStart(project?.id ?? null);
   /* The project whose coordinator the last Start couldn't start or resume. */
@@ -664,6 +667,12 @@ function StartDraftForm({
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
   const prRefused = prRefusal && prRefusal.text === draft.text && prRefusal.kind === draft.kind
     && prRefusal.projectId === (draft.projectId ?? initialProjectId) ? prRefusal : null;
+  /* Before Start, a line for each of the first agent's skills, the kind's
+     and then its own, that isn't the built-in in the picked project. None
+     once Start sent its request, on a harness the skills don't reach, or
+     until the read answers. */
+  const skillLineList = project && !draft.request && skillLayers.load.status === 'ready'
+    ? skillLines(skillLayers.load.layers, project.id, firstAgent, shownKind, shownPick.harness ?? 'claude_code') : [];
   const todoRefused = refusedTodo !== null && refusedTodo === draft.workItemId ? refusedTodo : null;
   const coordinatorLine = coordinator.step && !draft.request
     ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
@@ -675,8 +684,9 @@ function StartDraftForm({
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
   /* The coordinator's line sits right under the box, as its board draws
-     it. Why Start is off follows, then a refused Fix my PR, above the flow
-     line, as their boards draw them. */
+     it, and the first agent's skill lines under it. Why Start is off
+     follows, then a refused Fix my PR, above the flow line, as their
+     boards draw them. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -685,6 +695,7 @@ function StartDraftForm({
           {t('startBox.coordinator.openPage')}</button>
         : t('startBox.coordinator.openPage')}</p>}
     {coordinatorLine && <p className="factory-start__coordinator">{coordinatorLine}</p>}
+    {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
     {offReason && <p id={offReasonId} className="factory-launch-checks__check" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>

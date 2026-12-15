@@ -18,17 +18,17 @@ import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
-import { record } from '../health/parseHelpers';
-import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { MalformedBody, record } from '../health/parseHelpers';
+import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
-import { WorkItemChanges } from './workItemChanges';
+import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isHookPlan, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -103,7 +103,9 @@ export class AskAnswerRefused extends Error {
 }
 
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
-    throws an Error whose message is the body's reason or detail. A Start that
+    throws an Error whose message is the body's reason or detail. A refused
+    change card answer throws AskAnswerRefused, whose `bodyReason` is
+    CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
@@ -123,7 +125,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        go no longer holds, such as an engine pick whose Code Project's mode
        changed since the card showed it; any other answer's detail names a
        refusal the card acts on, such as `unsupported_start_proposal`. */
-    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
     if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
@@ -283,6 +285,18 @@ function isAskKind(value: unknown): value is AskKind {
   return typeof value === 'string' && askKinds.has(value);
 }
 
+/* The questions an opening's preview carries, read as the snapshot reads
+   them, so History words a Claude Code agent's own question from its text.
+   A preview the stream cut to another shape carries none. */
+function previewQuestions(value: unknown): AskQuestion[] {
+  try {
+    return askQuestions(value);
+  } catch (error) {
+    if (error instanceof MalformedBody) return [];
+    throw error;
+  }
+}
+
 /** A short-lived opening may never appear in a snapshot. Keep its historical
  * label for a later close. Only a snapshot can supply an actionable card. */
 function openingPreview({ project_id: project, work_item_id: workItem, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
@@ -299,7 +313,7 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
       || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
-    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    questions: previewQuestions(data.questions), grant: null, secret: data.secret === true, answerable_in: [],
     sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
     repeatedly_asking_until: null, queue_blocked: false,
     /* A page question's opening names its page and item but not the page's
@@ -339,7 +353,7 @@ interface FactoryAsksOptions {
  * open stream and has read the store since it opened, the state an answer
  * needs. `workItemChanges` counts the frames that name each work item, a
  * tray send's and a comment's included, but not a model request's telemetry
- * (WorkItemChanges). */
+ * (WorkItemFrameCounter). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
@@ -352,7 +366,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
   const [live, setLive] = useState(false);
-  const [workItemChanges] = useState(() => new WorkItemChanges());
+  const [workItemChanges] = useState(() => new WorkItemFrameCounter());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
@@ -726,6 +740,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
               recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
             }
           }
+          /* An answered change card shows its rows' results, and its Undo
+             while the field holds the applied value, in a window opened
+             after the answer too. */
+          for (const card of snapshot.recent_change_cards ?? []) recentHistory.set(askProjectionKey(card), card);
           const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
           for (const [rowKey, row] of seen) {
             if (!openKeys.has(rowKey)) {

@@ -97,6 +97,21 @@ it("names a Codex tab's Plan mode question as its card does, not by its tool's n
   expect(dialog).not.toHaveTextContent('request_user_input');
 });
 
+/* The check's asks carry no kind, and the sidecar sends a Claude Code agent's
+   own question's texts, since its summary is its tool's name. */
+it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
+  reply({ ...findings, open_asks: [
+    { work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+    { work_item_id: ids[0], ask_id: 'claude-questions', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+  ] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Which checks run?')).toBeVisible();
+  expect(within(dialog).getByText('2 questions')).toBeVisible();
+  expect(dialog).not.toHaveTextContent('AskUserQuestion');
+});
+
 it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12',
     summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
@@ -319,6 +334,32 @@ it('reads a close check that offers an agent any Stop but the graceful one as a 
   expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
   expect(factoryLaunch.stopNow).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a string', 'Which checks run?'],
+  ['a list that holds a number', ['Which checks run?', 2]],
+])("reads a close check whose question's texts are %s as a failed check", async (_, texts) => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: texts }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+/* The sidecar leaves the key off every other ask; null reads as no texts. */
+it('reads null question texts as none, so the ask keeps its summary', async () => {
+  const check = await response(findings).json() as CloseCheck;
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval', question_texts: null }],
+  }));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Plan waits for approval');
 });
 
 it.each([null, 33])('does not dispatch a Stop to an unverified launch %s', async launch_seq => {

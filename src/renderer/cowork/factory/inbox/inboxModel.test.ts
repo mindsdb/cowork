@@ -504,6 +504,41 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(body)).toThrow(MalformedBody);
   });
 
+  describe("a coordinator's change card", () => {
+    const row = {
+      action: 'set_priority', work_item_id: workItemUuid(12), value: 2, reason: 'It blocks the release.', selected: true,
+      title: 'Fix the flaky login test', target_id: null, target_title: null, before: null, outcome: null, refusal: null, undo: false,
+    } as const;
+    const change = (fields: object = {}) => ask('change-1', { kind: 'work_item_change', changes: [row], ...fields });
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [change(fields)] }).open_asks[0];
+
+    it('reads each row by its action, and an answered card in recent_change_cards with its Undo rows', () => {
+      const split = { ...row, action: 'split' as const, value: 3 };
+      expect(read({ changes: [row, split] }).changes).toEqual([row, { ...split, before: null }]);
+      const answered = change({ state: 'answered', undo_available: [0],
+        changes: [{ ...row, outcome: 'applied', undo: true, before: 3 }] });
+      const recent = parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [answered] }).recent_change_cards ?? [];
+      expect(recent.map(card => [card.undo_available, card.changes?.[0].before])).toEqual([[[0], 3]]);
+    });
+
+    it('reads a refusal this build does not know as none, so the card words a plain reason', () => {
+      expect(read({ changes: [{ ...row, outcome: 'refused', refusal: 'pr_merged' }] }).changes?.[0].refusal).toBeNull();
+    });
+
+    it.each([
+      { undo_available: [1] }, { changes: [{ ...row, action: 'rename' }] }, { changes: [{ ...row, value: 7 }] },
+      { changes: [{ ...row, action: 'set_kind', value: 'chat' }] }, { changes: [{ ...row, action: 'combine', target_id: null }] },
+      { changes: [{ ...row, outcome: 'done' }] }, { changes: [{ ...row, reason: null }] },
+    ])('rejects a change card out of shape (%j)', fields => {
+      expect(() => read(fields)).toThrow(MalformedBody);
+    });
+
+    it('takes only answered change cards as recent ones', () => {
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [change()] })).toThrow(MalformedBody);
+      expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [ask('q', { state: 'answered' })] })).toThrow(MalformedBody);
+    });
+  });
+
   it("reads a page question's page, line and key, and rejects a line or page field out of shape", () => {
     const page = { page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' };
     const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('pq', { kind: 'question' }), ...page, ...fields }] })

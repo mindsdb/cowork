@@ -4,7 +4,7 @@
 // A failed upload posts nothing, so the draft stays where it was typed, and
 // `onError` gets the reason.
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useInsertionEffect } from 'react';
 import { loadCommentImage, uploadCommentImage } from '../../../lib/artifactWorkspaceApi';
 import { composeCommentText } from '../../../lib/commentImages';
 import { useTranslation } from '../../../../lib/i18n';
@@ -17,7 +17,9 @@ import { useTranslation } from '../../../../lib/i18n';
 export function useCommentActions(artifact, comments, { revisionId = null, onError } = {}) {
   const { t } = useTranslation('artifacts');
   const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  useInsertionEffect(() => {
+    onErrorRef.current = onError;
+  });
 
   const textWithImages = useCallback(async (text, images) => {
     const files = Array.isArray(images) ? images.filter(Boolean) : [];

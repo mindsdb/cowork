@@ -29,7 +29,7 @@ vi.mock('../../lib/analytics', () => ({ trackDataSourceConnected: vi.fn() }));
 
 import { DataVaultForm } from './DataVaultForm';
 import { DataVaultFormPanel } from './DataVaultFormPanel';
-import { clearForm, getForm, setForm } from './formStore';
+import { clearForm, setForm } from './formStore';
 import { toCloudSpec } from '../../lib/cloudConnectorSpec';
 
 const CID = 'conv-datasource-submit';

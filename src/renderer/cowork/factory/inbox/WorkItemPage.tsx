@@ -42,7 +42,7 @@ import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
-import { useWorkItemChange } from '../asks/workItemChanges';
+import { useWorkItemFrameCounts } from '../asks/workItemChanges';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PanelCard, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -259,7 +259,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   usePageAction('due', item.id, navigationActive, () => edit('due'));
   const pages = useWorkItemPages(item.project_id, item.id, load?.fileRead);
   const description = useDescriptionChanges(item.notes_page_id, load?.fileRead);
-  const change = useWorkItemChange(load?.workItemChanges, item.id);
+  const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
   const groups = useMemo(() => agentGroups(entry, snapshot?.open_asks ?? [], findings), [entry, snapshot?.open_asks, findings]);

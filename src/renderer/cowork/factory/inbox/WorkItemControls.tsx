@@ -22,7 +22,7 @@ import Menu, { type MenuItem } from '../../components/ui/Menu';
 import { agentTitle } from '../agents/agentsLabels';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
-import { Row as PermissionRow } from '../start/PermissionLine';
+import { CheckRow } from '../start/PermissionLine';
 import type { WorkItemRepository } from '../workItems';
 import type { InboxAgent, InboxSnapshot } from './inboxModel';
 import type { SavedStartOpeners } from './savedStartFrame';
@@ -357,10 +357,10 @@ export function AccountLine({ projectId, repositories }: { projectId: string; re
   const { t } = useTranslation('factoryInbox');
   const openProjectSettings = useOpenFactoryProjectSettings();
   return <ul className="factory-launch-checks factory-wi-account">
-    {repositories.map(repository => <PermissionRow key={repository.resource_id} level="warning" icon="warning"
+    {repositories.map(repository => <CheckRow key={repository.resource_id} level="warning" icon="warning"
       action={<button type="button" className="factory-launch-checks__action factory-permission__action"
         onClick={() => openProjectSettings(projectId, { repositoryId: repository.resource_id })}>{t('workItemPage.account.pick')}</button>}>
       {t('workItemPage.account.line', { repo: repository.repo })}
-    </PermissionRow>)}
+    </CheckRow>)}
   </ul>;
 }

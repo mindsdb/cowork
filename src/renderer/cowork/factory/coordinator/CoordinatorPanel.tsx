@@ -2,9 +2,9 @@
  * The coordinator's chat, the Chat pill of its page (CoordinatorPage): the start
  * card while the Cowork project has no coordinator, the messages area with a
  * line for each agent the user started from its proposals, its replies and
- * its own asks, and Cowork's own composer with the coordinator's picks, on
- * Claude Code or the user's own Codex. The canvas boards R6-A, D-CoordCards
- * and ST-Panels draw it.
+ * its own asks, its change cards, which stay after it ends, and Cowork's own
+ * composer with the coordinator's picks, on Claude Code or the user's own
+ * Codex. The canvas boards R6-A, C-Change, D-CoordCards and ST-Panels draw it.
  *
  * Send types the text into the coordinator's own tab through desktop main's
  * send queue, which types it at once or queues it until the coordinator can
@@ -16,7 +16,7 @@
  * without answering, with Retry or Ask again and Resolve. Its answer, a
  * message to the user, shows as a reply.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
@@ -30,11 +30,13 @@ import Composer from '../../components/Composer';
 import { getDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
 import { openFactoryAgentTerminal } from '../agent/agentPage';
+import { changeTitles } from '../asks/changeCard';
+import { CoordinatorChangeCard } from '../asks/CoordinatorChangeCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import type { AgentPick, InboxSnapshot } from '../inbox/inboxModel';
+import { buildEntries, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
@@ -156,6 +158,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      loads. */
   const shownPick = (session ? runningPick(sessionRow?.pick) : null) ?? supportedStartPick(pick, modelMeta, flexibleUltracode);
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
+  /* A change card's titles and where a new priority puts a work item, from the same snapshot. */
+  const titleOf = useMemo(() => changeTitles(snapshot?.work_items ?? []), [snapshot]);
+  const entries = useMemo(() => snapshot ? buildEntries(snapshot) : [], [snapshot]);
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
   const draftKey = JSON.stringify(['factory-coordinator', storeKey, projectId]);
@@ -324,8 +329,13 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     view.retry();
   }
 
+  /* The change card has its own place below, so it stays after its coordinator ends. */
   const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
-    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)) : [];
+    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && ask.kind !== 'work_item_change') : [];
+  /* One card per ask: the answered copy from the snapshot's recent cards,
+     which comes later in the list, takes the place of the one the stream closed. */
+  const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)
+    .map(ask => [ask.ask_id, ask])).values()].sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
   const showReconnecting = reconnecting && view.load.status !== 'failed';
 
   return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
@@ -371,7 +381,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
           : <ReplyLine key={'reply:' + line.reply.id} reply={line.reply} sender={agent} />)}
       </ol>}
       {session && <>
-        {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
+        {lines.length === 0 && ownAsks.length === 0 && changeCards.length === 0
+          && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
             names it by its kind, with a coordinator's lines. The panel is the
             Chat pill of the coordinator's own page, so its cards offer no
@@ -379,6 +390,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
+      {/* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
+          a coordinator ends, before the snapshot may list it as ended. */}
+      {changeCards.map(card => <CoordinatorChangeCard key={card.ask_id} ask={card} onAnswer={answer} titleOf={titleOf} entries={entries}
+        coordinatorEnded={(loaded !== null && card.session_id !== sessionId)
+          || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === card.session_id && row.group !== 'ended'))} />)}
     </div>
     <footer className="flex flex-col gap-2 px-[22px] pb-4 pt-2">
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />

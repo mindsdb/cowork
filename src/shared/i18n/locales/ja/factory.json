@@ -22,7 +22,6 @@
     "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで、作業開始時の選択と、新しい作業項目の開始モードを設定します。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
-    "addSkill": "+ 種類を追加：スキルで専用のスキルを作成",
     "kind": "種類",
     "skill": "スキル",
     "startPicks": "作業開始時のハーネス、モデル、推論の強度",
@@ -467,6 +466,7 @@
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
     "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
     "codexTabQuestion": "Codex が自身のターミナルで質問しています",
+    "claudeTabQuestion": "Claude Code が自身のターミナルで質問しています",
     "earlierAskFirst": "先に{agent}の以前のリクエストに回答してください。",
     "earlierAskFirstUnknown": "先にエージェントの以前のリクエストに回答してください。",
     "reconnecting": "Coworkに再接続しています…",
@@ -640,6 +640,42 @@
         "overlaps_project_folder": "{folder}は、プロジェクトのフォルダまたはCoworkのワークツリーフォルダそのものか、それを含むか、その中にあります。エージェントはそこで自分のワークツリーを使って作業します。別のフォルダを選んでください。",
         "unsupported_characters": "{folder}には、Coworkがエージェントに渡せない文字（* ? [ ] または \"）が含まれています。フォルダ名を変更するか、別のフォルダを選んでください。"
       }
+    },
+    "teamSources": {
+      "title": "チームのソース",
+      "loading": "チームのソースを読み込んでいます…",
+      "none": "チームのソースはまだありません。",
+      "revision": "リビジョン {revision}",
+      "unversioned": "バージョンなし",
+      "showChanges": "変更を表示",
+      "apply": "適用",
+      "applying": "適用中…",
+      "appliesEverywhere": "{source}を使うすべてのプロジェクトを更新します",
+      "checkFailed": "アップデートを確認できませんでした: {reason}",
+      "applyFailed": "アップデートを適用できませんでした: {reason}",
+      "changesLoading": "変更を読み込んでいます…",
+      "changesFailed": "変更を読み込めませんでした。",
+      "changesIn": "{path}の変更",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "これらのリビジョンの間で変更されたファイルはありません。",
+      "truncated": "このアップデートは長すぎて全体を表示できないため、変更はここまでです。",
+      "refusals": {
+        "skill_source_not_found": "Coworkがこのソースを見つけられなくなりました。プロジェクト設定を閉じて、もう一度開いてください。",
+        "skill_source_unavailable": "このコンピュータ上のこのソースのコピーがなくなっています。コードモードのスキルライブラリで再接続してください。",
+        "team_sources_unreadable": "Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してください。"
+      },
+      "skillInProject": "{project}の{skill}",
+      "add": "ソースを追加",
+      "addTitle": "ソースを追加",
+      "addLead": "チームのスキルを含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそのスキルをオンにできます。",
+      "repository": "Git URLまたはフォルダ",
+      "chooseFolder": "フォルダを選択…",
+      "name": "名前",
+      "nameHelp": "このソースのスキルのラベルにこの名前が表示されます。空欄にするとリポジトリ名を使います。",
+      "branch": "ブランチ",
+      "addAction": "ソースを追加",
+      "adding": "追加中…",
+      "addFailed": "ソースを追加できませんでした。"
     }
   },
   "health": {
@@ -1600,6 +1636,25 @@
       "edit": "編集して保存",
       "drop": "破棄"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "組み込み",
+      "managed": "管理",
+      "yours": "自分",
+      "yoursReplacesBuiltIn": "自分 · 組み込み版を置き換え",
+      "team": "チーム · {source}",
+      "teamReplacesBuiltIn": "チーム · {source} · 組み込み版を置き換え",
+      "unavailable": "{layer, select, managed {管理 · 読み取れません} yours {自分 · 読み取れません} team {チーム · {source} · 読み取れません} other {組み込み · 読み取れません}}"
+    },
+    "library": {
+      "yoursInProjects": "自分 · {projects}",
+      "replacedByYours": "自分の版に置き換え済み",
+      "replacedByManaged": "所属組織の版に置き換え済み",
+      "openYours": "自分の版を開く"
+    },
+    "startLine": "{layer, select, yours {{agent}はあなたのスキル「{skill}」を実行します（組み込み版を置き換えます）。} team {{agent}はチームのスキル「{skill}」を実行します（組み込み版を置き換えます）。} other {{agent}は所属組織のスキル「{skill}」を実行します（組み込み版を置き換えます）。}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "ToDoを記録",

@@ -39,14 +39,21 @@ export interface RepositoryAccounts {
 /* The line under a repository's row that holds its picker. When Project
    settings opened for its repository, the line scrolls into view and its
    picker takes the keyboard focus, so a key press reaches the picker the
-   link named. A picker that is off takes no focus. */
-function RepositoryAccountLine({ inView, children }: { inView: boolean; children: ReactNode }) {
+   link named, and then it tells `onFocused`. A picker that is off takes no
+   focus. */
+function RepositoryAccountLine({ resourceId, inView, onFocused, children }: {
+  resourceId: string;
+  inView: boolean;
+  onFocused: (resourceId: string) => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!inView) return;
     ref.current?.scrollIntoView?.({ block: 'nearest' });
     ref.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
-  }, [inView]);
+    onFocused(resourceId);
+  }, [inView, onFocused, resourceId]);
   return <div ref={ref}>{children}</div>;
 }
 
@@ -69,7 +76,7 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
   /** The Connections card's checked accounts, as `provider:name` keys. */
   selectedConnections: string[];
   disabled: boolean;
-  /** The repository whose line scrolls into view, and whose picker takes the focus, once it draws. */
+  /** The repository whose line scrolls into view, and whose picker takes the focus, the first time it draws in this opening. */
   inView: string | null;
   onError: (message: string) => void;
 }): RepositoryAccounts {
@@ -77,6 +84,13 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
   const [read, setRead] = useState<SavedRead>({ kind: 'loading' });
   const [picks, setPicks] = useState<Bindings>({});
   const [attempt, setAttempt] = useState(0);
+  /* The repository whose line already took the view and the focus in this
+     opening. The dialog draws its body again after a suspension, such as a
+     skill opened from Team sources, and the line then leaves the focus and
+     the scroll to the dialog, which puts the scroll back where the user left
+     it. FactoryProjectSettingsProvider unmounts the dialog when it closes,
+     so each opening starts with none. */
+  const [focusedFor, setFocusedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId) return undefined;
@@ -105,7 +119,7 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
   const line = (resource: RepositoryResource) => {
     if (!saved || !Object.hasOwn(saved, resource.id)) return null;
     const name = repositoryLabel(resource, rows);
-    return <RepositoryAccountLine inView={inView === resource.id}>
+    return <RepositoryAccountLine resourceId={resource.id} inView={inView === resource.id && focusedFor !== resource.id} onFocused={setFocusedFor}>
       <RepositoryAccountField label={t('connections.github')} name={name}
         account={Object.hasOwn(picks, resource.id) ? picks[resource.id] : saved[resource.id]}
         gitNames={gitNames} gitAccounts={gitAccounts} disabled={disabled} className="mt-3"

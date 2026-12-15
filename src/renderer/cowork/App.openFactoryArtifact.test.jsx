@@ -69,8 +69,14 @@ vi.mock('../platform/host', async (importOriginal) => {
   };
 });
 
+/* A Factory sidecar's version read, in the shape fetchFactoryVersion gives:
+   its digest and markers, with no checkout named. */
+const SIDECAR = vi.hoisted(() => ({
+  kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null,
+}));
+
 vi.mock('./factory/useFactoryVersion', () => ({
-  useFactoryVersion: () => ({ result: { kind: 'version' }, refresh: () => {} }),
+  useFactoryVersion: () => ({ result: SIDECAR, refresh: () => {} }),
 }));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({

@@ -648,6 +648,65 @@
     "previousMonth": "Mes anterior",
     "nextMonth": "Mes siguiente"
   },
+  "changes": {
+    "label": "Cambios que propone el coordinador",
+    "appliedLabel": "Cambios aplicados",
+    "heading": "Plan · espera por ti",
+    "applied": "Aplicados: {applied} de {total}",
+    "dismiss": "Descartar",
+    "apply": "Aplicar selección",
+    "ended": "El coordinador terminó. Aún puedes aplicar estos cambios.",
+    "changed": "El coordinador añadió un cambio desde que miraste. Revisa la lista y vuelve a aplicar.",
+    "skipped": "Omitido",
+    "appliedJustNow": "Aplicado hace un momento",
+    "appliedAgo": "Aplicado hace {time}",
+    "undo": "Deshacer",
+    "undoLabel": "Deshacer: {change}",
+    "undoFailed": "No se pudo deshacer. Inténtalo de nuevo.",
+    "undoRefused": "No se pudo deshacer.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Marcar {title} como urgente} high {Dar prioridad alta a {title}} medium {Dar prioridad media a {title}} low {Dar prioridad baja a {title}} other {Quitar la prioridad de {title}}}",
+      "set_kind": "Cambiar {title} a {kind}",
+      "combine": "Combinar {title} en {target}",
+      "split": "{count, plural, one {Dividir {title} en # parte} other {Dividir {title} en # partes}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {Se marcó {title} como urgente} high {Se dio prioridad alta a {title}} medium {Se dio prioridad media a {title}} low {Se dio prioridad baja a {title}} other {Se quitó la prioridad de {title}}}",
+      "set_kind": "Se cambió {title} a {kind}",
+      "combine": "Se combinó {title} en {target}",
+      "split": "{count, plural, one {Se dividió {title} en # parte} other {Se dividió {title} en # partes}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {No se pudo marcar {title} como urgente} high {No se pudo dar prioridad alta a {title}} medium {No se pudo dar prioridad media a {title}} low {No se pudo dar prioridad baja a {title}} other {No se pudo quitar la prioridad de {title}}}",
+      "set_kind": "No se pudo cambiar {title} a {kind}",
+      "combine": "No se pudo combinar {title} en {target}",
+      "split": "{count, plural, one {No se pudo dividir {title} en # parte} other {No se pudo dividir {title} en # partes}}"
+    },
+    "effect": {
+      "top": "Pasa al primer lugar de {group}.",
+      "up": "Sube en {group}.",
+      "down": "Baja en {group}.",
+      "same": "Mantiene su lugar en {group}.",
+      "set_kind": "Sus próximos agentes siguen el flujo {kind}.",
+      "combine": "Sus notas, agentes y PR se trasladan.",
+      "split": "{count, plural, one {La implementación lo planifica en hasta # parte.} other {La implementación lo planifica en hasta # partes.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Combinar aún no está disponible.",
+      "split_unavailable": "Dividir aún no está disponible.",
+      "unknown": "Cowork no pudo aplicar este cambio."
+    },
+    "receiptLabel": "El cambio del coordinador",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {El coordinador lo marcó como urgente} high {El coordinador le dio prioridad alta} medium {El coordinador le dio prioridad media} low {El coordinador le dio prioridad baja} other {El coordinador le quitó la prioridad}}",
+      "set_kind": "El coordinador lo cambió a {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} {priority, select, urgent {Vuelve a ser urgente.} high {Vuelve a tener prioridad alta.} medium {Vuelve a tener prioridad media.} low {Vuelve a tener prioridad baja.} other {Vuelve a no tener prioridad.}}",
+      "set_kind": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} Vuelve a ser {kind}.",
+      "no_kind": "{ago, select, now {Deshecho hace un momento.} other {Deshecho hace {time}.}} Vuelve a no tener tipo."
+    }
+  },
   "newLine": {
     "label": "Nuevo",
     "ask": {

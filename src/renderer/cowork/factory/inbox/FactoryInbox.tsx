@@ -16,6 +16,7 @@ import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { askAgentRow } from '../asks/askHeading';
+import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -141,13 +142,17 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* The open asks' cards. Overview draws every one, and the Activity view
      leaves out an ended card, since its agent's end entry already says the
      agent ended without a hand-off (activityEntries). */
-  const askCards = (leaveOut?: (ask: FactoryAsk) => boolean) => (storeKey !== undefined
-    ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
-        answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-        models={models} modelMeta={modelMeta} onStarted={onStarted} leaveOut={leaveOut} />
-    : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
-        agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-        onOpenPage={onOpenPage} />);
+  const askCards = (leaveOut?: (ask: FactoryAsk) => boolean) => <>
+    {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
+    <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
+    {storeKey !== undefined
+      ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+          answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
+          models={models} modelMeta={modelMeta} onStarted={onStarted} leaveOut={leaveOut} />
+      : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
+          agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+          onOpenPage={onOpenPage} />}
+  </>;
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}

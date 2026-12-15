@@ -6,7 +6,8 @@
  * always read alike.
  */
 import { Fragment, type ReactNode } from 'react';
-import { CODEX_QUESTION_TOOL, type DraftPr } from '../../../../shared/factory-contract';
+import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr } from '../../../../shared/factory-contract';
+import { claudeQuestionHeading } from '../../../../shared/factory-notifications';
 import { currentLocale } from '../../../lib/i18n';
 import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
@@ -170,11 +171,12 @@ export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): Hoo
 }
 
 /* A Claude Code agent's own question names its tool in the summary, so the
-   card and its row ask its one question's text, or count several. A form an
-   MCP server asks for keeps the summary, which names the server. */
+   card and its row ask its one question's text, count several, or say it
+   asks in its Terminal (claudeQuestionHeading). A form an MCP server asks
+   for holds no questions and keeps the summary, which names the server. */
 export function hookQuestionHeading(ask: FactoryAsk, t: Translate): string | null {
-  if (!isHookQuestion(ask) || ask.questions.length === 0) return null;
-  return ask.questions.length === 1 ? ask.questions[0].text : t('asks.questionCount', { count: ask.questions.length });
+  if (!isHookQuestion(ask) || (ask.questions.length === 0 && ask.summary !== CLAUDE_QUESTION_TOOL)) return null;
+  return claudeQuestionHeading(ask.questions.map(question => question.text), t);
 }
 
 /**
@@ -229,19 +231,34 @@ export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, 
   return next ?? question;
 }
 
+/* An open ask as End agent's confirm and the work item's Done dialog list
+   it. `kind` is absent on the Done dialog's rows. */
+export interface CloseCheckAskRow {
+  kind?: string;
+  summary: string;
+  draft_pr?: DraftPr;
+  question_texts?: string[];
+}
+
 /**
- * An open ask's line in End agent's confirm and in the work item's Done or
- * Drop dialog, which list asks from the sidecar's close checks. A draft PR
- * ask reads its question (draftPrQuestion), as its card does. Those rows
- * carry no harness or source for isCodexTabQuestion, so a Codex tab's Plan
- * mode question is told by its summary there, the name of the tool Codex
- * asks it with (CODEX_QUESTION_TOOL), and reads as its card does. `kind` is
- * absent on the Done dialog's rows.
+ * An open ask's line in End agent's confirm and in the work item's Done
+ * dialog, which list asks from the sidecar's close checks. The Drop dialog
+ * lists none, since the sidecar's Drop check names no ask (_findings in
+ * cowork-server's cowork/factory/work_item_lifecycle.py). A draft PR ask
+ * reads its question (draftPrQuestion), as its card does. A Claude Code
+ * agent's own question reads its `question_texts` as its card does
+ * (claudeQuestionHeading). Those rows carry no harness or source for
+ * isHookQuestion or isCodexTabQuestion, so a question without texts is told
+ * by its summary, the name of the tool its agent asks it with: a Claude Code
+ * one (CLAUDE_QUESTION_TOOL) says it asks in its Terminal, and a Codex tab's
+ * Plan mode question (CODEX_QUESTION_TOOL) reads as its card does.
  */
-export function closeCheckAskLine(ask: { kind?: string; summary: string; draft_pr?: DraftPr }, t: Translate): ReactNode {
+export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNode {
   if (ask.draft_pr) return draftPrQuestion(ask.draft_pr, t);
-  return ask.summary === CODEX_QUESTION_TOOL && (ask.kind === undefined || ask.kind === 'question')
-    ? t('asks.codexTabQuestion', { ns: 'factory' }) : ask.summary;
+  if (ask.question_texts) return claudeQuestionHeading(ask.question_texts, t);
+  if (ask.kind !== undefined && ask.kind !== 'question') return ask.summary;
+  if (ask.summary === CLAUDE_QUESTION_TOOL) return claudeQuestionHeading([], t);
+  return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : ask.summary;
 }
 
 /* A summary's `TLDR;` line, the way agents open a hand-off. The label ends

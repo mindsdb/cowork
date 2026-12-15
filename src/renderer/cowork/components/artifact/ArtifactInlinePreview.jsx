@@ -31,7 +31,7 @@
 // draft: an earlier chat card opened to see the page as it was then. That is
 // a snapshot: no state of its own, and nothing it submits.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { loadHtmlPreview, loadHtmlRevision, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { useInlineArtifactState } from './useInlineArtifactState';
 import { previewReportFrom, previewSize } from './usePreviewFit';
@@ -67,7 +67,9 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   useIntersection(boxRef, setNear, { rootMargin: NEAR_VIEWPORT });
   const theme = useBodyTheme();
   const themeRef = useRef(theme);
-  themeRef.current = theme;
+  useInsertionEffect(() => {
+    themeRef.current = theme;
+  });
   const draftLinkEnabled = usesDraftLink(artifact, useDraftLinks());
 
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
@@ -133,13 +135,17 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   // page it loaded through srcdoc (a page loaded by URL can't be read here)
   // and its Submit. Read when the operator asks.
   const onScreenRef = useRef(null);
-  onScreenRef.current = { artifact, html: source?.doc || '', onSubmit };
+  useInsertionEffect(() => {
+    onScreenRef.current = { artifact, html: source?.doc || '', onSubmit };
+  });
   useEffect(() => {
     if (!mounted || revisionId) return undefined;
     return showWidgetOnScreen(() => onScreenRef.current);
   }, [mounted, revisionId]);
   const onViewRef = useRef(onView);
-  onViewRef.current = onView;
+  useInsertionEffect(() => {
+    onViewRef.current = onView;
+  });
   useEffect(() => { onViewRef.current?.(revisionId ? null : view); }, [view, revisionId]);
 
   useEffect(() => {

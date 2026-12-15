@@ -12,7 +12,7 @@ import {
 
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import type { WorkItemChanges } from '../asks/workItemChanges';
+import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
   agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
@@ -44,8 +44,8 @@ export interface InboxLoad {
      fixture load. */
   followUsage?: () => () => void;
   /* How many frames named each work item, for a work item's page
-     (useWorkItemChange). Absent on a fixture load. */
-  workItemChanges?: WorkItemChanges;
+     (useWorkItemFrameCounts). Absent on a fixture load. */
+  workItemChanges?: WorkItemFrameCounter;
   /* How many times the event stream opened, each perhaps to a sidecar that
      restarted and forgot what the window told it (useFactoryAsks). Absent on
      a fixture load. */

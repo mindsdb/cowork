@@ -4,12 +4,12 @@
  * reads its own history again with no stream of its own. A frame names its
  * work item, or its session does when the last snapshot puts that session
  * on one. The counts live in a small store, so a frame rerenders only the
- * pages whose work item it names (useWorkItemChange).
+ * pages whose work item it names (useWorkItemFrameCounts).
  */
 import { useSyncExternalStore } from 'react';
 import { isOneOf, WORK_ITEM_EVENTS_LEFT_OUT } from '../../../../shared/factory-contract';
 
-export interface WorkItemChange {
+export interface WorkItemFrameCounts {
   /* The frames that named the work item, its tray sends' included, but no
      model request's telemetry (`usage.request`), which changes nothing a
      page shows. */
@@ -25,10 +25,10 @@ export interface WorkItemChange {
   readonly comments: number;
 }
 
-const UNCHANGED: WorkItemChange = { events: 0, sends: 0, chat: 0, comments: 0 };
+const UNCHANGED: WorkItemFrameCounts = { events: 0, sends: 0, chat: 0, comments: 0 };
 
-export class WorkItemChanges {
-  private readonly counts = new Map<string, WorkItemChange>();
+export class WorkItemFrameCounter {
+  private readonly counts = new Map<string, WorkItemFrameCounts>();
   private readonly listeners = new Set<() => void>();
 
   /* Counts one frame of `kind` that named `workItemId`. */
@@ -45,7 +45,7 @@ export class WorkItemChanges {
   }
 
   /* The counts for `workItemId`, the same object until a frame names it again. */
-  of(workItemId: string): WorkItemChange {
+  of(workItemId: string): WorkItemFrameCounts {
     return this.counts.get(workItemId) ?? UNCHANGED;
   }
 
@@ -60,6 +60,6 @@ const NO_SUBSCRIPTION = () => () => {};
 /* The counts for one work item, which rerender the caller only when a frame
    names that work item. Without a store, as on a load a test or a fixture
    builds, nothing ever counts. */
-export function useWorkItemChange(changes: WorkItemChanges | undefined, workItemId: string): WorkItemChange {
+export function useWorkItemFrameCounts(changes: WorkItemFrameCounter | undefined, workItemId: string): WorkItemFrameCounts {
   return useSyncExternalStore(changes?.subscribe ?? NO_SUBSCRIPTION, () => changes?.of(workItemId) ?? UNCHANGED);
 }

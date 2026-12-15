@@ -12,7 +12,7 @@
 // framed preview is on screen, the reload runs at once with no overlay.
 // One reload at a time: a reload asked for while one runs joins it.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 
 export const COVER_MS = 180;
 export const SETTLE_MS = 300;
@@ -44,9 +44,13 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
   const runningRef = useRef(null);
   const mountedRef = useRef(true);
   const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+  useInsertionEffect(() => {
+    enabledRef.current = enabled;
+  });
   const holdRef = useRef(hold);
-  holdRef.current = hold;
+  useInsertionEffect(() => {
+    holdRef.current = hold;
+  });
 
   // Set on mount, not only cleared on unmount: StrictMode mounts twice.
   useEffect(() => {

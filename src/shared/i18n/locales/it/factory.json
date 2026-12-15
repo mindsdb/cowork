@@ -402,6 +402,7 @@
     "stillAsksInTerminal": "Claude Code continua a chiedere nel suo terminale.",
     "codexOutsideSandbox": "Codex potrebbe eseguirlo fuori dalla sua sandbox.",
     "codexTabQuestion": "Codex fa una domanda nel suo terminale",
+    "claudeTabQuestion": "Claude Code fa una domanda nel suo terminale",
     "earlierAskFirst": "Rispondi prima alla richiesta precedente di {agent}.",
     "earlierAskFirstUnknown": "Rispondi prima alla richiesta precedente dell’agente.",
     "reconnecting": "Riconnessione a Cowork…",
@@ -575,6 +576,42 @@
         "overlaps_project_folder": "{folder} è, contiene o si trova nella cartella di un progetto o nella cartella degli alberi di lavoro di Cowork. Lì gli agenti lavorano nei propri alberi di lavoro. Scegli un’altra cartella.",
         "unsupported_characters": "{folder} contiene un carattere che Cowork non può passare ai suoi agenti: * ? [ ] o \". Rinomina la cartella o scegline un’altra."
       }
+    },
+    "teamSources": {
+      "title": "Origini del team",
+      "loading": "Caricamento delle origini del team…",
+      "none": "Ancora nessuna origine del team.",
+      "revision": "Revisione {revision}",
+      "unversioned": "Senza versione",
+      "showChanges": "Mostra modifiche",
+      "apply": "Applica",
+      "applying": "Applicazione…",
+      "appliesEverywhere": "Aggiorna ogni progetto che usa {source}",
+      "checkFailed": "Impossibile cercare aggiornamenti: {reason}",
+      "applyFailed": "Impossibile applicare l’aggiornamento: {reason}",
+      "changesLoading": "Caricamento delle modifiche…",
+      "changesFailed": "Impossibile caricare le modifiche.",
+      "changesIn": "Modifiche in {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Nessun file è cambiato tra queste revisioni.",
+      "truncated": "Questo aggiornamento è troppo lungo per mostrarlo per intero, quindi le modifiche si fermano qui.",
+      "refusals": {
+        "skill_source_not_found": "Cowork non trova più questa origine. Chiudi le impostazioni del progetto e riaprile.",
+        "skill_source_unavailable": "La copia di questa origine su questo computer non c’è più. Ricollegala nella Libreria delle competenze della modalità Codice.",
+        "team_sources_unreadable": "Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice."
+      },
+      "skillInProject": "{skill} in {project}",
+      "add": "Aggiungi un’origine",
+      "addTitle": "Aggiungi un’origine",
+      "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze del tuo team. Ogni progetto potrà poi attivarne le competenze.",
+      "repository": "URL Git o cartella",
+      "chooseFolder": "Scegli cartella…",
+      "name": "Nome",
+      "nameHelp": "Le competenze di questa origine mostrano questo nome nella loro etichetta. Lascia vuoto per usare il nome del repository.",
+      "branch": "Branch",
+      "addAction": "Aggiungi origine",
+      "adding": "Aggiunta…",
+      "addFailed": "Impossibile aggiungere l’origine."
     }
   },
   "health": {
@@ -1418,7 +1455,6 @@
     "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Avvia lavoro» con gli stessi menu della finestra di avvio e la modalità iniziale dei nuovi elementi di lavoro.",
     "projectPriority": "La riga specifica di questo progetto ha la precedenza sulla tua riga valida per tutti i progetti.",
     "enginePriority": "Una riga di questa tabella ha la precedenza sulle impostazioni predefinite della modalità Codice del progetto.",
-    "addSkill": "+ Aggiungi un tipo: crea la sua competenza in Competenze",
     "kind": "Tipo",
     "skill": "Competenza",
     "startPicks": "Programma dell’agente, modello e impegno per «Avvia lavoro»",
@@ -1600,6 +1636,25 @@
       "edit": "Modificato e salvato",
       "drop": "Scartato"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integrata",
+      "managed": "Gestita",
+      "yours": "Tua",
+      "yoursReplacesBuiltIn": "Tua · sostituisce la versione integrata",
+      "team": "Team · {source}",
+      "teamReplacesBuiltIn": "Team · {source} · sostituisce la versione integrata",
+      "unavailable": "{layer, select, managed {Gestita · non può essere letta} yours {Tua · non può essere letta} team {Team · {source} · non può essere letta} other {Integrata · non può essere letta}}"
+    },
+    "library": {
+      "yoursInProjects": "Tua · {projects}",
+      "replacedByYours": "Sostituita dalla tua",
+      "replacedByManaged": "Sostituita da quella della tua organizzazione",
+      "openYours": "Apri la tua"
+    },
+    "startLine": "{layer, select, yours {{agent} esegue la tua competenza {skill} (sostituisce la versione integrata).} team {{agent} esegue la competenza {skill} del team (sostituisce la versione integrata).} other {{agent} esegue la competenza {skill} della tua organizzazione (sostituisce la versione integrata).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "Registra un elemento da fare",

@@ -648,6 +648,65 @@
     "previousMonth": "Vorheriger Monat",
     "nextMonth": "Nächster Monat"
   },
+  "changes": {
+    "label": "Änderungen, die der Koordinator vorschlägt",
+    "appliedLabel": "Angewendete Änderungen",
+    "heading": "Plan · wartet auf Sie",
+    "applied": "Angewendet: {applied} von {total}",
+    "dismiss": "Verwerfen",
+    "apply": "Auswahl anwenden",
+    "ended": "Der Koordinator wurde beendet. Sie können diese Änderungen weiterhin anwenden.",
+    "changed": "Der Koordinator hat inzwischen eine Änderung hinzugefügt. Prüfen Sie die Liste und wenden Sie die Auswahl dann erneut an.",
+    "skipped": "Übersprungen",
+    "appliedJustNow": "Gerade eben angewendet",
+    "appliedAgo": "Vor {time} angewendet",
+    "undo": "Rückgängig",
+    "undoLabel": "Rückgängig: {change}",
+    "undoFailed": "Konnte nicht rückgängig gemacht werden. Versuchen Sie es erneut.",
+    "undoRefused": "Konnte nicht rückgängig gemacht werden.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {{title} als dringend einstufen} high {{title} hohe Priorität geben} medium {{title} mittlere Priorität geben} low {{title} niedrige Priorität geben} other {Priorität von {title} entfernen}}",
+      "set_kind": "{title} in {kind} ändern",
+      "combine": "{title} in {target} zusammenführen",
+      "split": "{count, plural, one {{title} in # Teil aufteilen} other {{title} in # Teile aufteilen}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} als dringend eingestuft} high {{title} hohe Priorität gegeben} medium {{title} mittlere Priorität gegeben} low {{title} niedrige Priorität gegeben} other {Priorität von {title} entfernt}}",
+      "set_kind": "{title} in {kind} geändert",
+      "combine": "{title} in {target} zusammengeführt",
+      "split": "{count, plural, one {{title} in # Teil aufgeteilt} other {{title} in # Teile aufgeteilt}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {{title} konnte nicht als dringend eingestuft werden} high {{title} konnte keine hohe Priorität erhalten} medium {{title} konnte keine mittlere Priorität erhalten} low {{title} konnte keine niedrige Priorität erhalten} other {Priorität von {title} konnte nicht entfernt werden}}",
+      "set_kind": "{title} konnte nicht in {kind} geändert werden",
+      "combine": "{title} konnte nicht in {target} zusammengeführt werden",
+      "split": "{count, plural, one {{title} konnte nicht in # Teil aufgeteilt werden} other {{title} konnte nicht in # Teile aufgeteilt werden}}"
+    },
+    "effect": {
+      "top": "Es rückt in {group} an die Spitze.",
+      "up": "Es rückt in {group} nach oben.",
+      "down": "Es rückt in {group} nach unten.",
+      "same": "Es behält seinen Platz in {group}.",
+      "set_kind": "Die nächsten Agenten folgen dem Ablauf {kind}.",
+      "combine": "Notizen, Agenten und PRs ziehen mit um.",
+      "split": "{count, plural, one {Die Umsetzung plant es in bis zu # Teil.} other {Die Umsetzung plant es in bis zu # Teilen.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "Zusammenführen ist noch nicht verfügbar.",
+      "split_unavailable": "Aufteilen ist noch nicht verfügbar.",
+      "unknown": "Cowork konnte diese Änderung nicht anwenden."
+    },
+    "receiptLabel": "Änderung des Koordinators",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {Der Koordinator hat dies als dringend eingestuft} high {Der Koordinator hat diesem Element hohe Priorität gegeben} medium {Der Koordinator hat diesem Element mittlere Priorität gegeben} low {Der Koordinator hat diesem Element niedrige Priorität gegeben} other {Der Koordinator hat die Priorität dieses Elements entfernt}}",
+      "set_kind": "Der Koordinator hat dies in {kind} geändert"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} {priority, select, urgent {Es ist wieder dringend.} high {Es hat wieder hohe Priorität.} medium {Es hat wieder mittlere Priorität.} low {Es hat wieder niedrige Priorität.} other {Es hat wieder keine Priorität.}}",
+      "set_kind": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} Es ist wieder {kind}.",
+      "no_kind": "{ago, select, now {Gerade eben rückgängig gemacht.} other {Vor {time} rückgängig gemacht.}} Es hat wieder keine Art."
+    }
+  },
   "newLine": {
     "label": "Neu",
     "ask": {

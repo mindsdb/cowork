@@ -76,9 +76,11 @@ jobs:
       # environment; leaving it to the default splits them and login can never
       # succeed.
       minds_api_url: https://api.staging.mindshub.ai
-      server_ref: ${{ github.base_ref == 'factory-m0' && 'factory-m0' || 'staging' }}
+      # Factory's desktop needs Factory's sidecar: a PR onto factory-m0, and
+      # factory-m0's own PR onto staging, take cowork-server's factory-m0 from git.
+      server_ref: ${{ (github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0') && 'factory-m0' || 'staging' }}
       anton_ref: staging
-      server_channel: ${{ github.base_ref == 'factory-m0' && 'git' || 'pypi' }}
+      server_channel: ${{ (github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0') && 'git' || 'pypi' }}
       macos: ${{ needs.gate.outputs.macos == 'true' }}
       windows: ${{ needs.gate.outputs.windows_signing_sha == github.sha }}
       # Stated rather than left to default:true — an omitted platform input
