@@ -510,7 +510,7 @@ function MessageList({ rows, sender, session }: {
   const { t: writer } = useTranslation('factoryLibrary');
   const now = useNow();
   if (rows.length === 0) return null;
-  return <ol aria-label={t('coordinator.messages')} className="m-0 flex list-none flex-col gap-3.5 p-0">
+  return <ol aria-label={t('coordinator.messages')} className="factory-coordinator-messages m-0 flex list-none flex-col gap-3.5 p-0">
     {rows.map(row => row.kind === 'started'
       ? <li key={'started:' + row.start.ask_id} className="flex items-center gap-2 text-[12px] text-ink-3">
         <CirclePlay size={14} aria-hidden className="shrink-0" />
@@ -603,7 +603,7 @@ function CoordinatorStartCard({ ref, projectName, dismissed, busy, onDismiss }: 
 function ReplyLine({ reply, sender }: { reply: FactoryCoordinatorReply; sender: string }) {
   const { t } = useTranslation('factory');
   const time = new Date(reply.sent_at).toLocaleString(currentLocale());
-  return <li className="flex max-w-[94%] flex-col gap-2">
+  return <li className="factory-coordinator-reply flex flex-col gap-2">
     <p className="m-0 text-[12px] font-semibold text-ink-3" title={t('coordinator.replyFrom', { sender: reply.sender, time })}>
       {sender}<span className="sr-only"> {reply.sender} <time dateTime={reply.sent_at}>{time}</time></span>
     </p>

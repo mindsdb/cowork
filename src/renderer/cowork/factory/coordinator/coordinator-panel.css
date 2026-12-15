@@ -58,3 +58,16 @@
     justify-content: flex-start;
   }
 }
+
+/* The coordinator's words keep to 620px and your own messages to 520px, as
+   D-CoordRunning-v2 and R6-Coordinator-Wide-v2 cap them, so their lines wrap
+   where the boards' do. Steps, their output and the "Started" lines keep the
+   column's width, and an agent's own Chat keeps its widths. */
+.factory-coordinator-messages .factory-coordinator-reply,
+.factory-coordinator-messages .factory-chat__reply {
+  max-width: min(620px, 94%);
+}
+
+.factory-coordinator-messages .user-turn-inner {
+  max-width: min(520px, 78%);
+}

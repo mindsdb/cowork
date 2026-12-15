@@ -126,6 +126,23 @@ for (const width of [1440, 3840]) {
   });
 }
 
+test("a wide coordinator chat keeps the coordinator's words to 620px and your messages to 520px, and its steps to the column", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1010 });
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=1440&case=change');
+  const list = page.getByRole('list', { name: 'Messages' });
+  await expect(list.locator('.factory-chat__step').first()).toBeVisible();
+  const widths = (selector: string) => list.locator(selector).evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().width)));
+  const column = Math.round((await box(list)).width);
+  expect(column).toBe(720);
+  /* A panel reply and the session's answers, each long enough to fill its cap. */
+  expect(await widths('.factory-coordinator-reply, .factory-chat__reply')).toEqual([620, 620, 620]);
+  expect(Math.max(...await widths('.user-turn-inner'))).toBe(520);
+  expect(await widths('.factory-chat__step')).toEqual([column]);
+  /* The change card draws after the list, in the same column. */
+  const card = page.getByRole('region', { name: 'Coordinator', exact: true }).locator('.factory-change-card');
+  expect(Math.round((await box(card)).width)).toBe(620);
+});
+
 test('with no coordinator the start card sits 8px over the composer, which holds the picks whole and Start the coordinator', async ({ page }) => {
   await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=none');
   const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
