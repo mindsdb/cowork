@@ -3,11 +3,13 @@
  * Library pages on the work item, which nest under their writers, and the
  * description's versions that agents saved, with the first line of each
  * block each added, for Activity and the description's labels. Each reads again when the Inbox reports a Library file
- * change (`fileRead`), so a finding an agent saves, or a note it appends to
- * the description, shows with no reload.
+ * change that may touch the work item (workItemFileRead), so a finding an
+ * agent saves, or a note it appends to the description, shows with no reload.
  * A saved version never changes, so the page reads each version's body once
- * and then reads only the version list. A failed read keeps the last answer
- * it had, says it failed only when it has none, and reads again on `retry`.
+ * and then reads only the version list. It keeps only the bodies the
+ * description still shows, so an open page holds no more of them as agents
+ * keep appending. A failed read keeps the last answer it had, says it failed
+ * only when it has none, and reads again on `retry`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listVersions, listWorkItemPages, readVersion, type PageSummary } from '../library/pages';
@@ -44,18 +46,24 @@ export function useWorkItemPages(projectId: string, workItemId: string, fileRead
   return { value: current ? read.pages : [], failed: current && read.failed && read.pages.length === 0, retry };
 }
 
+/* The key of a version's body in the bodies a description read keeps. */
+const bodyKey = (pageId: string, version: number) => pageId + '\n' + version;
+
 /* The newest versions an agent saved, newest first, each with the first
    line of each block it added to the version before it. The user's own
    versions never count toward the cap. `saved` holds the bodies earlier
-   reads got, by page and version, and gains the ones this read gets. */
-async function descriptionChanges(pageId: string, signal: AbortSignal, saved: Map<string, string>): Promise<DescriptionChange[]> {
+   reads got, by page and version. A read that settles leaves in it only the
+   bodies its versions take, each version's own and the one before it, so
+   it drops the bodies of versions that left the newest DESCRIPTION_VERSIONS
+   and of another page that the hook read before. Exported for its tests. */
+export async function descriptionChanges(pageId: string, signal: AbortSignal, saved: Map<string, string>): Promise<DescriptionChange[]> {
   const versions = (await listVersions(pageId, signal))
     .filter(version => version.actor.kind === 'session')
     .sort((a, b) => b.version - a.version)
     .slice(0, DESCRIPTION_VERSIONS);
   const reads = new Map<number, Promise<string>>();
   const body = (version: number) => {
-    const key = pageId + '\n' + version;
+    const key = bodyKey(pageId, version);
     const known = saved.get(key);
     if (known !== undefined) return Promise.resolve(known);
     if (!reads.has(version)) {
@@ -66,11 +74,16 @@ async function descriptionChanges(pageId: string, signal: AbortSignal, saved: Ma
     }
     return reads.get(version)!;
   };
-  return Promise.all(versions.map(async version => {
+  const changes = await Promise.all(versions.map(async version => {
     const after = await body(version.version);
     const before = version.version > 1 ? await body(version.version - 1).catch(() => '') : '';
     return { version, blocks: addedBlocks(before, after) };
   }));
+  /* A read the hook abandoned leaves the bodies to the read that replaced it. */
+  if (signal.aborted) return changes;
+  const shown = new Set(versions.flatMap(version => [bodyKey(pageId, version.version), bodyKey(pageId, version.version - 1)]));
+  for (const key of saved.keys()) if (!shown.has(key)) saved.delete(key);
+  return changes;
 }
 
 export function useDescriptionChanges(pageId: string | null, fileRead: number | undefined): Read<DescriptionChange[]> {

@@ -135,8 +135,13 @@ export interface AskHeadings {
      its summary, and on a summary whose one line holds no words, which
      stays the question. Null too on an ask that carries a proposal: its
      card asks the one line alone, so its Start box stays right under the
-     question, and its row's Details holds the whole summary. */
+     question, and `handoffFold` holds its summary. */
   handoffText: string | null;
+  /* The whole summary of a hand-off that proposes its next agent and whose
+     question is its one line: the card folds it under its Start box, closed
+     until the user opens it, as its row's Details shows it on the Hand-off
+     tab. Null on every other ask, so a one-line summary has no fold. */
+  handoffFold: string | null;
 }
 
 /* What a card reads of its agent's row: its kind, which names a request to
@@ -230,6 +235,7 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
     question: named ? oneLine(summary) : question,
     handoffText: under.trim() ? under : null,
+    handoffFold: named && ask.proposal ? summary : null,
   };
 }
 

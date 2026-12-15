@@ -82,6 +82,7 @@ describe("a hand-off's question", () => {
       const headings = askHeadings(signOff(summary), factory);
       expect(headings.question).toBe(summary);
       expect(headings.handoffText).toBeNull();
+      expect(headings.handoffFold).toBeNull();
     }
   });
 
@@ -131,22 +132,29 @@ describe("a hand-off's question", () => {
     expect(headings.handoffText).toBe(summary);
   });
 
-  /* A proposal's card keeps its Start box right under the question. */
+  /* A proposal's card keeps its Start box right under the question, and
+     folds the whole summary under the Start box. */
   it.each([
     ['Start work proposes Build', 'start_work', 'build'],
     ['Build proposes Review', 'build', 'review'],
-  ] as const)("asks a longer summary's one line alone when %s", (_who, from, to) => {
+  ] as const)("asks a longer summary's one line alone when %s, and folds the whole summary", (_who, from, to) => {
     const offer: Partial<FactoryAsk> = { kind: 'next_agent', handoff: { kind: 'next', flow_agent: from, report_written: true } };
     const proposal = { flow_agent: to, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       start_line: 'Read work item 1.', proposed_by_session_id: null, proposed_by_name: null } as const;
     const proposed = askHeadings(signOff(DRAFT, { ...offer, proposal }), factory);
     expect(words(proposed.question)).toBe('Add retry to the sync job');
     expect(proposed.handoffText).toBeNull();
+    expect(proposed.handoffFold).toBe(DRAFT);
     expect(proposed.summary).toBe(DRAFT);
+    /* A one-line summary is all in the question, so nothing folds. */
+    for (const line of ['Add retry to the sync job.', 'Add retry to the sync job.\n']) {
+      expect(askHeadings(signOff(line, { ...offer, proposal }), factory).handoffFold).toBeNull();
+    }
     /* The same hand-off with no proposal has no Start box, and keeps its text. */
     const bare = askHeadings(signOff(DRAFT, { ...offer, proposal: null }), factory);
     expect(words(bare.question)).toBe('Add retry to the sync job');
     expect(bare.handoffText).toBe(UNDER_DRAFT);
+    expect(bare.handoffFold).toBeNull();
   });
 
   it('holds nothing to draw under a heading that is all the summary says', () => {

@@ -8,6 +8,7 @@ import { copyText } from '../../lib/clipboard';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
+import type { LibraryWrites } from '../asks/useFactoryAsks';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
 import type { PageSave, PageSummary, PageVersion } from '../library/pages';
@@ -145,9 +146,11 @@ describe("the work item page in Linear's layout", () => {
     file_missing: false };
 
   /* The page over the Inbox's load, whose `fileRead` counts the reads after
-     which a Library file may differ. */
+     which any Library file may differ, and whose `libraryWrites` counts the
+     reads after a `report.written` event by the work item and the page it
+     named. */
   function shown(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk],
-    fileRead = 1) {
+    fileRead = 1, libraryWrites?: LibraryWrites) {
     const state: InboxSnapshot = snapshot({
       work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH, work_kind: 'feature', flow_step: 'build',
         sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
@@ -158,7 +161,7 @@ describe("the work item page in Linear's layout", () => {
         { session_id: 'start', usd_priced: 620_000, unpriced_requests: 0, usd_list: null, working_seconds: 2280, served_by: [], cost_unavailable: false },
       ],
     });
-    const load = { snapshot: state, loading: false, failed: false, stale: false, retry: vi.fn(), fileRead } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    const load = { snapshot: state, loading: false, failed: false, stale: false, retry: vi.fn(), fileRead, libraryWrites } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
     return <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined}
       asks={<section aria-label="Plan review">Approve the plan</section>} {...props} />;
   }
@@ -575,6 +578,54 @@ describe("the work item page in Linear's layout", () => {
     /* The read after the change gets the page, the version list and the
        bodies of the append and of the version it added to. */
     expect(noteReads.slice(before).sort()).toEqual(['page', 'version 1', 'version 2', 'versions']);
+  });
+
+  /* The page's own reads and the Library's reader, in place of this file's
+     mocks. A version saved for another work item, such as an agent's append
+     to that work item's description, reads nothing here. */
+  it("reads its pages, versions and description again for a version saved for its work item or to its note, and none for another work item's", async () => {
+    const reads = await vi.importActual<typeof import('./useWorkItemReads')>('./useWorkItemReads');
+    const library = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(useWorkItemPages).mockImplementation(reads.useWorkItemPages);
+    vi.mocked(useDescriptionChanges).mockImplementation(reads.useDescriptionChanges);
+    vi.mocked(WorkItemDescription).mockImplementation(library.WorkItemDescription);
+    const stored = { ...version(1, 'build', 5), body_markdown: 'Retry the sync job.' };
+    const libraryReads: string[] = [];
+    vi.mocked(authFetch).mockImplementation(async url => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/factory/library/pages')) {
+        libraryReads.push('pages of ' + searchParams.get('work_item_id'));
+        return new Response(JSON.stringify({ pages: [finding], watcher_stopped: false }));
+      }
+      const [path, list, number] = pathname.match(/\/factory\/library\/pages\/note(\/versions(?:\/(\d+))?)?$/) ?? [];
+      /* Every other read of the page waits, as the account line's does. */
+      if (!path) return new Promise<Response>(() => {});
+      libraryReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
+      const { body_markdown: body, ...listed } = stored;
+      const answer = number ? stored : list ? { versions: [listed] }
+        : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
+      return new Response(JSON.stringify(answer));
+    });
+    const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
+    const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
+    const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+
+    /* A version saved for another work item, or to its note, reads nothing. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 1]], [['other-note', 1]])));
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2]], [['other-note', 2]])));
+    await act(async () => {});
+    expect(libraryReads).toEqual([]);
+
+    /* One for this work item reads its pages, its versions and its description again. */
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2], [ID, 1]], [['other-note', 2]])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
+
+    /* So does one that names its note, whatever work item it names. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 3], [ID, 1]], [['other-note', 2], ['note', 1]])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
   });
 
   it("opens a Claude Code agent on its Terminal, and in the other pane with ⌘", async () => {

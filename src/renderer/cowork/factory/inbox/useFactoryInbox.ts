@@ -12,7 +12,7 @@ import {
 
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
-import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, type LibraryWrites } from '../asks/useFactoryAsks';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
@@ -38,10 +38,13 @@ export interface InboxLoad {
   live: boolean;
   /* When the lists last matched the store, in ms since the epoch. */
   syncedAt: number | null;
-  /* Counts the reads after which a Library file may differ: one that follows
-     a change with no event, or a `report.written` event, such as an agent's
-     append to a work item's description (useFactoryAsks). */
+  /* Counts the reads after which any Library file may differ: one that
+     follows a change with no event (useFactoryAsks). */
   fileRead?: number;
+  /* Counts the reads after a `report.written` event, such as an agent's
+     append to a work item's description, by the work item and the Library
+     page it named (workItemFileRead). Absent on a fixture load. */
+  libraryWrites?: LibraryWrites;
   retry: () => void;
   /* Makes each `usage.request` frame read the snapshot again, for a view that
      shows costs, until the returned release (useFactoryAsks). Absent on a
@@ -54,6 +57,19 @@ export interface InboxLoad {
      restarted and forgot what the window told it (useFactoryAsks). Absent on
      a fixture load. */
   streamOpens?: number;
+}
+
+/* The count a work item's page, a to-do's included, reads its Library files
+   again on: its page list, its description and the description's versions.
+   It moves with each read after which any Library file may differ
+   (`fileRead`), and with each read after a `report.written` event that named
+   `workItemId` or the note page `notesPageId` (`libraryWrites`), and with no
+   other. Undefined when the load counts no reads, as a fixture's doesn't. */
+export function workItemFileRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWrites'> | undefined, workItemId: string,
+  notesPageId: string | null): number | undefined {
+  if (load?.fileRead === undefined) return undefined;
+  const writes = load.libraryWrites;
+  return load.fileRead + (writes?.workItems.get(workItemId) ?? 0) + (notesPageId === null ? 0 : writes?.pages.get(notesPageId) ?? 0);
 }
 
 export type InboxView =
@@ -187,7 +203,7 @@ function keyboardFocus(target: EventTarget): boolean {
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
   const {
-    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, epoch,
+    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, epoch,
     workItemChanges,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
   /* The one Auto sender of the window, over the open asks the window holds. */
@@ -195,7 +211,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, workItemChanges,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
   };
   const latestRef = useRef(latestSnapshot);

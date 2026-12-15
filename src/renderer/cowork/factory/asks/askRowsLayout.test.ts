@@ -6,7 +6,8 @@
    its own box and keeps its buttons on the bottom edge of the box that
    scrolls it. A hand-off's text on its card keeps the card's width and
    scrolls in its own box, so the card's buttons stay in view with no fill,
-   with the card's own gap under the box. */
+   with the card's own gap under the box, and a next-agent card's fold of it
+   takes no width from its words. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -206,5 +207,16 @@ describe("a hand-off's text on its card", () => {
     expect(asks).not.toMatch(/(?:^|\n)\.factory-ask-details__text \{[^}]*margin/);
     /* The next block starts at its own top: the rest takes no margin. */
     expect(declarations(asks, '.factory-ask__rest').has('margin')).toBe(false);
+  });
+
+  /* A card that proposes its next agent folds the summary under its Start
+     box, and the open fold draws the text in the box above. */
+  it("folds a next-agent card's summary in a block that takes no width from it, with a toggle that keeps its own width", () => {
+    const fold = declarations(asks, '.factory-ask__fold');
+    expect([fold.get('display'), fold.get('min-width'), fold.get('gap')]).toEqual(['grid', '0', '6px']);
+    const toggle = declarations(asks, '.factory-ask__fold-toggle');
+    expect([toggle.get('justify-self'), toggle.get('background'), toggle.get('border')]).toEqual(['start', 'none', '0']);
+    expect(declarations(asks, '.factory-ask__fold-toggle:focus-visible').get('outline')).toBe('2px solid var(--accent)');
+    expect(declarations(asks, '.factory-ask__fold-toggle[aria-expanded="false"] .factory-ask__fold-chevron').get('transform')).toBe('rotate(-90deg)');
   });
 });

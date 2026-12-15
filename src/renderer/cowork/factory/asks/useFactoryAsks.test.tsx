@@ -549,7 +549,7 @@ describe("the stream's state a work item's page follows", () => {
 
   /* A launch's own frames name its work item; a later frame of the session
      may name none before the next snapshot lists the session. */
-  it("counts a frame of a session that joined a work item after the last snapshot, by the frame that named both", async () => {
+  it("counts a frame of a session that joined a work item after the last snapshot, by its launch's frame", async () => {
     const item = workItemUuid(1);
     const other = workItemUuid(2);
     vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
@@ -568,6 +568,43 @@ describe("the stream's state a work item's page follows", () => {
     });
     expect(changes.of(other)).toEqual({ events: 3, sends: 0, chat: 0, comments: 0 });
     expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
+  });
+
+  /* The coordinator works on no work item. Its append to one's description
+     names that work item and the coordinator's own session, and only a
+     launch joins a session to a work item. */
+  it("counts a coordinator's append for its work item and none of the coordinator's later frames, while a launch still joins its session", async () => {
+    const appendedTo = workItemUuid(1);
+    const launchedOn = workItemUuid(2);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12,
+      sessions: [agent('coordinator-1', null, { name: 'coordinator-general', flow_agent: 'coordinator' })] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const stream = Stream.instances[0];
+    act(() => stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 2 }, 13,
+      { session_id: 'coordinator-1', work_item_id: appendedTo }));
+    const appended = changes.of(appendedTo);
+    expect(appended).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
+    const heard = vi.fn();
+    changes.subscribe(heard);
+    act(() => {
+      stream.frame('turn.started', {}, 14, { session_id: 'coordinator-1' });
+      stream.frame('mail.sent', {}, 15, { session_id: 'coordinator-1' });
+      stream.frame('turn.ended', {}, 16, { session_id: 'coordinator-1' });
+    });
+    /* The work item's page sees the same counts, so it reads nothing again. */
+    expect(changes.of(appendedTo)).toBe(appended);
+    expect(heard).not.toHaveBeenCalled();
+    /* An agent's launch joins its session, so its later frames count for its work item. */
+    act(() => {
+      stream.frame('session.launching', {}, 17, { session_id: 'build-1', work_item_id: launchedOn });
+      stream.frame('stopped', {}, 18, { session_id: 'build-1' });
+      stream.frame('turn.started', {}, 19, { session_id: 'coordinator-1' });
+    });
+    expect(changes.of(launchedOn)).toEqual({ events: 2, sends: 0, chat: 0, comments: 0 });
+    expect(changes.of(appendedTo)).toBe(appended);
   });
 });
 
@@ -657,10 +694,11 @@ it('reads the Inbox again for an answered tray send', async () => {
 });
 
 /* An agent's append to a work item's description comes as `report.written`
-   with no state change, so the frame itself counts as a Library file change:
-   the snapshot read it brings moves `fileRead`, which the description reads
-   again on. */
-it('moves fileRead once the snapshot a report.written frame brings lands, and for a frame of no other kind', async () => {
+   with no state change, so the snapshot read the frame brings counts the
+   frame's work item and page (`libraryWrites`), which that work item's page
+   reads its files again on. `fileRead`, which every such page reads again
+   on, stays for the changes that come with no event. */
+it("counts a report.written frame's work item and page once the snapshot it brings lands, and moves fileRead for none", async () => {
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
   await openStream();
@@ -668,43 +706,53 @@ it('moves fileRead once the snapshot a report.written frame brings lands, and fo
   const stream = Stream.instances[0];
   vi.useFakeTimers();
   const opened = view.result.current.fileRead;
+  const counts = () => {
+    const { workItems, pages } = view.result.current.libraryWrites;
+    return { workItems: Object.fromEntries(workItems), pages: Object.fromEntries(pages) };
+  };
+  expect(counts()).toEqual({ workItems: {}, pages: {} });
+  const item = open.work_item_id!;
+  const other = workItemUuid(2);
   let reads = fetch.mock.calls.length;
-  /* Frames of other kinds read the snapshot and move nothing. */
+  /* Frames of other kinds read the snapshot and count nothing. */
   for (const [seq, kind] of [[13, 'session.changed'], [14, 'work_item.changed']] as const) {
     await act(async () => {
-      stream.frame(kind, { session_id: 's1' }, seq, { work_item_id: open.work_item_id });
+      stream.frame(kind, { session_id: 's1' }, seq, { work_item_id: item });
       await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
     });
     expect(fetch).toHaveBeenCalledTimes(++reads);
-    expect(view.result.current.fileRead).toBe(opened);
+    expect(counts()).toEqual({ workItems: {}, pages: {} });
   }
-  /* The append's frame moves nothing until its snapshot lands. */
+  /* The append's frame counts nothing until its snapshot lands. */
   let finishRead!: (value: Response) => void;
   fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
   await act(async () => {
-    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 3 }, 15, { work_item_id: open.work_item_id, session_id: 's1' });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 3 }, 15, { work_item_id: item, session_id: 's1' });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(++reads);
-  expect(view.result.current.fileRead).toBe(opened);
+  expect(counts()).toEqual({ workItems: {}, pages: {} });
   await act(async () => { finishRead(json(snapshot([open], 15))); });
-  expect(view.result.current.fileRead).toBe(opened + 1);
-  /* Two saves inside one frame window, a findings page's and another
-     append, share one read and move it once. */
+  expect(counts()).toEqual({ workItems: { [item]: 1 }, pages: { pg_note: 1 } });
+  /* Saves inside one frame window share one read, which counts each work
+     item and page once: two of this work item's and another work item's. */
   await act(async () => {
-    stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: open.work_item_id });
-    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: open.work_item_id });
+    stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: item });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: item });
+    stream.frame('report.written', { page_id: 'pg_other', report_kind: 'note', version: 2 }, 18, { work_item_id: other });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(++reads);
-  expect(view.result.current.fileRead).toBe(opened + 2);
-  /* The read a later frame of another kind brings moves it no further. */
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* The read a later frame of another kind brings counts no further. */
   await act(async () => {
-    stream.frame('session.changed', { session_id: 's1' }, 18);
+    stream.frame('session.changed', { session_id: 's1' }, 19);
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
-  expect(view.result.current.fileRead).toBe(opened + 2);
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* No append moved the count every page reads its files again on. */
+  expect(view.result.current.fileRead).toBe(opened);
 });
 
 it('publishes a waiting Inbox permission while newer tool events keep arriving', async () => {
