@@ -1330,6 +1330,32 @@ function AppCore() {
   // without threading stream state through the composer.
   const liveStepsRef = useRef({});
 
+  // Drops any pending question these conversations were blocked on, so the
+  // composer stops redirecting typed text into a question nobody can answer
+  // any more. Called from every terminal path (done, error, cancel, Stop) —
+  // including for `cancelled`, which the stream call sites bail out on before
+  // handleStreamError ever runs.
+  const releaseLiveSteps = useCallback((ids) => {
+    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
+  }, []);
+
+  // Same, plus every alias of the conversation. Stop only knows the adopted
+  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
+  // keys, and the pre-adoption one is unreachable by name once the task has
+  // been renamed — it would leak in the map forever. The aliases hold the
+  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
+  // which assigns the same reference to every id), so value identity is
+  // exactly the alias set.
+  const releaseLiveStepsWithAliases = useCallback((taskId) => {
+    if (!taskId) return;
+    const dying = liveStepsRef.current[taskId];
+    delete liveStepsRef.current[taskId];
+    if (!dying) return;
+    Object.keys(liveStepsRef.current).forEach((key) => {
+      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
+    });
+  }, []);
+
   // question_id values we've already drained a pre-existing queue for.
   // Explicit one-shot guard rather than relying on "the queue is already
   // empty after the first drain" — clearing the queue goes through
@@ -1523,7 +1549,7 @@ function AppCore() {
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages, refreshTaskList]);
+  }, [abortStream, refetchConversationMessages, refreshTaskList, releaseLiveStepsWithAliases]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1807,32 +1833,6 @@ function AppCore() {
       },
     }));
   };
-
-  // Drops any pending question these conversations were blocked on, so the
-  // composer stops redirecting typed text into a question nobody can answer
-  // any more. Called from every terminal path (done, error, cancel, Stop) —
-  // including for `cancelled`, which the stream call sites bail out on before
-  // handleStreamError ever runs.
-  const releaseLiveSteps = useCallback((ids) => {
-    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
-  }, []);
-
-  // Same, plus every alias of the conversation. Stop only knows the adopted
-  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
-  // keys, and the pre-adoption one is unreachable by name once the task has
-  // been renamed — it would leak in the map forever. The aliases hold the
-  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
-  // which assigns the same reference to every id), so value identity is
-  // exactly the alias set.
-  const releaseLiveStepsWithAliases = useCallback((taskId) => {
-    if (!taskId) return;
-    const dying = liveStepsRef.current[taskId];
-    delete liveStepsRef.current[taskId];
-    if (!dying) return;
-    Object.keys(liveStepsRef.current).forEach((key) => {
-      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
-    });
-  }, []);
 
   // Retires ONE question from the mirror (see retireQuestionFromSteps for why
   // granularity matters), leaving anything else the conversation is blocked on
@@ -2497,7 +2497,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2589,7 +2589,7 @@ function AppCore() {
       if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
     }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode, setNavPopoutOpen]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2962,7 +2962,7 @@ function AppCore() {
   // the previous hand-rolled banner (these need action, not a fade-out).
   useEffect(() => {
     return host.onOAuthRefreshError((payload) => {
-      toastManager.add({
+      toastManagerRef.current?.add({
         type: payload.permanent ? 'danger' : 'warning',
         timeout: 0,
         title: withBold(
@@ -2987,7 +2987,7 @@ function AppCore() {
       setServerOnline(h.status === 'ok');
     });
     return result;
-  }, [noteZdrRead]);
+  }, [noteZdrRead, setServerOnline]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -3515,7 +3515,7 @@ function AppCore() {
       ? prev.map((t) => (t.id === id ? patch(t) : t))
       : [patch(fresh), ...prev]));
     if (cutCommitted) settleCut();
-  }, [reconnectInFlight, settingUpHere]);
+  }, [reconnectInFlight, settingUpHere, hasLiveTurnHere]);
 
   // Show the conversation the `/c/:id` route resolved, and hydrate it.
   const openConversation = useCallback((id, loaded) => {
@@ -3524,13 +3524,13 @@ function AppCore() {
     hydrateConversation(id, loaded);
   }, [hydrateConversation]);
 
-  const newTask = () => {
+  const newTask = useCallback(() => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
     setComposerPrefill(null);
     setRoute('home');
-  };
+  }, [sidebarPopout, setNavPopoutOpen]);
 
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
@@ -4369,7 +4369,7 @@ function AppCore() {
       // Network blip — fall through to the cached value.
     }
     return health?.config_ready !== false;
-  }, [health]);
+  }, [health, setServerOnline]);
 
   // Coding mode (MVP, ENG-1656 follow-up): the task never goes through
   // anton/`/responses` — it's recorded (harness/model) via a direct
@@ -5771,7 +5771,7 @@ function AppCore() {
       .filter((t) => (t.projectName || 'general') === project && /^[A-Za-z0-9_-]{1,64}$/.test(String(t.id)))
       .slice(0, 100)
       .map((t) => ({ id: t.id, title: t.title }));
-  }, [tasks, currentTask?.id, currentTask?.projectName]);
+  }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
      on a wide screen and over it otherwise, so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
