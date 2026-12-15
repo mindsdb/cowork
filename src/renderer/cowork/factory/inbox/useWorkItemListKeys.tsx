@@ -4,8 +4,9 @@ import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
-import { useWorkItemActions } from '../keys/workItemActions';
-import { canMoveWorkItem, type InboxEntry } from './inboxModel';
+import { useWorkItemActions, type BlockableAction } from '../keys/workItemActions';
+import type { WorkItem } from '../workItems';
+import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
 const ROW = '[data-work-item-id]';
 const LIST = '[data-work-item-list]';
@@ -22,13 +23,16 @@ export interface WorkItemListKeysOptions {
   select?: boolean;
 }
 
-export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: string) => void,
+/* `open` opens a row's work item with its type, so a to-do opens as a to-do
+   even after it leaves the Inbox. */
+export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: string, itemType?: WorkItem['item_type']) => void,
   { select = true }: WorkItemListKeysOptions = {}) {
   const actions = useWorkItemActions();
   const ids = entries.map(entry => entry.item.id);
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
   const selectedIds = selectedAmong(selection, ids);
+  const itemTypeOf = (id: string) => entries.find(entry => entry.item.id === id)?.item.item_type;
 
   // Trim the stored selection too, so a row which leaves and returns stays deselected.
   if (selectedIds.length < selection.size) setSelection(new Set(selectedIds));
@@ -137,9 +141,10 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     if (!target.closest('button, a, select, textarea, [contenteditable]')) event.currentTarget.focus();
   }
 
-  function blockedTitles(idsToMove: readonly string[], action: 'done' | 'drop') {
+  function blockedTitles(idsToMove: readonly string[], action: BlockableAction) {
     const selected = new Set(idsToMove);
-    return entries.filter(({ item }) => selected.has(item.id) && !canMoveWorkItem(item, action)).map(({ item }) => item.title);
+    const allowed = (item: InboxEntry['item']) => (action === 'remind' ? canRemindWorkItem(item) : canMoveWorkItem(item, action));
+    return entries.filter(({ item }) => selected.has(item.id) && !allowed(item)).map(({ item }) => item.title);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -200,7 +205,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     }
     if (key === 'enter' && fromRow && !target.closest('button, a, [role="checkbox"], input')) {
       take();
-      open(id);
+      open(id, itemTypeOf(id));
       return;
     }
 
@@ -214,7 +219,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       return;
     }
     const act = key === 'e' ? actions.close : key === 'x' ? actions.drop : key === 'z' ? actions.remind : undefined;
-    if (act && (key === 'z' || !blockedTitles(targets, key === 'e' ? 'done' : 'drop').length)) {
+    if (act && !blockedTitles(targets, key === 'e' ? 'done' : key === 'x' ? 'drop' : 'remind').length) {
       take();
       act(targets);
     }
@@ -228,6 +233,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     },
     isSelected: (id: string) => selection.has(id),
     titleOf: (id: string) => entries.find(entry => entry.item.id === id)?.item.title ?? shortWorkItemId(id),
+    itemTypeOf,
   };
 }
 

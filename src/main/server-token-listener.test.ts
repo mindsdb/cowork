@@ -261,6 +261,9 @@ describe('the server token listener', () => {
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
       ['GET', 'memory/repositories'], ['POST', 'memory/repositories/remove'], ['PUT', 'projects/p1/extra-folders'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/read'],
+      ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
+      ['PUT', 'sessions/s1/picks'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
@@ -308,8 +311,10 @@ describe('the server token listener', () => {
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
       ['POST', 'memory/repositories'], ['GET', 'memory/repositories/remove'], ['POST', 'memory/repositories/remove/x'],
       ['GET', 'memory/repositories/x'],
-      ['DELETE', 'work-items/todos'], ['DELETE', 'work-items/i1/comments'], ['GET', 'work-items/i1/comments'],
+      ['DELETE', 'work-items/todos'], ['DELETE', 'work-items/bulk'], ['DELETE', 'work-items/search'], ['DELETE', 'work-items/i1'],
+      ['DELETE', 'work-items/i1/comments'], ['GET', 'work-items/i1/comments'],
       ['POST', 'work-items/i1/comments/x'], ['GET', 'work-items/todos'],
+      ['GET', 'sessions/s1/picks'], ['POST', 'sessions/s1/picks'], ['PUT', 'sessions/s1/picks/more'], ['PUT', 'sessions/picks'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

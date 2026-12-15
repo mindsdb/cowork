@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
 import { askProjectionKey, isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
-import { canMoveWorkItem, compareAsks } from '../inbox/inboxModel';
+import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
 import type { WorkItem } from '../workItems';
 import { captureSelection } from '../capture/captureSelection';
 import { openCapture } from '../capture/captureStore';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
+import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, FACTORY_NAV, isFactoryField, isVisibleKeyTarget } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
 
@@ -31,7 +32,7 @@ const pageShortcuts = new Map<string, PageShortcut>([
   ['e', (item, actions) => item.item_type === 'todo'
     ? actions.markDone?.bind(actions, item.id) : canMoveWorkItem(item, 'done') ? actions.close?.bind(actions, [item.id]) : undefined],
   ['x', (item, actions) => canMoveWorkItem(item, 'drop') ? actions.drop?.bind(actions, [item.id]) : undefined],
-  ['z', ({ id }, actions) => actions.remind?.bind(actions, [id])],
+  ['z', (item, actions) => canRemindWorkItem(item) ? actions.remind?.bind(actions, [item.id]) : undefined],
   ['s', (item, actions) => item.item_type === 'todo' ? actions.start?.bind(actions, item.id) : undefined],
 ]);
 
@@ -110,7 +111,7 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       const source = event.composedPath()[0];
       const target = source instanceof Element ? source : document.activeElement;
       const inPage = target === document.body || target === document.documentElement || (!!target && root.contains(target));
-      const inFactoryNav = globalKey && target?.closest('[data-factory-key-bar], .workspace-mode-switcher, .factory-sidebar, [data-factory-inbox-sidebar], [data-factory-destination]');
+      const inFactoryNav = globalKey && target?.closest(FACTORY_NAV);
       if (!inPage && !inFactoryNav) return;
       if (key === '?') {
         event.preventDefault();
@@ -124,7 +125,9 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       } else if (key === 'a') {
         const snapshot = inbox.load.snapshot;
         if (!snapshot) return;
-        const oldest = snapshot.open_asks.filter(ask => ask.state === 'open').sort(compareAsks)[0];
+        /* An ask on a work item reminded later waits with it, as the open-ask count leaves it out. */
+        const reminded = remindedWorkItemIds(snapshot.work_items, Date.now());
+        const oldest = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsWithReminder(ask, reminded)).sort(compareAsks)[0];
         if (!oldest) return;
         if (!focusAsk(root, oldest, snapshot.epoch)) {
           if (actions.openAsk) {

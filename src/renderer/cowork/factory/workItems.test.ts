@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
 import type { TodoCapture } from '../../../shared/factory-contract';
 import {
-  addWorkItemComment, captureTodo, deleteTodo, patchWorkItem, WorkItemPatchError, WorkItemRequestError, workItemComments,
-  type WorkItem, type WorkItemPatch,
+  addWorkItemComment, captureTodo, deleteTodo, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
+  WorkItemRequestError, workItemComments, type WorkItem, type WorkItemPatch,
 } from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
@@ -83,7 +83,7 @@ describe('the to-do requests', () => {
   const capture: TodoCapture = {
     title: 'Run the login test 50 times', project_id: 'alpha', note: null, quote: 'run the login test 50 times',
     origin: { page_id: 'pg_0123456789abcdef0123456789abcdef', session_id: null, url: null, line: 42 },
-    priority: 0, due: '2026-12-15', ticket_ref: null,
+    priority: 0, due: '2026-12-15', ticket_refs: null,
   };
   beforeEach(() => { vi.mocked(authFetch).mockReset(); });
 
@@ -101,11 +101,21 @@ describe('the to-do requests', () => {
     expect(authFetch).toHaveBeenCalledExactlyOnceWith(`${base}/${todo.id}`, { method: 'DELETE' });
   });
 
+  /* The delete's refusals, in the bodies cowork-server's todo_routes.delete
+     sends: a 409 `error`, and a 404 `detail`. */
   it('keeps the refusal code of a delete the sidecar refuses', async () => {
-    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'not_removable' }, { status: 409 }));
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ error: 'not_removable' }, { status: 409 }));
     const result = deleteTodo(todo.id);
     await expect(result).rejects.toBeInstanceOf(WorkItemRequestError);
     await expect(result).rejects.toMatchObject({ status: 409, code: 'not_removable' });
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'work_item_not_found' }, { status: 404 }));
+    await expect(deleteTodo(todo.id)).rejects.toMatchObject({ status: 404, code: 'work_item_not_found' });
+  });
+
+  it('offers Retry for a request that got no answer, a server error, a timeout or a throttle, and for no other refusal', () => {
+    const refused = (status: number) => new WorkItemRequestError(status, null, null, 'HTTP ' + status);
+    expect([new Error('offline'), refused(500), refused(503), refused(408), refused(429)].map(retryable)).toEqual([true, true, true, true, true]);
+    expect([refused(404), refused(409), refused(422)].map(retryable)).toEqual([false, false, false]);
   });
 
   it('reads and adds comments on the work item comments route', async () => {
@@ -118,5 +128,44 @@ describe('the to-do requests', () => {
       [`${base}/${todo.id}/comments`, { method: 'GET', signal: undefined }],
       [`${base}/${todo.id}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"body":"Check the CI secret too"}' }],
     ]);
+  });
+});
+
+describe("the Inbox's window writes", () => {
+  beforeEach(() => { vi.mocked(authFetch).mockReset(); });
+  const sent = (call = 0) => vi.mocked(authFetch).mock.calls[call];
+
+  it('posts the read point, reports the agents in view, and puts the reminder or its clear', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await markWorkItemRead(item.id, 42);
+    expect(sent()).toEqual([`http://127.0.0.1:26866/api/v1/factory/work-items/${item.id}/read`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"through_seq":42}',
+    }]);
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await reportAgentsInView(['build-1', 'review-2']);
+    expect(sent(1)).toEqual(['http://127.0.0.1:26866/api/v1/factory/inbox/in-view', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"session_ids":["build-1","review-2"]}',
+    }]);
+    const until = '2026-12-05T14:00:00.000Z';
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...item, snoozed_until: until }));
+    await expect(snoozeWorkItem(item.id, until)).resolves.toMatchObject({ snoozed_until: until });
+    expect(sent(2)).toEqual([`http://127.0.0.1:26866/api/v1/factory/work-items/${item.id}/snooze`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: `{"until":"${until}"}`,
+    }]);
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(item));
+    await snoozeWorkItem(item.id, null);
+    expect(sent(3)[1]?.body).toBe('{"until":null}');
+  });
+
+  it('throws the refusal of a read for a work item the sidecar no longer holds', async () => {
+    vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'work_item_not_found' }, { status: 404 }));
+    await expect(markWorkItemRead(item.id, 3)).rejects.toMatchObject({ status: 404, code: 'work_item_not_found' });
+  });
+
+  it("reads the snooze route's refusals as their codes", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'work_item_closed' }, { status: 409 }));
+    await expect(snoozeWorkItem(item.id, '2026-12-05T14:00:00.000Z')).rejects.toMatchObject({ status: 409, code: 'work_item_closed' });
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'until_out_of_range' }, { status: 422 }));
+    await expect(snoozeWorkItem(item.id, '2020-01-01T00:00:00.000Z')).rejects.toMatchObject({ status: 422, code: 'until_out_of_range' });
   });
 });

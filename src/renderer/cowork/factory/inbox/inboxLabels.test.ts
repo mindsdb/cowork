@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calendarDate, closedLabel, dueDayLabel, stateLabel, type Translate } from './inboxLabels';
+import { changeLocale, sharedTranslator } from '../../../lib/i18n';
+import { calendarDate, closedLabel, dueDayLabel, newLineText, remindedWhen, stateLabel, type Translate } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
 
@@ -63,5 +64,84 @@ describe('closedLabel', () => {
       sessions: [agent('build-9', workItemUuid(9))],
     });
     expect(closedLabel(named, buildEntries(state)[0])).toBe('Done · 1 still running');
+  });
+});
+
+describe('newLineText', () => {
+  const inbox = sharedTranslator('factoryInbox');
+
+  it.each([
+    [{ code: 'ask.permission.command', params: { agent: 'build', target: 'npm test' } }, 'Build asks to run npm test'],
+    [{ code: 'ask.permission.command', params: { agent: 'build' } }, 'Build asks for permission'],
+    [{ code: 'ask.next_agent', params: { agent: 'build', other_agent: 'review' } }, 'Build is done. Review is next.'],
+    [{ code: 'ask.next_agent_final', params: { agent: 'review' } }, 'Review is done'],
+    [{ code: 'ask.next_agent_ended', params: { agent: 'build' } }, 'Build ended without a hand-off'],
+    [{ code: 'ask.next_agent_ended', params: {} }, 'An agent ended without a hand-off'],
+    [{ code: 'trust_pending', params: { agent: 'build' } }, 'Answer the trust prompt in Build’s terminal'],
+    [{ code: 'trust_pending', params: {} }, 'Answer the trust prompt in its terminal'],
+    [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/ENG-123-login-flake', repo: 'mindsdb/cowork' } },
+      'Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork'],
+    [{ code: 'ask.draft_pr', params: { agent: 'build' } }, 'Build asks to reach other people'],
+    [{ code: 'report.findings', params: { agent: 'debug', summary: 'The retry loop never backs off' } }, 'New finding: The retry loop never backs off'],
+    [{ code: 'report.plan', params: { agent: 'build', summary: '  ' } }, 'New plan'],
+    [{ code: 'pr.merged', params: { number: 812 } }, 'PR #812 merged'],
+    [{ code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint'] } }, 'CI failing: unit, lint'],
+    [{ code: 'ci.failing', params: { number: 812, checks: [] } }, 'CI failing'],
+    [{ code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint', 'e2e'] } }, 'CI failing: unit, lint, e2e'],
+    [{ code: 'part.done', params: { part: 'B' } }, 'Part B done'],
+    [{ code: 'failed', params: {} }, 'An agent failed'],
+    [{ code: 'mail.stopped', params: { agent: 'review', count: 1 } }, 'Review: 1 message held until it resumes'],
+    [{ code: 'mail.permission_class', params: { agent: 'review', count: 3 } }, 'Review: 3 messages held · a rule blocked the wake'],
+    [{ code: 'mail.loop_stopped', params: { agent: 'build', other_agent: 'review', count: 6 } },
+      'Build and Review messaged each other 6 times in a row, so their messages stopped'],
+    [{ code: 'mail.loop_stopped', params: { agent: 'build', count: 1 } },
+      'Build and another agent messaged each other 1 time in a row, so their messages stopped'],
+    [{ code: 'reminder_due', params: {} }, 'Your reminder came due'],
+  ] as const)('reads %o as %s', (line, words) => {
+    expect(newLineText(inbox, line)).toBe(words);
+  });
+
+  it("lists the failing checks in the language's own way", async () => {
+    await changeLocale('ja');
+    try {
+      const checks = new Intl.ListFormat('ja', { type: 'unit', style: 'short' }).format(['unit', 'lint']);
+      expect(checks).not.toBe('unit, lint');
+      expect(newLineText(inbox, { code: 'ci.failing', params: { number: 812, checks: ['unit', 'lint'] } })).toContain(checks);
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it("words a draft PR ask in the window's language", async () => {
+    await changeLocale('de');
+    try {
+      expect(newLineText(inbox, { code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } }))
+        .toBe('Umsetzung möchte jdoe/login pushen und auf mindsdb/cowork einen PR-Entwurf öffnen');
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it('never reads a permission ask as "asks: run"', () => {
+    const line = newLineText(inbox, { code: 'ask.permission.command', params: { agent: 'build', target: 'run' } });
+    expect(line).toBe('Build asks to run run');
+    expect(line).not.toMatch(/asks:/);
+  });
+
+  it('shows no line for a code this build does not know, or for one that lacks its value', () => {
+    expect(newLineText(inbox, { code: null, params: { agent: 'build' } })).toBeNull();
+    expect(newLineText(inbox, { code: 'pr.opened', params: {} })).toBeNull();
+    expect(newLineText(inbox, { code: 'mail.stopped', params: { agent: 'build' } })).toBeNull();
+  });
+});
+
+describe('remindedWhen', () => {
+  const inbox = sharedTranslator('factoryInbox');
+
+  it('names today and tomorrow, then the day, and the minutes only off the hour', () => {
+    expect(remindedWhen(inbox, new Date(2026, 11, 4, 18).toISOString(), NOW, 'en')).toMatch(/^Today, 6\sPM$/);
+    expect(remindedWhen(inbox, new Date(2026, 11, 5, 9, 30).toISOString(), NOW, 'en')).toMatch(/^Tomorrow, 9:30\sAM$/);
+    expect(remindedWhen(inbox, new Date(2026, 11, 7, 9).toISOString(), NOW, 'en')).toMatch(/^Mon, Dec 7, 9\sAM$/);
   });
 });

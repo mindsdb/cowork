@@ -166,10 +166,18 @@
   outline-offset: 2px;
 }
 
-/* A failed read: the red line, then Retry. */
-.factory-todo--failed {
+/* A failed read: the red line, then Retry, in the card ST-Pages draws a
+   page's load error in. */
+.factory-todo__failed-card {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 7px;
+  min-height: 138px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .factory-todo__failed {
   margin: 0;

@@ -643,6 +643,22 @@ describe('the Notes tab', () => {
     expect(panel.getAllByRole('listitem')).toHaveLength(2);
   });
 
+  it('makes a to-do from the whole of a long passage the reader finds, and marks the cut in a held one', async () => {
+    const long = note('n4', anchor('17 of 20', 3, { end_quote: 'login response' }));
+    const held = note('n5', anchor('Nothing here', 3, { end_quote: 'matches any more', prefix: 'Login flake 17 of 20 runs passed' }));
+    sidecar({ notes: [long, held] });
+    await show();
+    const panel = await openTray();
+    const rows = panel.getAllByRole('listitem');
+    expect(within(rows[0]).getByText('17 of 20…login response').tagName).toBe('STRONG');
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Make a to-do from note 1' }));
+    expect(openCapture).toHaveBeenLastCalledWith(expect.objectContaining({
+      quote: '17 of 20 runs passed. Every failure follows a login response',
+    }));
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Make a to-do from note 2' }));
+    expect(openCapture).toHaveBeenLastCalledWith(expect.objectContaining({ quote: 'Nothing here […] matches any more' }));
+  });
+
   it('keeps the notes it last loaded while Cowork reconnects, and Send and Cmd+Enter wait', async () => {
     sidecar({ notes: [RUNS] });
     const view = await show();

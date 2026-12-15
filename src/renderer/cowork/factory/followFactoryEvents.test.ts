@@ -49,13 +49,17 @@ it('reads at the start and at each open of the stream it joins at the store’s 
   expect(onLive).toHaveBeenLastCalledWith(true);
 });
 
-it('hands on only the frames of its kinds, with the session their envelope names', async () => {
+it('hands on only the frames of its kinds, with the session and work item their envelope names', async () => {
   const { onFrame } = follow();
   await settle();
   const source = Source.instances.at(-1)!;
   source.frame(41, 'ask.opened');
   source.frame(42, 'tray_send.changed', { session_id: 'build-1', data: { send_id: 's1', state: 'read' } });
-  expect(onFrame.mock.calls).toEqual([[{ kind: 'tray_send.changed', sessionId: 'build-1', data: { send_id: 's1', state: 'read' } }]]);
+  source.frame(43, 'tray_send.changed', { work_item_id: 'w1', data: { send_id: 's2', state: 'read' } });
+  expect(onFrame.mock.calls).toEqual([
+    [{ kind: 'tray_send.changed', sessionId: 'build-1', workItemId: null, data: { send_id: 's1', state: 'read' } }],
+    [{ kind: 'tray_send.changed', sessionId: null, workItemId: 'w1', data: { send_id: 's2', state: 'read' } }],
+  ]);
 });
 
 it('says the list may be behind when the stream fails, and joins again from a new cursor', async () => {

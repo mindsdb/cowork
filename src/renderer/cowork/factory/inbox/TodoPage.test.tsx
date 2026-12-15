@@ -79,16 +79,27 @@ interface Sidecar {
   addStatus: number;
   pages: PageDetail[];
   posts: { path: string; body: unknown }[];
+  /* Holds the next comments read, which answers the comments it found when it
+     arrived, until the promise settles. */
+  readGate: Promise<void> | null;
+  /* Holds each comment add until the promise settles. */
+  addGate: Promise<void> | null;
 }
 
+/* The store's cursor the sidecar's /factory/state answers, which the comments'
+   stream joins from. */
+const CURSOR = { epoch: 1, as_of_seq: 45 };
+
 function sidecar(fields: Partial<Sidecar> = {}): Sidecar {
-  const state: Sidecar = { comments: [], readStatus: 0, addStatus: 0, pages: [], posts: [], ...fields };
+  const state: Sidecar = { comments: [], readStatus: 0, addStatus: 0, pages: [], posts: [], readGate: null, addGate: null, ...fields };
   vi.mocked(authFetch).mockImplementation(async (url, init = {}) => {
     const path = new URL(String(url)).pathname.replace(/^\/api\/v1/, '');
     const body: unknown = init.body === undefined ? undefined : JSON.parse(String(init.body));
     if (init.method === 'POST') state.posts.push({ path, body });
+    if (path === '/factory/state') return json(CURSOR);
     if (path === `/factory/work-items/${ID}/comments`) {
       if (init.method === 'POST') {
+        await state.addGate;
         if (state.addStatus) return json({ detail: 'unavailable' }, state.addStatus);
         const comment: WorkItemComment = {
           id: 'c' + (state.comments.length + 1), work_item_id: ID, body: (body as { body: string }).body, created_at: new Date().toISOString(),
@@ -96,7 +107,11 @@ function sidecar(fields: Partial<Sidecar> = {}): Sidecar {
         state.comments.push(comment);
         return json(comment, 201);
       }
-      return state.readStatus ? json({ detail: 'unavailable' }, state.readStatus) : json({ comments: state.comments });
+      const found = [...state.comments];
+      const gate = state.readGate;
+      state.readGate = null;
+      await gate;
+      return state.readStatus ? json({ detail: 'unavailable' }, state.readStatus) : json({ comments: found });
     }
     const move = path.match(/^\/factory\/work-items\/[^/]+\/(done|drop)$/);
     if (move) {
@@ -107,6 +122,7 @@ function sidecar(fields: Partial<Sidecar> = {}): Sidecar {
       };
       return json(check);
     }
+    if (path === '/factory/work-items/bulk/undo') return json({ results: [todoItem()] });
     const page = path.match(/^\/factory\/library\/pages\/([^/]+)$/);
     const found = page && state.pages.find(row => row.page_id === decodeURIComponent(page[1]));
     return found ? json(found) : json({ detail: 'not_found' }, 404);
@@ -175,7 +191,7 @@ describe("a to-do's page", () => {
     expect((await screen.findByText('S', { selector: 'kbd' })).parentElement).toHaveTextContent(/^Start workS$/);
   });
 
-  it('holds Drop and no Close under More, and drops the to-do with no dialog', async () => {
+  it('holds Drop and no Close under More, drops the to-do with no dialog, and Undo brings it back', async () => {
     const state = sidecar();
     render(<Page state={withTodo()} />);
     await userEvent.click(within(page()).getByRole('button', { name: 'More actions' }));
@@ -185,6 +201,9 @@ describe("a to-do's page", () => {
     expect(await screen.findByText('Dropped: ' + TITLE)).toBeVisible();
     expect(lifecycleDialog()).toBeNull();
     expect(state.posts.map(post => post.path)).toEqual([`/factory/work-items/${ID}/drop`]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await vi.waitFor(() => expect(state.posts).toHaveLength(2));
+    expect(state.posts[1]).toEqual({ path: '/factory/work-items/bulk/undo', body: { undo_token: 'group-1' } });
   });
 
   it('marks the to-do done with no dialog, after which it leaves Open and its page says how it ended', async () => {
@@ -202,6 +221,8 @@ describe("a to-do's page", () => {
     expect(inWorkItemsTab(buildEntries(done)[0], 'open')).toBe(false);
     expect(within(page()).getByText('Done · marked done')).toBeVisible();
     for (const name of ['Mark done', 'Start work', 'More actions']) expect(within(page()).queryByRole('button', { name })).toBeNull();
+    /* Start work is a Draft's action, so a done to-do's page leaves out the line that explains it. */
+    expect(within(page()).queryByText(/^A to-do runs no agents/)).toBeNull();
   });
 
   it('opens the Start box on the to-do from Start work', async () => {
@@ -254,6 +275,36 @@ describe("a to-do's page", () => {
     expect(state.posts.map(post => post.body)).toEqual([{ body: 'Retry with --runInBand' }, { body: 'Pinned the seed.' }]);
   });
 
+  it('counts no comments as Comments 0, and adds one comment for a double Enter', async () => {
+    const state = sidecar();
+    let release = () => {};
+    state.addGate = new Promise(resolve => { release = resolve; });
+    render(<Page state={withTodo()} />);
+    expect(await within(comments()).findByRole('heading', { name: 'Comments 0' })).toBeVisible();
+    await userEvent.type(commentField(), 'Pinned the seed.');
+    await userEvent.keyboard('{Enter}{Enter}');
+    await act(async () => release());
+    expect(await within(comments()).findByText('Pinned the seed.')).toBeVisible();
+    expect(state.posts).toEqual([{ path: `/factory/work-items/${ID}/comments`, body: { body: 'Pinned the seed.' } }]);
+    expect(within(comments()).getByRole('heading')).toHaveTextContent(/^Comments 1$/);
+  });
+
+  it('keeps a new comment when a comments read sent before the add lands after it', async () => {
+    const state = sidecar({ comments: [{ id: 'c1', work_item_id: ID, body: 'Seen twice on CI.', created_at: TUESDAY }] });
+    render(<Page state={withTodo()} />);
+    await within(comments()).findByText('Seen twice on CI.');
+    await act(async () => {});
+    let release = () => {};
+    state.readGate = new Promise(resolve => { release = resolve; });
+    await frame('work_item.comment_added', 46, ID);
+    await userEvent.type(commentField(), 'Pinned the seed.{Enter}');
+    expect(await within(comments()).findByText('Pinned the seed.')).toBeVisible();
+    await act(async () => release());
+    await act(async () => {});
+    expect(within(comments()).getByText('Pinned the seed.')).toBeVisible();
+    expect(within(comments()).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('keeps the text and says so when adding a comment fails, and adds it on the next try', async () => {
     const state = sidecar({ addStatus: 503 });
     render(<Page state={withTodo()} />);
@@ -278,25 +329,31 @@ describe("a to-do's page", () => {
     expect(within(comments()).queryByRole('alert')).toBeNull();
   });
 
-  it('reads the comments again when the stream says one was added to this to-do, and only then', async () => {
+  it('follows the stream from the store’s cursor, and reads the comments again when one is added to this to-do or the store changes', async () => {
     const state = sidecar({ comments: [{ id: 'c1', work_item_id: ID, body: 'Seen twice on CI.', created_at: TUESDAY }] });
     const view = render(<Page state={withTodo()} />);
     await within(comments()).findByText('Seen twice on CI.');
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url, init]) =>
       String(url).endsWith(`/work-items/${ID}/comments`) && init?.method !== 'POST').length;
-    expect(reads()).toBe(1);
-    expect(Stream.instances[0].url).toContain('after=' + encodeURIComponent('1:40'));
+    await act(async () => {});
+    /* The stream joins at /factory/state's cursor, not the Inbox snapshot's 1:40. */
+    expect(Stream.instances).toHaveLength(1);
+    expect(Stream.instances[0].url).toContain('after=' + encodeURIComponent('1:45'));
+    const joined = reads();
 
-    /* A new Inbox snapshot, or a comment on another to-do, leaves the list as it is. */
+    /* A new Inbox snapshot, a comment on another to-do, or another kind of frame leaves the list as it is. */
     view.rerender(<Page state={withTodo({}, { as_of_seq: 41 })} />);
-    await frame('work_item.comment_added', 42, workItemUuid(22));
-    await frame('work_item.changed', 43, ID);
-    expect(reads()).toBe(1);
+    await frame('work_item.comment_added', 46, workItemUuid(22));
+    await frame('work_item.changed', 47, ID);
+    expect(reads()).toBe(joined);
 
     state.comments.push({ id: 'c2', work_item_id: ID, body: 'Added in another window.', created_at: TUESDAY });
-    await frame('work_item.comment_added', 44, ID);
+    await frame('work_item.comment_added', 48, ID);
     expect(await within(comments()).findByText('Added in another window.')).toBeVisible();
-    expect(reads()).toBe(2);
+    expect(reads()).toBe(joined + 1);
+
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    expect(reads()).toBe(joined + 2);
   });
 
   it('says so when the Inbox fails to load, and Retry recovers the to-do', async () => {
@@ -307,6 +364,9 @@ describe("a to-do's page", () => {
     }
     render(<Recovering />);
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this to-do.');
+    /* The line and Retry sit in a card, as ST-Pages draws a page's load error. */
+    expect(screen.getByRole('alert').parentElement).toHaveClass('factory-todo__failed-card');
+    expect(screen.getByRole('alert').parentElement).toContainElement(screen.getByRole('button', { name: 'Retry' }));
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('article', { name: TITLE })).toBeVisible();
     expect(screen.queryByText('Couldn’t load this to-do.')).toBeNull();

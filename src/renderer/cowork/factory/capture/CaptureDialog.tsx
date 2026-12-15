@@ -1,15 +1,18 @@
 /*
  * Capture: the box C, ⇧C, the Library reader's To-do and a tray row's Make a
  * to-do open over the dimmed window. The user types a title, which reads
- * "tomorrow", "#<project>" and a ticket number as they type
- * (parseCaptureTitle), and picks a priority, a due date and a project. A pick
+ * "tomorrow", "#<project>" and ticket numbers as they type
+ * (parseCaptureTitle), and picks a priority, a due date and a project. A
+ * title a quote filled in is sent as it is until the user changes it. A pick
  * in a pill wins over the title's words. Add (↵) adds a Draft to-do; Start
  * work (⌘↵) adds it and opens the Start box on it. Esc closes the box and
- * keeps what it holds for the next plain C.
+ * keeps what the user typed for the next plain C.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { TODO_TEXT_MAX, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED } from '../../../../shared/factory-contract';
+import {
+  FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, isOneOf, TODO_TEXT_MAX, TODO_TITLE_MAX, type TodoCapture,
+} from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -26,9 +29,10 @@ import { pageGroup, pageWorkItemLabel, readPage, type PageSummary } from '../lib
 import { CalendarGlyph } from '../parts/glyphs';
 import { requestTodoStart } from '../start/todoStart';
 import { captureTodo, WorkItemRequestError } from '../workItems';
-import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord } from './captureTitle';
+import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord, type ParsedCaptureTitle } from './captureTitle';
 import {
-  closeAnyCapture, closeCapture, keepCaptureDraft, readCaptureDraft, useCaptureOpening, type CaptureDraft, type CaptureOpening,
+  capText, closeAnyCapture, closeCapture, keepCaptureDraft, originWithSource, readCaptureDraft, useCaptureOpening,
+  type CaptureDraft, type CaptureOpening,
 } from './captureStore';
 import { useTodoAddedToast } from './todoAddedToast';
 import './capture.css';
@@ -57,27 +61,52 @@ function projectName(project: CaptureProjectChoice): string {
   return project.display_label || project.display_name || project.name;
 }
 
-/* The first line of `text` that holds more than spaces, trimmed. */
+/* The first line of `text` that holds more than spaces, trimmed and cut to
+   a title's length. */
 function firstLine(text: string | null | undefined): string {
-  return (text ?? '').split(/\r\n|[\r\n]/).map(line => line.trim()).find(Boolean)?.slice(0, TODO_TEXT_MAX) ?? '';
+  return capText((text ?? '').split(/\r\n|[\r\n]/).map(line => line.trim()).find(Boolean) ?? '', TODO_TITLE_MAX);
 }
 
-/* What the box opens on: the draft kept for this opening when the box mounts
-   again for it, else the kept draft for a plain C, else the opening's quote
-   or note, fresh. */
-function initialDraft(opening: CaptureOpening, kept: CaptureDraft | null): CaptureDraft {
-  if (kept?.opening === opening.id) return kept;
+/* What the box opens on, and whether the session keeps it from the start:
+   the draft kept for this opening when the box mounts again for it, else the
+   kept draft for a plain C, else the opening's quote or note, fresh. A fresh
+   draft is kept only once the user edits it, so the plain C's draft stays
+   until then. */
+function initialDraft(opening: CaptureOpening, kept: CaptureDraft | null): { draft: CaptureDraft; keep: boolean } {
+  if (kept?.opening === opening.id) return { draft: kept, keep: true };
   const seed = opening.seed;
   if (!seed?.quote && !seed?.note) {
-    return kept ? { ...kept, opening: opening.id }
-      : { opening: opening.id, title: '', quote: null, note: null, origin: null, sourceLabel: null, picks: {} };
+    return { keep: true, draft: kept ? { ...kept, opening: opening.id } : {
+      opening: opening.id, title: '', seedTitle: null, quote: null, note: null, origin: null, sourceLabel: null, picks: {},
+    } };
   }
-  const quote = seed.quote ? seed.quote.slice(0, TODO_TEXT_MAX) : null;
-  const note = seed.note ? seed.note.slice(0, TODO_TEXT_MAX) : null;
-  return {
-    opening: opening.id, title: firstLine(quote ?? note), quote, note, origin: seed.origin ?? null,
+  const quote = seed.quote ? capText(seed.quote, TODO_TEXT_MAX) : null;
+  const note = seed.note ? capText(seed.note, TODO_TEXT_MAX) : null;
+  const title = firstLine(quote ?? note);
+  return { keep: false, draft: {
+    opening: opening.id, title, seedTitle: title, quote, note, origin: originWithSource(seed.origin),
     sourceLabel: seed.sourceLabel ?? null, picks: {},
-  };
+  } };
+}
+
+/* What the title says: a title the opening filled in, still as it was, is
+   the selected line itself, so nothing in it is read. */
+function readTitle(draft: CaptureDraft, projects: readonly CaptureProjectName[], today: Date): ParsedCaptureTitle {
+  return draft.seedTitle !== null && draft.title === draft.seedTitle
+    ? { title: draft.title, due: null, projectId: null, ticketRefs: [], read: [] }
+    : parseCaptureTitle(draft.title, { projects, today });
+}
+
+/* The capture's fields a 422 can name: FastAPI's list of field errors puts
+   the body's field second in `loc`, as ['body', 'title']. */
+const CAPTURE_FIELDS = ['title', 'project_id', 'note', 'quote', 'origin', 'priority', 'due', 'ticket_refs'] as const satisfies
+  readonly (keyof TodoCapture)[];
+
+function refusedField(body: unknown): (typeof CAPTURE_FIELDS)[number] | null {
+  if (!body || typeof body !== 'object' || !('detail' in body) || !Array.isArray(body.detail)) return null;
+  const first: unknown = body.detail[0];
+  const loc = first && typeof first === 'object' && 'loc' in first && Array.isArray(first.loc) ? first.loc : null;
+  return loc && isOneOf(CAPTURE_FIELDS, loc[1]) ? loc[1] : null;
 }
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -142,18 +171,27 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const { t } = useTranslation('factory');
   const { t: inbox, i18n } = useTranslation('factoryInbox');
   const now = useNow();
-  const [draft, setDraft] = useState(() => initialDraft(opening, readCaptureDraft(storeKey)));
+  const [initial] = useState(() => initialDraft(opening, readCaptureDraft(storeKey)));
+  const [draft, setDraft] = useState(initial.draft);
+  const [keep, setKeep] = useState(initial.keep);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [dueOpen, setDueOpen] = useState(false);
   const [dueDate, setDueDate] = useState('');
   const titleField = useRef<HTMLInputElement>(null);
-  const showAdded = useTodoAddedToast(onOpenItem);
+  const showAdded = useTodoAddedToast(storeKey, onOpenItem);
 
   /* The session keeps the box's draft as it changes, for the next plain C
-     and for this box when it mounts again. */
-  useEffect(() => { keepCaptureDraft(storeKey, draft); }, [storeKey, draft]);
+     and for this box when it mounts again: from the start for a box that
+     opened on the kept draft, and once the user edits it for one an opening
+     filled in. */
+  useEffect(() => { if (keep) keepCaptureDraft(storeKey, draft); }, [storeKey, draft, keep]);
+
+  function change(update: (current: CaptureDraft) => CaptureDraft) {
+    setKeep(true);
+    setDraft(update);
+  }
 
   /* A Library page origin names its page in the line under the quote. */
   const sourcePage = draft.sourceLabel === null ? draft.origin?.page_id ?? null : null;
@@ -177,13 +215,19 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const names: CaptureProjectName[] = projects.flatMap(project => [
     { id: project.id, name: project.name }, { id: project.id, name: projectName(project) },
   ]);
-  const parsed = parseCaptureTitle(draft.title, { projects: names, today: new Date(now) });
   const byId = (id: string | null | undefined) => (id ? projects.find(project => project.id === id) : undefined);
-  const pickedProject = byId(draft.picks.projectId);
-  const readProject = pickedProject ? undefined : byId(parsed.projectId);
-  const project = pickedProject ?? readProject ?? byId(defaultProjectId) ?? null;
-  const dueRead = draft.picks.due === undefined && parsed.due !== null;
-  const due = draft.picks.due !== undefined ? draft.picks.due : parsed.due;
+  /* What the box sends on `today`: the title's words, and the picks over them. */
+  function resolve(today: Date) {
+    const parsed = readTitle(draft, names, today);
+    const pickedProject = byId(draft.picks.projectId);
+    const readProject = pickedProject ? undefined : byId(parsed.projectId);
+    return {
+      parsed, readProject, project: pickedProject ?? readProject ?? byId(defaultProjectId) ?? null,
+      dueRead: draft.picks.due === undefined && parsed.due !== null,
+      due: draft.picks.due !== undefined ? draft.picks.due : parsed.due,
+    };
+  }
+  const { parsed, readProject, project, dueRead, due } = resolve(new Date(now));
   const priority = draft.picks.priority ?? 0;
   const ready = !busy && parsed.title !== '' && project !== null;
 
@@ -192,16 +236,20 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   }
 
   async function submit(start: boolean) {
-    if (running.current || !ready || !project) return;
+    if (running.current || !ready) return;
+    /* "tomorrow" reads the clock as the user adds, so a box open across
+       midnight still means the day after the add. */
+    const sent = resolve(new Date());
+    if (!sent.project || sent.parsed.title === '') return;
     running.current = true;
     setBusy(true);
     setError(null);
     try {
       const item = await captureTodo({
-        title: parsed.title, project_id: project.id, note: draft.note, quote: draft.quote, origin: draft.origin,
-        priority, due, ticket_ref: parsed.ticketRef,
+        title: sent.parsed.title, project_id: sent.project.id, note: draft.note, quote: draft.quote, origin: originWithSource(draft.origin),
+        priority, due: sent.due, ticket_refs: sent.parsed.ticketRefs.length > 0 ? sent.parsed.ticketRefs : null,
       });
-      keepCaptureDraft(storeKey, null);
+      if (keep) keepCaptureDraft(storeKey, null);
       running.current = false;
       closeCapture(opening);
       showAdded(item);
@@ -209,14 +257,23 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
     } catch (failure) {
       running.current = false;
       setBusy(false);
-      const code = failure instanceof WorkItemRequestError ? failure.code : null;
-      if (code === 'origin_page_unknown') {
+      const refused = failure instanceof WorkItemRequestError ? failure : null;
+      const field = refused?.status === 422 ? refusedField(refused.body) : null;
+      if (refused?.code === 'origin_page_unknown') {
         /* The page the quote came from is gone, so the quote stays without
-           its link, and Add again adds it. */
-        setDraft(current => ({ ...current, origin: null }));
+           its link or the line that names the page, and Add again adds it. */
+        setDraft(current => ({ ...current, origin: null, sourceLabel: null }));
         setError(t('capture.errors.originPageUnknown'));
-      } else if (code === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || (failure instanceof WorkItemRequestError && failure.status === 401)) {
+      } else if (refused?.code === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || refused?.status === 401) {
         setError(t('capture.errors.signIn'));
+      } else if (refused?.status === 403) {
+        setError(t('capture.errors.reopen'));
+      } else if (refused?.status === 404) {
+        setError(t('startBox.errors.projectUnavailable'));
+      } else if (field) {
+        setError(t('capture.errors.invalidField', { field: t('capture.fields.' + field) }));
+      } else if (refused?.status === 422) {
+        setError(t('capture.errors.invalid'));
       } else {
         setError(t('capture.errors.failed'));
       }
@@ -233,7 +290,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   }
 
   function pick(picks: CaptureDraft['picks']) {
-    setDraft(current => ({ ...current, picks: { ...current.picks, ...picks } }));
+    change(current => ({ ...current, picks: { ...current.picks, ...picks } }));
   }
 
   function openDue(open: boolean) {
@@ -256,8 +313,8 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
       <div className="factory-capture__title-box">
         <Input ref={titleField} className={'factory-capture__field' + (readWords ? ' factory-capture__field--read' : '')}
           aria-label={t('capture.titleField')}
-          placeholder={t('capture.placeholder')} value={draft.title} maxLength={TODO_TEXT_MAX} readOnly={busy}
-          onChange={title => setDraft(current => ({ ...current, title }))}
+          placeholder={t('capture.placeholder')} value={draft.title} maxLength={TODO_TITLE_MAX} readOnly={busy}
+          onChange={title => change(current => ({ ...current, title }))}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
             event.preventDefault();
@@ -274,7 +331,10 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         <Menu ariaLabel={inbox('selection.priority')} align="start"
           trigger={<button type="button" className="factory-capture__pill" disabled={busy}
             aria-label={inbox('fields.priority') + ': ' + (priorityName ?? inbox('selection.noPriority'))}>
-            <PriorityMark priority={priority} />{priorityName ?? t('capture.priority')}{PILL_CHEVRON}
+            {/* The pill draws No priority as the board's dash, where the
+                lists and menus draw PriorityMark's dots. */}
+            {priority === 0 ? <span className="factory-capture__no-priority" aria-hidden="true" /> : <PriorityMark priority={priority} />}
+            {priorityName ?? t('capture.priority')}{PILL_CHEVRON}
           </button>}
           items={PRIORITIES.map(level => ({
             id: String(level),

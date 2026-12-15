@@ -10,7 +10,7 @@ const request: FactoryStartRequest = {
   pick: { model: null, effort: 'high', ultracode: false }, memory_level: 'warning',
 };
 const signal = new AbortController().signal;
-const receipt = { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', proposal_ask_id: 'proposal:12' };
+const receipt = { id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', proposal_ask_id: 'proposal:12', last_seq: 14 };
 
 beforeEach(() => vi.mocked(authFetch).mockReset());
 
@@ -77,6 +77,9 @@ it('propagates the sidecar refusal and never converts an incomplete receipt to a
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'window_proof_required' }, { status: 403 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Reopen Start work in the Cowork window and try again.');
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
+  /* A receipt without the create's last seq can't set the new work item's read point. */
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ id: receipt.id, proposal_ask_id: receipt.proposal_ask_id }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
 });
 
@@ -150,19 +153,49 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
   });
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
-  const todo = startRequestBody({ ...draft, workItemId: receipt.id });
-  expect(todo).toMatchObject({ work_item_id: receipt.id });
+  const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });
+  expect(todo).toMatchObject({ work_item_id: receipt.id, note_base_version: 3 });
   expect(todo).not.toHaveProperty('update_page_id');
+  expect(startRequestBody({ ...draft, noteBaseVersion: 3 })).not.toHaveProperty('note_base_version');
   expect(todo.request_id).not.toBe(plain.request_id);
   const page = startRequestBody({ ...draft, updatePageId: 'pg_0123456789abcdef0123456789abcdef' });
   expect(page).toMatchObject({ update_page_id: 'pg_0123456789abcdef0123456789abcdef' });
   expect(page).not.toHaveProperty('work_item_id');
 });
 
+/* The sidecar's refusals of a Start with `work_item_id`, in the bodies its
+   `_start_todo` (cowork/factory/start_box.py) sends: a 409 `reason`, and a
+   404 `detail`. */
 it('names the refusal of a to-do that is no longer a Draft, which a retry with it repeats', async () => {
-  vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'not_a_draft_todo' }, { status: 409 }));
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'not_a_draft_todo' }, { status: 409 }));
   const error = await createStartWorkItem({ ...request, work_item_id: receipt.id }, signal, 'Alpha').catch(cause => cause);
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.refusal).toBe('not_a_draft_todo');
-  expect(error.message).toBe('This to-do already started or closed, so Start would make a new work item without it. Start again.');
+  expect(error.message).toBe('This to-do already started or closed.');
+});
+
+it('says a to-do the sidecar no longer finds is gone, and only for a Start that names one', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => Response.json({ detail: 'work_item_not_found' }, { status: 404 }));
+  const error = await createStartWorkItem({ ...request, work_item_id: receipt.id }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.refusal).toBe('todo_gone');
+  expect(error.message).toBe('This to-do is gone.');
+  const plain = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
+  expect(plain.refusal).toBeUndefined();
+  expect(plain.message).toBe('Couldn’t start this work item. Try again.');
+});
+
+it.each([
+  ['page_file_link', 'This to-do’s note can’t be saved: the page’s file is a link.'],
+  ['page_file_unreadable', 'This to-do’s note can’t be saved: Cowork can’t read the page’s file.'],
+  ['page_file_not_text', 'This to-do’s note can’t be saved: the page’s file isn’t valid UTF-8 text.'],
+  ['page_file_too_large', 'This to-do’s note can’t be saved: the page’s file is too large.'],
+  ['invalid_argument', 'This to-do’s note can’t be saved: the Library refused the text.'],
+])('says why a to-do’s note can’t be saved when the sidecar refuses %s', async (reason, line) => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, work_item_id: receipt.id, note_base_version: 2 }, signal, 'Alpha')
+    .catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.refusal).toBe(reason);
+  expect(error.message).toBe(line);
 });

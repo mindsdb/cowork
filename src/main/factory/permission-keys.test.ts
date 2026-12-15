@@ -13,6 +13,7 @@ import {
   readClaudePermissionKeys,
   readClaudeSettingsKeys,
   toolServerName,
+  withClaudeConfigDir,
   type ConfigFiles,
   type ConfigReadOptions,
   type McpServerKey,
@@ -530,6 +531,27 @@ describe('claudeConfigLocations', () => {
 
   it('ignores a relative or empty value', () => {
     expect(claudeConfigLocations({ CLAUDE_CONFIG_DIR: 'cfg', CLAUDE_CODE_PLUGIN_CACHE_DIR: '' }, HOME)).toEqual(claudeConfigLocations({}, HOME));
+  });
+});
+
+describe('withClaudeConfigDir', () => {
+  it('reaches the default ~/.claude with no CLAUDE_CONFIG_DIR, so the global config stays ~/.claude.json', () => {
+    const env = withClaudeConfigDir({ PATH: '/usr/bin', CLAUDE_CONFIG_DIR: '/cfg' }, `${HOME}/.claude`, HOME);
+    expect(env).toEqual({ PATH: '/usr/bin' });
+    expect(claudeConfigLocations(env, HOME).globalConfigFile).toBe(`${HOME}/.claude.json`);
+    expect(withClaudeConfigDir({ HOME: '/fixture/home' }, '/fixture/home/.claude', HOME)).toEqual({ HOME: '/fixture/home' });
+  });
+
+  it('names any other folder in CLAUDE_CONFIG_DIR', () => {
+    expect(withClaudeConfigDir({ PATH: '/usr/bin' }, '/cfg', HOME)).toEqual({ PATH: '/usr/bin', CLAUDE_CONFIG_DIR: '/cfg' });
+    expect(withClaudeConfigDir({ CLAUDE_CONFIG_DIR: '/other' }, '/cfg', HOME)).toEqual({ CLAUDE_CONFIG_DIR: '/cfg' });
+  });
+
+  it('returns an environment that already gives the folder as it is', () => {
+    const named = { CLAUDE_CONFIG_DIR: `${HOME}/.claude` };
+    expect(withClaudeConfigDir(named, `${HOME}/.claude`, HOME)).toBe(named);
+    const moved = { CLAUDE_CONFIG_DIR: '/cfg' };
+    expect(withClaudeConfigDir(moved, '/cfg', HOME)).toBe(moved);
   });
 });
 

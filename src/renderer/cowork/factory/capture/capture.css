@@ -125,6 +125,15 @@
 }
 .factory-capture__pill:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .factory-capture__pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* No priority: the board's short dash, in the chevron's color. */
+.factory-capture__no-priority {
+  display: inline-block;
+  width: 9px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--ink-3);
+}
 .factory-capture__pill:disabled { cursor: default; opacity: 0.6; }
 
 .factory-capture__due {

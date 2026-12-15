@@ -18,7 +18,7 @@ import Menu from '../../components/ui/Menu';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { CalendarGlyph } from '../parts/glyphs';
 import { Icon } from '../../components/ui/Icon';
-import { patchWorkItem, WorkItemRequestError, type WorkItem } from '../workItems';
+import { patchWorkItem, retryable, type WorkItem } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from './inboxModel';
@@ -31,16 +31,6 @@ import { useNow } from './useNow';
 type Patch = { priority: WorkItem['priority'] } | { due: string | null };
 
 const LINK_CLASS = 'factory-wi-link';
-
-/* Statuses a later try can get past: a timeout and a throttle. Any other
-   refusal, such as a 404 or a 409, answers a resend the same way, while a
-   request that got no answer and a server error are worth another try. */
-const RETRYABLE_REFUSALS: ReadonlySet<number> = new Set([408, 429]);
-
-/* Whether a later try of a failed work item request can succeed, so its line offers Retry. */
-export function retryable(cause: unknown): boolean {
-  return !(cause instanceof WorkItemRequestError) || cause.status >= 500 || RETRYABLE_REFUSALS.has(cause.status);
-}
 
 /* An editor the page asks the card to open, for P or D. */
 export type PropertyRequest = 'priority' | 'due';

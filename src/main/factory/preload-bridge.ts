@@ -1,5 +1,6 @@
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import {
@@ -109,10 +110,15 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
+    coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
+    promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),
+    replaceCoordinator: (sessionId, revision, edits, replacement) =>
+      ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
     continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
     startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
+    resumeStopped: (sessionId, launch) => ipc.invoke(IPC.FACTORY_RESUME_STOPPED, sessionId, launch),
     restoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD),
     dismissRestoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD_DISMISS),
     onRestoreCard: (callback) => subscribe<[RestoreCard | null]>(IPC.FACTORY_RESTORE_CARD_CHANGED, callback),
@@ -135,6 +141,15 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
+  };
+}
+
+/* The preload's `factoryChatDrafts` member (preload.ts): a hosted agent's
+   unsent Chat text, which desktop main keeps per session. */
+export function factoryChatDraftsBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryChatDraftsBridge {
+  return {
+    read: (sessionId) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_READ, sessionId),
+    write: (sessionId, text) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_WRITE, sessionId, text),
   };
 }
 

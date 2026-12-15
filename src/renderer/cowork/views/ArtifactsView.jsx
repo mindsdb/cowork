@@ -34,6 +34,7 @@ import {
 import { noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
 import { deleteArtifactWithPage } from '../lib/artifactDelete';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../components/artifact/ArtifactDeleteConfirm';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../lib/liveAppSharing';
@@ -817,6 +818,10 @@ export default function ArtifactsView({
   agentLabel = 'the agent',
   // True until the app's first artifacts fetch settles; shows skeletons.
   loading = false,
+  /* An artifact another view sent here to open, such as an Anton agent's link
+     on Factory's Agents list: `{ path, artifact }`, a new object for each ask,
+     with the card the viewer shows while the list lacks that path. */
+  openRequest = null,
 }) {
   // For the grid's shared menu below. The list view's menu (rowMenuItems) reads
   // this for itself; the grid's is built here, so the gate has to be applied at
@@ -857,7 +862,12 @@ export default function ArtifactsView({
   // By path, so the viewer always shows the current card and closes once the
   // card leaves the list (e.g. after a delete).
   const [viewerPath, setViewerPath] = useState(null);
-  const viewer = viewerPath ? list.find((a) => a.path === viewerPath) || null : null;
+  /* The latest ask from another view that this page took. Its card stands in
+     while the list lacks its path, such as an artifact older than the list's
+     newest cards. */
+  const [openTaken, setOpenTaken] = useState(null);
+  const carried = openTaken?.path === viewerPath ? openTaken.artifact ?? null : null;
+  const viewer = viewerPath ? list.find((a) => a.path === viewerPath) || carried : null;
   // A new object each time a comments counter opens the viewer: it opens on
   // its Comments panel then (ArtifactViewer's commentsRequest), and as it
   // remembers otherwise.
@@ -871,6 +881,13 @@ export default function ArtifactsView({
     setViewerPath(artifact?.path || null);
   };
   const openComments = (artifact) => openViewer(artifact, { comments: true });
+  /* Each ask from another view opens its artifact once, as a click on its
+     card does; a viewer closed since stays closed, and an ask that goes
+     leaves an open viewer open. */
+  if (openRequest && openRequest !== openTaken) {
+    setOpenTaken(openRequest);
+    openViewer(openRequest);
+  }
   // Read again after the viewer closes: its comments may have been resolved
   // or added while it was open.
   const [commentsRefresh, setCommentsRefresh] = useState(0);
@@ -995,11 +1012,19 @@ export default function ArtifactsView({
     }
   };
 
+  // A single delete from a card or row menu asks first, like the viewer's.
+  // Both menus offer Delete only on artifacts the person can delete. Like the
+  // bulk confirm, this one closes at once: the delete can take seconds, and the
+  // card's Deleting… phase and the toast report it. The artifact is looked up
+  // again by path, so one that changed or left the list while the confirm was
+  // open is not deleted from a stale copy.
+  const deletion = useArtifactDeleteConfirm();
+  const confirmTrash = (asked) => {
+    const artifact = (list || []).find((a) => a.path === asked?.path);
+    if (artifact) handleTrash(artifact);
+  };
+
   const handleTrash = async (artifact) => {
-    if (artifact?.capabilities?.canEdit === false) {
-      showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
-      return;
-    }
     const outcome = await trashOne(artifact);
     if (!outcome) return;
     if (outcome.error) {
@@ -1261,7 +1286,7 @@ export default function ArtifactsView({
       onUpdate={handleUpdate}
       onShareLiveApp={setShareTarget}
       onLaunchLiveApp={launchOf(a)}
-      onDelete={handleTrash}
+      onDelete={deletion.request}
       onOpenProject={onOpenProject}
       phase={statusByPath[a.path]}
       isMacPlatform={isMacPlatform}
@@ -1423,18 +1448,18 @@ export default function ArtifactsView({
         <DocModal
           artifact={viewer}
           onClose={() => setViewerPath(null)}
-          onAskAgent={onEditDocWithAgent ? (ask) => {
-            // Sent as the doc beside a chat sends it: the host takes it to the
-            // doc's chat (or a new one) with the doc docked there.
-            // The preview's bar also brings the images pasted into it.
-            setViewerPath(null);
-            return onEditDocWithAgent({
-              artifact: viewer,
-              ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
-              attachments: ask.attachments || [],
-              onTurnEnd: ask.onTurnEnd,
-            });
-          } : undefined}
+          // Sent as the doc beside a chat sends it, to the doc's chat (or a
+          // new one), but in the background: the preview stays open and its
+          // ask bar shows the agent's reply.
+          onAskAgent={onEditDocWithAgent ? (ask) => onEditDocWithAgent({
+            artifact: viewer,
+            ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
+            attachments: ask.attachments || [],
+            onTurnEnd: ask.onTurnEnd,
+            onChat: ask.onChat,
+            conversationId: ask.conversationId,
+            inBackground: true,
+          }) : undefined}
         />
       )}
       <RemoveArtifactDialog
@@ -1447,6 +1472,10 @@ export default function ArtifactsView({
           revalidate().catch(() => {});
           showToast({ kind: 'ok', message: tp(action === REMOVE_ACTION.DELETE ? 'projectSharing.remove.deleted' : 'projectSharing.remove.givenBack') });
         }}
+      />
+      <ArtifactDeleteConfirm
+        title={deletion.target ? displayTitle(deletion.target) : ''}
+        dialog={deletion.dialog(confirmTrash)}
       />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
@@ -1615,14 +1644,14 @@ export default function ArtifactsView({
             items.push({
               id: 'delete',
               // Delete unpublishes remotely first, so it is the slowest item here.
-              // Disabled while it runs: handleTrash already ignores a re-entrant
+              // Disabled while it runs: trashOne already ignores a re-entrant
               // call, but a menu item that still looks clickable reads as "nothing
               // happened" and invites the second click.
               label: busyA ? t('status.deleting') : t('common.delete'),
               icon: Ico.trash(14),
               danger: true,
               disabled: busyA,
-              onClick: () => handleTrash(a),
+              onClick: () => deletion.request(a),
             });
           }
           // Someone else's artifact in the caller's own project: delete it or

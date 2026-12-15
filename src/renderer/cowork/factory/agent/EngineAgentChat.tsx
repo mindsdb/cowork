@@ -15,7 +15,7 @@ import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
 import { useCodingSession } from '../../code/useCodingSession';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isDraftPrAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { openFactoryAgentTerminal } from './agentPage';
@@ -96,7 +96,7 @@ export function EngineAgentChat({ agent, inbox, active = true, announce = true, 
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
   const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask))
+    || isPageQuestion(ask) || isDraftPrAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
   const authority = useWorktreeAuthority(active && owned && writing ? agent.sessionId : null);

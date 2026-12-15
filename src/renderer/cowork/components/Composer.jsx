@@ -30,7 +30,6 @@ import { useSkillNames, useSkills } from '../lib/skillsStore';
 import { useDraft } from '../hooks/useDraft';
 import { joinDictated, useDictation } from '../lib/voice/useDictation';
 import { PLATFORM_UI } from '../../lib/deployment';
-import { useOrgMode } from '../../lib/orgMode';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
@@ -42,6 +41,7 @@ import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
 import { plainEnterSends } from '../lib/enterKey';
+import StartAttach from './taskmodes/StartAttach';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -232,12 +232,22 @@ export default function Composer({
   // (and the matching placeholder); `onClearTaskMode` removes it.
   taskMode = null,
   onClearTaskMode,
+  // A use case start that begins from the person's file (one with `attach`):
+  // its attach area is drawn inside the box above the text and attaches
+  // through the box's own attach.
+  startAttach = null,
+  // A count that changes when the caller wants the text box focused.
+  focusRequest = 0,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
   // and to the shared "new task" surface otherwise; the project view passes
   // its own so a per-project draft is separate from the home one.
   draftKey = null,
+  // Where the unsent text lives, `{ get(key), set(key, text) }`: the window's
+  // own draft store by default (lib/draftStore.js). A hosted agent's Chat
+  // passes the store whose text desktop main keeps (factory/agent/chatDrafts.ts).
+  draftStore = undefined,
   // Coding mode (MVP, ENG-1656 follow-up): when true, show a harness pill
   // (Anton / Claude Code) independent of `metaReadOnly` (which only locks
   // the project pill). Model selection is separate and requires platform UI;
@@ -271,10 +281,9 @@ export default function Composer({
   harnessClaudeCodeEnabled = true,
 }) {
   const { t } = useTranslation('chat');
-  const orgMode = useOrgMode();
   const placeholder = placeholderProp === undefined ? t('composer.placeholder') : placeholderProp;
   const surface = draftKey || conversationId || 'new';
-  const [value, setValue] = useDraft(surface);
+  const [value, setValue] = useDraft(surface, draftStore);
   const [focused, setFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
   // Output: Doc — the next message asks for its answer as a doc. Held as the
@@ -433,15 +442,19 @@ export default function Composer({
   // pill always shows the level the task will run at: the explicit pick,
   // else the effort saved beside the planning model in Settings, else the
   // model's own default. The middle step mirrors the server: an empty pick
-  // sends no effort, and providers.build_llm_client then applies the saved
-  // planning effort to the turn, whichever model was picked here. Without it
-  // a saved High would run while the pill said Medium.
+  // sends no effort, and the server then applies the saved planning effort
+  // only when the picked model is the saved planning model; any other model
+  // runs at its own default.
   const effortLevels = useMemo(
     () => effortLevelsFor(model?.id, modelMeta?.modelEfforts),
     [model?.id, modelMeta?.modelEfforts],
   );
+  const savedEffortApplies = Boolean(model?.id)
+    && modelMeta?.planningModelStored !== false
+    && model.id === modelMeta?.planningModel;
   const resolvedEffort = effortLevels
-    ? (resolveEffort(effort, modelMeta?.planningReasoningEffort, effortLevels) ?? effortLevels.levels[0])
+    ? (resolveEffort(effort, savedEffortApplies ? modelMeta?.planningReasoningEffort : null, effortLevels)
+      ?? effortLevels.levels[0])
     : '';
 
   // With platform UI off, the operator's picker (lib/modelPicker) also sets
@@ -545,7 +558,7 @@ export default function Composer({
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
         // What it will run: the pill's one line, and the row's note.
-        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort, null, { savedEffortApplies: !orgMode })),
+        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening
@@ -573,7 +586,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, effort, orgMode, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this
@@ -778,6 +791,10 @@ export default function Composer({
     prevTaskModeRef.current = taskMode;
     taRef.current?.focus();
   }, [taskMode]);
+
+  useEffect(() => {
+    if (focusRequest) taRef.current?.focus();
+  }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
   const [sendTick, setSendTick] = useState(0);
@@ -1131,6 +1148,9 @@ export default function Composer({
                 );
               })}
             </div>
+          )}
+          {startAttach && (
+            <StartAttach start={startAttach} onAttachFiles={handleAttachFiles} disabled={disabled || busy || !onAttachFiles} />
           )}
           {attachments.length > 0 && (
             <div className="attachment-strip">

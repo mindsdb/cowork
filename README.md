@@ -21,6 +21,8 @@ The frontend and backend are developed and released independently. At runtime, t
 
 In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. After Cowork closes mid-turn, **Continue** resumes the interrupted step.
 
+On the Coordinator page, **Restart** resumes the same stopped coordinator. **Open its note** opens the note in the Library. After four hours or a compaction, choose **Replace** to ask the coordinator to write a handoff. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one.
+
 ## Factory Library
 
 When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
@@ -471,7 +473,7 @@ Welcome and Start work show the Start box in the same centered column, under a h
 
 On the desktop, both boxes carry a "Try it on a sample" card (`src/renderer/cowork/factory/start/TrySample.tsx`). Its "Try it" clones the public `mindsdb/factory-sample` repository into `~/factory-sample` and makes a `factory-sample` Project from the clone's row (`src/renderer/cowork/factory/start/sampleProject.ts`). It then fills the box with a Small fix on that Project. A Project named for the sample that holds that repository is reused. When its checkout's folder is named `factory-sample`, the card clones again into that folder's parent: the sidecar answers a checkout still there as it is, and puts a removed one back in the same place. A failed clone makes no Project, and the card shows the sidecar's reason. Start stays the user's click. An account with no saved Factory window opens on Factory after sign-in.
 
-Choose **Claude · MindsHub** in the Factory harness menu to use your organization's credits. Factory keeps the ask open until it can record which model served each request. You can choose **Claude · your sign-in** on that ask. In Code mode, **Relaunch on MindsHub** uses the active organization's turn key or your saved MindsHub key. [Claude Code sessions](FACTORY-DEV.md#relaunching-a-saved-claude-code-task)
+Choose **Claude · MindsHub** in the Factory harness menu to use the active organization's credits. If you have a saved MindsHub key, the organization that owns that key pays. Factory records the catalog list price when it can match a request to the proxy response and find an applicable rate for the model that served it, including a fallback model. Otherwise the price is unknown. Choose **Claude · your sign-in** to use your personal plan. In Code mode, **Relaunch on MindsHub** uses the active organization's turn key or your saved MindsHub key. [Claude Code sessions](FACTORY-DEV.md#relaunching-a-saved-claude-code-task)
 
 For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
 

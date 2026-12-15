@@ -253,6 +253,7 @@ describe('web-main auth wrapper selection', () => {
       pkceMethod: 'S256',
       checkLoginIframe: false,
       redirectUri: 'https://cowork.mindshub.ai/',
+      logoutMethod: 'POST',
     });
     expect(document.documentElement.dataset.shell).toBeUndefined();
   });

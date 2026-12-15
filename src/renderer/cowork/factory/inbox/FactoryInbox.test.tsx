@@ -27,7 +27,10 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -224,6 +227,47 @@ describe('the side bar', () => {
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ decision: 'sign_off', opened_seq: 39 }]);
   });
 
+  it('leaves a sign-off unanswered by plain keys after a close check opened over its row is cancelled', async () => {
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    state.open_asks = [handoff];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
+        return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
+          open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+      }
+      return original(url, init);
+    });
+    /* The page with the app's work item shortcuts and close check. */
+    function WithKeys() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <>
+        <main data-factory-key-view=""><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemLifecycleHost storeKey="account-1" inbox={inbox} showPending />}
+        <FactoryKeysHost inbox={inbox} pageVisible />
+      </>;
+    }
+    render(<ToastProvider><FactoryWorkItemActions><WithKeys /></FactoryWorkItemActions></ToastProvider>);
+    await openStream();
+    await userEvent.click((await screen.findAllByRole('button', { name: /A asks/ }))[0]);
+    await screen.findByRole('button', { name: 'Sign off' });
+    /* A moves to the sign-off's row, and E opens the close's check over it. */
+    await userEvent.keyboard('a');
+    const row = document.querySelector<HTMLElement>('[data-factory-ask="signoff"]')!;
+    expect(row).toHaveFocus();
+    await userEvent.keyboard('e');
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter} ');
+    expect(calls.mock.calls.filter(([url]) => String(url).endsWith('/answer'))).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  });
+
   it('refreshes the open description after an outside edit at the same event cursor', async () => {
     state.work_items[1] = { ...state.work_items[1], notes_page_id: 'note-2' };
     let version = 1;
@@ -299,6 +343,42 @@ describe('the side bar', () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
   });
 
+  it("shows a Claude Code coordinator's own plan in full in its project, and answers it there", async () => {
+    const plan = ask('coordinator-plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      agent_name: 'coordinator-1', summary: 'ExitPlanMode', handoff: null, plan: '## Split the epic\n\nOne item per service.',
+      answerable_in: ['inbox', 'tab'],
+    });
+    const question = ask('coordinator-hook-question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
+      summary: 'AskUserQuestion', answerable_in: ['inbox', 'tab'],
+      questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+        { label: 'Verify', description: null }], multi_select: false, is_other: true }],
+    });
+    state = snapshot({ open_asks: [plan, question], sessions: [agent('coordinator-1', null,
+      { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/factory/asks/coordinator-plan/answer') && init?.method === 'POST') {
+        state.open_asks = state.open_asks.filter(row => row.ask_id !== plan.ask_id);
+        return json({ ask_id: plan.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(section.getByRole('heading', { name: 'Split the epic' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Compile' })).toBeVisible();
+    const approve = section.getByRole('button', { name: 'Approve plan' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(section.getByRole('button', { name: 'Keep planning' }));
+    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
+  });
+
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
     state = snapshot({ open_asks: [ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -329,6 +409,56 @@ describe('the side bar', () => {
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
   });
 
+  it("keeps a Claude Code coordinator's own plan and question under a Kind chip, and hides them under Rules", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null,
+      answerable_in: ['inbox', 'tab'] };
+    state = snapshot({ open_asks: [
+      ask('coordinator-plan', { ...hook, kind: 'plan_review', opened_seq: 40, summary: 'ExitPlanMode', handoff: null,
+        plan: '## Split the epic' }),
+      ask('coordinator-hook-question', { ...hook, kind: 'question', opened_seq: 41, summary: 'AskUserQuestion',
+        questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+          { label: 'Verify', description: null }], multi_select: false, is_other: true }] }),
+    ], work_items: [workItem(1, { work_kind: 'feature' })],
+    sessions: [agent('coordinator-1', null, { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const section = within(await main.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+    const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+    await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
+    await userEvent.click(menu.getByRole('checkbox', { name: 'Small fix' }));
+    await userEvent.keyboard('{Escape}');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    const kept = within(main.getByRole('region', { name: 'Compiler' }));
+    expect(kept.getByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(kept.getByRole('button', { name: 'Compile' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
+  it('links both actionable projects from a grouped notification and leaves out a writing handoff', async () => {
+    const offers = [
+      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null }),
+      ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, coordinator_writing: true }),
+    ];
+    state = snapshot({ open_asks: offers });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} target={{ kind: 'inbox', needsYou: true }} />);
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    const project = screen.getByRole('region', { name: 'p2' });
+    await userEvent.click(within(project).getByRole('button', { name: 'Restart the coordinator from its note?' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({
+      kind: 'coordinator', projectId: 'p2', section: 'chat', askId: 'restart',
+    }) });
+    expect(within(screen.getByRole('region', { name: 'Engineering' })).getByRole('button', { name: 'Replace the coordinator?' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'p3' })).toBeNull();
+  });
+
   it("shows the coordinator's request to end in its project, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -350,6 +480,24 @@ describe('the side bar', () => {
 
   /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
      row for it, unlike an MCP coordinator's question (above). */
+  it('leaves the asks of a work item reminded later out of the open-ask count', async () => {
+    state = snapshot({
+      work_items: [workItem(1, { id: workItemUuid(1), snoozed_until: new Date(NOW + 3_600_000).toISOString() }),
+        workItem(2, { id: workItemUuid(2) })],
+      open_asks: [ask('reminded', { work_item_id: workItemUuid(1), opened_seq: 40 }),
+        ask('shown', { work_item_id: workItemUuid(2), opened_seq: 41 })],
+    });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return null;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+  });
+
   it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
     state = snapshot({ open_asks: [ask('anton-coordinator', {
       kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -668,7 +816,7 @@ describe('the side bar', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
   });
 
-  it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
+  it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
     state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
     state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: workItemUuid(2), summary: 'Run this check?' }));
     const target = { kind: 'agent' as const, workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
@@ -676,8 +824,9 @@ describe('the side bar', () => {
     render(<Window target={target} onOpen={onOpen} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
-    if (harness === 'claude_code') {
+    /* A hosted agent, Claude Code's or a Codex tab's, opens on its page above
+       its Terminal; the engine's ask stays on the work item's page. */
+    if (harness !== 'codex_engine') {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
       expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
@@ -699,11 +848,20 @@ describe('the side bar', () => {
       expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
     });
 
-    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
-      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+    it("opens a Codex tab agent for a held or tab-only permission its page shows, and the work item's page for its agent question", () => {
       const codex = known();
       codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
-      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const hook = { harness: 'codex_tab', source: 'hook' } as const;
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['inbox'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['tab'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ kind: 'question', source: 'mcp', expiry_effect: 'no_answer' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const engine = known();
+      engine.sessions = engine.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
+      expect(notificationOpensAgent(target, engine, [clicked()])).toBe(false);
       const gone = known();
       gone.work_items = gone.work_items.filter(item => item.id !== workItemUuid(2));
       expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
@@ -766,6 +924,22 @@ describe('the side bar', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
     /* The user's answer is the user's last action on A, so A, changed last, leads. */
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
+  });
+
+  it("puts a New row's cyan dot in its state dot's place and its line under the title, and leaves a reminded item out", async () => {
+    state.unread = [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 39, unread_reason: 'ask.permission.command',
+      unread_params: { agent: 'build', target: 'npm test' } }];
+    state.work_items[2] = { ...state.work_items[2], snoozed_until: new Date(NOW + 3_600_000).toISOString() };
+    render(<Window />);
+    const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
+    expect(within(needs).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(needs.querySelector('.factory-dot')).toBeNull();
+    expect(within(needs).getByText('Build asks to run npm test')).toHaveClass('factory-new-line');
+    expect(needs.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
+    const running = within(group('In progress')).getByRole('button');
+    expect(within(running).queryByRole('img', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Idle' })).toBeNull();
   });
 
   it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
@@ -1029,6 +1203,24 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
     expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fix_plan', 'Review’s fix plan is ready'],
+    ['verify', 'Review’s plan is ready'],
+  ])("reads Review's own plan as its card does, by the step Review is at (%s)", async (step, words) => {
+    state = snapshot({
+      work_items: [workItem(21, { flow_step: 'review', agent_step: step, session_ids: ['review-21'] })],
+      sessions: [agent('review-21', workItemUuid(21), {
+        name: 'review-21', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you',
+      })],
+      open_asks: [ask('plan-21', {
+        kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'review-21', work_item_id: workItemUuid(21),
+        summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(21))?.textContent).toBe(words));
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -1334,6 +1526,63 @@ describe('Work items and the work item page', () => {
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });
 
+  it.each([
+    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+  ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
+    state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+  });
+
+  it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: 'fix_plan', session_ids: ['a1', 'a2'] };
+    state.sessions = [{ ...state.sessions[0], flow_agent: 'review', name: 'review-1' },
+      agent('a2', workItemUuid(1), { flow_agent: 'review', name: 'review-2' }), ...state.sessions.slice(1)];
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+  });
+
+  it("shows Build's own plan and question as rows beside an outside edit's card on its work item's page", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
+      handoff: null, answerable_in: ['inbox', 'tab'] };
+    state.open_asks = [
+      ask('plan', { ...hook, kind: 'plan_review', opened_seq: 37, summary: 'ExitPlanMode', plan: '## Retry the sync job' }),
+      ask('question', { ...hook, kind: 'question', opened_seq: 38, summary: 'AskUserQuestion', questions: [{
+        text: 'Which parser?', multi_select: false, is_other: true,
+        options: [{ label: 'Streaming', description: null }, { label: 'Batch', description: null }],
+      }] }),
+      ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 39,
+        memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } }),
+    ];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    const question = page.getByRole('group', { name: /Which parser\?$/ });
+    expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
+    expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
+  });
+
   it('offers only Open Terminal when Claude Code keeps its own question', async () => {
     state.open_asks = [ask('question', {
       kind: 'question', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1',
@@ -1346,6 +1595,49 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* Z on a row that J reached, and a pick from the keyboard: the menu puts
+     focus back on the row, whose list holds what it showed before the write. */
+  it('takes a row reminded from the keyboard out of the list once the snapshot holds the reminder', async () => {
+    const reminded = workItemUuid(1);
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    /* The PUT answers when the test lets it, so focus is checked while the write is in flight. */
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith(`/factory/work-items/${reminded}/snooze`) && init?.method === 'PUT') {
+        await answered;
+        const { until } = JSON.parse(String(init.body)) as { until: string };
+        const updated = { ...state.work_items[0], snoozed_until: until, updated_at: new Date(NOW).toISOString() };
+        state = { ...state, as_of_seq: state.as_of_seq + 1, work_items: [updated, ...state.work_items.slice(1)] };
+        return json(updated);
+      }
+      return prior(url, init);
+    });
+    function RemindWindow() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <ToastProvider><FactoryWorkItemActions>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemRemindHost inbox={inbox} />}
+      </FactoryWorkItemActions></ToastProvider>;
+    }
+    render(<RemindWindow />);
+    const main = screen.getByRole('main');
+    await within(main).findByRole('button', { name: 'A asks' });
+    await openStream();
+    const list = main.querySelector<HTMLElement>('[data-work-item-list-focus]')!;
+    await act(async () => { list.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', reminded);
+    await userEvent.keyboard('z');
+    await screen.findByRole('menu', { name: 'Remind me later' });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    /* The pick puts focus back on the row, so the list holds what it showed. */
+    expect(document.activeElement?.closest('[data-work-item-id]')).toHaveAttribute('data-work-item-id', reminded);
+    answer();
+    await waitFor(() => expect(state.work_items[0].snoozed_until).toBe(new Date(NOW + 6 * 3_600_000).toISOString()));
+    await waitFor(() => expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull());
   });
 
   it('opens on Open, counts each tab, and lists a done work item under Done and All but not Open', async () => {
@@ -1819,6 +2111,40 @@ describe("a to-do's page", () => {
     expect(await main.findByRole('heading', { name: 'B runs' })).toBeVisible();
     expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull();
     expect(main.queryByRole('button', { name: 'Start work' })).toBeNull();
+  });
+
+  it('keeps a to-do opened from its row on its to-do page when the Inbox drops it, and says it isn’t in the Inbox', async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toBeVisible();
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: state.work_items.filter(item => item.id !== todoId) },
+      'work_item.deleted');
+    expect(await main.findByText('This to-do isn’t in the Inbox.')).toBeVisible();
+    expect(main.queryByText(/This work item isn’t in the Inbox/)).toBeNull();
+  });
+
+  it("shows the work item's page once Start turns the open to-do into a work item", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toHaveTextContent('To-do · Engineering · added ');
+    expect(main.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    const started = state.work_items.map((item, index) => index === todo
+      ? { ...item, item_type: 'work_item' as const, state: 'in_progress' as const } : item);
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: started }, 'work_item.changed');
+    await waitFor(() => expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull());
+    expect(main.getByRole('heading', { name: 'D to-do' })).toBeVisible();
+    expect(main.queryByText(/^To-do · /)).toBeNull();
   });
 
   it("opens Capture's to-do as a to-do before the Inbox lists it, and shows it once the Inbox reads it", async () => {

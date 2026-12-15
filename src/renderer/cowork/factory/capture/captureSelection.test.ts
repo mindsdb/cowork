@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureSelection } from './captureSelection';
+import { TODO_TEXT_MAX } from '../../../../shared/factory-contract';
+import { CHAT_AGENT_ATTRIBUTE, CHAT_SESSION_ATTRIBUTE, captureSelection } from './captureSelection';
 
 afterEach(() => {
   window.getSelection()?.removeAllRanges();
@@ -56,6 +57,22 @@ describe('captureSelection', () => {
     expect(captureSelection()).toBeNull();
     selectText('outside');
     expect(captureSelection()).toBeNull();
+  });
+
+  it('names the attributes Chat sets on its root, which the quote’s origin reads', () => {
+    expect([CHAT_SESSION_ATTRIBUTE, CHAT_AGENT_ATTRIBUTE]).toEqual(['data-session', 'data-agent']);
+  });
+
+  it("quotes a selection in Factory's side bar, which sits outside its view, with no origin", () => {
+    document.body.innerHTML = CHAT + '<nav class="factory-sidebar"><p id="sidebar">Fix the flaky login test</p></nav>';
+    selectText('sidebar');
+    expect(captureSelection()).toEqual({ quote: 'Fix the flaky login test', origin: null, sourceLabel: null });
+  });
+
+  it('cuts a long quote at a whole code point, so an emoji at the cut never splits', () => {
+    document.body.innerHTML = `<div data-factory-key-view=""><p id="long">${'a'.repeat(TODO_TEXT_MAX - 1)}😀 and more</p></div>`;
+    selectText('long');
+    expect(captureSelection()!.quote).toBe('a'.repeat(TODO_TEXT_MAX - 1) + '😀');
   });
 
   it('answers nothing for a selection of whitespace alone', () => {

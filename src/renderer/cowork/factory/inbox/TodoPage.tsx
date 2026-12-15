@@ -12,7 +12,7 @@
  * loaded under the stale line; it has no empty state, since a to-do always
  * has its note.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { WORK_ITEM_COMMENT_MAX, type WorkItemComment } from '../../../../shared/factory-contract';
@@ -27,20 +27,20 @@ import Menu from '../../components/ui/Menu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
-import { openFactoryStream } from '../factoryStream';
+import { followFactoryEvents } from '../followFactoryEvents';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { readPage, type PageDetail } from '../library/pages';
 import { StateDot, standingDot } from '../parts';
 import { StaleBar } from '../StaleBar';
-import { addWorkItemComment, workItemComments, type WorkItem } from '../workItems';
+import { addWorkItemComment, retryable, workItemComments, type WorkItem } from '../workItems';
 import { dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
-import type { InboxAgent, InboxEntry, InboxSnapshot } from './inboxModel';
+import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
 import { useNow } from './useNow';
 import type { WorkItemPageProps } from './WorkItemPage';
-import { DueEditor, PriorityEditor, PropertyEditorForms, retryable, usePropertyEditor } from './WorkItemProperties';
+import { DueEditor, PriorityEditor, PropertyEditorForms, usePropertyEditor } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
 import './work-item-page.css';
 import './todo-page.css';
@@ -72,11 +72,13 @@ export function TodoPage({ entry, ...rest }: TodoPageProps) {
     const waiting = !load.snapshot || (openedAt !== null && load.snapshot.as_of_seq <= openedAt);
     const title = load.loading ? t('load.loading') : failed ? t('todoPage.loadError')
       : waiting ? t('load.loading') : t('todoPage.missing');
-    /* A failed read says so in one line with Retry, as the agent page's
-       Messages tab does. */
-    if (failed) return <div className="factory-todo factory-todo--failed">
-      <p role="alert" className="factory-todo__failed">{title}</p>
-      <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
+    /* A failed read says so in one line with Retry, in a card, as ST-Pages
+       draws a page's load error. */
+    if (failed) return <div className="factory-todo">
+      <div className="factory-todo__failed-card">
+        <p role="alert" className="factory-todo__failed">{title}</p>
+        <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
+      </div>
     </div>;
     return <div className="w-full"><PageHeader title={title} /></div>;
   }
@@ -91,8 +93,9 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   const { item } = entry;
   const locale = i18n.language;
   const draft = item.state === 'draft';
-  const meta = [t('state.todo'), projectName?.(item.project_id) ?? item.project_id,
-    t('row.added', { day: dayLabel(item.created_at, now, locale) })].join(' · ');
+  const meta = t('todoPage.meta', {
+    project: projectName?.(item.project_id) ?? item.project_id, day: dayLabel(item.created_at, now, locale),
+  });
   return <article className="factory-todo" aria-label={item.title}>
     <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load.retry}
       meta={!draft && <span className="factory-wi-title__state" data-standing={entry.standing}>
@@ -111,8 +114,9 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
           <TodoSource item={item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />
         </p>
       </section>
-      <p className="factory-todo__hint">{t('todoPage.hint')}</p>
-      <TodoComments key={item.id} id={item.id} snapshot={load.snapshot} />
+      {/* Start work is a Draft's action, so only a Draft says what it does. */}
+      {draft && <p className="factory-todo__hint">{t('todoPage.hint')}</p>}
+      <TodoComments key={item.id} id={item.id} />
     </div>
   </article>;
 }
@@ -256,72 +260,26 @@ interface CommentsRead {
   failure: { retry: boolean } | null;
 }
 
-/* Whether a `factory-event` frame says a comment was added to the to-do `id`. */
-function commentAddedTo(message: string, id: string): boolean {
-  try {
-    const frame: unknown = JSON.parse(message);
-    return typeof frame === 'object' && frame !== null && 'kind' in frame && frame.kind === 'work_item.comment_added'
-      && 'work_item_id' in frame && frame.work_item_id === id;
-  } catch {
-    return false;
-  }
-}
-
-type StoreCursor = Pick<InboxSnapshot, 'epoch' | 'as_of_seq'>;
-
-/*
- * Calls `onAdded` when the store's events say a comment was added to the
- * to-do `id`, in this window or another. The snapshot carries nothing a
- * comment changes, so the page follows the window's event stream itself,
- * from the Inbox snapshot at hand. A failed stream can hide a comment, so
- * the page follows again a second later and reads the comments once the
- * stream is back.
- */
-function useCommentAdded(id: string, cursor: StoreCursor | null, onAdded: () => void) {
-  const latest = useRef({ cursor, onAdded });
-  useLayoutEffect(() => {
-    latest.current = { cursor, onAdded };
-  });
-  const epoch = cursor?.epoch;
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const from = latest.current.cursor;
-    if (epoch === undefined || from?.epoch !== epoch) return undefined;
-    const stream = openFactoryStream(epoch, from.as_of_seq);
-    let again: ReturnType<typeof setTimeout> | undefined;
-    if (attempt > 0) stream.onopen = () => latest.current.onAdded();
-    stream.onerror = () => {
-      stream.close();
-      again = setTimeout(() => setAttempt(value => value + 1), 1000);
-    };
-    stream.addEventListener('factory-event', event => {
-      if (commentAddedTo(event.data, id)) latest.current.onAdded();
-    });
-    return () => {
-      clearTimeout(again);
-      stream.close();
-    };
-  }, [id, epoch, attempt]);
-}
+/* The frame that says a comment was added to a to-do. */
+const COMMENT_ADDED: ReadonlySet<string> = new Set(['work_item.comment_added']);
 
 /*
  * "Comments 2", the to-do's comments, oldest first, each with its time, then
- * the one-line field that adds one with Enter. The list reads again when a
- * comment is added to the to-do, in this window or another, and on a new
- * store. A failed add keeps the text.
+ * the one-line field that adds one with Enter. The list follows the window's
+ * event stream (followFactoryEvents) and reads again when a comment is added
+ * to the to-do, in this window or another, when the stream opens, and when
+ * the store changes. A failed add keeps the text.
  */
-function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | null }) {
+function TodoComments({ id }: { id: string }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const errorId = useId();
-  const headingId = useId();
   const [read, setRead] = useState<CommentsRead>({ comments: null, failure: null });
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [addFailed, setAddFailed] = useState(false);
   const pending = useRef(false);
-  const epoch = snapshot?.epoch;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -330,8 +288,12 @@ function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | nu
       cause => { if (!controller.signal.aborted) setRead(previous => ({ ...previous, failure: { retry: retryable(cause) } })); },
     );
     return () => controller.abort();
-  }, [id, epoch, attempt]);
-  useCommentAdded(id, snapshot, () => setAttempt(value => value + 1));
+  }, [id, attempt]);
+  useEffect(() => followFactoryEvents({
+    kinds: COMMENT_ADDED,
+    read: () => setAttempt(value => value + 1),
+    onFrame: frame => { if (frame.workItemId === id) setAttempt(value => value + 1); },
+  }), [id]);
 
   async function add() {
     const body = wellFormed(text.trim());
@@ -342,10 +304,12 @@ function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | nu
     try {
       const comment = await addWorkItemComment(id, body);
       setText('');
-      /* A list that never loaded reads again rather than show one comment as all of them. */
-      if (read.comments === null) setAttempt(value => value + 1);
       setRead(previous => previous.comments === null || previous.comments.some(row => row.id === comment.id) ? previous
         : { ...previous, comments: [...previous.comments, comment] });
+      /* The list reads again: a list that never loaded shows every comment
+         rather than this one alone, and a read sent before the add, which
+         would leave it out, gives way to this one. */
+      setAttempt(value => value + 1);
     } catch {
       setAddFailed(true);
     } finally {
@@ -355,8 +319,9 @@ function TodoComments({ id, snapshot }: { id: string; snapshot: StoreCursor | nu
   }
 
   const { comments, failure } = read;
-  return <section role="group" className="factory-todo-comments-section" aria-labelledby={headingId}>
-    <h2 className="factory-todo__heading"><span id={headingId}>{t('todoPage.comments')}</span>{comments && ' ' + comments.length}</h2>
+  return <section role="group" className="factory-todo-comments-section" aria-label={t('todoPage.comments')}>
+    <h2 className="factory-todo__heading">
+      {comments ? t('todoPage.commentsCount', { count: comments.length }) : t('todoPage.comments')}</h2>
     {failure && comments === null && <p role="alert" className="factory-wi-empty factory-wi-failed">
       {t('todoPage.commentsFailed')}
       {failure.retry && <Button size="sm" variant="subtle" onClick={() => setAttempt(value => value + 1)}>{t('load.retry')}</Button>}

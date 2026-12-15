@@ -5,11 +5,25 @@
  *
  * The box keeps what the user typed, and the picks they made, in the session's
  * storage as they go. A plain C opens on that kept draft; an opening that
- * brings a quote or a note starts fresh from it.
+ * brings a quote or a note starts fresh from it, and replaces the kept draft
+ * only once the user edits it.
  */
 import { useSyncExternalStore } from 'react';
 import type { WorkItemOrigin } from '../../../../shared/factory-contract';
+import { codePointsAfter } from '../library/anchorResolver';
 import type { WorkItem } from '../workItems';
+
+/** `text` cut to at most `max` code points, as the sidecar counts them, so
+    the cut never splits an emoji's surrogate pair. */
+export function capText(text: string, max: number): string {
+  return text.slice(0, codePointsAfter(text, 0, max));
+}
+
+/** The origin when it names a source, else null: the sidecar takes exactly
+    one of a page, a session and a URL, and no origin at all for none. */
+export function originWithSource(origin: WorkItemOrigin | null | undefined): WorkItemOrigin | null {
+  return origin && (origin.page_id || origin.session_id || origin.url) ? origin : null;
+}
 
 /** What an opening brings to the box. */
 export interface CaptureSeed {
@@ -41,6 +55,10 @@ export interface CaptureDraft {
   /** The opening the draft was typed in. */
   opening: string;
   title: string;
+  /** The title the opening's quote or note filled in, which the box sends
+      as it is. Only a title the user changed is read for "tomorrow",
+      "#<project>" and ticket numbers. Null for a box that opened empty. */
+  seedTitle: string | null;
   quote: string | null;
   note: string | null;
   origin: WorkItemOrigin | null;
@@ -92,7 +110,7 @@ function checkedOrigin(value: unknown): WorkItemOrigin | null {
   const { page_id, session_id, url, line } = value as Record<string, unknown>;
   if (!nullableString(page_id) || !nullableString(session_id) || !nullableString(url)) return null;
   if (line !== null && !(Number.isSafeInteger(line) && (line as number) >= 1)) return null;
-  return { page_id, session_id, url, line: line as number | null };
+  return originWithSource({ page_id, session_id, url, line: line as number | null });
 }
 
 function checkedPicks(value: unknown): CapturePicks {
@@ -114,8 +132,9 @@ export function readCaptureDraft(storeKey: string): CaptureDraft | null {
     if (typeof draft.opening !== 'string' || typeof draft.title !== 'string' || !nullableString(draft.quote)
       || !nullableString(draft.note) || !nullableString(draft.sourceLabel)) return null;
     return {
-      opening: draft.opening, title: draft.title, quote: draft.quote, note: draft.note,
-      origin: checkedOrigin(draft.origin), sourceLabel: draft.sourceLabel, picks: checkedPicks(draft.picks),
+      opening: draft.opening, title: draft.title, seedTitle: typeof draft.seedTitle === 'string' ? draft.seedTitle : null,
+      quote: draft.quote, note: draft.note, origin: checkedOrigin(draft.origin), sourceLabel: draft.sourceLabel,
+      picks: checkedPicks(draft.picks),
     };
   } catch {
     // Storage is optional in a restricted renderer, and it can hold any JSON.

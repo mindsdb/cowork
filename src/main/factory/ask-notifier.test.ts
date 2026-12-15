@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FactoryNotificationEvent, FactoryNotificationSnapshot, NotificationAsk } from '../../shared/factory-notifications';
+import type {
+  FactoryNotificationEvent, FactoryNotificationSnapshot, NotificationAsk, NotificationWorkItem,
+} from '../../shared/factory-notifications';
 import { FactoryAskNotifier, type FactoryBanner, type FactoryBannerCallbacks } from './ask-notifier';
 import { notificationLanguage } from './notification-language';
 
@@ -22,7 +24,7 @@ function opened(row: NotificationAsk, extra: Record<string, unknown> = {}) {
   return event(row.opened_seq!, 'ask.opened', { ...row, grant: { command: 'make deploy' }, ...extra });
 }
 
-function desktop() {
+function desktop(locale = 'en') {
   let now = 10_000;
   let focused = false;
   let asksEnabled = true;
@@ -40,7 +42,7 @@ function desktop() {
       banners.push(native);
       return native;
     },
-    translate: notificationLanguage('en'),
+    translate: notificationLanguage(locale),
     projectName: id => id === 'general' ? 'Team Docs' : undefined,
   });
   return { notifier, banners, onFailed, onAvailable, setBadge, open,
@@ -79,6 +81,24 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onEvent(opened(late));
     expect(d.banners.at(-1)?.title).toBe('Retry sync');
     expect(d.banners[1].close).not.toHaveBeenCalled();
+  });
+
+  it('opens lifecycle offers in Chat, groups projects in the Inbox and updates the writing badge', () => {
+    const d = desktop();
+    const first = ask(1, { kind: 'coordinator_replace', session_id: 'old', work_item_id: null });
+    const second = ask(2, { kind: 'coordinator_restart', session_id: 'other', project_id: 'other', work_item_id: null });
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onEvent(opened(first));
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'general', section: 'chat' }));
+    d.notifier.onSnapshot(state(2, [first, second]));
+    d.notifier.onEvent(opened(second));
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
+    d.notifier.onSnapshot(state(3, [{ ...first, coordinator_writing: true }]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.notifier.onSnapshot(state(4, [first]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
   });
 
   it('uses one notification and one badge unit for a coordinator proposal, including after adding another row', () => {
@@ -201,6 +221,128 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0].body).toBe('Build needs you');
   });
 
+  it("names a draft PR ask's asker by its kind, its branch and repository, and falls back to its summary without them", () => {
+    const d = desktop();
+    /* The session's own name, which the Activity line never shows. */
+    const named = (seq: number, asks: NotificationAsk[]) => ({ ...state(seq, asks),
+      sessions: [{ session_id: 's', name: 'build-3f9a1c2e', work_item_id: 'w1', flow_agent: 'build' }] });
+    const draft = ask(1, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const draftPr = { repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
+      body: 'Waits for the cookie.', merge_after: [], agent: 'build' };
+    d.notifier.onSnapshot(named(1, [draft]));
+    d.notifier.onEvent(opened(draft, { grant: null, draft_pr: draftPr }));
+    expect(d.banners[0].body).toBe('Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    const review = ask(2, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    d.advance(15_000);
+    d.notifier.onSnapshot(named(2, [review]));
+    /* The tool's own ask carries its grant, and the Depends-On lines after the body. */
+    d.notifier.onEvent(opened(review, { grant: { type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [] },
+      draft_pr: { ...draftPr, agent: 'review', published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12' } }));
+    expect(d.banners.at(-1)?.body).toBe('Review asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
+    /* A draft PR the window's card would refuse, such as one whose head isn't
+       text or whose agent never calls the tool, reads as the summary. */
+    for (const [seq, refused] of [[3, { ...draftPr, head: 7 }], [4, { ...draftPr, agent: 'answer' }]] as const) {
+      const people = ask(seq, { kind: 'reaches_people', summary: 'Post to the team channel?' });
+      d.advance(15_000);
+      d.notifier.onSnapshot(named(seq, [people]));
+      d.notifier.onEvent(opened(people, { grant: null, draft_pr: refused }));
+      expect(d.banners.at(-1)?.body).toBe('build-3f9a1c2e: Post to the team channel?');
+    }
+    expect(d.banners).toHaveLength(4);
+  });
+
+  /* The sidecar gives a Codex tab's Plan mode question the tool's name as its
+     summary, and the question itself shows in Codex's Terminal. */
+  it.each([
+    ['en', 'Build: Codex asks a question in its Terminal'],
+    ['de', 'Build: Codex stellt in seinem Terminal eine Frage'],
+  ])("heads a Codex tab's Plan mode question as its card does in %s, not by its tool's name", (locale, body) => {
+    const d = desktop(locale);
+    const question = ask(1, { kind: 'question', source: 'hook', harness: 'codex_tab', summary: 'request_user_input' });
+    d.notifier.onSnapshot(state(1, [question]));
+    d.notifier.onEvent(opened(question));
+    expect(d.banners[0].body).toBe(body);
+  });
+
+  /* A Claude Code agent's own plan and question name their tool in the
+     summary, so the banner reads them as their card's heading does. */
+  describe('a Claude Code agent’s own plan and question', () => {
+    const hook = { source: 'hook', harness: 'claude_code', agent_name: 'build-12' } as const;
+    const parser = { text: 'Which parser?', options: [{ label: 'streaming' }, { label: 'batch' }], multi_select: false, is_other: true };
+    const parts = { text: 'Which parts?', options: [{ label: 'parser' }, { label: 'fixture' }], multi_select: true, is_other: true };
+
+    function banner(row: NotificationAsk, data: Record<string, unknown>, flowAgent?: string, item: Partial<NotificationWorkItem> = {}) {
+      const d = desktop();
+      const sessions = flowAgent ? [{ session_id: 's', name: 'build-12', work_item_id: 'w1', flow_agent: flowAgent }] : [];
+      const snapshot = state(row.opened_seq!, [row]);
+      d.notifier.onSnapshot({ ...snapshot, sessions, work_items: [{ ...snapshot.work_items[0], ...item }, ...snapshot.work_items.slice(1)] });
+      d.notifier.onEvent(opened(row, data));
+      expect(d.banners).toHaveLength(1);
+      return d.banners[0].body;
+    }
+
+    it.each<[string, string | undefined, Partial<NotificationWorkItem>, string]>([
+      ['Build’s plan', 'build', {}, 'Build’s plan is ready'],
+      ['Review’s plan at its Fix plan step', 'review', { flow_step: 'review', agent_step: 'fix_plan' }, 'Review’s fix plan is ready'],
+      ['Review’s plan at its part’s Fix plan step', 'review',
+        { flow_step: 'build', agent_step: 'implement', parts: [{ label: 'parser', state: 'running', session_id: 's', agent_step: 'fix_plan' }] },
+        'Review’s fix plan is ready'],
+      ['Review’s plan at another step', 'review', { flow_step: 'review', agent_step: 'verify' }, 'Review’s plan is ready'],
+      ['Review’s plan while the work item is at another agent', 'review', { flow_step: 'build', agent_step: 'fix_plan' },
+        'Review’s plan is ready'],
+      ['Review’s plan with no step known', 'review', {}, 'Review’s plan is ready'],
+      ['the coordinator’s plan', 'coordinator', {}, 'Coordinator’s plan is ready'],
+      ['the plan of an agent the snapshot doesn’t list', undefined, {}, 'A plan is ready'],
+    ])('reads %s by its ready line, never ExitPlanMode', (_, flowAgent, item, body) => {
+      const plan = ask(1, { kind: 'plan_review', summary: 'ExitPlanMode', ...hook });
+      expect(banner(plan, { plan: '# Plan\n\n1. Split the parser.' }, flowAgent, item)).toBe(body);
+    });
+
+    it.each([
+      ['the newest Review on the work item', 'review-new', 'Review’s fix plan is ready'],
+      ['an older Review on the same work item', 'review-old', 'Review’s plan is ready'],
+    ])('gives the work item’s Fix plan step to %s alone', (_, sessionId, body) => {
+      const d = desktop();
+      const plan = ask(1, { kind: 'plan_review', summary: 'ExitPlanMode', ...hook, session_id: sessionId });
+      const snapshot = state(1, [plan]);
+      /* The work item lists the older Review. The newer one names the work
+         item but isn't listed yet, so it comes last, though the snapshot's
+         sessions hold it first. */
+      d.notifier.onSnapshot({ ...snapshot,
+        sessions: [{ session_id: 'review-new', name: 'review-2', work_item_id: 'w1', flow_agent: 'review' },
+          { session_id: 'review-old', name: 'review-1', work_item_id: 'w1', flow_agent: 'review' }],
+        work_items: [{ ...snapshot.work_items[0], session_ids: ['review-old'], flow_step: 'review', agent_step: 'fix_plan' }] });
+      d.notifier.onEvent(opened(plan, { plan: '# Plan' }));
+      expect(d.banners.map(row => row.body)).toEqual([body]);
+    });
+
+    it('keeps the summary of Cowork’s own plan, which carries a hand-off', () => {
+      const plan = ask(1, { kind: 'plan_review', summary: 'Build’s plan', ...hook, source: 'window' });
+      expect(banner(plan, { handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }, 'build'))
+        .toBe('build-12: Build’s plan');
+    });
+
+    it.each([
+      ['its one question’s text', [parser], 'build-12: Which parser?'],
+      ['a count of several questions', [parser, parts], 'build-12: 2 questions'],
+    ])('reads %s, never AskUserQuestion', (_, questions, body) => {
+      const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(question, { questions }, 'build')).toBe(body);
+    });
+
+    it('keeps the summary of a form an MCP server asks for, which names the server', () => {
+      const form = ask(1, { kind: 'question', summary: 'github asks for a reviewer', ...hook });
+      expect(banner(form, { questions: [] }, 'build')).toBe('build-12: github asks for a reviewer');
+    });
+
+    it.each([
+      ['plan', { kind: 'plan_review', summary: 'ExitPlanMode' }, { plan: '# Plan' }],
+      ['question', { kind: 'question', summary: 'AskUserQuestion' }, { questions: [parser] }],
+    ] as const)('shows only who needs the user on a secret %s', (_, fields, data) => {
+      expect(banner(ask(1, { ...fields, ...hook, secret: true }), data, 'build')).toBe('build-12 needs you');
+    });
+  });
+
   it('posts a Next agent ask only once and takes Next agent and findings questions to their work item', () => {
     const d = desktop();
     const next = ask(1, { kind: 'next_agent' });
@@ -300,6 +442,38 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(102, []));
     last.click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
+  });
+
+  it('leaves the asks of a work item reminded later out of the Dock count until its reminder clears', () => {
+    const d = desktop();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: '2026-12-15T09:00:00Z', new: null } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(7, 'work_item.changed', { snoozed_until: { old: null, new: '2026-12-16T09:00:00Z' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { title: { old: 'Repair login', new: 'Repair the login' } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+  });
+
+  /* The sidecar releases a reminder that came due a few seconds after its
+     time, and the Dock counts its asks from the due time, as the window does. */
+  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+    const d = desktop();
+    const due = new Date(15_000).toISOString();
+    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: new Date(9_000).toISOString() }, { id: 'w2', title: 'Repair login' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: null, new: due } }), work_item_id: 'w2' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.advance(5_000);
+    d.notifier.onSnapshot({ ...state(7, [ask(4), ask(5, { work_item_id: 'w2' })]),
+      work_items: [{ id: 'w1', title: 'Retry sync' }, { id: 'w2', title: 'Repair login', snoozed_until: due }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    /* An event that arrives after its reminder came due, as on a stream that caught up late, takes nothing away. */
+    d.notifier.onEvent({ ...event(8, 'work_item.changed', { snoozed_until: { old: null, new: new Date(12_000).toISOString() } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
   });
 
   it('shows the failure notice once and keeps the Dock clear through later changes', () => {

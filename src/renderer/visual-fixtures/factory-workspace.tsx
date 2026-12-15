@@ -32,11 +32,12 @@ import { defaultPreferences } from '../cowork/factory/library/pages';
 import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems';
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
-import { useTranslation } from '../lib/i18n';
+import { changeLocale, useTranslation, type AppLocale } from '../lib/i18n';
 import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, deployKeyTodo, detailsSample, LINEAR_BOARDS,
-  linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS,
-  todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
+import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, CODEX_ASK_CASES, codexAsk, codexSample,
+  type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions,
+  navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
+import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
@@ -75,7 +76,12 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    Capture on the finding's passage with the title typed over it,
    ?board=R8-Reader the passage selected under the selection toolbar, and
    ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
-   the "To-do added" toast. */
+   the "To-do added" toast.
+   ?codex=held opens the sync job's page in the Normal style, filling the
+   window, with its Codex tab's shell permission held for the Inbox;
+   ?codex=tab the same ask left to the Terminal, and ?codex=plan a Plan mode
+   question. Add &layout=card for the ask's card alone, 358 px wide as
+   R7-Asks-v4 draws it, and ?lng=de for another language. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -126,9 +132,15 @@ const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-// The Linear and to-do boards draw in the Normal style.
-if (linear || todoBoard) document.body.dataset.skin = 'normal';
-const plain = agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
+const codexParam = params.get('codex');
+const codexCase = CODEX_ASK_CASES.find(name => name === codexParam) ?? null;
+const codexCard = params.get('layout') === 'card' ? codexCase : null;
+/* The Codex ask opened a moment before the page loaded, so a held one shows
+   most of its 30 seconds. */
+const codexOpenedAt = Date.now() - 2_000;
+// The Linear boards, the to-do boards and the Codex asks draw in the Normal style.
+if (linear || todoBoard || codexCase) document.body.dataset.skin = 'normal';
+const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
   : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
@@ -324,7 +336,7 @@ if (board === 'R8-Reader') {
    Add shows. ST-Pages-Todo's load error opens the to-do once the read fails. */
 function OpenTodoBoard({ inbox }: { inbox: ReturnType<typeof useFactoryInbox> }) {
   const shown = useRef(false);
-  const showAdded = useTodoAddedToast(id => inbox.showItem(id, 'todo'));
+  const showAdded = useTodoAddedToast('fixture', id => inbox.showItem(id, 'todo'));
   const ready = Boolean(inbox.load.snapshot) || inbox.load.failed;
   useEffect(() => {
     if (!ready || shown.current) return;
@@ -363,6 +375,8 @@ function Fixture() {
     layout: panes.layout, replaceLayout });
   useEffect(() => {
     if (board && board !== 'R14-Relaunch') replaceLayout(boardLayout(board));
+    // The Codex asks show on the sync job's page alone, as C-Details opens it.
+    else if (codexCase) replaceLayout(boardLayout('C-Details'));
     else if (startView !== 'welcome') open({ kind: startView });
   }, [open, replaceLayout]);
   const route = panes.route;
@@ -396,9 +410,10 @@ function Fixture() {
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
   return (
-    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear
-      /* The Linear boards fill the viewport as the app fills its window,
-         so a 1440 by 900 shot holds the main column a 1440 px window does. */
+    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear || codexCase
+      /* The Linear boards and the Codex asks fill the viewport as the app
+         fills its window, so a 1440 by 900 shot holds the main column a
+         1440 px window does. */
       ? { width: '100vw', height: '100vh' }
       : { width: 'calc(100vw - 32px)', height: 'calc(100vh - 32px)', margin: 16 }) }} data-shot="window">
       <Sidebar
@@ -422,7 +437,7 @@ function Fixture() {
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
-              onOpenMemories={() => {}} onOutcome={items.report} />}
+              onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
@@ -439,10 +454,20 @@ function Fixture() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
+/* The Codex ask's card alone, at the width of R7-Asks-v4's card, naming its
+   agent and work item as an Inbox card does. */
+function CodexCard({ shown }: { shown: CodexAskCase }) {
+  return <main style={{ width: 358, padding: 24, boxSizing: 'content-box' }} data-shot="codex-card">
+    <FactoryAskCards asks={[codexAsk(shown, codexOpenedAt)]} onAnswer={async () => {}} onOpenTerminal={() => {}}
+      workItemTitle={() => state.work_items[0]?.title} />
+  </main>;
+}
+
+const locale = params.get('lng');
+void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      {folderNotice ? (
+      {codexCard ? <CodexCard shown={codexCard} /> : folderNotice ? (
         <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
           skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
           <Fixture />
@@ -450,4 +475,4 @@ createRoot(document.getElementById('root')!).render(
       ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>
   </StrictMode>,
-);
+));

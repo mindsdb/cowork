@@ -268,7 +268,8 @@
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
       "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。",
-      "notADraftTodo": "このToDoはすでに開始されたか閉じられているため、開始するとToDoなしで新しい作業項目が作成されます。もう一度開始してください。"
+      "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
+      "todoGone": "このToDoはもうありません。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -277,6 +278,26 @@
       "pr_not_open": "このPRはクローズされています。「自分のPRを修正」はオープンなPRで動作します。",
       "pr_head_in_fork": "このPRのブランチはフォークにあります。「自分のPRを修正」は {project} のリポジトリ内のブランチにのみプッシュします。",
       "pr_not_yours": "このPRは他の人のものです。PRレビューを使ってください。"
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "このToDoのメモを保存できません（ページのファイルがシンボリックリンクです）。",
+      "page_file_unreadable": "このToDoのメモを保存できません（Coworkがページのファイルを読み込めません）。",
+      "page_file_not_text": "このToDoのメモを保存できません（ページのファイルが有効なUTF-8テキストではありません）。",
+      "page_file_too_large": "このToDoのメモを保存できません（ページのファイルが大きすぎます）。",
+      "invalid_argument": "このToDoのメモを保存できません（ライブラリがテキストを受け付けませんでした）。"
+    },
+    "todo": {
+      "starts": "ToDoを開始: {title}",
+      "drop": "このToDoなしで開始",
+      "open": "開く",
+      "noteUnreadable": "このToDoのメモを読み込めませんでした。もう一度お試しください。"
+    },
+    "coordinator": {
+      "starts": "「開始」は {project} のコーディネーターも起動します。",
+      "resumes": "「開始」は {project} のコーディネーターも再開します。",
+      "missed": "{project} のコーディネーターは起動しませんでした。",
+      "openPage": "ページを開いて起動してください。",
+      "changed": "{project} のコーディネーターの状態が変わりました。「開始」の下の行を確認し、もう一度「開始」をクリックしてください。"
     }
   },
   "trySample": {
@@ -350,7 +371,8 @@
       "details": "詳細",
       "startOff": "開始できません",
       "error": "エラー",
-      "retry": "再試行"
+      "retry": "再試行",
+      "answer": "回答"
     },
     "details": {
       "handoff": "引き継ぎ",
@@ -392,6 +414,11 @@
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了"
     },
+    "draftPr": {
+      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "mergesAfter": "{prs} の後にマージされます",
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
@@ -404,6 +431,7 @@
       "restarted": "Coworkが再起動しました",
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
+      "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
       "remembered": "あなたがルールを承認しました",
       "timeUp": "時間切れ",
@@ -418,6 +446,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
       "notStarted": "未開始",
@@ -436,6 +465,10 @@
       "toolOn": "{values} に {tool} を使用しますか？"
     },
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
+    "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
+    "codexTabQuestion": "Codex が自身のターミナルで質問しています",
+    "earlierAskFirst": "先に{agent}の以前のリクエストに回答してください。",
+    "earlierAskFirstUnknown": "先にエージェントの以前のリクエストに回答してください。",
     "reconnecting": "Coworkに再接続しています…",
     "expiry": {
       "model_told": "時間切れになると、回答がなかったことがエージェントに通知されます。",
@@ -476,6 +509,51 @@
       "moreTimeFailed": "Coworkは時間を延長できませんでした。",
       "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
       "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
+    },
+    "questionCount": "{count, plural, other {# 件の質問}}",
+    "plan": {
+      "keepPlanning": "計画を続ける",
+      "approveFix": "修正プランを承認",
+      "fixQuestion": "{agent}の修正プランを承認しますか？",
+      "questionNoAgent": "プランを承認しますか？",
+      "ready": "{agent}のプランができました",
+      "fixReady": "{agent}の修正プランができました",
+      "readyNoAgent": "プランができました",
+      "effort": "ビルドの推論の強度: {effort}",
+      "input": "補足を入力（任意）",
+      "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
+      "openPlan": "プランを開く",
+      "waiting": "{time} 待機中",
+      "noteNotTyped": "{agent}はプランの承認を受け取りましたが、Cowork は補足をターミナルに入力しませんでした。",
+      "yourInput": "あなたの補足",
+      "withInput": "補足あり",
+      "untyped": {
+        "refused": {
+          "command": "Cowork は / や ! で始まる行を入力しません。補足は {agent} のターミナルにご自身で入力してください。",
+          "empty": "Cowork が入力する文字が見つかりませんでした。補足を加えるには {agent} のターミナルに入力してください。",
+          "too_long": "補足が長すぎて Cowork は入力できません。{agent} のターミナルにご自身で入力してください。",
+          "no_agent": "{agent} は Cowork のタブで実行されていません。再び実行されたら、そのターミナルに補足を入力してください。",
+          "dialog_open": "{agent} のターミナルでダイアログが開いていました。そこで回答してから、補足をご自身で入力してください。",
+          "not_queued": "Cowork が入力する前に、補足が {agent} のキューから外れました。そのターミナルにご自身で入力してください。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork は自分のウィンドウからのみ入力します。補足は {agent} のターミナルにご自身で入力してください。",
+          "unavailable": "Cowork は {agent} のターミナルに接続できませんでした。補足はそこにご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "returned": {
+          "removed_by_user": "補足を {agent} のキューから削除しました。送るには、そのターミナルにご自身で入力してください。",
+          "restarted": "Cowork が補足を入力する前に再起動しました。{agent} のターミナルにご自身で入力してください。",
+          "switched_accounts": "Cowork が補足を入力する前にアカウントを切り替えました。{agent} のターミナルにご自身で入力してください。",
+          "agent_ended": "Cowork が補足を入力する前に {agent} が終了しました。再開したら、そのターミナルに補足をご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} のプランは先にそのターミナルで回答されたため、Cowork は補足を入力しませんでした。そこでご自身で入力してください。",
+          "hold_lost": "{agent} のプランは現在そのターミナルで待機しているため、Cowork は補足を入力しませんでした。そこでプランに回答してから、補足をご自身で入力してください。"
+        },
+        "answerFailed": "{agent} がプランの承認を受け取ったことを Cowork が確認できなかったため、補足は入力されていません。{agent} が承認を受け取ったら、そのターミナルに補足をご自身で入力してください。"
+      }
     }
   },
   "reader": {
@@ -725,7 +803,61 @@
     "resumeSkillUnavailableYours": "再開できませんでした: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再開してください。",
     "resumeSkillUnavailableTeam": "再開できませんでした: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再開してください。",
     "resumeSkillUnavailableManaged": "再開できませんでした: 所属組織の管理スキル「{skill}」が8 MBを超えているか読み取れない、または管理スキルのフォルダーを読み取れません。管理者に修正を依頼するか、スキルライブラリでそのスキルを自分だけオフにしてから、再開してください。",
-    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。"
+    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。",
+    "chatView": {
+      "loading": "このエージェントのチャットを読み込み中…",
+      "loadFailed": "このエージェントのチャットを読み込めませんでした。",
+      "empty": "まだプロンプトはありません。ターミナルに入力した内容がここに表示されます。",
+      "trustQuestion": "Claude Codeがこのフォルダーを信頼するかどうかを尋ねる場合、その質問はターミナルに表示されます。",
+      "reconnecting": "再接続中… {time}時点のチャット",
+      "degraded": {
+        "agentView": "チャットビューは利用不可: Claude Codeのエージェントビューから監視しています",
+        "telemetry": "チャットビューは利用不可: テレメトリから監視しています"
+      },
+      "lines": {
+        "wrapUp": "停止により{agent}にメモの作成を依頼しました",
+        "unseenPrompt": "Coworkがプロンプトなしで検知したターン",
+        "mail": "メールがこのターンを開始しました",
+        "peerMessage": "別のエージェントのメッセージがこのターンを開始しました",
+        "taskNotification": "タスク通知がこのターンを開始しました",
+        "resume": "セッションの再開がこのターンを開始しました"
+      },
+      "tray": "ライブラリのトレイから",
+      "subagent": "サブエージェント",
+      "searchIn": "{path} 内の {pattern}",
+      "terminalReply": "返答はターミナルに表示されます",
+      "compacted": "コンテキストを圧縮しました",
+      "newConversation": "新しい会話",
+      "outline": {
+        "title": "プロンプト"
+      },
+      "reply": "{agent}の返答",
+      "notes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "answerLength": "Coworkは回答の長さだけを保存しています。回答はターミナルにあります。",
+        "commandNotStored": "Coworkはこのコマンドとその出力を保存していません。どちらもターミナルにあります。"
+      },
+      "codexNotes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。"
+      },
+      "composer": {
+        "placeholder": "{agent}にメッセージ",
+        "nextResume": "{agent}は次回の再開時にこれを適用します。",
+        "picksFailed": "{agent}の選択を保存できませんでした。もう一度お試しください。",
+        "picksLocked": "Coworkは{agent}のモデルと推論の強度を変更できません。",
+        "picksHeld": "{agent}の実行中は、モデルと推論の強度は変わりません。",
+        "picksEffortRequired": "Ultracodeを使うには推論の強度を選んでください。",
+        "picksNotFound": "{agent}の選択を保存できませんでした。Coworkはこのアカウントでこのエージェントを見つけられません。",
+        "picksRefused": "{agent}の選択を保存できませんでした。Claude Codeはこのモデルまたは推論の強度に対応していません。",
+        "draftUnread": "{agent}への未送信のテキストを読み込めませんでした。ここに入力した内容は、再起動後には保持されません。"
+      }
+    }
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -1130,6 +1262,17 @@
     "itemNotes": "{count, plural, other {メモ # 件}}"
   },
   "coordinator": {
+    "afterStopped": "停止した後",
+    "contextFull": "応答できないか、コンテキストがいっぱいのとき",
+    "waitsOnYou": "コーディネーターが応答を待っています",
+    "restartTitle": "メモからコーディネーターを再開しますか？",
+    "restartBody": "{time} に停止し、進捗をメモに残しました。再開するとそのメモから作業を続けます。",
+    "replaceTitle": "コーディネーターを交代しますか？",
+    "replaceBody": "新しいコーディネーターが前任のメモから作業を開始し、前任は終了します。作業項目は変わりません。",
+    "replace": "交代",
+    "openNote": "メモを開く",
+    "writing": "コーディネーターがメモを書いて停止するのを待っています。",
+    "actionFailed": "操作を完了できませんでした。最新のカードを確認して、もう一度お試しください。",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1409,7 +1552,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
-    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "costPending": "前回の試行では、Cowork はリクエストごとのモデルと費用を記録できませんでした。再試行には選択した請求先が使われます。",
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"
@@ -1440,6 +1583,7 @@
       "not_now": "後で",
       "sign_off": "承認済み",
       "send_back": "差し戻し",
+      "plan_accepted": "プランを承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",
@@ -1456,7 +1600,7 @@
     "titleField": "ToDoのタイトル",
     "placeholder": "何をする必要がありますか？",
     "escHint": "Escを押すと、入力した内容が次回のために残ります",
-    "startWork": "作業を開始",
+    "startWork": "作業開始",
     "add": "追加",
     "priority": "優先度",
     "due": "期限",
@@ -1479,13 +1623,26 @@
     "errors": {
       "failed": "ToDoを追加できませんでした。入力したテキストは残っているので、もう一度追加をお試しください。",
       "originPageUnknown": "このテキストの元のページはもう存在しないため、ToDoにはリンクなしでテキストが保存されます。もう一度追加して保存してください。",
-      "signIn": "Coworkにサインインしてから、もう一度ToDoを追加してください。"
+      "signIn": "Coworkにサインインしてから、もう一度ToDoを追加してください。",
+      "reopen": "CoworkのウィンドウでToDoの記録を開き直して、もう一度お試しください。",
+      "invalid": "このままではToDoを追加できません。内容を確認してから、もう一度追加してください。",
+      "invalidField": "このままではToDoを追加できません。{field}を確認してから、もう一度追加してください。"
+    },
+    "fields": {
+      "title": "タイトル",
+      "project_id": "プロジェクト",
+      "note": "メモ",
+      "quote": "引用したテキスト",
+      "origin": "出典",
+      "priority": "優先度",
+      "due": "期限",
+      "ticket_refs": "チケット"
     },
     "toast": {
       "added": "ToDoを追加しました: {title}",
       "open": "開く",
       "undo": "元に戻す",
-      "undoRefused": "このToDoにはすでにエージェント、コメント、または編集されたメモがあるため、そのまま残ります。",
+      "undoRefused": "このToDoは追加後に変更されたため、そのまま残ります。",
       "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     }
   },

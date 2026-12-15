@@ -226,11 +226,14 @@ function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
       {note.note && <p className="m-0 whitespace-pre-wrap break-words font-body text-[12.5px] text-warning-text">{note.note}</p>}
       {held && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.held.' + held)}</p>}
       {/* Make a to-do opens Capture on the row's passage and note, and the
-          note stays in the tray. A note a send carries can't leave the tray
-          while that send goes out. */}
+          note stays in the tray. It quotes the whole passage where the reader
+          finds it, and marks the cut between a held long passage's two ends.
+          A note a send carries can't leave the tray while that send goes out. */}
       <div className="library-tray-actions">
         <button type="button" aria-label={t('tray.makeTodoLabel', { number })} onClick={() => openCapture({
-          quote, note: note.note, origin: { page_id: note.anchor.page_id, session_id: null, url: null, line: line >= 1 ? line : null },
+          quote: placed && (placed.outcome === 'found' || placed.outcome === 'moved') ? placed.passage
+            : note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote} […] ${note.anchor.end_quote}`,
+          note: note.note, origin: { page_id: note.anchor.page_id, session_id: null, url: null, line: line >= 1 ? line : null },
         })}>{t('tray.makeTodo')}</button>
         <button type="button" data-remove=""
           disabled={!tray.connected || tray.busy.has(note.note_id) || tray.sendingNotes.has(note.note_id)}
