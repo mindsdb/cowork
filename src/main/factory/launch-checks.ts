@@ -71,6 +71,7 @@ export interface LaunchPreflightDeps {
   readonly reinstallHookShim?: (coworkHome: string) => void;
   /* The sidecar's answer on the sideload lock and the project's folder, or
      null when it gave none (launch-client.ts). */
+  readonly pluginDisabled?: (context: LaunchCheckContext) => Promise<boolean>;
   readonly sideload?: (projectId: string) => Promise<SideloadAnswer | null>;
 }
 
@@ -164,14 +165,27 @@ async function missingHelpers(deps: LaunchPreflightDeps, codex: boolean): Promis
    refuses it a Project with no repository. A sidecar that doesn't answer adds no check:
    the go's own answer carries the lock, and the launch refuses an agent that
    would go without the tools unseen. */
-export async function projectLaunchChecks(deps: Pick<LaunchPreflightDeps, 'sideload'>, context: LaunchCheckContext): Promise<LaunchCheck[]> {
-  if (!deps.sideload || writesCode(context.flowAgent)) return [];
-  try {
-    const answer = await deps.sideload(context.projectId);
-    return answer?.sideload_locked && answer.project_folder ? [{ code: 'sideload_no_worktree', level: 'warning' }] : [];
-  } catch {
+export async function projectLaunchChecks(deps: Pick<LaunchPreflightDeps, 'sideload' | 'pluginDisabled'>, context: LaunchCheckContext): Promise<LaunchCheck[]> {
+  if (context.harness === 'codex_tab') {
+    const noRepository = context.hasSkillRepository === undefined ? context.checkouts?.length === 0 : !context.hasSkillRepository;
+    if (context.skillDependencies && noRepository) {
+      return [{ code: 'codex_skills_no_repository', level: writesCode(context.flowAgent) ? 'refusal' : 'warning' }];
+    }
     return [];
   }
+  const checks: LaunchCheck[] = [];
+  const writer = writesCode(context.flowAgent);
+  let answer: SideloadAnswer | null = null;
+  if (deps.sideload && (context.skillDependencies || !writer)) {
+    try { answer = await deps.sideload(context.projectId); } catch { /* The go rechecks the sidecar. */ }
+  }
+  if (context.skillDependencies) {
+    const enabled = answer?.factory_plugin_enabled;
+    const disabled = typeof enabled === 'boolean' ? !enabled : await deps.pluginDisabled?.(context);
+    if (disabled) checks.push({ code: 'factory_plugin_disabled', level: 'warning' });
+  }
+  if (!writer && answer?.sideload_locked && answer.project_folder) checks.push({ code: 'sideload_no_worktree', level: 'warning' });
+  return checks;
 }
 
 export async function runLaunchPreflight(
@@ -203,7 +217,7 @@ export async function runLaunchPreflight(
   if (helpers.length) checks.push({ code: 'shim_missing', level: 'warning', detail: { helpers } });
   /* The project checks are about disableSideloadFlags, which binds Claude
      Code alone. */
-  if (context && !codex) checks.push(...await projectLaunchChecks(deps, context));
+  if (context && (!codex || context.skillDependencies)) checks.push(...await projectLaunchChecks(deps, { ...context, harness }));
 
   return {
     checks,

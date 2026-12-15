@@ -11,7 +11,7 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { shortcut } from '../../lib/shortcutLabel';
-import { dayLabel, duration } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel, duration } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
@@ -619,7 +619,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onTransfer, onQue
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
-      <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
+      <time dateTime={send.created_at} title={dateTitle(send.created_at, currentLocale())} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
@@ -716,7 +716,7 @@ function ReturnedRow({ returned, words, writer }: { returned: TrayReturned; word
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: returned.note_count })}</span>
-      <time dateTime={returned.returned_at} className="ml-auto shrink-0">{sentAge(t, returned.returned_at, now)}</time>
+      <time dateTime={returned.returned_at} title={dateTitle(returned.returned_at, currentLocale())} className="ml-auto shrink-0">{sentAge(t, returned.returned_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} text-warning-text`}>{t(words, { agent })}</p>
   </li>;

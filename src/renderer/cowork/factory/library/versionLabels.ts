@@ -24,8 +24,9 @@ export interface VersionLabels {
   side: (version: PageVersion) => string;
   /* When the version was saved, as `at` names its time. */
   when: (version: PageVersion, now: number) => string;
-  /* An ISO time: "1 min ago" within the hour, "today, 9:02 PM" later the
-     same day, then the weekday within the past week, then the date. */
+  /* An ISO time: "1 min ago" within the hour, else as dayLabel writes it:
+     "today, 9:02 PM" later the same day, "Sat, Dec 12" one to six calendar
+     days back, then "Dec 5". */
   at: (time: string, now: number) => string;
 }
 
@@ -73,8 +74,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
   function at(time: string, now: number): string {
     const elapsed = now - Date.parse(time);
     if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
-    const day = dayLabel(time, now, currentLocale());
-    return new Date(time).toDateString() === new Date(now).toDateString() ? t('history.today', { time: day }) : day;
+    return dayLabel(time, now, currentLocale());
   }
   return {
     who,

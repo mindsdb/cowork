@@ -451,12 +451,27 @@ body[data-theme="dark"] .factory-row + .factory-row {
   color: var(--ink-2);
   font-size: 12.5px;
 }
-/* The row's time column: 86px, the time against its right end. */
+/* The row's time column: 112px, the time against its right end on one
+   line, which holds "today, 12:59 PM" and its icon in every locale. A
+   longer time, such as a to-do's "added today, 9:02 PM" in French, ends in
+   an ellipsis, and its hover holds the full date. */
 .factory-row__time {
   display: flex;
   flex: none;
   justify-content: flex-end;
-  width: 86px;
+  width: 112px;
+  white-space: nowrap;
+}
+.factory-row__time > *,
+.factory-row__time .factory-time > span[aria-hidden="true"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A time in words alone, such as a to-do's "added Sat, Dec 12", as one
+   line of text, so the ellipsis can end it. */
+.factory-time--words {
+  display: block;
 }
 
 /* The filter button: the pills row's 28px funnel, filled while a filter is

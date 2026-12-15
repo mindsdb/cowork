@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { patchWorkItem } from '../workItems';
 import { InboxSidebarSection } from './InboxSidebarSection';
 import { WorkItemsList } from './WorkItemsList';
-import { dayLabel } from './inboxLabels';
-import { ask, fourGroups, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { ask, fourGroups, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 
@@ -553,15 +552,36 @@ describe('the work items list notice', () => {
   });
 });
 
-it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
-  const finished = '2026-11-22T12:00:00Z';
-  const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done', finished_at: finished })] }));
-  model.view = { kind: 'list', tab: 'done' };
-  const reopen = vi.fn();
-  render(list(model, { reopen }));
-  expect(screen.getByText(dayLabel(finished, Date.now(), 'en'))).toBeVisible();
-  screen.getByRole('button', { name: 'Reopen' }).focus();
-  await userEvent.keyboard('{Enter}');
-  expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
-  expect(model.showItem).not.toHaveBeenCalled();
+/* NOW is Friday 4 December 2026 at noon. */
+describe('the rows’ times', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
+    const finished = '2026-11-22T12:00:00Z';
+    const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done', finished_at: finished })] }));
+    model.view = { kind: 'list', tab: 'done' };
+    const reopen = vi.fn();
+    render(list(model, { reopen }));
+    expect(screen.getByText('Nov 22')).toBeVisible();
+    screen.getByRole('button', { name: 'Reopen' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    expect(model.showItem).not.toHaveBeenCalled();
+  });
+
+  it('gives each side bar row’s time, a to-do’s words too, the full date and time on hover', () => {
+    render(<InboxSidebarSection inbox={inbox()} active envLines={[]} />);
+    const time = (name: RegExp) => row(name).querySelector('.factory-time');
+    const value = (name: RegExp) => time(name)?.querySelector(':scope > span[aria-hidden="true"]');
+    expect(value(/A asks/)).toHaveTextContent(/^2 min$/);
+    expect(time(/A asks/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
+    expect(value(/C stopped/)).toHaveTextContent(/^today, 10:30\sAM$/);
+    expect(time(/C stopped/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 10:30\sAM$/);
+    expect(time(/D to-do/)).toHaveTextContent(/^added today, 2:00\sAM$/);
+    expect(time(/D to-do/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 2:00\sAM$/);
+  });
 });

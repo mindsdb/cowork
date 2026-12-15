@@ -21,7 +21,7 @@ import { agentTitle, harnessLabel } from '../agents/agentsLabels';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { ANTON_NAME, dayLabel, duration, fullDateTime, type Translate } from './inboxLabels';
+import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import type { AgentGroup, InboxAgent } from './inboxModel';
 import { otherPane, type AgentGroupView, type AgentRowState, type AgentRowView } from './workItemView';
 import { useNow } from './useNow';
@@ -135,8 +135,8 @@ function AgentRow({ row, models, onOpenAgent }: {
      translation cuts, or the sign-off's full date and time. */
   return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
-      title={row.state.kind === 'signed_off' ? fullDateTime(row.state.at, locale) : state || undefined}>{state}</span>}
-    time={<PartTime kind={row.time} value={time} />}
+      title={row.state.kind === 'signed_off' ? dateTitle(row.state.at, locale) : state || undefined}>{state}</span>}
+    time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
 

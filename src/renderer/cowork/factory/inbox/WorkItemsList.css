@@ -15,6 +15,17 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* A measured Done row gives its text and Reopen room to share the time column.
+   At narrow widths the measurement shortens and keeps the full text on hover. */
+.factory-work-row .factory-row__time:has(.factory-work-took) {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: 55%;
+}
+.factory-work-row-time:has(> .factory-work-took), .factory-work-took { min-width: 0; }
+.factory-work-took + .btn { flex: none; }
+.factory-work-took > span { overflow: hidden; text-overflow: ellipsis; }
 /* The due column is 78px wide, so the due days and the times line up down
    the list. */
 .factory-work-row .factory-row__due { width: 78px; }

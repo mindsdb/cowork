@@ -12,7 +12,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import type { PageSummary } from '../library/pages';
 import { PanelCard } from '../parts';
 import { PageGlyph } from '../parts/glyphs';
-import { findingDate, fullDateTime, type Translate } from './inboxLabels';
+import { dateTitle, dayLabel, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
 import { otherPane, pageAgent } from './workItemView';
@@ -47,7 +47,7 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
     <ul className="factory-wi-findings" aria-label={t('workItemPage.findings.list')}>
       {pages.map(page => {
         const writer = writerName(t, page, bySession);
-        const date = findingDate(t, page.updated_at, now, locale);
+        const date = dayLabel(page.updated_at, now, locale);
         const label = writer ? t('workItemPage.findings.rowBy', { title: page.title, agent: writer, date })
           : t('workItemPage.findings.row', { title: page.title, date });
         return <li key={page.page_id}>
@@ -57,7 +57,7 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
             <span className="factory-wi-findings__title">{page.title}</span>
             <span className="factory-wi-findings__meta">
               {writer && <><span className="factory-wi-findings__writer">{writer}</span><span aria-hidden="true">·</span></>}
-              <time dateTime={page.updated_at} title={fullDateTime(page.updated_at, locale)}>{date}</time>
+              <time dateTime={page.updated_at} title={dateTitle(page.updated_at, locale)}>{date}</time>
             </span>
           </button>
         </li>;

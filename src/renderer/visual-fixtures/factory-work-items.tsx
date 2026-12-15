@@ -31,29 +31,32 @@ import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRes
 import { activeView, initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
 import { useTranslation } from '../lib/i18n';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TraySendList, type WorkItemEventsPage,
+  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TraySendList, type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
-import { isScene, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
+import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
    Normal style in Dark: the side bar, its rail, and the sync job's page in
    Linear's layout, or the work items list behind Project settings.
    ?scene names the board (factory-work-item-scenes.ts): start, draft, more,
-   due, account, activity, project or rerun. Remind me later comes from the
-   app's own host (WorkItemRemindHost), and ?actions=later adds the Combine
-   action that the app's providers don't offer yet.
+   due, account, activity, project, rerun, or library for ENG-5501's
+   Library page, where &page=long draws R8-Reader-UltraWide's longer page
+   and &comment=none leaves out the comment whose thread takes a margin.
+   Remind me later comes from the app's own host (WorkItemRemindHost), and
+   ?actions=later adds the Combine action that the app's providers don't
+   offer yet.
    Open with `npm run dev:renderer` at
    /visual-fixtures/factory-work-items.html?scene=start. Times read at the
    board's clock only when the page's clock is fixed at 11:02 AM on Tue
-   1 Dec 2026 (11:14 AM for rerun). The capture opens the More menu, the
-   Due calendar and the Activity view, and folds the side bar's groups the
-   board folds. */
+   1 Dec 2026 (11:14 AM for rerun, and 11:02 AM on Tue 15 Dec 2026 for
+   library). The capture opens the More menu, the Due calendar and the
+   Activity view, and folds the side bar's groups the board folds. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
-const scene = sceneOf(sceneName);
+const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none' });
 document.body.dataset.theme = 'dark';
 document.body.dataset.skin = 'normal';
 document.body.classList.add('gf-theme-dark');
@@ -97,6 +100,11 @@ window.fetch = (input: RequestInfo | URL) => {
   if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) {
     return answer({ sends: url.searchParams.get('work_item_id') === SYNC_JOB_ID ? scene.sends : [] } satisfies TraySendList);
   }
+  /* The tray of the Library page the scene opens: its notes and its sends. */
+  if (path === FACTORY_TRAY_NOTES_PATH && scene.tray) return answer(scene.tray);
+  if (path === FACTORY_TRAY_SENDS_PATH && scene.tray && url.searchParams.has('page_id')) {
+    return answer({ sends: scene.sends.filter(send => send.page_id === url.searchParams.get('page_id')) } satisfies TraySendList);
+  }
   /* No work item was a to-do with comments. */
   if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   if (path.endsWith('/factory/library/pages')) return answer({ pages: scene.pages });
@@ -104,12 +112,14 @@ window.fetch = (input: RequestInfo | URL) => {
   const page = scene.pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
   if (page) return answer(page);
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
-  const version = /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path);
-  if (version) {
-    const row = scene.versions.find(candidate => candidate.version === Number(version[1]));
+  /* The versions of the page the scene's versions name: the sync job's description, or the library scene's finding. */
+  const versions = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$/.exec(path);
+  const pageVersions = versions ? scene.versions.filter(row => row.page_id === versions[1]) : [];
+  if (versions && pageVersions.length > 0) {
+    if (versions[2] === undefined) return answer({ versions: pageVersions });
+    const row = pageVersions.find(candidate => candidate.version === Number(versions[2]));
     return row ? answer({ ...row, body_markdown: scene.versionBody(row.version) }) : answer({ detail: 'not_found' }, 404);
   }
-  if (path.endsWith('/factory/library/pages/note/versions')) return answer({ versions: scene.versions });
   if (path.endsWith(`/factory/projects/${PROJECT_ID}/connections`)) {
     return scene.connections ? answer(scene.connections) : answer({ detail: 'not_found' }, 404);
   }
@@ -141,10 +151,10 @@ window.EventSource = class extends EventTarget {
   close() { clearTimeout(this.timer); }
 } as unknown as typeof EventSource;
 
-/* The sync job's page, or the work items list for R12. */
+/* The sync job's page, the work items list for R12, or the finding for ENG-5501. */
 function sceneLayout() {
-  const route = sceneName === 'project'
-    ? { kind: 'inbox' as const }
+  const route = sceneName === 'project' ? { kind: 'inbox' as const }
+    : sceneName === 'library' ? { kind: 'page' as const, id: FINDING_ID, workItemId: LOGIN_ID }
     : { kind: 'workItem' as const, id: SYNC_JOB_ID, title: 'Add retry to the sync job' };
   return workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });
 }
@@ -204,7 +214,7 @@ function Fixture() {
     onOpenCoordinator: () => {},
     onStartWork: () => open({ kind: 'start' }),
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} online={!inbox.load.stale} />,
+      selection={selection} onOpen={open} />,
   };
   const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
     initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });

@@ -153,7 +153,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py tests/test_skill_adaptation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
-	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/factory/test_skill_layer_routes.py \
+	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/factory/test_skill_layer_routes.py tests/factory/test_skill_dependency_routes.py \
 	  tests/test_coding_codex_models.py \
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
 	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
@@ -169,6 +169,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
+	  tests/factory/test_plan_estimates.py tests/factory/test_review_finding_counts.py tests/factory/test_work_item_took.py \
 	  tests/factory/test_next_agent_http.py tests/factory/test_next_agent_both_ways.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
 	  tests/factory/test_pr_attribution.py tests/factory/test_pr_records.py tests/factory/test_ask_http.py \

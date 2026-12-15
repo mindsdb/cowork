@@ -23,7 +23,7 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
-import { dayLabel, fullDateTime } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
 import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
@@ -113,7 +113,8 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
       </button>;
     }
     if (name === 'sign_off' && signedAt) {
-      return <span className="factory-agent-tab__step" data-complete title={fullDateTime(signedAt, locale)}>
+      return <span className="factory-agent-tab__step" data-complete
+        title={dateTitle(signedAt, locale)}>
         <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: dayLabel(signedAt, now, locale) })}
       </span>;
     }

@@ -102,7 +102,7 @@ describe("Continue's word from the sidecar", () => {
   it('says when you signed it off, once the sidecar says the line is due', async () => {
     renderCard();
     const go = await button();
-    expect(group()).toHaveTextContent(`You signed off at ${clockTime(SIGNED_AT, currentLocale())}, and Review has not started its next turn.`);
+    expect(group()).toHaveTextContent(`You signed off today, ${clockTime(SIGNED_AT, currentLocale())}, and Review has not started its next turn.`);
     expect(isOff(go)).toBe(false);
     expect(sidecar.due).toHaveBeenCalledOnce();
     expect(sidecar.due.mock.calls[0][0]).toBe(SESSION);
@@ -112,8 +112,8 @@ describe("Continue's word from the sidecar", () => {
     const at = minutesAgo(3 * 24 * 60);
     renderCard({ events: signedOff(at) });
     await button();
-    const day = new Date(at).toLocaleDateString(currentLocale(), { weekday: 'short' });
-    expect(group()).toHaveTextContent(`You signed off on ${day} at ${clockTime(at, currentLocale())}, and Review has not started its next turn.`);
+    const day = new Date(at).toLocaleDateString(currentLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
+    expect(group()).toHaveTextContent(`You signed off ${day}, and Review has not started its next turn.`);
   });
 
   /* As when the agent took the line and finished its turn before the page

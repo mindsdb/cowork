@@ -22,7 +22,10 @@ import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
    and switches don't reach a server. This entry is not an input of either
    production build. */
 
-const theme = new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light';
+const parameters = new URLSearchParams(window.location.search);
+const theme = parameters.get('theme') === 'dark' ? 'dark' : 'light';
+// The Factory editor boards use the dark library at 1440 × 900 with ?theme=dark&scene=dependency-editor.
+const dependencyEditor = parameters.get('scene') === 'dependency-editor';
 document.body.dataset.theme = theme;
 document.body.dataset.skin = 'normal';
 /* The window's own background, as the app paints it behind its transparent shell (styles.css). */
@@ -56,7 +59,10 @@ const packaged = (name, description) => ({
 });
 
 const SKILLS = [
-  yours('feature', FEATURE, [], 2),
+  { ...yours('feature', FEATURE, [], 2), ...(dependencyEditor && {
+    adaptation: undefined,
+    factoryAgents: 'start-work: start-work, build: build-lite, review: review-own-pr', factoryRequires: '',
+  }) },
   yours('kickoff-ticket', KICKOFF, [BILLING.name], 1),
   { ...yours('weekly-report', 'Summarize the week’s merged PRs and open tickets for Monday’s sync.', [], 5),
     factoryOnly: false, adaptation: undefined },
@@ -96,7 +102,7 @@ createRoot(document.getElementById('root')).render(
         <Sidebar tasks={TASKS} onNavigate={() => {}} activeRoute="skills" showWorkspaceSwitch showFactory factoryDot
           activeWorkspace="cowork" onWorkspaceChange={() => {}} showCompare serverOnline onToggleCollapsed={() => {}} />
         <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <SkillsView onCreateWithCowork={() => {}} onTryInChat={() => {}} />
+          <SkillsView factoryEnabled={dependencyEditor} onCreateWithCowork={() => {}} onTryInChat={() => {}} />
         </main>
       </div>
     </ToastProvider>

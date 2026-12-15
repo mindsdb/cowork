@@ -22,7 +22,7 @@ export function factoryRouteUrl(path: string): URL {
    its body's string detail, such as `signed_in_account_required`, or null
    when the body names none. */
 export class FactoryReadFailed extends Error {
-  constructor(message: string, readonly status: number | null = null, readonly detail: string | null = null) {
+  constructor(message: string, readonly status: number | null = null, readonly detail: string | null = null, readonly headers: Headers | null = null) {
     super(message);
   }
 }
@@ -58,7 +58,7 @@ export async function readFactoryRoute(path: string, signal: AbortSignal): Promi
     const response = await authFetch(BASE + path, { signal: request.signal });
     if (response.status === 404) return { kind: 'missing' };
     if (response.status !== 200) {
-      throw new FactoryReadFailed(String(response.status), response.status, await refusalDetail(response));
+      throw new FactoryReadFailed(String(response.status), response.status, await refusalDetail(response), response.headers);
     }
     return { kind: 'body', body: await response.json() };
   } finally {

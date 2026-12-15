@@ -9,7 +9,10 @@ import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapsho
 import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+import { authFetch } from '../../api';
+import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), SHORT_REQUEST_TIMEOUT_MS: 5000, BASE: 'http://localhost/api/v1' }));
 /* The agent's send records from Chat, none unless a test lists some. */
 vi.mock('../followFactoryEvents', () => ({
   followFactoryEvents: vi.fn((follow: { read: () => void }) => {
@@ -108,7 +111,6 @@ vi.mock('./AgentTerminal', async () => {
 });
 
 import type { FactoryAsk } from '../asks/types';
-import { authFetch } from '../../api';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
 import { agent, ask, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
@@ -250,6 +252,26 @@ const props = { sessionId: AGENT.sessionId, inbox: loaded, onOutcome: vi.fn(), o
 const codexTab = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab' }] }));
 
 describe('an agent in the workspace', () => {
+  it('shows the skills pinned to this agent at launch', async () => {
+    resetFactoryVersionStoreForTests();
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'],
+    })));
+    const previous = vi.mocked(readFactoryRoute).getMockImplementation()!;
+    vi.mocked(readFactoryRoute).mockImplementation((path, signal) =>
+      path.endsWith('/sessions/' + AGENT.sessionId + '/skills')
+        ? Promise.resolve({ kind: 'body', body: { skills: [
+          { name: 'pinned-helper', layer: 'team', source_name: 'Team', version: 'v1', replaced: [] },
+        ] } }) : previous(path, signal));
+    try {
+      render(<FactoryAgentTab {...props} receipt={AGENT} />);
+      expect(within(await screen.findByRole('region', { name: 'Skills loaded at launch' })).getByText('pinned-helper')).toBeVisible();
+      expect(vi.mocked(readFactoryRoute).mock.calls.some(([url]) => url.includes('skill-dependencies'))).toBe(false);
+    } finally {
+      resetFactoryVersionStoreForTests();
+    }
+  });
+
   it('shows only its own open hand-off above Terminal and answers it without leaving the tab', async () => {
     const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });
@@ -1901,10 +1923,9 @@ describe("an agent's sign-off on its page", () => {
   const atSignOff: InboxWorkItem = { ...item, flow_step: 'review', agent_step: 'sign_off' };
   const idleReview: InboxAgent = { ...agentRow, name: 'review-12', flow_agent: 'review', state: 'idle', group: 'idle', line_code: 'idle' };
   const signedAt = minutesAgo(4);
-  const signedLabel = () => 'Signed off ' + clockTime(signedAt, currentLocale());
+  const signedLabel = () => 'Signed off today, ' + clockTime(signedAt, currentLocale());
   const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
     handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, summary: 'Check the fixes.' });
-
   /* The fixtures' clock, so a sign-off minutes ago is from today. */
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -1942,7 +1963,7 @@ describe("an agent's sign-off on its page", () => {
     historyEvents = signedOff();
     const view = renderPage(idleReview);
     const card = await screen.findByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off today, ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
     expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
     expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
     const go = within(card).getByRole('button', { name: 'Continue' });

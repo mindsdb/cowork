@@ -438,6 +438,11 @@ const planAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('plan-12',
   agent_name: fixtureAgent.name, work_item_id: ITEM.id, summary: 'ExitPlanMode', plan: PLAN, opened_at: opened(2), opened_seq: 9,
   storeEpoch: 1, ...fields,
 });
+const estimatedPlan = () => planAsk({ estimate_text: '3 to 6 h of build after the go' });
+const splitPlan = () => planAsk({ source: 'sidecar', harness: 'codex_tab', estimate_text: '2 to 3 h',
+  handoff: { kind: 'plan', flow_agent: 'build', report_written: true },
+  parts: [{ label: 'Retry transient errors', behavior: 'Try the request again with backoff.', repository_ids: [], low_hours: 1, high_hours: 2 },
+    { label: 'Make the write safe to repeat', behavior: 'Reuse the same record ID on each attempt.', repository_ids: [], low_hours: 0.5, high_hours: 1 }] });
 const questionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('question-12', {
   kind: 'question', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
   work_item_id: ITEM.id, summary: 'AskUserQuestion', opened_at: opened(3), opened_seq: 8, storeEpoch: 1,
@@ -471,10 +476,10 @@ function PlanCards() {
   const workItemPage: FrameView = { inAgentView: false };
   const coordinatorPanel: FrameView = { row: coordinatorRow, layout: 'cards' };
   return <main data-shot="plan-cards" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 30, alignItems: 'start' }}>
-    {frame('1 · Agent page: the plan as its row', 680, [planAsk()])}
-    {frame('2 · Work item page: the plan as its row', 680, [planAsk()], workItemPage)}
+    {frame('1 · Agent page: the plan as its row', 680, [estimatedPlan()])}
+    {frame('2 · Work item page: the plan as its row', 680, [estimatedPlan()], workItemPage)}
     {frame('3 · Review: the fix plan as its row', 680, [planAsk({ plan: FIX_PLAN, opened_at: opened(34) })], { ...workItemPage, row: reviewRow })}
-    {frame('4 · Narrowest: the row', 300, [planAsk()])}
+    {frame('4 · Narrowest: the row', 300, [estimatedPlan()])}
     {frame('5 · Coordinator panel: its own plan in full', 360, [planAsk({ work_item_id: null, plan: FIX_PLAN })], coordinatorPanel)}
     {frame('6 · Coordinator panel: a long plan', 360, [planAsk({ work_item_id: null, plan: LONG_PLAN })], coordinatorPanel)}
     {frame('7 · Narrowest: the coordinator’s plan in full', 300, [planAsk({ work_item_id: null })], coordinatorPanel)}
@@ -487,6 +492,9 @@ function PlanCards() {
         options: [{ label: 'main', description: null }, { label: 'release', description: null }] }] })], workItemPage)}
     {frame('12 · Narrowest: a question', 300, [questionAsk()], workItemPage)}
     {frame('13 · Coordinator panel: its own question in full', 360, [questionAsk({ work_item_id: null })], coordinatorPanel)}
+    {frame('14 · Build plan with estimate', 556, [planAsk({ estimate_text: '2 to 3 h' })], { layout: 'cards' })}
+    {frame('15 · Split Build plan with estimate', 556, [splitPlan()], { layout: 'cards' })}
+    {frame('16 · Narrowest: plan without an estimate', 300, [planAsk()])}
   </main>;
 }
 
@@ -544,7 +552,7 @@ const planPage = planAgent ? snapshot({
   sessions: [agent(fixtureAgent.sessionId, ITEM.id, { name: planAgent + '-12', flow_agent: planAgent,
     pick: (planAgent === 'review' ? reviewRow : buildRow).pick ?? null, group: 'needs_you', state: 'needs_you', state_since: opened(2) })],
 }) : null;
-const planCards = planAgent === 'review' ? [planAsk({ plan: FIX_PLAN })] : [planAsk()];
+const planCards = planAgent === 'review' ? [planAsk({ plan: FIX_PLAN })] : [estimatedPlan()];
 
 function ExtraFolderStates() {
   return <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}

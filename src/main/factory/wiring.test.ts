@@ -514,7 +514,7 @@ describe('the hosted agent page in the renderer', () => {
     // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
     expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
     // The seed goes to the Start view's draft, which only a standalone box reads.
-    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>\n"
+    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}>\n"
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
   });
 

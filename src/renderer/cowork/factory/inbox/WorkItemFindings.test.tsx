@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSummary } from '../library/pages';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
-import { dayLabel, findingDate } from './inboxLabels';
+import { dateTitle, dayLabel } from './inboxLabels';
 import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
@@ -13,7 +13,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const ID = workItemUuid(12);
-const t = (key: string, vars?: Record<string, unknown>) => (key === 'workItemPage.findings.today' ? `today, ${vars?.time}` : key);
 const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 
 function finding(id: string, title: string, fields: Partial<PageSummary> = {}): PageSummary {
@@ -79,20 +78,14 @@ describe("the work item page's Findings card", () => {
 describe("a finding's date", () => {
   const daysAgo = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
 
-  it('reads "today" with the time for a page from today', () => {
-    expect(findingDate(t, minutesAgo(5), NOW, 'en')).toBe(`today, ${clock(minutesAgo(5))}`);
-  });
-
-  it('names the weekday and the date within the past week, the date this year, and the year before it', () => {
-    expect(findingDate(t, daysAgo(3), NOW, 'en')).toBe(new Date(daysAgo(3)).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' }));
-    expect(findingDate(t, daysAgo(10), NOW, 'en')).toBe(new Date(daysAgo(10)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
-    expect(findingDate(t, daysAgo(400), NOW, 'en')).toBe(new Date(daysAgo(400)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }));
-  });
-
-  it('falls in the same days as the label an agent row reads: the clock today, the weekday within the past week, else the date', () => {
-    expect(dayLabel(minutesAgo(5), NOW, 'en')).toBe(clock(minutesAgo(5)));
-    expect(dayLabel(daysAgo(3), NOW, 'en')).toBe(new Date(daysAgo(3)).toLocaleDateString('en', { weekday: 'short' }));
-    expect(dayLabel(daysAgo(10), NOW, 'en')).toBe(new Date(daysAgo(10)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
-    expect(dayLabel(daysAgo(400), NOW, 'en')).toBe(new Date(daysAgo(400)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
+  it('reads as every Factory date does, the weekday within the week and the year before this one, with the full date and time on hover', () => {
+    const older = [finding('f4', 'Three days back', { updated_at: daysAgo(3) }), finding('f5', 'A year back', { updated_at: daysAgo(400) })];
+    render(<WorkItemFindings pages={older} agents={[]} onOpenFinding={vi.fn()} />);
+    for (const page of older) {
+      const time = screen.getByText(dayLabel(page.updated_at, NOW, 'en'), { selector: 'time' });
+      expect(time).toHaveAttribute('title', dateTitle(page.updated_at, 'en'));
+    }
+    expect(screen.getByText(dayLabel(daysAgo(3), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
+    expect(screen.getByText(dayLabel(daysAgo(400), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/, \d{4}$/);
   });
 });

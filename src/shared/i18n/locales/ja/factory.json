@@ -208,8 +208,8 @@
     "noKindName": "種類：作業開始が選択",
     "noKindLead": "種類を選ばない場合は、作業開始が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
     "offReasons": {
-      "project": "プロジェクトを選択してください",
-      "text": "作業内容を入力してください"
+      "project": "開始するにはプロジェクトを選択してください。",
+      "text": "開始するには作業内容を入力してください。"
     },
     "model": "モデル",
     "effort": "推論の強度",
@@ -226,22 +226,8 @@
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
     "start": "開始",
+    "runsOn": "実行環境",
     "retry": "再試行",
-    "flows": {
-      "feature": "機能開発を担当する3つのエージェント",
-      "small_fix": "小規模な修正を担当する3つのエージェント",
-      "debug": "デバッグを担当する3つのエージェント",
-      "pr_review": "PRレビューを担当する1つのエージェント",
-      "pr_fix": "自分のPRを修正する1つのエージェント",
-      "refactor": "リファクタリングを担当する3つのエージェント",
-      "tests": "テストを担当する3つのエージェント",
-      "docs": "ドキュメントを担当する3つのエージェント",
-      "dependency_update": "依存関係の更新を担当する3つのエージェント",
-      "security": "セキュリティ作業を担当する3つのエージェント",
-      "ops": "運用作業を担当する3つのエージェント",
-      "architecture": "アーキテクチャ作業を担当する3つのエージェント",
-      "general": "一般的な質問を担当する2つのエージェント"
-    },
     "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
     "kindLabels": {
@@ -520,6 +506,7 @@
       "fixReady": "{agent}の修正プランができました",
       "readyNoAgent": "プランができました",
       "effort": "ビルドの推論の強度: {effort}",
+      "estimate": "見積もり：{text}",
       "input": "補足を入力（任意）",
       "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
       "openPlan": "プランを開く",
@@ -798,7 +785,6 @@
     "continue": {
       "label": "{agent} を続行",
       "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
-      "headOnDay": "{day} の {time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
       "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
       "button": "続行",
       "failed": "続行が {agent} に届きませんでした。もう一度お試しください。",
@@ -938,6 +924,10 @@
     "showError": "エラーを表示",
     "hideError": "エラーを隠す",
     "checks": {
+      "factory_plugin_disabled": "プロジェクトのスキルは無効です。{agent} は Claude Code のスキルのみで起動します。",
+      "codexSkillsNeedRepository": "このプロジェクトにリポジトリを追加してください",
+      "codexSkillsNeedRepositoryBody": "{agent} の Codex スキルにはリポジトリが必要です。",
+      "codexSkillsNoRepository": "このプロジェクトにはリポジトリがないため、{agent} はプロジェクトのスキルなしで起動します。",
       "cli_missing": "このコンピューターにClaude Codeがインストールされていません",
       "cliMissingBody": "Claude Codeをインストールしてから再試行してください。CoworkがシェルのPATHでClaude Codeを見つけるまで開始できません。",
       "codex_missing": "このコンピューターにCodex CLIがインストールされていません",
@@ -1043,7 +1033,7 @@
     "projectSettings": "プロジェクト設定"
   },
   "workspace": {
-    "splitRight": "右に分割",
+    "splitView": "分割表示",
     "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
@@ -1073,8 +1063,7 @@
     "history": "履歴",
     "whereYouAre": "現在の場所",
     "welcome": "ようこそ",
-    "welcomeTitle": "最初の作業項目を始めましょう",
-    "welcomeLead": "やりたいことを入力してください。Factoryが計画を立て、エージェントに作業させ、判断が必要なときに確認します。"
+    "welcomeTitle": "最初の作業項目を始めましょう"
   },
   "parts": {
     "asks": "{count, plural, other {質問 #件}}",
@@ -1372,6 +1361,7 @@
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
     "noMessages": "メッセージはまだありません。",
+    "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
@@ -1610,8 +1600,6 @@
   "coordinatorPage": {
     "views": "コーディネーターの表示",
     "details": "詳細",
-    "showDetails": "詳細を表示",
-    "hideDetails": "詳細を隠す",
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",

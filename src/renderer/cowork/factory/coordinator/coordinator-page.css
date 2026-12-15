@@ -67,6 +67,13 @@
 .factory-coordinator-page__panel[hidden] {
   display: none;
 }
+/* The one line of a view that has nothing to show yet, at the title's left edge. */
+.factory-coordinator-page__empty {
+  margin: 14px 22px;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .factory-coordinator-page__toggle {
   display: inline-flex;
   flex: none;

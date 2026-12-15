@@ -142,8 +142,8 @@
     "noKindName": "Tipo: lo elige Iniciar trabajo",
     "noKindLead": "Si no eliges un tipo, Iniciar trabajo propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
     "offReasons": {
-      "project": "Elige un proyecto",
-      "text": "Describe el trabajo"
+      "project": "Elige un proyecto para empezar.",
+      "text": "Describe el trabajo para empezar."
     },
     "model": "Modelo",
     "effort": "Esfuerzo",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "Iniciar seguirá desactivado hasta que Cowork pueda leerlos.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "runsOn": "Se ejecuta con",
     "retry": "Reintentar",
-    "flows": {
-      "feature": "Tres agentes para una funcionalidad",
-      "small_fix": "Tres agentes para una corrección menor",
-      "debug": "Tres agentes para depurar",
-      "pr_review": "Un agente para revisar un PR",
-      "pr_fix": "Un agente para corregir tu PR",
-      "refactor": "Tres agentes para una refactorización",
-      "tests": "Tres agentes para pruebas",
-      "docs": "Tres agentes para documentación",
-      "dependency_update": "Tres agentes para actualizar dependencias",
-      "security": "Tres agentes para trabajo de seguridad",
-      "ops": "Tres agentes para trabajo de operaciones",
-      "architecture": "Tres agentes para trabajo de arquitectura",
-      "general": "Dos agentes para una pregunta general"
-    },
     "createFailed": "No se pudo iniciar este elemento de trabajo. Inténtalo de nuevo.",
     "answerFailed": "No se pudo iniciar este agente. Inténtalo de nuevo.",
     "kindLabels": {
@@ -330,8 +316,8 @@
     "refused": "Llegó una respuesta desde fuera de esta ventana. Cowork la rechazó.",
     "planRefused": "Llegó una aprobación para este plan desde fuera de esta ventana. Cowork la rechazó y el plan sigue esperando tu respuesta.",
     "openAgent": "Abrir el agente",
-    "expiredAt": "Caducó a las {time}",
-    "engineDenied": "Caducó a las {time} · el motor la denegó por su cuenta",
+    "expiredAt": "Caducó ({time})",
+    "engineDenied": "Caducó ({time}) · el motor la denegó por su cuenta",
     "engineAskedToRun": "Codex pidió ejecutar {command}",
     "hunksUnavailable": "No hay fragmentos en conflicto disponibles.",
     "hunksIncomplete": "La vista previa del conflicto está incompleta.",
@@ -443,8 +429,8 @@
       "waitsApproval": "Anton espera {minutes, plural, one {# min más} other {# min más}} y luego continúa sin el cambio · Más tiempo añade 5 minutos",
       "moreTime": "Más tiempo",
       "moreTimeFailed": "Cowork no pudo añadir más tiempo.",
-      "expiredQuestion": "Caducó a las {time} · se informó a Anton de que no hubo respuesta",
-      "expiredApproval": "Caducó a las {time} · Anton continuó sin el cambio"
+      "expiredQuestion": "Caducó ({time}) · se informó a Anton de que no hubo respuesta",
+      "expiredApproval": "Caducó ({time}) · Anton continuó sin el cambio"
     },
     "questionCount": "{count, plural, one {# pregunta} other {# preguntas}}",
     "plan": {
@@ -456,6 +442,7 @@
       "fixReady": "El plan de corrección de {agent} está listo",
       "readyNoAgent": "Hay un plan listo",
       "effort": "Esfuerzo para la compilación: {effort}",
+      "estimate": "Estimación: {text}",
       "input": "Añade tu comentario (opcional)",
       "keys": "Tab pasa de un botón a otro · Esc lo cierra sin responder",
       "openPlan": "Abrir el plan",
@@ -733,8 +720,7 @@
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Aprobaste a las {time} y {agent} aún no ha empezado su siguiente turno.",
-      "headOnDay": "Aprobaste el {day} a las {time} y {agent} aún no ha empezado su siguiente turno.",
+      "head": "Aprobaste ({time}) y {agent} aún no ha empezado su siguiente turno.",
       "line": "Continuar envía a {agent} la línea que envía una aprobación, para que empiece su siguiente turno.",
       "button": "Continuar",
       "failed": "Continuar no llegó a {agent}. Inténtalo de nuevo.",
@@ -874,6 +860,10 @@
     "showError": "Mostrar el error",
     "hideError": "Ocultar el error",
     "checks": {
+      "factory_plugin_disabled": "Las habilidades del proyecto están desactivadas. {agent} solo usará las de Claude Code.",
+      "codexSkillsNeedRepository": "Añade un repositorio a este proyecto",
+      "codexSkillsNeedRepositoryBody": "{agent} necesita un repositorio para sus habilidades de Codex.",
+      "codexSkillsNoRepository": "{agent} se inicia sin las habilidades del proyecto porque este proyecto no tiene repositorio.",
       "cli_missing": "Claude Code no está instalado en este equipo",
       "cliMissingBody": "Instala Claude Code y vuelve a intentarlo. Iniciar seguirá desactivado hasta que Cowork lo encuentre en el PATH de tu shell.",
       "codex_missing": "La CLI de Codex no está instalada en este equipo",
@@ -979,7 +969,7 @@
     "projectSettings": "Configuración del proyecto"
   },
   "workspace": {
-    "splitRight": "Dividir a la derecha",
+    "splitView": "Vista dividida",
     "inboxOptions": "Opciones de Bandeja de entrada",
     "closeSplit": "Cerrar la vista dividida",
     "resizePanes": "Cambiar el tamaño de los paneles",
@@ -1009,8 +999,7 @@
     "history": "Historial",
     "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
-    "welcomeTitle": "Empieza tu primer elemento de trabajo",
-    "welcomeLead": "Di lo que quieres hacer. Factory lo planifica, pone agentes a trabajar en ello y te pregunta cuando necesita una decisión."
+    "welcomeTitle": "Empieza tu primer elemento de trabajo"
   },
   "parts": {
     "asks": "{count, plural, one {# pregunta} other {# preguntas}}",
@@ -1078,7 +1067,7 @@
       "stop_wrap_up_waits_draft": "El cierre espera tu texto sin enviar en su terminal",
       "stop_wrap_up_typed_not_sent": "Cierre escrito, sin enviar. Pulsa Enter en su terminal o usa Detener ahora.",
       "stop_wrap_up_waits_outside": "Escribe su nota y se detiene cuando termine su espera",
-      "stopped_wrote_note": "Se detuvo a las {time} · escribió su nota",
+      "stopped_wrote_note": "Se detuvo ({time}) · escribió su nota",
       "stopped_no_note": "Detenido, sin nota"
     },
     "wrapUpCauses": {
@@ -1287,7 +1276,7 @@
     "contextFull": "Cuando se atasca o su contexto está lleno",
     "waitsOnYou": "Coordinador, espera tu respuesta",
     "restartTitle": "¿Reiniciar el coordinador desde su nota?",
-    "restartBody": "Se detuvo a las {time} y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
+    "restartBody": "Se detuvo ({time}) y anotó dónde se quedó. Al reiniciarlo, continuará desde esa nota.",
     "replaceTitle": "¿Reemplazar al coordinador?",
     "replaceBody": "El nuevo coordinador empieza desde la nota del anterior y el anterior finaliza. Tus elementos de trabajo no cambian.",
     "replace": "Reemplazar",
@@ -1308,6 +1297,7 @@
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
     "noMessages": "Todavía no hay mensajes.",
+    "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
     "replyFrom": "{sender} · {time}",
@@ -1610,8 +1600,6 @@
   "coordinatorPage": {
     "views": "Vistas del coordinador",
     "details": "Detalles",
-    "showDetails": "Mostrar detalles",
-    "hideDetails": "Ocultar detalles",
     "load": {
       "title": "Carga",
       "headline": "{count, plural, one {# agente en ejecución} other {# agentes en ejecución}}",

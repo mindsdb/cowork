@@ -33,7 +33,7 @@ import { deliverFactorySignOff } from '../../../platform/host';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import { clockTime, dayLabel } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { HISTORY_RETRY_MAX_MS, HISTORY_RETRY_MS } from '../inbox/useWorkItemHistory';
@@ -179,17 +179,16 @@ export function ContinueCard({ agent, name, step, signOff, running, mayWrite }: 
 
   const locale = currentLocale();
   const signedAt = signOff.signedOffAt;
-  const time = clockTime(signedAt, locale);
-  const today = new Date(signedAt).toDateString() === new Date(now).toDateString();
-  const head = today ? t('agent.continue.head', { time, agent: name })
-    : t('agent.continue.headOnDay', { day: dayLabel(signedAt, now, locale), time, agent: name });
+  const head = t('agent.continue.head', { time: dayLabel(signedAt, now, locale), agent: name });
+  /* The head's hover holds the whole line, which can end in an ellipsis, and the sign-off's full date and time. */
+  const headTitle = `${head}\n${dateTitle(signedAt, locale)}`;
   const line = t('agent.continue.line', { agent: name });
   const off = click !== null && (click.kind !== 'refused' || !click.retry);
   return <div className="factory-agent-continue">
     <div role="group" aria-label={t('agent.continue.label', { agent: name })} className="factory-ask-rows__list factory-wi-start">
       <div className="factory-ask-row">
         <p className="factory-wi-start__text">
-          <span className="factory-wi-start__head" title={head}>{head}</span>
+          <span className="factory-wi-start__head" title={headTitle}>{head}</span>
           <span className="factory-wi-start__line" title={line}>{line}</span>
         </p>
         <Button size="sm" variant="primary" disabled={off || !mayWrite} focusableWhenDisabled aria-busy={click?.kind === 'sending' || undefined}

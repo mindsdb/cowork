@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentLocale } from '../../../lib/i18n';
 import { ask, minutesAgo, NOW, workItemUuid } from '../inbox/inboxFixtures';
-import { clockTime, fullDateTime } from '../inbox/inboxLabels';
+import { clockTime } from '../inbox/inboxLabels';
 import { AgentSteps } from './AgentSteps';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -11,7 +11,7 @@ const NONE = { waitingAsk: undefined, signedOffAt: null };
 const steps = () => screen.getAllByRole('listitem');
 const done = () => steps().map(step => step.querySelector('[data-complete]') !== null);
 /* The chip's words for a sign-off today. */
-const signedLabel = (at: string) => 'Signed off ' + clockTime(at, currentLocale());
+const signedLabel = (at: string) => 'Signed off today, ' + clockTime(at, currentLocale());
 
 /* The fixtures' clock, so a sign-off minutes ago is from today. */
 beforeEach(() => {
@@ -20,6 +20,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/* The clock reads the fixtures' NOW, so a sign-off minutesAgo(4) was today. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
 
 describe("the agent page's steps", () => {
   it('shows the steps it is given, in their order, with a check on each done step and the mark on the current one', () => {
@@ -35,18 +42,19 @@ describe("the agent page's steps", () => {
       onOpenAsk={vi.fn()} />);
     const chip = screen.getByText(signedLabel(at));
     expect(chip).toHaveAttribute('data-complete');
-    expect(chip).toHaveAttribute('title', fullDateTime(at, currentLocale()));
+    expect(chip).toHaveAttribute('title', new Date(at).toLocaleString(currentLocale(), { dateStyle: 'full', timeStyle: 'short' }));
     expect(chip.closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   /* The work item page's row words the same answer the same way. */
-  it('words a sign-off from an earlier day by its weekday, never as a time that reads as today', () => {
+  it('words a sign-off from an earlier day by its day, never as a time that reads as today', () => {
     const at = minutesAgo(3 * 24 * 60);
     render(<AgentSteps steps={['plan', 'code', 'sign_off']} current="sign_off" signOff={{ waitingAsk: undefined, signedOffAt: at }}
       onOpenAsk={vi.fn()} />);
-    const weekday = new Date(at).toLocaleDateString(currentLocale(), { weekday: 'short' });
-    expect(screen.getByText('Signed off ' + weekday)).toHaveAttribute('title', fullDateTime(at, currentLocale()));
+    const day = new Date(at).toLocaleDateString(currentLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
+    expect(screen.getByText('Signed off ' + day))
+      .toHaveAttribute('title', new Date(at).toLocaleString(currentLocale(), { dateStyle: 'full', timeStyle: 'short' }));
   });
 
   it('keeps the signed-off time at a later step', () => {

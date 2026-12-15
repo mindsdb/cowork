@@ -208,8 +208,8 @@
     "noKindName": "유형: 작업 시작이 선택",
     "noKindLead": "유형을 선택하지 않으면 작업 시작이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
     "offReasons": {
-      "project": "프로젝트를 선택하세요",
-      "text": "작업을 설명하세요"
+      "project": "시작하려면 프로젝트를 선택하세요.",
+      "text": "시작하려면 작업을 설명하세요."
     },
     "model": "모델",
     "effort": "추론 강도",
@@ -226,22 +226,8 @@
     "projectReadFailedBody": "Cowork가 저장소를 읽을 때까지 시작이 꺼져 있습니다.",
     "preparing": "준비 중",
     "start": "시작",
+    "runsOn": "실행 환경",
     "retry": "다시 시도",
-    "flows": {
-      "feature": "기능 개발을 위한 에이전트 3개",
-      "small_fix": "간단한 수정을 위한 에이전트 3개",
-      "debug": "디버깅을 위한 에이전트 3개",
-      "pr_review": "PR 검토를 위한 에이전트 1개",
-      "pr_fix": "내 PR을 수정하는 에이전트 1개",
-      "refactor": "리팩터링을 위한 에이전트 3개",
-      "tests": "테스트를 위한 에이전트 3개",
-      "docs": "문서 작업을 위한 에이전트 3개",
-      "dependency_update": "종속성 업데이트를 위한 에이전트 3개",
-      "security": "보안 작업을 위한 에이전트 3개",
-      "ops": "운영 작업을 위한 에이전트 3개",
-      "architecture": "아키텍처 작업을 위한 에이전트 3개",
-      "general": "일반 질문을 위한 에이전트 2개"
-    },
     "createFailed": "이 작업 항목을 시작할 수 없습니다. 다시 시도하세요.",
     "answerFailed": "이 에이전트를 시작할 수 없습니다. 다시 시도하세요.",
     "kindLabels": {
@@ -520,6 +506,7 @@
       "fixReady": "{agent}의 수정 계획이 준비되었습니다",
       "readyNoAgent": "계획이 준비되었습니다",
       "effort": "빌드 추론 강도: {effort}",
+      "estimate": "예상 시간: {text}",
       "input": "의견 추가(선택)",
       "keys": "Tab으로 버튼 사이를 이동 · Esc로 답하지 않고 닫기",
       "openPlan": "계획 열기",
@@ -798,7 +785,6 @@
     "continue": {
       "label": "{agent} 계속",
       "head": "{time}에 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
-      "headOnDay": "{day} {time}에 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
       "line": "계속을 누르면 승인 시 보내는 줄을 {agent}에 보내 다음 차례를 시작하게 합니다.",
       "button": "계속",
       "failed": "계속이 {agent}에 닿지 않았습니다. 다시 시도하세요.",
@@ -938,6 +924,10 @@
     "showError": "오류 보기",
     "hideError": "오류 숨기기",
     "checks": {
+      "factory_plugin_disabled": "프로젝트 스킬이 꺼져 있습니다. {agent}은(는) Claude Code의 스킬만 사용해 시작합니다.",
+      "codexSkillsNeedRepository": "이 프로젝트에 저장소를 추가하세요",
+      "codexSkillsNeedRepositoryBody": "{agent}의 Codex 스킬에는 저장소가 필요합니다.",
+      "codexSkillsNoRepository": "이 프로젝트에 저장소가 없으므로 {agent}은(는) 프로젝트 스킬 없이 시작합니다.",
       "cli_missing": "이 컴퓨터에 Claude Code가 설치되어 있지 않습니다",
       "cliMissingBody": "Claude Code를 설치한 후 다시 시도하세요. Cowork가 셸의 PATH에서 찾을 때까지 시작이 꺼져 있습니다.",
       "codex_missing": "이 컴퓨터에 Codex CLI가 설치되어 있지 않습니다",
@@ -1043,7 +1033,7 @@
     "projectSettings": "프로젝트 설정"
   },
   "workspace": {
-    "splitRight": "오른쪽으로 분할",
+    "splitView": "분할 보기",
     "inboxOptions": "받은 편지함 옵션",
     "closeSplit": "분할 보기 닫기",
     "resizePanes": "창 크기 조절",
@@ -1073,8 +1063,7 @@
     "history": "기록",
     "whereYouAre": "현재 위치",
     "welcome": "환영합니다",
-    "welcomeTitle": "첫 작업 항목을 시작하세요",
-    "welcomeLead": "원하는 작업을 말해 주세요. Factory가 계획을 세우고 에이전트가 작업하게 하며, 결정이 필요하면 물어봅니다."
+    "welcomeTitle": "첫 작업 항목을 시작하세요"
   },
   "parts": {
     "asks": "{count, plural, other {질문 #개}}",
@@ -1372,6 +1361,7 @@
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
     "noMessages": "아직 메시지가 없습니다.",
+    "terminalWaits": "코디네이터가 시작되면 터미널이 여기에 표시됩니다.",
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
     "messages": "메시지",
     "replyFrom": "{sender} · {time}",
@@ -1610,8 +1600,6 @@
   "coordinatorPage": {
     "views": "코디네이터 보기",
     "details": "세부 정보",
-    "showDetails": "세부 정보 보기",
-    "hideDetails": "세부 정보 숨기기",
     "load": {
       "title": "부하",
       "headline": "{count, plural, other {에이전트 #개 실행 중}}",

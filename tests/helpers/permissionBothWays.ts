@@ -381,7 +381,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     writeFolder: async () => ({ ok: true }),
     rewriteFolder: async () => ({ ok: true }),
     removeFolder: async () => {},
-    sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
+    sideload: { codexSkills: async () => true, deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     /* A first launch never relaunches, so it never restores a worktree. */
     restoreWorktrees: async () => { throw new Error('a first launch restores no worktree'); },
     folderExists: async () => true,
