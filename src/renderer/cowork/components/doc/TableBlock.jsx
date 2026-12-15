@@ -142,15 +142,18 @@ function DateCell({ value, editable, onChange }) {
   );
 }
 
-// What a column's header offers; a chart's data view leaves out what its chart can't take.
+// What a column's header offers, unless the column names its own `tools`.
 const COLUMN_TOOLS = ['rename', 'kind', 'sort', 'insert', 'delete'];
-const allTools = () => COLUMN_TOOLS;
+
+// A name is kept trimmed: the space typed before its next word is no change from outside.
+const sameName = (a, b) => a.trim() === b.trim();
 
 /** Menu groups as one list, a divider between each two; empty groups leave none behind. */
 const joinGroups = (groups) => groups.filter((g) => g.length).flatMap((g, i) => (i ? [{ divider: true }, ...g] : g));
 
-function ColumnHeader({ table, column, index, editable, tools, onOps }) {
+function ColumnHeader({ table, column, index, editable, onOps }) {
   const { t } = useTranslation('docs');
+  const tools = column.tools ?? COLUMN_TOOLS;
   const [open, setOpen] = useState(false);
   const set = (patch) => onOps([{ op: 'update_column', table: table.id, col: column.id, ...patch }]);
   const items = joinGroups([
@@ -183,6 +186,7 @@ function ColumnHeader({ table, column, index, editable, tools, onOps }) {
         <EditableText
           className="doc-th__name"
           value={column.name}
+          same={sameName}
           plain
           singleLine
           editable={editable && tools.includes('rename')}
@@ -231,11 +235,13 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
 }
 
 /**
- * `columnTools(column)` names what each column's header offers (COLUMN_TOOLS);
- * `canAddColumn` shows the button that adds one at the end. `onOps` may
- * return false to refuse a cell's text: the cell goes back to its last value.
+ * A chart's data view passes a table of its own making. Its columns can also
+ * say what their header offers (`tools`), that their cells are plain text
+ * (`plain`) and when two cell texts are one value (`same`); `fixedColumns`
+ * leaves out the button that adds one. `onOps` may return false to refuse a
+ * cell's text: the cell goes back to its last value.
  */
-export default function TableBlock({ block, editable, onOps, columnTools = allTools, canAddColumn = true }) {
+export default function TableBlock({ block, editable, onOps, fixedColumns }) {
   const { t } = useTranslation('docs');
   const wrap = useRef(null);
   const blankRow = () => ({ id: newId('r_'), cells: Object.fromEntries(block.columns.map((c) => [c.id, ''])) });
@@ -281,11 +287,11 @@ export default function TableBlock({ block, editable, onOps, columnTools = allTo
           <thead>
             <tr>
               {block.columns.map((col, ci) => (
-                <ColumnHeader key={col.id} table={block} column={col} index={ci} editable={editable} tools={columnTools(col)} onOps={onOps} />
+                <ColumnHeader key={col.id} table={block} column={col} index={ci} editable={editable} onOps={onOps} />
               ))}
               {editable && (
                 <th className="doc-table__addcol">
-                  {canAddColumn && (
+                  {!fixedColumns && (
                     <button type="button" className="doc-gutter__btn" style={{ margin: '6px auto', display: 'grid' }} aria-label={t('table.addColumn')}
                       onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
                       <Icon of={Plus} size={14} />
@@ -312,7 +318,8 @@ export default function TableBlock({ block, editable, onOps, columnTools = allTo
                         <EditableText
                           className={`doc-td ${col.kind === 'number' ? 'doc-td--number' : ''}`}
                           value={value}
-                          plain={!!col.plain}
+                          plain={col.plain}
+                          same={col.same}
                           editable={editable}
                           singleLine
                           ariaLabel={t('table.cell', { column: col.name, number: ri + 1 })}

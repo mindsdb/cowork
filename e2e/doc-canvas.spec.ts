@@ -6,6 +6,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 
 type Op = { op: string; id?: string; set?: Record<string, unknown> };
 const ops = (page: Page) => page.evaluate(() => (window as unknown as { docOps: Op[][] }).docOps);
+const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
 const leaf = (page: Page, id: string) => page.locator(`[data-block-id="${id}"] [data-doc-leaf="text"]`);
 
 /** Drag from `at` characters into `from` to `to` characters into `into`, as a person would. */
@@ -366,7 +367,6 @@ test('the copy puts Markdown in text/plain and HTML in text/html', async ({ page
 });
 
 test.describe('blocks the agent was asked to edit', () => {
-  const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
   type Harness = { docAsks: { blockIds: string[] }[]; agentWrite: (id: string, text: string) => void };
   const asked = (page: Page) => page.evaluate(() => (window as unknown as Harness).docAsks);
   const agentWrites = (page: Page, id: string, text: string) => page.evaluate(
@@ -447,7 +447,6 @@ test.describe('blocks the agent was asked to edit', () => {
 });
 
 test.describe('a chart\'s data', () => {
-  const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
   const openData = async (page: Page, id: string) => {
     await page.goto('/?doc=charts');
     await block(page, id).hover();

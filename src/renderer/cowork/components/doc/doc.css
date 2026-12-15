@@ -41,7 +41,7 @@ body[data-theme="dark"] .doc-root {
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
 :is(.doc-iconbtn, .doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__add, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__add, .doc-tabstrip__more, .doc-byline__add, .doc-gutter__btn,
-  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-float__btn, .doc-slash__item) {
+  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-chart__link, .doc-float__btn, .doc-slash__item) {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
@@ -458,7 +458,7 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-table tr > :last-child { border-right: 0; }
 .doc-table tbody tr:last-child td { border-bottom: 0; }
-.doc-table th { background: var(--doc-table-head); color: var(--ink-3); font-weight: 600; font-size: var(--text-sm); }
+.doc-table th { background: var(--doc-table-head); color: var(--ink-3); font-weight: 600; font-size: var(--text-sm); vertical-align: middle; }
 .doc-th { display: flex; align-items: center; gap: 4px; padding: 7px 6px 7px 12px; }
 .doc-th__kind { color: var(--ink-4); display: inline-grid; place-items: center; }
 .doc-th__name { flex: 1; min-width: 0; outline: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -495,9 +495,10 @@ body[data-theme="dark"] .doc-root {
 /* The rows' options handles stay inside the chart's border, and a long table
    scrolls under its header instead of stretching the chart. */
 .doc-chart__data .doc-table-wrap { margin: 8px 0 8px -14px; max-height: 360px; overflow: auto; }
-.doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; vertical-align: middle; }
-.doc-chart__link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; }
+.doc-chart__link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .doc-chart__link:hover { color: var(--ink); }
+.doc-chart__link:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); border-radius: 4px; }
 .doc-chart__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-xs); color: var(--ink-2); margin: 2px 0 6px; }
 .doc-chart__key { display: inline-flex; align-items: center; gap: 6px; }
 .doc-chart__swatch { width: 10px; height: 10px; border-radius: 3px; }

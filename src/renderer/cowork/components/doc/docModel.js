@@ -563,7 +563,7 @@ function syncStatusOptions(table) {
 // (or 0) is the end, since a model fills 0 into every field it is offered.
 // The editor thinks in array positions; these two convert.
 export const opIndex = (position) => position + 1;
-const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
+export const positionOf = (index, length) => (index > 0 ? Math.min(length, index - 1) : length);
 
 export function applyLocal(doc, ops, { tab: tabId } = {}) {
   const work = structuredClone(doc);

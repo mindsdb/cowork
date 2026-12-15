@@ -20,7 +20,7 @@ import { ToggleGroup } from '../ui/ToggleGroup';
 import EditableText from './EditableText';
 import TableBlock from './TableBlock';
 import { chartData, sourceForTable } from './docModel';
-import { cellKey, editOwnData, MAX_SERIES, tableOfOwnData, tableOfSource } from './chartTable';
+import { editOwnData, MAX_SERIES, tableOfOwnData, tableOfSource } from './chartTable';
 import { barPath, clip, donutArcs, formatter, niceScale, stackTotals, unitParts } from './chartGeometry';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -276,21 +276,16 @@ function DonutChart({ labels, series, width, unit, title, fmt }) {
   );
 }
 
-const NO_TOOLS = [];
-const SOURCE_TOOLS = ['rename', 'sort'];
-const sourceTools = () => SOURCE_TOOLS;
-
 /** The columns of the doc's table the chart draws, edited in that table. */
-function SourceData({ block, tab, editable, onOps, onShowTable }) {
+function SourceData({ table, columns, editable, onOps, onShowTable }) {
   const { t } = useTranslation('docs');
-  const table = tableOfSource(block, tab);
   return (
     <div className="doc-chart__data">
       <div className="doc-chart__sub">
         {t('chart.editsTable')}{' '}
         <button type="button" className="doc-chart__link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</button>
       </div>
-      <TableBlock block={table} editable={editable} onOps={onOps} columnTools={sourceTools} canAddColumn={false} />
+      <TableBlock block={tableOfSource(table, columns)} editable={editable} onOps={onOps} fixedColumns />
     </div>
   );
 }
@@ -298,32 +293,23 @@ function SourceData({ block, tab, editable, onOps, onShowTable }) {
 /** The chart's own labels and numbers, edited in the chart. */
 function OwnData({ block, editable, onOps }) {
   const { t } = useTranslation('docs');
-  const [typed, setTyped] = useState({});
+  const own = { x: block.x || [], series: block.series || [] };
   // The data as the last edit left it. One key can make two edits (Tab commits
   // a cell, then adds a row) before the next render, and each sends all of the
   // data: the second must build on the first, not on what was last drawn.
   const data = useRef(null);
-  useLayoutEffect(() => { data.current = { x: block.x || [], series: block.series || [] }; });
+  useLayoutEffect(() => { data.current = own; });
 
-  const run = (ops) => {
-    const next = ops.reduce((d, op) => d && editOwnData(d, op), data.current);
-    if (!next) return false;
-    if (onOps([{ op: 'update', id: block.id, set: next }]) === false) return false;
+  const run = ([op]) => {
+    const next = editOwnData(data.current, op);
+    if (!next || onOps([{ op: 'update', id: block.id, set: next }]) === false) return false;
     data.current = next;
-    const cells = ops.filter((op) => op.op === 'update_cell');
-    if (cells.length) setTyped((was) => ({ ...was, ...Object.fromEntries(cells.map((op) => [cellKey(op.row, op.col), op.value])) }));
     return true;
-  };
-
-  const full = (block.series || []).length >= MAX_SERIES;
-  const tools = (column) => {
-    if (column.kind !== 'number') return NO_TOOLS;
-    return ['rename', ...(full ? [] : ['insert']), ...((block.series || []).length > 1 ? ['delete'] : [])];
   };
   return (
     <div className="doc-chart__data">
-      <TableBlock block={tableOfOwnData(block, { labelName: t('chart.labelColumn'), typed })} editable={editable} onOps={run}
-        columnTools={tools} canAddColumn={!full} />
+      <TableBlock block={tableOfOwnData(own, t('chart.labelColumn'))} editable={editable} onOps={run}
+        fixedColumns={own.series.length >= MAX_SERIES} />
     </div>
   );
 }
@@ -333,7 +319,10 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
   const { t } = useTranslation('docs');
   const wrap = useRef(null);
   const width = useWidth(wrap);
-  const { labels, series, table, missing } = chartData(block, tab);
+  // How this person looks at the chart now; the doc doesn't keep it. (A hook
+  // below chartData would keep the React Compiler from caching what it read.)
+  const [view, setView] = useState('chart');
+  const { labels, series, table, columns, missing } = chartData(block, tab);
   const tablesHere = (tab?.blocks || []).filter((b) => b.type === 'table');
   const kind = block.chart || 'bar';
   const plotted = series.filter((s) => s.values.some((v) => v != null));
@@ -342,9 +331,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
 
   const setKind = (next) => onOps?.([{ op: 'update', id: block.id, set: { chart: next } }]);
 
-  // How this person looks at the chart now; the doc doesn't keep it. A chart
-  // whose table or label column is gone has no data to show, only what is wrong.
-  const [view, setView] = useState('chart');
+  // A chart whose table or label column is gone has no data to show, only what is wrong.
   const showsData = view === 'data' && !missing;
   const subtitle = [unitWord ? t('chart.inUnit', { unit: unitWord }) : null, table && !showsData ? t('chart.followsTable') : null].filter(Boolean).join(' · ');
 
@@ -394,7 +381,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
       {!showsData && kind !== 'donut' && <Legend series={plotted} line={kind === 'line' || kind === 'area'} />}
       {showsData ? (
         table
-          ? <SourceData block={block} tab={tab} editable={editable && !locked?.has(table.id)} onOps={onOps} onShowTable={onShowTable} />
+          ? <SourceData table={table} columns={columns} editable={editable && !locked?.has(table.id)} onOps={onOps} onShowTable={onShowTable} />
           : <OwnData block={block} editable={editable} onOps={onOps} />
       ) : missing || !labels.length || !plotted.length ? (
         <div className="doc-chart__empty">
