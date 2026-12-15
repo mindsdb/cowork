@@ -251,15 +251,6 @@
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -272,11 +263,6 @@
   "src/renderer/cowork/components/MobileShell.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/ModelSelect.jsx": {
-    "react-hooks/refs": {
-      "count": 5
     }
   },
   "src/renderer/cowork/components/MoveToProjectModal.jsx": {
@@ -295,9 +281,6 @@
     }
   },
   "src/renderer/cowork/components/RecipientField.jsx": {
-    "react-hooks/refs": {
-      "count": 5
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -327,11 +310,6 @@
   },
   "src/renderer/cowork/components/UsageBar.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/UserMenu.jsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -435,16 +413,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/chat/ChatScroller.test.tsx": {
-    "react-hooks/globals": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/components/chat/ChatScroller.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
   "src/renderer/cowork/components/chat/TurnActions.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -525,11 +493,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/markdown/MarkdownCode.jsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/markdown/MarkdownImage.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -560,12 +523,6 @@
   },
   "src/renderer/cowork/components/rail/ContextCard.jsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 3
-    },
-    "react-hooks/refs": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
@@ -607,9 +564,6 @@
     }
   },
   "src/renderer/cowork/components/thinking/FirstTake.jsx": {
-    "react-hooks/refs": {
-      "count": 4
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -619,18 +573,8 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/ui/Combobox.jsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/ui/Modal.test.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/ui/Select.jsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
