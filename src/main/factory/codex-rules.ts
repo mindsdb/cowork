@@ -255,7 +255,7 @@ async function directory(path: string): Promise<void> {
   if (!(await lstat(path)).isDirectory()) throw new NotADirectory('Not a directory');
 }
 
-async function isLinkedWorktree(folder: string): Promise<boolean> {
+export async function isLinkedWorktree(folder: string): Promise<boolean> {
   try {
     return (await lstat(join(folder, '.git'))).isFile();
   } catch (error) {

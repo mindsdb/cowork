@@ -791,6 +791,14 @@ export async function readClaudeSettingsKeys(sources: SettingsKeysSources): Prom
   return { settings, unreadable: reader.unreadable };
 }
 
+/* A server-managed key outranks on-disk settings. settingsFiles orders the
+   remaining scopes from highest precedence to lowest. */
+export function factoryPluginDisabled(settings: readonly SettingsFileKeys[], managed?: boolean | null): boolean {
+  if (typeof managed === 'boolean') return !managed;
+  const id = 'cowork-factory@inline';
+  return settings.find(file => Object.hasOwn(file.enabledPlugins, id))?.enabledPlugins[id] === false;
+}
+
 export async function readClaudePermissionKeys(sources: PermissionKeysSources): Promise<ClaudePermissionKeys> {
   const reader = new ConfigReader(sources.files ?? diskConfigFiles);
   const project = projectFolders(sources);
