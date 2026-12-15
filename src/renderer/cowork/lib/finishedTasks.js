@@ -102,9 +102,12 @@ export function finishedSummary(task) {
   if (question && !failedAfter && !unanswered) {
     return { ...base, state: FINISHED_STATE.QUESTION, excerpt: question.data?.prompt || '' };
   }
-  // A stop reason that stays internal reads as a finished answer here too.
+  // A stop reason that stays internal reads as a finished answer here too, but
+  // only when there is an answer to show: a hand-back can end with no text.
   const stop = shownStopReason(answer?.incompleteReason);
-  if (!answer || failedAfter || unanswered || (stop && stop !== 'user_stopped')) {
+  const emptyInternalStop = !!answer?.incompleteReason && !stop
+    && !turnHasArtifact(answer) && !messageText(answer.content).trim();
+  if (!answer || failedAfter || unanswered || emptyInternalStop || (stop && stop !== 'user_stopped')) {
     return { ...base, state: FINISHED_STATE.FAILED };
   }
   if (stop === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };

@@ -131,6 +131,14 @@ describe('finishedSummary', () => {
     },
   );
 
+  it.each(['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted', 'something_new'])(
+    'says the task did not finish when %s ended it with no answer',
+    (reason) => {
+      expect(finishedSummary(loaded([user('Rebuild the page'), answer('', { incompleteReason: reason })])).state).toBe(FINISHED_STATE.FAILED);
+      expect(finishedSummary(loaded([user('Rebuild the page'), answer('  \n', { incompleteReason: reason })])).state).toBe(FINISHED_STATE.FAILED);
+    },
+  );
+
   it('names what an internally stopped task made', () => {
     const summary = finishedSummary(loaded([
       user('Rebuild the page'),
