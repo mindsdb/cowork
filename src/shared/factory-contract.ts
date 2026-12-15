@@ -473,6 +473,13 @@ export const CODEX_PERMISSION_TOOL = 'permission_request';
    (_open_question in cowork/factory/codex_hook_adapter.py). */
 export const CODEX_QUESTION_TOOL = 'request_user_input';
 
+/* Mirrored in cowork-server's cowork/factory/claude_hook_decisions.py
+   (QUESTION_TOOL). The tool through which Claude Code asks the user a
+   question. The sidecar stores this name as the summary of a Claude Code
+   agent's own question, so the window words the question from its texts
+   instead (claudeQuestionHeading in factory-notifications.ts). */
+export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
    before each one and allows every other Cowork tool. The sidecar's test
@@ -2938,6 +2945,26 @@ export interface DefaultPickRow extends DefaultPickFields {
    Reopen returns it to In progress, or the work item has started and the kind
    is PR review. */
 export const WORK_KIND_FIXED = 'work_kind_fixed';
+
+/* Mirrored as WorkItemChangeOutcome in cowork-server's cowork/factory/contract.py.
+   What the answer did with one row of the coordinator's change card: the row
+   ran, the sidecar refused it, or the user left it unticked. */
+export const WORK_ITEM_CHANGE_OUTCOMES = ['applied', 'refused', 'skipped'] as const;
+export type WorkItemChangeOutcome = (typeof WORK_ITEM_CHANGE_OUTCOMES)[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   Why the sidecar refused one ticked row of the coordinator's change card,
+   as the row's `refusal` names it: the work item PATCH's own 409 for a kind
+   that can no longer change (WORK_KIND_FIXED), or an action this build
+   can't apply yet. One refused row never stops another. */
+export const WORK_ITEM_CHANGE_REFUSALS = [WORK_KIND_FIXED, 'combine_unavailable', 'split_unavailable'] as const;
+export type WorkItemChangeRefusal = (typeof WORK_ITEM_CHANGE_REFUSALS)[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   The `reason` of the 409 to a change card's answer when the card gained a
+   row after the window drew it. Nothing applies, and the window draws the
+   card again and waits for another click. */
+export const CARD_CHANGED = 'card_changed';
 
 /* Mirrored as WorkKind in cowork-server's cowork/factory/work_item_contracts.py. */
 export const WORK_KINDS = [

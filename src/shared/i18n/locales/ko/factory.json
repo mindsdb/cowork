@@ -466,6 +466,7 @@
     "stillAsksInTerminal": "Claude Code가 여전히 자체 터미널에서 묻고 있습니다.",
     "codexOutsideSandbox": "Codex가 이 명령을 샌드박스 밖에서 실행할 수도 있습니다.",
     "codexTabQuestion": "Codex가 자체 터미널에서 질문하고 있습니다",
+    "claudeTabQuestion": "Claude Code가 자체 터미널에서 질문하고 있습니다",
     "earlierAskFirst": "{agent}의 이전 요청에 먼저 답하세요.",
     "earlierAskFirstUnknown": "에이전트의 이전 요청에 먼저 답하세요.",
     "reconnecting": "Cowork에 다시 연결하는 중…",

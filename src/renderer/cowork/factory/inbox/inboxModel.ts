@@ -10,14 +10,16 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption,
-  type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
+  type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
-  type AgentLatestPage, type AnsweredPick, type FlowAgent, type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+  WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
+  type InboxNewLineCode, type InboxNewLineParams, type SessionState,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
@@ -445,6 +447,13 @@ function texts(value: unknown): string[] {
   });
 }
 
+/* A list of strings that a row leaves off when it has none: null when it is
+   missing or null, and MalformedBody when it is there in another shape, as
+   parseDraftPr treats a draft PR. */
+export function optionalTexts(value: unknown): string[] | null {
+  return value === undefined || value === null ? null : texts(value);
+}
+
 function lineArgs(value: unknown): LineArgs {
   const args = value === undefined || value === null ? {} : record(value);
   return {
@@ -612,6 +621,12 @@ function askQuestion(value: unknown): AskQuestion {
   };
 }
 
+/* An ask's questions as the snapshot reads them. A list or a question out
+   of shape throws MalformedBody. */
+export function askQuestions(value: unknown): AskQuestion[] {
+  return list(value).map(askQuestion);
+}
+
 /* A rule, profile line or lesson (QuotedRuleItem), which names no repository. */
 function quotedRuleItem(rule: Record<string, unknown>): void {
   oneOf(['profile', 'rules', 'lessons'], rule.slot);
@@ -640,6 +655,53 @@ function ruleItem(value: unknown): void {
   else quotedRuleItem(rule);
 }
 
+const PRIORITIES: readonly WorkItemPriority[] = [0, 1, 2, 3, 4];
+
+function priority(value: unknown): WorkItemPriority {
+  const level = PRIORITIES.find(candidate => candidate === value);
+  if (level === undefined) throw new MalformedBody();
+  return level;
+}
+
+/* One row of a change card, read as the branch its action names. The
+   answer's fields are missing or null until the card is answered. A refusal
+   this build doesn't know reads as null, so the row still says it couldn't
+   apply. */
+function workItemChange(value: unknown): WorkItemChange {
+  const row = record(value);
+  if (typeof row.reason !== 'string') throw new MalformedBody();
+  const fields = {
+    work_item_id: text(row.work_item_id),
+    reason: row.reason,
+    selected: boolean(row.selected),
+    title: optionalText(row.title),
+    outcome: row.outcome == null ? null : oneOf(WORK_ITEM_CHANGE_OUTCOMES, row.outcome),
+    refusal: known(WORK_ITEM_CHANGE_REFUSALS, optionalText(row.refusal)),
+    undo: row.undo == null ? false : boolean(row.undo),
+  };
+  const none = { target_id: null, target_title: null };
+  switch (oneOf(WORK_ITEM_CHANGE_ACTIONS, row.action)) {
+    case 'set_priority':
+      return { ...fields, ...none, action: 'set_priority', value: priority(row.value), before: row.before == null ? null : priority(row.before) };
+    case 'set_kind':
+      return { ...fields, ...none, action: 'set_kind', value: oneOf(WORK_KINDS, row.value),
+        before: row.before == null ? null : oneOf(WORK_KINDS, row.before) };
+    case 'combine':
+      return { ...fields, action: 'combine', value: null, target_id: text(row.target_id), target_title: optionalText(row.target_title), before: null };
+    case 'split':
+      return { ...fields, ...none, action: 'split', value: count(row.value), before: null };
+  }
+}
+
+/* A change card's rows, and on a recent card the rows whose Undo shows,
+   each an index of one of its rows. */
+function changeCard(row: Record<string, unknown>): Pick<FactoryAsk, 'changes' | 'undo_available'> {
+  const changes = row.changes == null ? [] : list(row.changes).map(workItemChange);
+  const undo = row.undo_available == null ? [] : list(row.undo_available).map(count);
+  if (undo.some(index => index >= changes.length)) throw new MalformedBody();
+  return { changes, undo_available: undo };
+}
+
 function ask(value: unknown): FactoryAsk {
   const row = record(value);
   text(row.ask_id);
@@ -649,7 +711,7 @@ function ask(value: unknown): FactoryAsk {
   texts(row.answerable_in);
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
-  const questions = list(row.questions).map(askQuestion);
+  const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
     for (const item of list(row.rules)) ruleItem(item);
@@ -698,6 +760,7 @@ function ask(value: unknown): FactoryAsk {
     ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
+    ...(row.kind === 'work_item_change' && changeCard(row)),
   };
 }
 
@@ -721,6 +784,13 @@ export function parseAnswerHistory(body: unknown): AnswerHistoryPage {
     asks: list(page.asks).map(answeredAsk),
     next_before: page.next_before == null ? null : text(page.next_before),
   };
+}
+
+/* A recent change card: an answered `work_item_change` ask. */
+function changeCardAsk(value: unknown): FactoryAsk {
+  const parsed = ask(value);
+  if (parsed.kind !== 'work_item_change' || parsed.state === 'open') throw new MalformedBody();
+  return parsed;
 }
 
 function answeredAsk(value: unknown): FactoryAsk {
@@ -757,6 +827,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     recent_expired_asks: snapshot.recent_expired_asks === undefined ? [] : list(snapshot.recent_expired_asks).map(ask),
     recent_restarted_asks: snapshot.recent_restarted_asks === undefined ? [] : list(snapshot.recent_restarted_asks).map(ask),
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
+    recent_change_cards: snapshot.recent_change_cards === undefined ? [] : list(snapshot.recent_change_cards).map(changeCardAsk),
     sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),

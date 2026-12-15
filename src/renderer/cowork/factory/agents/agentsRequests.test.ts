@@ -44,11 +44,23 @@ describe("the Agents list's session routes", () => {
     expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('http://localhost/api/v1/factory/sessions/s1/close-check');
   });
 
+  /* The sidecar sends a Claude Code agent's own question's texts, and leaves
+     the key off every other ask, as it does a draft PR's. */
+  it("reads a Claude Code question's texts, and an ask whose texts are null as one without them", async () => {
+    const question = { ask_id: 'q1', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?', ''] };
+    answer({ ...check, open_asks: [question, { ...check.open_asks[0], question_texts: null }] });
+    const read = await readCloseCheck('s1', new AbortController().signal);
+    expect(read.open_asks).toEqual([question, check.open_asks[0]]);
+    expect(read.open_asks[1]).not.toHaveProperty('question_texts');
+  });
+
   it.each([
     ['no pending wakeups', { ...check, pending_wakeups: undefined }],
     ['negative pending wakeups', { ...check, pending_wakeups: -1 }],
     ['fractional pending wakeups', { ...check, pending_wakeups: 1.5 }],
     ['an ask that is not an object', { ...check, open_asks: ['a1'] }],
+    ["a question's texts that are not a list", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: 'Which checks run?' }] }],
+    ["a question's text that is not a string", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: ['Which checks run?', 2] }] }],
     ['a list for a body', [check]],
     ['null for a body', null],
   ])('refuses a close check with %s', async (_name, body) => {

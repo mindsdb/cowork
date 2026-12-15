@@ -579,6 +579,65 @@
     "noMatch": "このフィルターに一致する作業項目はありません。",
     "hidden": "{count, plural, other {# 件の作業項目がフィルターで非表示}}"
   },
+  "changes": {
+    "label": "コーディネーターが提案する変更",
+    "appliedLabel": "適用した変更",
+    "heading": "計画 · あなたの対応待ち",
+    "applied": "{total} 件中 {applied} 件を適用",
+    "dismiss": "却下",
+    "apply": "選択項目を適用",
+    "ended": "コーディネーターは終了しました。これらの変更は引き続き適用できます。",
+    "changed": "確認後にコーディネーターが変更を追加しました。一覧を確認してから、もう一度適用してください。",
+    "skipped": "スキップ",
+    "appliedJustNow": "たった今適用",
+    "appliedAgo": "{time}前に適用",
+    "undo": "元に戻す",
+    "undoLabel": "元に戻す: {change}",
+    "undoFailed": "元に戻せませんでした。もう一度お試しください。",
+    "undoRefused": "元に戻せませんでした。",
+    "propose": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にする} high {{title} の優先度を高にする} medium {{title} の優先度を中にする} low {{title} の優先度を低にする} other {{title} の優先度を解除する}}",
+      "set_kind": "{title} を {kind} に変更",
+      "combine": "{title} を {target} に統合",
+      "split": "{count, plural, other {{title} を # 個のパートに分割}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にしました} high {{title} の優先度を高にしました} medium {{title} の優先度を中にしました} low {{title} の優先度を低にしました} other {{title} の優先度を解除しました}}",
+      "set_kind": "{title} を {kind} に変更しました",
+      "combine": "{title} を {target} に統合しました",
+      "split": "{count, plural, other {{title} を # 個のパートに分割しました}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {{title} を緊急にできませんでした} high {{title} の優先度を高にできませんでした} medium {{title} の優先度を中にできませんでした} low {{title} の優先度を低にできませんでした} other {{title} の優先度を解除できませんでした}}",
+      "set_kind": "{title} を {kind} に変更できませんでした",
+      "combine": "{title} を {target} に統合できませんでした",
+      "split": "{count, plural, other {{title} を # 個のパートに分割できませんでした}}"
+    },
+    "effect": {
+      "top": "{group} の先頭に移動します。",
+      "up": "{group} 内で上に移動します。",
+      "down": "{group} 内で下に移動します。",
+      "same": "{group} 内の位置は変わりません。",
+      "set_kind": "次のエージェントは {kind} のフローに従います。",
+      "combine": "メモ、エージェント、PR も移動します。",
+      "split": "{count, plural, other {実装は最大 # 個のパートで計画します。}}"
+    },
+    "refusals": {
+      "combine_unavailable": "統合はまだ利用できません。",
+      "split_unavailable": "分割はまだ利用できません。",
+      "unknown": "Cowork はこの変更を適用できませんでした。"
+    },
+    "receiptLabel": "コーディネーターによる変更",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {コーディネーターがこれを緊急にしました} high {コーディネーターがこれの優先度を高にしました} medium {コーディネーターがこれの優先度を中にしました} low {コーディネーターがこれの優先度を低にしました} other {コーディネーターがこれの優先度を解除しました}}",
+      "set_kind": "コーディネーターがこれを {kind} に変更しました"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}{priority, select, urgent {再び緊急になりました。} high {優先度は再び高です。} medium {優先度は再び中です。} low {優先度は再び低です。} other {再び優先度なしになりました。}}",
+      "set_kind": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}種類は再び {kind} です。",
+      "no_kind": "{ago, select, now {たった今元に戻しました。} other {{time}前に元に戻しました。}}再び種類なしになりました。"
+    }
+  },
   "newLine": {
     "label": "新着",
     "ask": {

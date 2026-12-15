@@ -50,6 +50,8 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { useAgentResume } from '../resume/AgentResume';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
+import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
+import type { FactoryAsk } from '../asks/types';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { duration, hoursAndMinutes } from '../inbox/inboxLabels';
@@ -65,7 +67,7 @@ import {
   agentTitle, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowTime, stateLine, timeInState, toolsLine,
   watchLine, writtenPage, type CostCell, type LineTone,
 } from './agentsLabels';
-import { canDeleteRecords } from './agentsModel';
+import { canDeleteRecords, coordinatorOf } from './agentsModel';
 import './agents-list.css';
 
 export const GROUP_TONES: Record<AgentGroup, StatusTone> = {
@@ -93,11 +95,30 @@ export function agentDot(agent: InboxAgent): DotState {
   return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
 }
 
+/* The coordinators whose change card waits on the user, by session: each
+   project's coordinator (coordinatorOf), the live one or else the last to
+   end, since the card stays after its coordinator ends. The card blocks no
+   agent, so the sidecar's own state for the coordinator never reads needs
+   you for it. */
+export function changeCardCoordinators(rows: readonly InboxAgent[], asks: readonly FactoryAsk[]): ReadonlySet<string> {
+  const lit = new Set<string>();
+  for (const ask of asks) {
+    const coordinator = isWaitingChangeCard(ask) ? coordinatorOf(rows, ask.project_id) : undefined;
+    if (coordinator) lit.add(coordinator.session_id);
+  }
+  return lit;
+}
+
+/* A coordinator row's dot: needs you while its change card waits, else its own. */
+function coordinatorDot(agent: InboxAgent, changeWaits: boolean): DotState {
+  return changeWaits ? 'needs_you' : agentDot(agent);
+}
+
 /* The Coordinator group bar's dot, from its coordinators: needs you when any
    needs the user, else working when any works, else the first one's. So a
    second project's coordinator that waits on the user shows on the bar. */
-export function coordinatorsDot(coordinators: readonly InboxAgent[]): DotState {
-  const dots = coordinators.map(agentDot);
+export function coordinatorsDot(coordinators: readonly InboxAgent[], changeWaits: ReadonlySet<string> = new Set()): DotState {
+  const dots = coordinators.map(agent => coordinatorDot(agent, changeWaits.has(agent.session_id)));
   return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
@@ -340,6 +361,8 @@ export interface CoordinatorRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
+  /* Its change card waits on the user, so the row reads Needs you (changeCardCoordinators). */
+  changeWaits?: boolean;
   projectName?: (projectId: string) => string | undefined;
   now: number;
   /* Cowork's composer catalog, which names an Anton coordinator's model
@@ -376,7 +399,7 @@ function coordinatorStanding(t: (key: string, vars?: Record<string, unknown>) =>
   return null;
 }
 
-export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
+export function CoordinatorRow({ rowRef, agent, changeWaits = false, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -391,14 +414,14 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
   const picks = harnessModel(t, agent, models);
-  const group = t('groups.' + agent.group);
+  const group = t('groups.' + (changeWaits ? 'needs_you' : agent.group));
   const second = Boolean(watch || mindsHubAccess || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
     data-session-id={agent.session_id}
     onClick={event => { if (onOpen && !fromControl(event)) onOpen(agent.session_id); }}
-    state={agentDot(agent)}
+    state={coordinatorDot(agent, changeWaits)}
     name={onOpen
       ? <button type="button" data-item-activator className="factory-agents__name" onClick={() => onOpen(agent.session_id)}
         aria-label={t('coordinator.openLabel', { details: [project ? t('coordinator.project', { name: project }) : null, picks].filter(Boolean).join(' · ') || agent.name })}>

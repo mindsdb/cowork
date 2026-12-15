@@ -7,9 +7,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type PlanAnswer, type QuestionReply,
-  type RuleItem, type MemoryChange, type MemoryChangeScope,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, WORK_ITEM_CHANGE_ACTIONS, type AskAnswer, type AskOption, type AskQuestion,
+  type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
+import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
+import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -35,6 +37,7 @@ import {
   CODEX_HOME_MAX_CHARS,
   CODEX_PERMISSION_TOOL,
   CODEX_QUESTION_TOOL,
+  CLAUDE_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
@@ -271,7 +274,8 @@ import {
   TEAM_SOURCES_UNREADABLE, skillSourceUpdatePath,
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
-  DRAFT_PR_AGENTS, publishedBody, readDraftPr, type DraftPr,
+  CARD_CHANGED, DRAFT_PR_AGENTS, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
+  type DraftPr, type WorkItemChangeRefusal,
 } from './factory-contract';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
@@ -287,7 +291,10 @@ import {
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
-import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
+import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
+import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
+import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
+import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
@@ -1329,7 +1336,7 @@ describe('the factory launch contract with the sidecar', () => {
     const origins = ['typed', 'pasted'] as const;
     const decisions = ['save', 'drop'] as const;
     const recorded = ['save', 'edit', 'drop'] as const;
-    type RuleAnswer = Extract<AskAnswer, { items: unknown }>;
+    type RuleAnswer = Exclude<Extract<AskAnswer, { items: unknown }>, ChangeAnswer>;
     expectTypeOf<typeof origins[number]>().toEqualTypeOf<WindowSpan['origin']>();
     expectTypeOf<typeof decisions[number]>().toEqualTypeOf<RuleAnswer['items'][number]['decision']>();
     expectTypeOf<typeof recorded[number]>().toEqualTypeOf<NonNullable<RuleItem['decision']>>();
@@ -1439,6 +1446,105 @@ describe('the factory launch contract with the sidecar', () => {
     expect(snapshot.open_asks[0].rules?.[0]).toMatchObject({ scope: 'repository', repo_name: 'svc', command: 'make test', evidence_seq: 56 });
     expect(snapshot.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
     expect(snapshot.recent_rule_saves).toHaveLength(1);
+  }, 30_000);
+
+  /* The coordinator's change card (asks/CoordinatorChangeCard.tsx): its
+     row's actions, results and refusals, and the 409 reason of an answer to
+     a card that gained a row, as the sidecar names them. Each refusal the
+     sidecar can record words a reason of its own on the card, never the
+     plain one for a code this build doesn't know. */
+  /* The English Inbox catalog's plain text at a dotted key, which each
+     refusal reason is. */
+  const englishInbox = (key: string): string => {
+    const text = key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], inboxWords);
+    if (typeof text !== 'string') throw new Error(`No English Inbox text at ${key}`);
+    return text;
+  };
+
+  it.skipIf(!sidecar)("matches the paired sidecar's change card names, and words each refusal it records", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import WorkItemChangeAction',
+      'from cowork.factory.contract import CARD_CHANGED, WORK_ITEM_CHANGE_REFUSALS, WorkItemChangeOutcome',
+      'print(json.dumps([list(get_args(WorkItemChangeAction)), list(get_args(WorkItemChangeOutcome)),',
+      '    list(WORK_ITEM_CHANGE_REFUSALS), CARD_CHANGED]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [actions, outcomes, refusals, cardChanged] = JSON.parse(output) as [string[], string[], string[], string];
+    expect([actions, outcomes, refusals, cardChanged]).toEqual([
+      [...WORK_ITEM_CHANGE_ACTIONS], [...WORK_ITEM_CHANGE_OUTCOMES], [...WORK_ITEM_CHANGE_REFUSALS], CARD_CHANGED,
+    ]);
+    const unknown = changeRefusalText(englishInbox, null);
+    for (const code of refusals) {
+      expect(isOneOf(WORK_ITEM_CHANGE_REFUSALS, code)).toBe(true);
+      const text = changeRefusalText(englishInbox, code as WorkItemChangeRefusal);
+      expect(text).not.toBe(unknown);
+      expect(text).toBe(englishInbox(CHANGE_REFUSAL_KEYS[code as WorkItemChangeRefusal]));
+    }
+    expect(changeRefusalText(englishInbox, WORK_KIND_FIXED)).toBe('The kind of work can no longer change.');
+  }, 30_000);
+
+  /* Apply selected sends the ticked rows with `apply` true and Dismiss sends
+     every row with `apply` false, each index once. The sidecar's own model
+     must take both as sent. */
+  it.skipIf(!sidecar)("sends change card answers the paired sidecar's ChangeAnswer takes", () => {
+    const answers: ChangeAnswer[] = [
+      { items: [{ index: 0, apply: true }, { index: 1, apply: false }] },
+      { items: [{ index: 0, apply: false }, { index: 1, apply: false }] },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.change_decisions import ChangeAnswer',
+      'print(json.dumps([ChangeAnswer.model_validate(body).model_dump(mode="json") for body in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(answers), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(answers);
+  }, 30_000);
+
+  /* The Inbox parses the whole snapshot at once, so a change card it refuses
+     hides every card. The sidecar's snapshot must give an open change card,
+     and an answered one in `recent_change_cards` with each row's result and
+     its `undo_available`, in a form the window reads. */
+  it.skipIf(!sidecar)("parses the paired sidecar's snapshot with an open change card and a recent one", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.ask_records import OpenAsk, WorkItemChange',
+      'from cowork.factory.schemas import ChangeCard, FactoryState, TodayTotals',
+      'common = dict(project_id="p1", source="sidecar", agent_name="coord-general", session_id="coord-1",',
+      '    repeatedly_asking=False, repeatedly_asking_until=None, queue_blocked=False, answerable_in=["inbox"],',
+      '    opened_at="2026-12-14T00:00:00Z")',
+      'raise_ = WorkItemChange(action="set_priority", work_item_id="w12", value=2, reason="It blocks the release.",',
+      '    selected=True, title="Fix the flaky login test")',
+      'kind = WorkItemChange(action="set_kind", work_item_id="w14", value="debug", reason="A bug hunt.", selected=True)',
+      'combine = WorkItemChange(action="combine", work_item_id="w13", target_id="w12", reason="Same failure.",',
+      '    selected=False, title="Retry flaky CI jobs", target_title="Fix the flaky login test")',
+      'split = WorkItemChange(action="split", work_item_id="w15", value=3, reason="Three parts.", selected=False)',
+      'card = OpenAsk(ask_id="change-1", kind="work_item_change", summary="Plan", changes=[raise_, kind, combine, split], **common)',
+      'answered = ChangeCard(ask_id="change-0", kind="work_item_change", summary="Plan", state="answered",',
+      '    answered_at="2026-12-14T00:05:00Z", undo_available=[0], changes=[',
+      '        raise_.model_copy(update={"outcome": "applied", "before": 3, "undo": True}),',
+      '        kind.model_copy(update={"outcome": "refused", "refusal": "work_kind_fixed"}),',
+      '        combine.model_copy(update={"outcome": "skipped"}),',
+      '        split.model_copy(update={"outcome": "skipped"})], **common)',
+      'print(FactoryState(as_of_seq=90, epoch=1, open_asks=[card], recent_change_cards=[answered],',
+      '    today=TodayTotals(since="2026-12-14T00:00:00Z")).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const snapshot = parseInboxSnapshot(JSON.parse(output));
+    const none = { outcome: null, refusal: null, undo: false, before: null };
+    expect(snapshot.open_asks[0].changes).toEqual<WorkItemChange[]>([
+      { action: 'set_priority', work_item_id: 'w12', target_id: null, target_title: null, value: 2, reason: 'It blocks the release.',
+        selected: true, title: 'Fix the flaky login test', ...none },
+      { action: 'set_kind', work_item_id: 'w14', target_id: null, target_title: null, value: 'debug', reason: 'A bug hunt.',
+        selected: true, title: null, ...none },
+      { action: 'combine', work_item_id: 'w13', target_id: 'w12', target_title: 'Fix the flaky login test', value: null,
+        reason: 'Same failure.', selected: false, title: 'Retry flaky CI jobs', ...none },
+      { action: 'split', work_item_id: 'w15', target_id: null, target_title: null, value: 3, reason: 'Three parts.', selected: false,
+        title: null, ...none },
+    ]);
+    const [recent] = snapshot.recent_change_cards ?? [];
+    expect(recent.undo_available).toEqual([0]);
+    expect(recent.changes?.map(row => [row.outcome, row.refusal, row.before, row.undo])).toEqual([
+      ['applied', null, 3, true], ['refused', 'work_kind_fixed', null, false], ['skipped', null, null, false],
+      ['skipped', null, null, false],
+    ]);
   }, 30_000);
 
   /* The Inbox shows a repository's outside-edit card on each work item whose
@@ -3258,7 +3364,7 @@ const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'workin
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
 ] as const satisfies readonly (keyof CloseCheck)[];
-const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr'] as const satisfies readonly (keyof CloseCheckAsk)[];
+const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
@@ -3326,6 +3432,53 @@ describe('the Agents list contract with the sidecar', () => {
       'print(CloseCheck.model_validate_json(sys.stdin.read()).model_dump_json())',
     ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(check);
+  }, 30_000);
+
+  /* A Claude Code agent's own AskUserQuestion that the Inbox can't answer,
+     its multi-select option label holding ", ", on both close checks. The
+     sidecar keeps its questions as its hook does (ask_questions refuses it
+     and question_display keeps them, in claude_hook_decisions.py), stores
+     it (ask_row), and lists it as End agent's close check does (each
+     CloseCheckAsk of read_close_check in session_end.py takes
+     hook_question_texts) and as the Done check does (_findings in
+     work_item_lifecycle.py). The window reads both through its own parsers,
+     and End agent's confirm and the Done dialog word each by its texts, never
+     by its summary, the tool's name. */
+  it.skipIf(!sidecar)("words a Claude Code question by its texts on both of the paired sidecar's close checks", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from datetime import UTC, datetime',
+      'from cowork.factory.ask_answers import hook_question_texts',
+      'from cowork.factory.ask_records import Ask, ask_row, draft_pr_of',
+      'from cowork.factory.claude_hook_decisions import QUESTION_TOOL, ask_questions, question_display',
+      'from cowork.factory.session_end import CloseCheck, CloseCheckAsk',
+      'from cowork.factory.work_item_contracts import WorkItem',
+      'from cowork.factory.work_item_lifecycle import Check, _findings',
+      'checks = {"question": "Which checks run?", "multiSelect": True, "options": [{"label": "Lint, format"}, {"label": "Tests"}]}',
+      'parser = {"question": "Which parser?", "options": [{"label": "streaming"}, {"label": "batch"}]}',
+      'def stored(ask_id, questions):',
+      '    tool_input = {"questions": questions}',
+      '    assert ask_questions(tool_input) is None',
+      '    ask = Ask(ask_id=ask_id, kind="question", session_id="s1", work_item_id="w1", harness="claude_code", summary=QUESTION_TOOL,',
+      '              questions=question_display(tool_input=tool_input), answerable_in=["tab"])',
+      '    return ask_row(ask=ask, user_id="u1", project_id="p1", source="hook")',
+      'rows = [stored("one", [checks]), stored("two", [parser, checks])]',
+      'end = CloseCheck(session_id="s1", name="build-12", running_turn=False, background_tasks=0, recurring_crons=0, pending_wakeups=0,',
+      '                 open_asks=[CloseCheckAsk(ask_id=row.ask_id, kind=row.kind, summary=row.summary, draft_pr=draft_pr_of(row=row),',
+      '                                          question_texts=hook_question_texts(row=row)) for row in rows])',
+      'now = datetime.now(UTC)',
+      'item = WorkItem(id="w1", title="Run the checks", project_id="p1", owner_user_id="u1", created_at=now, updated_at=now,',
+      '                state="in_progress")',
+      'done, _ = _findings([Check(item, rows, [], None, False)], "done", "w1")',
+      'print(json.dumps([QUESTION_TOOL, end.model_dump(mode="json"), done.model_dump(mode="json")]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [tool, end, done] = JSON.parse(output) as [string, unknown, unknown];
+    expect(tool).toBe(CLAUDE_QUESTION_TOOL);
+    const t = sourceTranslator(english);
+    for (const asks of [parseSessionCloseCheck(end).open_asks, parseWorkItemCloseCheck(done).open_asks]) {
+      expect(asks.map(row => row.question_texts)).toEqual([['Which checks run?'], ['Which parser?', 'Which checks run?']]);
+      expect(asks.map(row => closeCheckAskLine(row, t))).toEqual(['Which checks run?', '2 questions']);
+    }
   }, 30_000);
 
   /* A value the window doesn't know reads as no line, no group or no

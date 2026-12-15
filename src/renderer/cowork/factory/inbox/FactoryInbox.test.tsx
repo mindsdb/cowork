@@ -16,7 +16,7 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, FactoryAsk } from '../asks/types';
+import type { AskProposal, AskQuestion, FactoryAsk } from '../asks/types';
 import { factoryCountsOf } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -1300,6 +1300,47 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(16))?.textContent).toBe('Merge into 16?');
   });
 
+  it("makes no row for the coordinator's change card, while it counts and lights the coordinator", async () => {
+    state = snapshot({
+      sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })],
+      open_asks: [ask('change', { kind: 'work_item_change', session_id: 'coord-1', work_item_id: null, summary: 'Plan',
+        answerable_in: ['inbox'], opened_seq: 40, changes: [] })],
+    });
+    let counts: ReturnType<typeof factoryCountsOf> | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { counts = factoryCountsOf(inbox, 'p1'); });
+      return <>
+        <InboxSidebarSection inbox={inbox} active visible envLines={[]} />
+        <FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} />
+      </>;
+    }
+    render(<Counted />);
+    await waitFor(() => expect(counts?.coordinatorWaiting).toBe(true));
+    expect(counts?.openAsks).toBe(1);
+    expect(screen.queryByRole('region', { name: 'Engineering' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+  });
+
+  it("shows Undo for a change card's applied row on its work item's page", async () => {
+    state = snapshot({
+      work_items: [workItem(2, { title: 'Fix the flaky login test', priority: 2 })],
+      recent_change_cards: [ask('change', {
+        kind: 'work_item_change', session_id: 'coord-1', work_item_id: null, summary: 'Plan', answerable_in: ['inbox'],
+        state: 'answered', answered_at: minutesAgo(3), opened_seq: 30, undo_available: [0],
+        changes: [{ action: 'set_priority', work_item_id: workItemUuid(2), target_id: null, value: 2, reason: 'It blocks the release.',
+          selected: true, title: 'Fix the flaky login test', target_title: null, outcome: 'applied', refusal: null, before: 3, undo: true }],
+      })],
+    });
+    const target = { kind: 'work-item' as const, workItemId: workItemUuid(2), askId: 'change', openedSeq: 30, storeEpoch: 1 };
+    render(<Window target={target} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    const receipt = await screen.findByRole('group', { name: 'The coordinator’s change' });
+    expect(receipt).toHaveTextContent('The coordinator made this high priorityApplied 3 min ago · Undo');
+    expect(within(receipt).getByRole('button', { name: 'Undo: The coordinator made this high priority' })).toBeVisible();
+  });
+
   it('counts only open asks on the Inbox and the switch while a trust wait adds a Needs you row', async () => {
     state = trustAndPermission();
     let openAsks: number | null | undefined;
@@ -1595,6 +1636,33 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* An AskUserQuestion whose multi-select option label holds ", " is one the
+     Inbox can't answer, so the sidecar leaves it to the tab and keeps its
+     questions for display; a blank text keeps its place too. */
+  it('reads a Claude Code question only its tab can answer by its text on its Needs you line and its row, never the tool', async () => {
+    const checks = { text: 'Which checks run?', multi_select: true, is_other: false,
+      options: [{ label: 'Lint, format', description: null }, { label: 'Unit tests', description: null }] };
+    const question = (questions: AskQuestion[]) => ask('question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 37,
+      summary: 'AskUserQuestion', answerable_in: ['tab'], questions,
+    });
+    state.open_asks = [question([checks])];
+    const view = render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Which checks run?'));
+    const page = await openFirstItem();
+    expect(await page.findByRole('group', { name: /Which checks run\?$/ })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
+    view.unmount();
+    state.open_asks = [question([{ ...checks, text: '' }])];
+    render(<Window />);
+    await openStream();
+    await waitFor(() => expect(line()?.textContent).toBe('Claude Code asks a question in its Terminal'));
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
   });
 
   /* Z on a row that J reached, and a pick from the keyboard: the menu puts

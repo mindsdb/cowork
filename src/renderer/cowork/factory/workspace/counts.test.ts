@@ -35,6 +35,14 @@ describe('Factory counts', () => {
     expect(factoryCountsOf(loaded, 'other').coordinatorWaiting).toBeUndefined();
   });
 
+  it("lights the project's coordinator while its change card waits, and not once it is answered", () => {
+    const card = ask('change', { kind: 'work_item_change', project_id: 'auth', session_id: 'coord', work_item_id: null });
+    expect(factoryCountsOf(inbox(1, snapshot({ open_asks: [card] })), 'auth').coordinatorWaiting).toBe(true);
+    expect(factoryCountsOf(inbox(1, snapshot({ open_asks: [card] })), 'other').coordinatorWaiting).toBeUndefined();
+    const answered = { ...card, state: 'answered' as const };
+    expect(factoryCountsOf(inbox(0, snapshot({ open_asks: [answered] })), 'auth').coordinatorWaiting).toBeUndefined();
+  });
+
   it('clears the project dot while its note is being written', () => {
     const writing = ask('replace', { kind: 'coordinator_replace', project_id: 'auth', coordinator_writing: true });
     expect(factoryCountsOf(inbox(0, snapshot({ open_asks: [writing] })), 'auth').coordinatorWaiting).toBeUndefined();

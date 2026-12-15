@@ -10,8 +10,8 @@ import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { followFactoryEvents } from '../followFactoryEvents';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
-import { agent, ask, snapshot } from '../inbox/inboxFixtures';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -423,6 +423,73 @@ it("keeps an ended coordinator's replies under the start card", async () => {
   expect(await screen.findByText('No coordinator yet.')).toBeVisible();
   expect(cardTitle()).toBeVisible();
   expect(within(screen.getByRole('list', { name: 'Messages' })).getByText('Two items wait on review.')).toBeVisible();
+});
+
+describe("the coordinator's change card", () => {
+  const LOGIN = workItemUuid(12);
+  const raise = {
+    action: 'set_priority', work_item_id: LOGIN, target_id: null, target_title: null, value: 2, before: null, reason: 'It blocks the release.',
+    selected: true, title: 'Fix the flaky login test', outcome: null, refusal: null, undo: false,
+  } as const;
+  const change = ask('change/1', { kind: 'work_item_change', session_id: 'coord-1', agent_name: 'alpha coordinator', summary: 'Plan',
+    answerable_in: ['inbox'], changes: [raise] });
+  /* The asks' stream with this snapshot, whose answer the test reads. */
+  function withChangeCard(sessions: InboxAgent[]) {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useFactoryAsks).mockImplementation(() => ({
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
+      followUsage: vi.fn(() => () => {}),
+      snapshot: snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] }),
+    }));
+    return answer;
+  }
+
+  it("shows the card in the chat, apart from the coordinator's own asks, and answers it there", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply] });
+    asksState.asks = [change];
+    const answer = withChangeCard([agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })]);
+    render(<CoordinatorPanel {...props} />);
+    const card = await screen.findByRole('group', { name: 'Changes the coordinator proposes' });
+    expect(within(card).getByRole('checkbox', { name: 'Make Fix the flaky login test high priority' })).toBeChecked();
+    expect(within(card).queryByText('The coordinator ended. You can still apply these changes.')).toBeNull();
+    /* No ask card of its own, and the card follows the coordinator's lines. */
+    expect(screen.queryByRole('heading', { name: 'Plan' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Messages' }).compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(within(card).getByRole('button', { name: 'Apply selected' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: true }] });
+  });
+
+  it('keeps the card after its coordinator ended, under the start card and its lines, with the ended line', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ ...none, replies: [reply] });
+    asksState.asks = [change];
+    withChangeCard([agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', group: 'ended', state: 'done' })]);
+    render(<CoordinatorPanel {...props} />);
+    const card = await screen.findByRole('group', { name: 'Changes the coordinator proposes' });
+    expect(within(card).getByText('The coordinator ended. You can still apply these changes.')).toBeVisible();
+    expect(within(card).getByRole('button', { name: 'Apply selected' })).toHaveTextContent('Apply selected⌘↵');
+    const start = cardTitle()!;
+    const lines = screen.getByRole('list', { name: 'Messages' });
+    expect(start.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lines.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says the coordinator ended once the panel reads no coordinator, while the snapshot still lists it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    asksState.asks = [change];
+    withChangeCard([agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })]);
+    render(<CoordinatorPanel {...props} />);
+    const card = await screen.findByRole('group', { name: 'Changes the coordinator proposes' });
+    expect(within(card).getByText('The coordinator ended. You can still apply these changes.')).toBeVisible();
+  });
+
+  it("leaves out another project's card", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    asksState.asks = [{ ...change, project_id: 'p2' }];
+    withChangeCard([]);
+    render(<CoordinatorPanel {...props} />);
+    await runs();
+    expect(screen.queryByRole('group', { name: 'Changes the coordinator proposes' })).toBeNull();
+  });
 });
 
 describe('with a running coordinator', () => {

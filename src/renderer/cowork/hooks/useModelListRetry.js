@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { isAppVisible, subscribeAppVisibility } from '../code/useAppVisible';
 import { providerValueToType } from '../lib/settingsTransform';
 
@@ -57,7 +57,9 @@ export function mindsHubConfigured({ platformUi, hostedMindsHub, health }) {
  */
 export function useModelListRetry({ waiting, refresh }) {
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  useInsertionEffect(() => {
+    refreshRef.current = refresh;
+  });
   const [settled, setSettled] = useState(false);
 
   useEffect(() => {

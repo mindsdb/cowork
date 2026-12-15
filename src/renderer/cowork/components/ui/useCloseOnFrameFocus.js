@@ -8,11 +8,13 @@
 // live inside an iframe (the comment layer's own) are untouched: they belong
 // to that frame's document, not this one.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 
 export function useCloseOnFrameFocus(open, close) {
   const closeRef = useRef(close);
-  closeRef.current = close;
+  useInsertionEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     if (!open) return undefined;
     let timer;

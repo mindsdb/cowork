@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 import { isDirectCodeTask } from '../factory/engineSessions';
 import { codingApi, type CodingSession } from './api';
@@ -91,11 +91,13 @@ export function useCodeTaskList({
   const sessionsRef = useRef(sessions);
   const onSessionsChangeRef = useRef(onSessionsChange);
   const onSelectionChangeRef = useRef(onSelectionChange);
-  selectedIdRef.current = selectedId;
-  newTaskRef.current = newTask;
-  sessionsRef.current = sessions;
-  onSessionsChangeRef.current = onSessionsChange;
-  onSelectionChangeRef.current = onSelectionChange;
+  useInsertionEffect(() => {
+    selectedIdRef.current = selectedId;
+    newTaskRef.current = newTask;
+    sessionsRef.current = sessions;
+    onSessionsChangeRef.current = onSessionsChange;
+    onSelectionChangeRef.current = onSelectionChange;
+  });
   /* The generations of the loads still waiting on the server. A poll tick does
      nothing while any is pending. */
   const pendingLoadsRef = useRef(new Set<number>());
