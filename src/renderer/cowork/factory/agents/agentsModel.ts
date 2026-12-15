@@ -74,7 +74,7 @@ function oldestFirst(a: InboxAgent, b: InboxAgent): number {
 
 /* Each group lists the agent that entered it first on top, so the longest
    wait leads Needs you; Ended lists the latest end first. */
-const GROUP_ORDER: Record<AgentGroup, (a: InboxAgent, b: InboxAgent) => number> = {
+export const GROUP_ORDER: Record<AgentGroup, (a: InboxAgent, b: InboxAgent) => number> = {
   needs_you: oldestFirst,
   working: oldestFirst,
   idle: oldestFirst,

@@ -727,6 +727,19 @@
   },
   "agent": {
     "position": "Agent {position} sur {total}",
+    "waitingOnYou": "En attente de votre avis",
+    "signOffStep": {
+      "name": "Validation",
+      "open": "Validation, en attente de votre avis. Ouvrir la validation.",
+      "signedOff": "Validé {time}"
+    },
+    "continue": {
+      "label": "Continuer {agent}",
+      "head": "Vous avez validé à {time}, et {agent} n’a pas encore commencé son tour suivant.",
+      "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
+      "button": "Continuer",
+      "failed": "Continuer n’a pas atteint {agent}. Réessayez."
+    },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
     "openFailed": "Impossible d’ouvrir cet agent.",

@@ -727,6 +727,19 @@
   },
   "agent": {
     "position": "Agente {position} di {total}",
+    "waitingOnYou": "In attesa di te",
+    "signOffStep": {
+      "name": "Approvazione",
+      "open": "Approvazione, in attesa di te. Apri l’approvazione.",
+      "signedOff": "Approvato {time}"
+    },
+    "continue": {
+      "label": "Continua {agent}",
+      "head": "Hai approvato alle {time} e {agent} non ha ancora iniziato il turno successivo.",
+      "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
+      "button": "Continua",
+      "failed": "Continua non ha raggiunto {agent}. Riprova."
+    },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
     "openFailed": "Impossibile aprire questo agente.",

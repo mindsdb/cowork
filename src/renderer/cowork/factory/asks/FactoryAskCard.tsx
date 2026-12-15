@@ -450,6 +450,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const [pageAnswer, setPageAnswer] = useState('');
   const pageInput = useRef<HTMLTextAreaElement>(null);
   const radioGroupId = useId();
+  /* A History row's ids, which name its Details after the row. */
+  const historyId = useId();
   const summaryButton = useRef<HTMLButtonElement>(null);
   const seconds = useDeadline(ask.state === 'open' ? ask.expires_at : null);
   const minute = seconds !== null && seconds > 0 && seconds <= 60
@@ -1111,9 +1113,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <time className="factory-answer__time" dateTime={at}>{historyTime(at)}</time>
-        <span className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
+        <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
@@ -1121,7 +1123,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         </div>
         {chip}
         {hasDetails
-          ? <Button size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}>{t('asks.rows.details')}</Button>
+          /* Named after the row, "Details Review · Your sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
+          ? <Button id={`${historyId}-details`} size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}
+            aria-labelledby={`${historyId}-details ${historyId}-kind ${historyId}-asked`}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
