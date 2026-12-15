@@ -6,6 +6,8 @@ import {
   FACTORY_TRAY_DELIVERY_PATH,
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SEND_PATH,
+  FACTORY_TRAY_PREVIEW_PATH,
+  trayCoordinatorPath,
   FACTORY_TRAY_SENDS_PATH,
   trayDeliveryPath,
   trayNotePath,
@@ -29,6 +31,7 @@ const TRAY_READS = [
   ['GET', `${FACTORY_TRAY_SENDS_PATH}?page_id=pg_1`],
 ] as const;
 const TRAY_WRITES = [
+  ['POST', FACTORY_TRAY_PREVIEW_PATH],
   ['POST', FACTORY_TRAY_NOTES_PATH],
   ['DELETE', trayNotePath('tn_1')],
   ['POST', trayResolvePath('ts_1')],
@@ -48,6 +51,8 @@ describe("the window's tray routes", () => {
   it.each([
     ['POST', FACTORY_TRAY_SEND_PATH],
     ['POST', trayDeliveryPath('ts_1')],
+    ['POST', trayCoordinatorPath('ts_1')],
+    ['GET', FACTORY_TRAY_PREVIEW_PATH],
     ['POST', FACTORY_TRAY_DELIVERY_PATH],
     ['GET', trayNotePath('tn_1')],
     ['DELETE', FACTORY_TRAY_NOTES_PATH],

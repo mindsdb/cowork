@@ -1082,6 +1082,10 @@
       "laterHarness": "Envios da bandeja para este ambiente chegam em uma versão futura"
     },
     "reasons": {
+      "no_coordinator": "Nenhum coordenador está em execução neste projeto do Cowork.",
+      "message_too_long": "A mensagem formatada excede o limite do destinatário. Encurte as notas e tente novamente.",
+      "queue_full": "O motor já tem 20 instruções na fila. Suas notas voltaram para a bandeja.",
+      "engine_unavailable": "O motor não conseguiu receber as notas. Tente novamente.",
       "needs_you": "Não enviado: {agent} precisa de você. Responda à solicitação dele e depois reenvie as notas.",
       "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto",
       "input_not_clear": "Não enviado: em {agent}, feche menus e diálogos, aperte Ctrl+U ao menos uma vez e até esvaziar a entrada, depois Backspace, e envie uma mensagem. No vim, após G e A, tudo no modo inserção. Depois reenvie as notas.",

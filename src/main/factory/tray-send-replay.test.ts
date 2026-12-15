@@ -23,7 +23,7 @@ import {
   type TrayPrompt,
   type TrayScreenTurn,
   type TrayTakeBackEvidence,
-  type TraySendAnswer,
+  type HostedTraySendAnswer as TraySendAnswer,
   type TraySendRequest,
 } from '../../shared/factory-contract';
 import type { TraySendOutcome } from '../../shared/factory-tray';
@@ -1278,6 +1278,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
   }).send;
   const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: replay.send_anyway ?? false });
+  if (outcome.kind === 'anton') throw new Error('A hosted terminal replay received an Anton handoff');
   if (after?.key_screens) terminal.recordedKey(after.key_screens);
   const written = sidecar.deliveries.find((delivery) => delivery.result === 'written');
   let lastEnter = written?.entered_at ? Date.parse(written.entered_at) : clock.now();

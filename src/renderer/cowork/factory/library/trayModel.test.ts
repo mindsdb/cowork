@@ -212,8 +212,13 @@ describe('who Send reaches', () => {
     expect(writerWatchCause(null)).toBeNull();
   });
 
-  it.each(['codex_tab', 'codex_engine', 'anton'] as const)('reads a %s writer as one tray sends don’t reach yet', harness => {
-    expect(trayRecipient(page, listed(harness), inbox('idle'))).toEqual({ kind: 'unsupported', sessionId: 'build-1', name: 'Start work' });
+  it.each(['codex_tab', 'codex_engine', 'anton'] as const)('offers the %s writer to the tray', harness => {
+    expect(trayRecipient(page, listed(harness), inbox('idle'))).toMatchObject({ kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'idle' });
+  });
+
+  it.each(['codex_engine', 'anton'] as const)('shows that %s waits for an open human question during a turn', harness => {
+    const pending = inbox('working', 'full', 'Build', null, 'build', [{ kind: 'question' }]);
+    expect(trayRecipient(page, listed(harness), pending)).toMatchObject({ state: 'needs_you', openAsk: true });
   });
 
   it('follows the notes list when it says the page has no writer, whatever the page record says', () => {
@@ -351,7 +356,6 @@ describe('the name the tray gives an agent', () => {
   it('reads the page’s writer’s session for a line that names it by its handle alone', () => {
     expect(handleSession(writer('s-2', 'build-2'), 'build-2')).toBe('s-2');
     expect(handleSession(writer('s-2', 'build-2'), 'build-1')).toBeNull();
-    expect(handleSession({ kind: 'unsupported', sessionId: 's-2', name: 'build-2' }, 'build-2')).toBe('s-2');
     expect(handleSession({ kind: 'none' }, 'build-2')).toBeNull();
   });
 });

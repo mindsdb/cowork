@@ -6,7 +6,7 @@ import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
-import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
+import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
 import { readPage, type PageDetail } from '../library/pages';
 import { workItem } from '../inbox/inboxFixtures';
@@ -1515,6 +1515,20 @@ describe('Update it with an agent', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalled());
   }
+
+  it('opens an answered tray start line on its project and waits for Start', async () => {
+    render(<FactoryWindow startTab={{}} />);
+    fireEvent.change(description(), { target: { value: 'Draft for another project' } });
+    await act(async () => { requestTrayStart({ projectId: beta.id, text: 'Document the login race' }); });
+    expect(description()).toHaveValue('Document the login race');
+    expect(project()).toHaveValue(beta.id);
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalled();
+    await startDocs();
+    expect(sentBody()).toMatchObject({ project_id: beta.id, text: 'Document the login race' });
+    expect(sentBody()).not.toHaveProperty('update_page_id');
+    expect(sentBody()).not.toHaveProperty('work_item_id');
+  });
 
   it('opens the Start tab with the page’s address typed in on its project, and sends nothing until Start', async () => {
     render(<FactoryWindow />);

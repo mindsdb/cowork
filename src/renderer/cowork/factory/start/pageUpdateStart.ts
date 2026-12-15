@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { seedPageUpdateDraft, type PageUpdateOpening } from './FactoryStartBox';
+import { seedPageUpdateDraft, seedTrayDraft, type PageUpdateOpening } from './FactoryStartBox';
 
 /** A Library page an agent is asked to update. */
 export interface PageUpdateTarget {
@@ -19,6 +19,13 @@ export interface PageUpdateTarget {
 type PageUpdateListener = (target: PageUpdateTarget) => void;
 
 const listeners = new Set<PageUpdateListener>();
+interface TrayStartLine { projectId: string; text: string }
+const trayListeners = new Set<(target: TrayStartLine) => void>();
+
+/** A start line the user picked on an answered tray send. */
+export function requestTrayStart(target: TrayStartLine): void {
+  for (const listener of trayListeners) listener(target);
+}
 
 export function requestPageUpdate(target: PageUpdateTarget): void {
   for (const listener of listeners) listener(target);
@@ -44,15 +51,18 @@ export function usePageUpdateStart(
   useLayoutEffect(() => { latest.current = { storeKey, openStart }; });
   useEffect(() => {
     let requests = 0;
-    return onPageUpdateRequest(async target => {
+    async function prepare(target: PageUpdateTarget | TrayStartLine) {
       const request = ++requests;
       const store = latest.current.storeKey;
-      const opening = await seedPageUpdateDraft(store, {
+      const opening = 'text' in target ? await seedTrayDraft(store, target.projectId, target.text) : await seedPageUpdateDraft(store, {
         projectId: target.projectId, text: target.address, updatePageId: target.pageId,
       });
       const { storeKey: shown, openStart: open } = latest.current;
       if (request !== requests || shown !== store) return;
       open(target.projectId, opening);
-    });
+    }
+    const offPage = onPageUpdateRequest(prepare);
+    trayListeners.add(prepare);
+    return () => { ++requests; offPage(); trayListeners.delete(prepare); };
   }, []);
 }

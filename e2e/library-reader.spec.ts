@@ -866,3 +866,27 @@ test('the writer thread fits beside its passage in a 600 pixel pane with the rig
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect((await page.locator('.library-panel').boundingBox())!.width).toBe(pane / 2);
 });
+
+test('the notes go to the selected recipient and an answered start line opens an editable draft', async ({ page }) => {
+  await page.goto('/?tray=delivery&item=1');
+  const panel = page.locator('[data-tray]');
+  await panel.locator('.library-tray-options summary').click();
+  await expect(panel.getByRole('radio', { name: /The agent on Fix the flaky login test/ })).toBeChecked();
+  await panel.getByRole('radio', { name: /^Coordinator/ }).check();
+  await panel.getByRole('radio', { name: 'Start new work from these notes' }).check();
+  await panel.getByRole('textbox', { name: 'Add a summary (optional)' }).fill('Find the repeated file read.');
+  await panel.getByRole('button', { name: 'Send to Coordinator' }).click();
+  await expect(panel.locator('[data-send-id="send-new"]')).toContainText('Coordinator');
+  const stalled = panel.locator('[data-send-id="send-stalled"]');
+  await stalled.getByRole('button', { name: 'Send to the coordinator' }).click();
+  await expect(stalled).toContainText('To Coordinator');
+  await panel.locator('[data-send-id="send-answered"]').getByRole('button', { name: 'Start work' }).click();
+  await expect(page.getByRole('textbox').first()).toHaveValue('Cache the planner’s file hashes for the duration of each turn.');
+});
+
+test('a Codex engine send above its formatted limit stays in the tray', async ({ page }) => {
+  await page.goto('/?tray=delivery&item=1&oversize=1');
+  const panel = page.locator('[data-tray]');
+  await expect(panel.getByRole('status')).toContainText(/The message is/);
+  await expect(panel.getByRole('button', { name: /^Send to/ })).toBeDisabled();
+});

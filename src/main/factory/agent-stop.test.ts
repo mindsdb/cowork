@@ -5,7 +5,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
-  type TrayPrompt, type TraySendAnswer,
+  type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
   STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type StopKeyReceipt, type StopPromptContext,

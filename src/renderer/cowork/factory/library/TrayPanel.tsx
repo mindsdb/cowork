@@ -28,7 +28,8 @@ import { retryable, type LibraryTray, type TrayNotice } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { stalledLine } from './sendStateWords';
-import { ThreadReply } from './SendThreads';
+import { TraySendOptions } from './TraySendOptions';
+import { ThreadReply, TrayStartAction } from './SendThreads';
 
 export { stalledLine };
 import './tray.css';
@@ -41,6 +42,8 @@ interface TrayCardBodyProps {
   tray: LibraryTray;
   /* The page's path, whose file name each row's file:line names. */
   path: string;
+  project: string;
+  workItem: string | null;
   onOpenThread?: (sendId: string) => void;
 }
 
@@ -92,7 +95,7 @@ const notesHeadOf = (focus: TrayFocus) => focus.find('[data-tray-notes]');
 /* The card's tray. The tray's tab names what it shows open: "sent" unfolds
    Sent, and "notes" folds it, since the notes always show. Sent shows only
    once it holds a send, or while its tab is open (sentShown). */
-export function TrayCardBody({ tray, path, onOpenThread }: TrayCardBodyProps) {
+export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: TrayCardBodyProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const snapshot = useInboxSnapshot();
@@ -124,7 +127,7 @@ export function TrayCardBody({ tray, path, onOpenThread }: TrayCardBodyProps) {
      notes come back to the tray. */
   const writer = tray.recipient;
   const sendLabel = tray.sending ? t('tray.sending') : writer.kind === 'none' ? t('tray.send')
-    : library('pageView.sendTo', { agent: trayAgentName(t, snapshot, writer.sessionId, writer.name) });
+    : library('pageView.sendTo', { agent: tray.to === 'coordinator' ? library('writers.coordinator') : trayAgentName(t, snapshot, writer.sessionId, writer.name) });
   return <div ref={box} data-tray="" className="library-tray">
     {/* The tray's keys bubble to this wrapper, which only catches them. */}
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
@@ -135,6 +138,8 @@ export function TrayCardBody({ tray, path, onOpenThread }: TrayCardBodyProps) {
           title={shortcut('↵')} onClick={() => void send()}>{sendLabel}</Button>}
       </div>
       <NotesTab tray={tray} path={path} focus={focus} />
+      {tray.notes.rows && tray.writer.kind === 'none' && <p className="m-0 text-[12.5px] text-ink-2">{library('trayDelivery.noWriter')}</p>}
+      {tray.connected && tray.noteCount > 0 && <TraySendOptions tray={tray} project={project} workItem={workItem} />}
       <SendFooter tray={tray} writer={writer} onSend={send} />
       {sentShown(tray) && <div data-tray-sent="">
         <Collapsible variant="compact" open={tray.tab === 'sent'} onOpenChange={open => tray.setTab(open ? 'sent' : 'notes')}
@@ -373,17 +378,13 @@ function SendFooter({ tray, writer, onSend }: SendFooterProps) {
      Send anyway types after whatever the input holds. */
   const anyway = notice?.kind === 'returned' && notice.reason === 'unsent_text' && notice.source === 'send' && !notice.leftover
     && tray.connected;
-  if (!notice && writer.kind === 'writer' && tray.connected) return null;
+  if (!notice && tray.connected) return null;
   return <div className="library-tray-footer">
     {notice && <div role="status" className="grid justify-items-start gap-1.5 font-body text-[12.5px] text-warning-text">
       <span>{notice.kind === 'failed' ? failedText(t, notice.failure)
         : returnedText(t, tAgents, notice, agent(notice.agent), writer)}</span>
       {anyway && <Button size="sm" disabled={tray.sending} onClick={() => onSend(true)}>{t('tray.sendAnyway')}</Button>}
     </div>}
-    {/* Why the head's Send is off: the page has no writer, or the writer's
-        harness takes no tray send yet. */}
-    {writer.kind === 'none' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.none')}</p>}
-    {writer.kind === 'unsupported' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.laterHarness')}</p>}
     {!tray.connected && <p className="m-0 font-body text-[12px] leading-[18px] text-ink-3">{t('tray.sendWaits')}</p>}
   </div>;
 }
@@ -627,6 +628,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
         {t('tray.sent.openThread')}
       </Button>}
     </>}
+    {!returned && <TrayStartAction send={send} />}
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
     </p>}
@@ -634,6 +636,8 @@ function SentRow({ send, tray, onResolve, onTakeBack, onRetry, onQueueAct, onOpe
       {stalled && onRetry && retryError !== 'refused' && <Button size="sm" data-retry="" disabled={busy} onClick={onRetry}>
         {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
       </Button>}
+      {tray.canTransfer(send) && <Button size="sm" disabled={busy}
+        onClick={() => void tray.retry(send.send_id, true)}>{library('trayDelivery.transfer')}</Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}

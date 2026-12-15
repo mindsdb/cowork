@@ -1,0 +1,59 @@
+import { useId } from 'react';
+import { ChevronDown } from 'lucide-react';
+import type { TrayWriterHarness } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { trayAgentName, type TrayRecipient } from './trayModel';
+import type { LibraryTray } from './useLibraryTray';
+
+function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness) {
+  if (recipient.kind === 'none') return 'missing';
+  const state = recipient.state;
+  if (state === 'idle') return harness === 'codex_engine' ? 'idleEngine' : harness === 'anton' ? 'idleChat' : 'idle';
+  if (state === 'working' || state === 'needs_you' || state === 'resume' || state === 'resumeWithCoordinator') return state;
+  return state === 'tab_gone' ? 'endedRecipient' : 'held';
+}
+
+/** The user's choices stay with the page, including when Cmd+Enter sends from its reader. */
+export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray; project: string; workItem: string | null }) {
+  const { t } = useTranslation('factoryLibrary');
+  const { t: factory } = useTranslation('factory');
+  const snapshot = useInboxSnapshot();
+  const id = useId();
+  const name = tray.writer.kind === 'none' ? '' : trayAgentName(factory, snapshot, tray.writer.sessionId, tray.writer.name);
+  const label = tray.to === 'writer' ? name : t('writers.coordinator');
+  return <section className="library-tray-options">
+    {tray.coordinator.kind === 'none' && tray.to === 'coordinator' && <p>{t('trayDelivery.missing')}</p>}
+    <details>
+      <summary>{t('trayDelivery.recipient')} <strong>{label}</strong><ChevronDown size={12} aria-hidden="true" /></summary>
+      <fieldset disabled={tray.sending}>
+        <legend className="sr-only">{t('trayDelivery.recipient')}</legend>
+        {(['writer', 'coordinator'] as const).map(to => {
+          const who = tray[to];
+          if (to === 'writer' && who.kind === 'none') return null;
+          const title = to === 'writer' ? name : t('writers.coordinator');
+          const description = to === 'writer'
+            ? workItem ? t('trayDelivery.writer', { workItem }) : t('trayDelivery.pageWriter')
+            : t('trayDelivery.coordinator', { project });
+          return <label key={to}>
+            <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none'}
+              onChange={() => tray.setTo(to)} />
+            <span><strong>{title}</strong><small>{description} {t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness))}</small></span>
+          </label>;
+        })}
+      </fieldset>
+    </details>
+    <fieldset className="library-tray-intents" disabled={tray.sending}>
+      <legend className="sr-only">{t('trayDelivery.intent')}</legend>
+      {(['discuss', 'start_line'] as const).map(intent => <label key={intent}>
+        <input type="radio" name={id + '-intent'} checked={tray.intent === intent} onChange={() => tray.setIntent(intent)} />
+        <span>{t('trayDelivery.' + intent)}</span>
+      </label>)}
+    </fieldset>
+    <textarea rows={1} disabled={tray.sending} value={tray.summary} aria-label={t('trayDelivery.summary')}
+      placeholder={t('trayDelivery.summary')} onChange={event => tray.setSummary(event.target.value)} />
+    {tray.oversize && <p role="status">{t('trayDelivery.oversize', { length: tray.oversize.length, limit: tray.oversize.limit })}</p>}
+    {tray.previewFailed && <p role="alert">{t('trayDelivery.previewFailed')} <button type="button"
+      className="library-props__link" onClick={tray.retryPreview}>{t('retry')}</button></p>}
+  </section>;
+}

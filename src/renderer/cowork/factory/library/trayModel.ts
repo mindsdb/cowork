@@ -10,7 +10,6 @@ import {
   type TraySendRow,
   type TraySendState,
   type TrayWriter,
-  type TrayWriterHarness,
 } from '../../../../shared/factory-contract';
 import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
@@ -131,10 +130,6 @@ export function isOpenSend(send: Pick<TraySendRow, 'state'>): boolean {
   return (TRAY_OPEN_STATES as readonly TraySendState[]).includes(send.state);
 }
 
-/* The harnesses whose writers take a tray send today. The sidecar refuses a
-   writer on any other harness with harness_not_supported. */
-export const TRAY_HARNESSES = ['claude_code'] as const satisfies readonly TrayWriterHarness[];
-
 /* What the writer's Agents row answers a send by its state alone, as the
    sidecar's STATE_ANSWERS in cowork/factory/tray.py reads it. */
 export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_input_state' | 'tab_gone';
@@ -162,7 +157,6 @@ export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator'
    (writerOpenAsk). */
 export type TrayRecipient =
   | { kind: 'none' }
-  | { kind: 'unsupported'; sessionId: string; name: string }
   | {
     kind: 'writer';
     sessionId: string;
@@ -317,7 +311,7 @@ export function writerWatchCause(session: InboxAgent | null): WatchCause | null 
   return session && session.watch_level !== 'full' ? session.watch_cause : null;
 }
 
-/* The writer Send goes to, the page's writer. Its name and harness come from the notes
+/* A possible recipient. Its name and harness come from the notes
    list (`listed`, undefined until the list first answers), and its state from
    the Inbox snapshot. */
 export function trayRecipient(page: PageWriter, listed: TrayWriter | null | undefined, snapshot: InboxSnapshot | null): TrayRecipient {
@@ -325,12 +319,17 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   if (!sessionId) return { kind: 'none' };
   const session = writerSession(snapshot, sessionId);
   const name = listed?.agent_name || session?.name || page.label || sessionId;
-  if (listed && !(TRAY_HARNESSES as readonly string[]).includes(listed.harness)) return { kind: 'unsupported', sessionId, name };
   const openAsk = writerOpenAsk(snapshot, sessionId);
-  let state = writerState(session, openAsk);
+  let state: TrayWriterState = !session && listed?.state ? STATE_ANSWERS[listed.state] : writerState(session, openAsk);
+  const liveState = session?.state ?? listed?.state;
+  if ((listed?.harness === 'codex_engine' || listed?.harness === 'anton') && liveState) {
+    state = STATE_ANSWERS[liveState];
+    if (openAsk && (state === 'idle' || state === 'working')) state = 'needs_you';
+  }
+  if (liveState === 'done') state = 'tab_gone';
   let coordinatorId: string | undefined;
-  if (session?.state === 'stopped' && state === 'stopped') {
-    const coordinator = snapshot && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
+  if (listed?.harness !== 'codex_engine' && listed?.harness !== 'anton' && liveState === 'stopped' && state === 'stopped') {
+    const coordinator = snapshot && session && session.flow_agent !== 'coordinator' ? coordinatorOf(snapshot.sessions, session.project_id) : null;
     if (coordinator && (coordinator.state === 'stopped' || coordinator.state === 'done')) coordinatorId = coordinator.session_id;
     state = coordinatorId ? 'resumeWithCoordinator' : 'resume';
   }

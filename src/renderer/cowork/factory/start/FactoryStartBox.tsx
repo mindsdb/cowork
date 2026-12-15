@@ -181,7 +181,9 @@ async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageU
   }
   const unsent = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
   let draft: StartDraft;
-  if (seed.workItemId !== undefined) {
+  if (!seed.updatePageId && seed.workItemId === undefined) {
+    draft = seededDraft(seed);
+  } else if (seed.workItemId !== undefined) {
     const edited = unsent && unsent.workItemId === seed.workItemId && unsent.text !== unsent.seedText ? unsent : null;
     draft = edited ? { ...edited, todoTitle: seed.todoTitle } : seededDraft(seed);
   } else {
@@ -197,6 +199,11 @@ async function seedStartTab(storeKey: string, seed: StartTabSeed): Promise<PageU
 /** "Update it with an agent": the page's address, project and grant. */
 export function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
   return seedStartTab(storeKey, seed);
+}
+
+/** Seed a new Start draft with the sentence the recipient returned. */
+export function seedTrayDraft(storeKey: string, projectId: string, text: string): Promise<PageUpdateOpening | null> {
+  return seedStartTab(storeKey, { projectId, text });
 }
 
 /** A to-do's Start: its note, its project, and the to-do. */

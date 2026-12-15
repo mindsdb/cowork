@@ -178,7 +178,7 @@ export type SendQueueAction =
   | { readonly action: 'edit_notes'; readonly id: string; readonly notes: readonly { readonly noteId: string; readonly note: string | null }[] }
   | { readonly action: 'edit_begin'; readonly id: string }
   | { readonly action: 'edit_end'; readonly id: string }
-  | { readonly action: 'remove'; readonly id: string }
+  | { readonly action: 'remove'; readonly id: string; readonly sessionId?: string }
   | { readonly action: 'take_returned'; readonly id: string }
   | { readonly action: 'retry_record'; readonly id: string; readonly sessionId: string }
   | { readonly action: 'resolve_record'; readonly id: string };
@@ -290,8 +290,11 @@ export function readSendQueueAction(value: unknown): SendQueueAction | null {
     case 'send_anyway':
     case 'edit_begin':
     case 'edit_end':
-    case 'remove':
       return nonEmptyString(id) ? { action, id } : null;
+    case 'remove':
+      if (!nonEmptyString(id)) return null;
+      return value.sessionId === undefined ? { action, id }
+        : nonEmptyString(value.sessionId) ? { action, id, sessionId: value.sessionId } : null;
     case 'take_returned':
     case 'resolve_record':
       return sendRecordId(id) ? { action, id } : null;

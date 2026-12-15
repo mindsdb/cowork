@@ -24,7 +24,7 @@ import {
   type SendRecordState,
   type SendRecordWrite,
   type TrayReason,
-  type TraySendAnswer,
+  type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
 } from '../../shared/factory-contract';
 import type { ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
@@ -133,7 +133,7 @@ function answer(overrides: Partial<TraySendAnswer> = {}): TraySendAnswer {
 
 const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/delivery$/;
-const RETRY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/retry$/;
+const RETRY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/(?:retry|coordinator)$/;
 
 function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome, { kind: 'returned' }> {
   return { kind: 'returned', sendId, agentName: 'start-work-12', reason, staleNoteIds: [] };
@@ -265,6 +265,7 @@ const CLOCK: TypingClock = (() => {
 })();
 
 interface SidecarOptions {
+  sessionId?: string;
   send?: () => Response | Promise<Response>;
   /* The notes list's answer, which names the page's writer. */
   notes?: () => Response | Promise<Response>;
@@ -330,7 +331,12 @@ function sidecar(options: SidecarOptions = {}) {
   let attempts = 0;
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    let body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    if (DELIVERY_PATH.test(url.pathname)) {
+      const { recipient_session_id, ...delivery } = body;
+      expect(recipient_session_id).toBe(options.sessionId ?? SESSION);
+      body = delivery;
+    }
     const call = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, headers: Object.fromEntries(new Headers(init?.headers).entries()), body };
     if (call.method === 'GET') {
       reads.push(call);
@@ -386,6 +392,60 @@ function sidecar(options: SidecarOptions = {}) {
   };
 }
 
+describe('the sidecar-selected recipient', () => {
+  const native = { ...answer(), harness: 'codex_engine', writer_state: null, parts: [], recent_prompts: [], asked_since_prompt: false };
+  const anton = { ...native, harness: 'anton', conversation_id: SESSION, project_id: 'project-1',
+    delivered: 'queued', parts: [{ kind: 'typed', text: 'Notes on the plan' }] };
+
+  it.each([['queued', 'next_step'], ['started', 'read']])('shows the engine %s receipt without terminal input', async (delivered, state) => {
+    const h = sidecar({ send: () => json(200, { ...native, delivered }) });
+    expect(await h.send({ ...REQUEST, to: 'coordinator', summary: 'Schedule?', intent: 'start_line' })).toMatchObject({ kind: 'typed', state });
+    expect(h.calls[0].body).toMatchObject({ to: 'coordinator', summary: 'Schedule?', intent: 'start_line', screen: null });
+    expect(h.terminal?.written).toEqual([]);
+    expect(h.joined).toEqual([]);
+  });
+
+  it('leaves a question-blocked engine instruction with its sidecar queue', async () => {
+    const h = sidecar({ send: () => json(200, { ...native, delivered: 'queued', reason: 'needs_you' }) });
+    expect(await h.send(REQUEST)).toMatchObject({ kind: 'typed', state: 'next_step' });
+    expect(h.joined).toEqual([]);
+    expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('returns the notes when the selected engine writer has ended', async () => {
+    const h = sidecar({ send: () => json(200, { ...native, delivered: 'held', inline: false, reason: 'tab_gone' }) });
+    expect(await h.send(REQUEST)).toMatchObject({ kind: 'returned', reason: 'tab_gone', sendId: 'ts_1' });
+    expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('limits each private chat receipt to one main-process handoff', async () => {
+    const h = sidecar({ send: () => json(200, anton) });
+    const handoff = await h.send(REQUEST);
+    if (handoff.kind !== 'anton') throw new Error('Expected a private Anton handoff');
+    expect(handoff).toMatchObject({ conversationId: SESSION, projectId: 'project-1', text: 'Notes on the plan' });
+    const receipt = { sendId: handoff.sendId, sessionId: SESSION, attemptId: handoff.attemptId, result: 'written' as const };
+    await h.typing.antonReceipt({ ...receipt, attemptId: 'stale-attempt' });
+    expect(h.deliveries()).toEqual([]);
+    await h.typing.antonReceipt(receipt);
+    await h.typing.antonReceipt(receipt);
+    expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written', entered_at: ENTERED })]);
+    expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('rejects a handoff that names a different conversation', async () => {
+    const h = sidecar({ send: () => json(200, { ...anton, conversation_id: 'other' }) });
+    expect(await h.send(REQUEST)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(h.terminal?.written).toEqual([]);
+  });
+
+  it('refreshes Sent when a repeated transfer was already dispatched', async () => {
+    const h = sidecar({ retry: () => json(200, { ...native, delivered: 'already_dispatched' }) });
+    expect(await h.typing.transfer({ sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] })).toEqual({ kind: 'not_retryable' });
+    expect(h.calls[0].path).toBe('/api/v1/factory/library/tray/sends/ts_1/coordinator');
+    expect(h.terminal?.written).toEqual([]);
+  });
+});
+
 describe('the send', () => {
   it('posts the page and the notes with the sidecar headers and the signed-in assertion', async () => {
     const { calls, send } = sidecar();
@@ -405,6 +465,10 @@ describe('the send', () => {
   it.each([
     ['no_writer', {}],
     ['harness_not_supported', {}],
+    ['queue_full', {}],
+    ['engine_unavailable', {}],
+    ['message_too_long', {}],
+    ['no_coordinator', {}],
   ] as const)('returns the notes for a %s refusal and types nothing', async (reason, body) => {
     const { send, terminal, deliveries } = sidecar({ send: () => json(422, body, { 'X-Cowork-Reason': reason }) });
     expect(await send(REQUEST)).toEqual({ kind: 'returned', sendId: null, agentName: null, reason, staleNoteIds: [] });
@@ -1351,7 +1415,7 @@ describe('the send queue over this typing', () => {
       },
       takeRecord: async () => answered<SendRecordState>('removed'),
       resolveRecord: async () => answered<SendRecordState>('resolved'),
-      queuedSends: async () => answered({ traySendIds: [], records: [], returned: [] }),
+      queuedSends: async () => answered({ traySends: [], records: [], returned: [] }),
       recordWords: async () => answered(null),
     };
     const queue = createSendQueue({
@@ -3185,7 +3249,7 @@ describe('the open-send cap', () => {
     expect(harness.deliveries().at(-1)).toEqual(LIMITED);
     expect(terminal.written).toHaveLength(writes);
     /* Another tab's sends count apart. */
-    const other = sidecar({ terminal, send: () => json(200, answer({ send_id: 'ts_other', session_id: OTHER })) });
+    const other = sidecar({ terminal, sessionId: OTHER, send: () => json(200, answer({ send_id: 'ts_other', session_id: OTHER })) });
     expect(await other.send(REQUEST)).toEqual(typedAs('typed', 'ts_other'));
     /* A report answered closed, once the message left the box and the
        queue, ends one watch, which makes room. */

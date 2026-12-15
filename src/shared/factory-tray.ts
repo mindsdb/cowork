@@ -7,7 +7,7 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayAttentionReason, TrayReason, TrayRetryNote, TraySendNote } from './factory-contract';
+import type { TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayRetryNote, TraySendNote } from './factory-contract';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -50,6 +50,9 @@ export type ScreenBlocker =
   | 'no_mirror' | 'mirror_dropped' | 'host_gone';
 
 export interface TraySendIpcRequest {
+  readonly to?: TrayRecipientKind;
+  readonly intent?: TrayIntent;
+  readonly summary?: string | null;
   readonly pageId: string;
   /* Each note as the reader resolved it on the page's head just before Send. */
   readonly notes: readonly TraySendNote[];
@@ -77,7 +80,7 @@ export type TraySendOutcome =
     readonly kind: 'typed';
     readonly sendId: string;
     readonly agentName: string;
-    readonly state: 'typed' | 'next_step';
+    readonly state: 'typed' | 'next_step' | 'read';
   }
   /* The sidecar or desktop main held the send before Cowork typed any of it,
      and desktop main keeps it in the writer's send queue
@@ -156,8 +159,37 @@ export interface TrayRetryIpcRequest {
    same refusal, so the window offers no Retry for it. */
 export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable' };
 
-/* The preload's `factoryTray` member. */
-export interface FactoryTrayBridge {
+export type TrayTransferIpcRequest = Omit<TrayRetryIpcRequest, 'sessionId'>;
+
+/** The sidecar chose this private Factory chat for the window's send. */
+export interface AntonTrayHandoff {
+  readonly kind: 'anton';
+  readonly attemptId: string;
+  readonly sendId: string;
+  readonly agentName: string;
+  readonly conversationId: string;
+  readonly projectId: string;
+  readonly pageId: string;
+  readonly text: string;
+}
+export interface AntonTrayReceipt {
+  readonly attemptId: string;
+  readonly sendId: string;
+  readonly sessionId: string;
+  readonly result: 'written' | 'not_delivered';
+}
+
+/* The renderer consumes the handoff before returning the outcome to the tray. */
+export interface FactoryTrayClient {
   send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
   retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome>;
+  transfer(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome>;
+}
+
+/* The preload's `factoryTray` member. */
+export interface FactoryTrayBridge {
+  send(request: TraySendIpcRequest): Promise<TraySendOutcome | AntonTrayHandoff>;
+  retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  transfer?(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
+  antonReceipt?(receipt: AntonTrayReceipt): Promise<void>;
 }

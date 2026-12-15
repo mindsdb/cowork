@@ -1082,6 +1082,10 @@
       "laterHarness": "向此环境发送托盘的功能将在后续版本中提供"
     },
     "reasons": {
+      "no_coordinator": "此 Cowork 项目没有正在运行的协调员。",
+      "message_too_long": "格式化后的消息超过接收方的长度限制。请缩短笔记后重试。",
+      "queue_full": "引擎的队列中已有 20 条指令。笔记已退回托盘。",
+      "engine_unavailable": "引擎未能接收笔记。请重试。",
       "needs_you": "未发送：{agent} 正在等你回应。请先答复它的请求，再重新发送你的笔记。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单",
       "input_not_clear": "未发送：请在 {agent} 中关闭菜单或对话框，按 Ctrl+U 至少一次、直到输入为空，再按一次 Backspace 键，然后发一条消息。在 vim 中，先按 G 再按 A，全程保持插入模式。之后再发送你的笔记。",
