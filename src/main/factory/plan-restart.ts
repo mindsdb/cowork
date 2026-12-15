@@ -3,50 +3,37 @@ import type { HeldPlanGo } from '../../shared/factory-contract';
 import type { PlanRestartOutcome, PlanRestartRequest, ResumeResult } from '../../shared/factory-launch';
 
 /*
- * The start again of a Claude Code writer whose own plan the window approved
- * with an effort or Ultracode its process doesn't run at. The sidecar takes
- * that approval with a deny that holds the agent in plan mode, saves the
- * picks for the agent's next start, and says `restart` on the answer's
- * receipt (cowork-server's cowork/factory/plan_picks.py). The window then
- * hands the approval here (`request`), and desktop main:
+ * The start again of a Claude Code writer whose own plan was approved with
+ * an effort or Ultracode its process doesn't run at. The sidecar takes that
+ * approval with a deny that holds the agent in plan mode, saves the picks
+ * for the agent's next start, and keeps the approval's note. Once the plan's
+ * ask closed as answered with that held approval, the agent's row says
+ * `plan_go_held` (cowork-server's cowork/factory/plan_picks.py). The sidecar
+ * alone decides which agent starts again: the window reads the row and asks
+ * here, once for each agent and launch (`request`), and desktop main:
  *
- * 1. waits until the plan's ask is no longer open, which happens once the
- *    agent's turn stops on the deny. Ending the process while the ask is
- *    still open would withdraw it, and the go would be lost. After
- *    PLAN_RESTART_WAIT_MS it gives up and leaves the agent as it is;
- * 2. ends the agent's process with no ended card and resumes its
+ * 1. ends that launch's process with no ended card and resumes the agent's
  *    conversation (the launcher's restartAgent, the kill-then-resume path
  *    the MindsHub resume takes). The relaunch answer then carries
  *    `held_plan_go`, whose mode the process starts in (resume-args.ts);
- * 3. once that launch's hooks report ready, types the go's line as the
+ * 2. once that launch's hooks report ready, types the go's line as the
  *    user's prompt, with the approval's note after a blank line, the way
  *    Continue types into an agent it resumed (agent-resume.ts's
  *    typeWhenReady), not through the window's send queue (`heldGoStarted`).
  *
  * The launcher calls `heldGoStarted` on every relaunch whose answer carries
- * `held_plan_go`, a restore after Cowork quit included, so the go's line
- * types whatever started the agent again. The sidecar sends the field only
+ * `held_plan_go`: this start again, a Resume after a start again that
+ * failed, and a restore after Cowork quit. The sidecar sends the field only
  * on the first start after a held approval, and this module types each
- * launch's line once. A note lives only in the window that approved, so a
- * restore after a quit types the line alone.
+ * launch's line once. When the line doesn't type, the agent's page shows it
+ * for the user to paste (`untyped`), and nothing types it again.
  */
 
-/* How long the window's restart waits for the plan's ask to close. */
-export const PLAN_RESTART_WAIT_MS = 60_000;
 /* How long the go's line waits for the new launch's hooks. A resume reopens
    the whole conversation, which can take longer than a Continue's wait. */
 export const HELD_GO_HOOK_WAIT_MS = 60_000;
 
 const LOGGER = 'main.factory.plan-restart';
-
-/* Main's view of the open asks: the ask notifier's, which the Factory's
-   event stream keeps current. */
-export interface OpenAsksWatch {
-  /* Whether the ask is open, or null while main holds no snapshot. */
-  isOpen(askId: string, openedSeq: number): boolean | null;
-  /* Calls `listener` after each change of the open asks; answers its unsubscribe. */
-  onChange(listener: () => void): () => void;
-}
 
 /* A relaunch whose answer carries a held approval of the agent's plan. */
 export interface HeldGoStart {
@@ -55,19 +42,16 @@ export interface HeldGoStart {
   readonly go: HeldPlanGo;
 }
 
-export interface PlanRestartClock {
-  setTimeout(callback: () => void, ms: number): unknown;
-  clearTimeout(timer: unknown): void;
-}
-
 export interface PlanRestartDeps {
-  readonly asks: () => OpenAsksWatch | null;
-  /* Ends the agent's process with no ended card and resumes its conversation. */
-  readonly restart: (sessionId: string) => Promise<ResumeResult>;
+  /* Ends the process of the agent's launch `launchSeq` with no ended card
+     and resumes its conversation. It ends nothing and answers not_found
+     when this store runs no process of that launch. */
+  readonly restart: (sessionId: string, launchSeq: number) => Promise<ResumeResult>;
   /* Types `text` as the user's prompt once the launch's hooks report ready,
      within HELD_GO_HOOK_WAIT_MS; true once Enter landed (agent-resume.ts). */
   readonly typeWhenReady: (sessionId: string, launchSeq: number, text: string) => Promise<boolean>;
-  readonly clock: PlanRestartClock;
+  /* Shows `text` on the agent's page as the go this launch never got. */
+  readonly untyped: (sessionId: string, launchSeq: number, text: string) => void;
 }
 
 export interface PlanRestart {
@@ -80,56 +64,53 @@ export function heldGoText(go: HeldPlanGo, note: string | null): string {
   return note ? go.line + '\n\n' + note : go.line;
 }
 
+function launchKey(sessionId: string, launchSeq: number): string {
+  return sessionId + ':' + launchSeq;
+}
+
 export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
-  /* The note each session's approval added, until its go's line types it. */
-  const notes = new Map<string, string>();
-  /* Each launch whose go's line this run typed, by session and launch. */
+  /* Each start again this run began, by agent and launch, with its outcome. */
+  const restarts = new Map<string, Promise<PlanRestartOutcome>>();
+  /* Each launch whose go's line this run typed, by agent and launch. */
   const typed = new Set<string>();
 
-  /* Whether the ask left the open asks before PLAN_RESTART_WAIT_MS passed. */
-  function closed({ askId, openedSeq }: PlanRestartRequest): Promise<boolean> {
-    const watch = deps.asks();
-    if (watch?.isOpen(askId, openedSeq) === false) return Promise.resolve(true);
-    return new Promise(resolve => {
-      let stop = () => {};
-      const timer = deps.clock.setTimeout(() => {
-        stop();
-        resolve(false);
-      }, PLAN_RESTART_WAIT_MS);
-      if (!watch) return;
-      stop = watch.onChange(() => {
-        if (watch.isOpen(askId, openedSeq) !== false) return;
-        deps.clock.clearTimeout(timer);
-        stop();
-        resolve(true);
-      });
-    });
+  /* A restart that threw answers `unavailable`, so the outcome a second
+     request reads is never a rejection. */
+  async function restart({ sessionId, launchSeq }: PlanRestartRequest): Promise<PlanRestartOutcome> {
+    let result: ResumeResult;
+    try {
+      result = await deps.restart(sessionId, launchSeq);
+    } catch (error) {
+      diagnostic(LOGGER, 'ERROR', 'factory_plan_restart_threw', { session_id: sessionId }, error);
+      return { kind: 'not_restarted', reason: 'unavailable' };
+    }
+    if (result.ok) return { kind: 'restarted' };
+    diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason });
+    return { kind: 'not_restarted', reason: result.reason };
   }
 
   return {
-    async request(request) {
-      if (request.note) notes.set(request.sessionId, request.note);
-      if (!await closed(request)) {
-        notes.delete(request.sessionId);
-        diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_ask_still_open', { session_id: request.sessionId });
-        return { kind: 'still_open' };
-      }
-      const result = await deps.restart(request.sessionId);
-      if (result.ok) return { kind: 'restarted' };
-      notes.delete(request.sessionId);
-      diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: request.sessionId, relaunch_reason: result.reason });
-      return { kind: 'not_restarted', reason: result.reason };
+    /* Every view of the store asks for the same agent and launch, so a
+       second request answers the first one's outcome and ends nothing. */
+    request(request) {
+      const key = launchKey(request.sessionId, request.launchSeq);
+      const begun = restarts.get(key);
+      if (begun) return begun;
+      const outcome = restart(request);
+      restarts.set(key, outcome);
+      return outcome;
     },
     async heldGoStarted({ sessionId, launchSeq, go }) {
-      const key = sessionId + ':' + launchSeq;
+      const key = launchKey(sessionId, launchSeq);
       if (typed.has(key)) return;
       typed.add(key);
-      const note = notes.get(sessionId) ?? null;
-      notes.delete(sessionId);
-      const entered = await deps.typeWhenReady(sessionId, launchSeq, heldGoText(go, note)).catch(() => false);
+      const text = heldGoText(go, go.note);
+      const entered = await deps.typeWhenReady(sessionId, launchSeq, text).catch(() => false);
+      if (entered) return;
       /* The agent then waits in its prompt with its plan approved, and the
-         user can type the go there. */
-      if (!entered) diagnostic(LOGGER, 'WARNING', 'factory_plan_go_not_typed', { session_id: sessionId });
+         user pastes the go from the agent's page. */
+      diagnostic(LOGGER, 'WARNING', 'factory_plan_go_not_typed', { session_id: sessionId });
+      deps.untyped(sessionId, launchSeq, text);
     },
   };
 }

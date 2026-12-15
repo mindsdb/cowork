@@ -760,6 +760,7 @@
     "startAgainNotListed": "Les hooks de Codex sont toujours désactivés ou non chargés. Activez-les dans le config.toml de Codex, puis redémarrez-le.",
     "startAgainUnread": "Cowork n’a pas pu demander à Codex s’il approuve les hooks de Cowork. Réessayez.",
     "pickHint": "Dans le sélecteur de Codex, la conversation de cet agent est celle qui commence par cette ligne. Si aucune ne commence ainsi, la ligne de départ de cet agent n’a jamais été exécutée : appuyez sur Esc et collez-la.",
+    "planGoNotTyped": "Cowork a redémarré {agent} avec l’accord sur son plan, mais ne l’a pas saisi dans son terminal. Si {agent} attend encore à son invite, collez-y cette ligne.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

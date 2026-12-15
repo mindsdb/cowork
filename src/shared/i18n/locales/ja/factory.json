@@ -824,6 +824,7 @@
     "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度開始してください。",
     "startAgainUnread": "CodexがCoworkのフックを信頼しているかどうかを確認できませんでした。もう一度お試しください。",
     "pickHint": "Codexの選択画面では、この行で始まる会話がこのエージェントの会話です。該当する会話がない場合、このエージェントの開始行は実行されていません。Escキーを押してから貼り付けてください。",
+    "planGoNotTyped": "Cowork はプランの承認を受けて{agent}を再開しましたが、承認の行をターミナルに入力しませんでした。{agent}がまだプロンプトで待機している場合は、この行を貼り付けてください。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

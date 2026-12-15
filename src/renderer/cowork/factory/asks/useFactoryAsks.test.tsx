@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASK_MORE_TIME_PATH, type AnswerReceipt } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
-import { AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
+import { AnswerNotSent, AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import { hookQuestionHeading } from './askHeading';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -988,6 +988,63 @@ it.each([false, true])('launches the exact later opening and edited line once (l
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, { expectedOpenedSeq: 12, acknowledgedWarnings: undefined });
 });
 
+it("launches Auto's go when its answer's response was lost and the next try is refused, though Auto's Start sends no start line", async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12, handoff: { kind: 'next' as const, flow_agent: 'start_work' as const, report_written: true } };
+  /* Auto's Start: the pick the ask opened on, and no start line. */
+  const body = { decision: 'start' as const, opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null, by_auto: true as const };
+  const saved = { work_item_id: row.work_item_id, ask_id: row.ask_id, opened_seq: 12, original_opening: false, state: 'approved',
+    pick: body.pick, work_kind: 'general', flow_agent: 'answer', start_line: 'Answer 00000012-0000-4000-8000-000000000012.', session_id: null };
+  let online = false;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    /* The sidecar recorded the first answer, whose response the window never
+       read, and refuses the next one as no longer Auto's to give. */
+    if (options?.method === 'POST') {
+      if (!online) throw new TypeError('Failed to fetch');
+      return json({ reason: 'auto_declined' }, 409);
+    }
+    if (String(url).includes('/launch-opening?ask_id=')) {
+      if (!online) throw new TypeError('Failed to fetch');
+      return json(saved);
+    }
+    return json(snapshot([row]));
+  });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  await act(async () => { await expect(view.result.current.answer(row.ask_id, body)).rejects.toThrow('Failed to fetch'); });
+  expect(hostedLaunch).not.toHaveBeenCalled();
+  online = true;
+  await act(async () => { await view.result.current.answer(row.ask_id, body); });
+  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, { expectedOpenedSeq: 12 });
+});
+
+it('says an answer it sent nowhere was not sent: before the first read, while reconnecting, and for a second Start of an ask', async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  const start = { decision: 'start' as const, opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+  let posts = 0;
+  let read!: () => void;
+  const firstRead = new Promise<void>((resolve) => { read = resolve; });
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+    if (options?.method === 'POST') {
+      posts += 1;
+      return new Promise<Response>(() => {});
+    }
+    await firstRead;
+    return json(snapshot([row]));
+  });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await expect(view.result.current.answer(row.ask_id, start)).rejects.toBeInstanceOf(AnswerNotSent);
+  read();
+  await openStream();
+  let first!: Promise<unknown>;
+  act(() => { first = view.result.current.answer(row.ask_id, start); });
+  await waitFor(() => expect(posts).toBe(1));
+  await expect(view.result.current.answer(row.ask_id, start)).rejects.toBeInstanceOf(AnswerNotSent);
+  void first.catch(() => undefined);
+  act(() => Stream.instances[0].onerror?.());
+  await expect(view.result.current.answer('ask/2', { decision: 'allow_once' })).rejects.toBeInstanceOf(AnswerNotSent);
+  expect(posts).toBe(1);
+});
+
 it('leaves an already claimed native session preparing after its answer response is lost', async () => {
   const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12,
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
@@ -1481,9 +1538,11 @@ describe("a Claude Code agent's own plan", () => {
     expect(bridge.type).toHaveBeenLastCalledWith({ sessionId: 'coordinator-1', box: 'dock', text: 'Ask Review next.' });
   });
 
-  it("hands an approval whose receipt says restart to desktop main with its input, and types nothing into the process that ends", async () => {
+  /* The sidecar keeps the input for the agent's start again, and the agent's
+     row starts the restart (usePlanRestarts), not this answer's receipt. */
+  it("sends an approval's input to the sidecar, and on a receipt that says restart types nothing into the process that ends and starts no restart", async () => {
     const { bridge, store } = queue();
-    restartForPlan.mockResolvedValue({ kind: 'restarted' });
+    bridge.type.mockResolvedValue({ kind: 'typed', id: 'rec_' + 'a'.repeat(32), agentName: 'Build', state: 'typed' });
     const opened = { ...plan, opened_seq: 9 };
     let current = snapshot([opened]);
     vi.mocked(authFetch).mockImplementation(async (_url, init) => {
@@ -1499,10 +1558,9 @@ describe("a Claude Code agent's own plan", () => {
     await act(() => view.result.current.answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE, restart }));
     const posted = vi.mocked(authFetch).mock.calls.findIndex(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[posted][1]!.body))).toEqual({ decision: 'plan_accepted', note: NOTE, restart });
-    await waitFor(() => expect(restartForPlan).toHaveBeenCalledExactlyOnceWith({
-      sessionId: 's1', askId: plan.ask_id, openedSeq: 9, note: NOTE,
-    }));
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
     expect(bridge.type).not.toHaveBeenCalled();
+    expect(restartForPlan).not.toHaveBeenCalled();
     expect(view.result.current.asks.every(ask => !ask.untypedNote)).toBe(true);
   });
 

@@ -760,6 +760,7 @@
     "startAgainNotListed": "Codex 的钩子仍处于关闭或未加载状态。请在 Codex 的 config.toml 中开启钩子，然后重新开始。",
     "startAgainUnread": "Cowork 无法询问 Codex 是否信任 Cowork 的钩子。请重试。",
     "pickHint": "在 Codex 的选择器中，以这一行开头的对话就是此智能体的对话。如果没有这样的对话，说明此智能体的开始行从未运行：请按 Esc，然后粘贴这一行。",
+    "planGoNotTyped": "Cowork 已按计划的批准重新启动{agent}，但未将批准内容输入其终端。如果{agent}仍在提示符处等待，请将这一行粘贴到那里。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

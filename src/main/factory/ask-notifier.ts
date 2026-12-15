@@ -60,29 +60,8 @@ export class FactoryAskNotifier {
   private postNumber = 0;
   private permissionResult = 0;
   private badge: number | undefined;
-  private openAsksListeners = new Set<() => void>();
 
   constructor(private readonly options: FactoryAskNotifierOptions) {}
-
-  /** Whether the ask is open as the newest snapshot and the closes after it
-   * say, or null while the notifier holds no snapshot. An ask the sidecar
-   * reopened under a new opening reads as another ask. */
-  isOpen(askId: string, openedSeq: number): boolean | null {
-    if (!this.snapshot) return null;
-    const ask = this.openAsks.get(askId);
-    return ask !== undefined && (ask.opened_seq == null || ask.opened_seq === openedSeq);
-  }
-
-  /** Calls `listener` after each change of the open asks: a snapshot, a
-   * close, and a reset. Answers its unsubscribe. */
-  onOpenAsksChange(listener: () => void): () => void {
-    this.openAsksListeners.add(listener);
-    return () => { this.openAsksListeners.delete(listener); };
-  }
-
-  private openAsksChanged(): void {
-    for (const listener of [...this.openAsksListeners]) listener();
-  }
 
   reset(): void {
     this.generation++;
@@ -99,7 +78,6 @@ export class FactoryAskNotifier {
     this.postNumber = 0;
     this.permissionResult = 0;
     this.refreshBadge();
-    this.openAsksChanged();
   }
 
   /** Refresh the open cards independently of the persisted delivery cursor.
@@ -120,7 +98,6 @@ export class FactoryAskNotifier {
       if (!ask || (ask.opened_seq ? ask.opened_seq !== opening.seq : ask.opened_at !== opening.at)) this.announced.delete(id);
     }
     this.refreshBadge();
-    this.openAsksChanged();
   }
 
   refreshBadge(force = false): void {
@@ -166,7 +143,6 @@ export class FactoryAskNotifier {
         if (ask.opened_seq) this.byOpening.delete(ask.opened_seq);
         this.announced.delete(ask.ask_id);
         this.refreshBadge();
-        this.openAsksChanged();
       }
       return;
     }

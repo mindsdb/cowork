@@ -116143,6 +116143,40 @@
       "text": "277e3a5ca772"
     }
   },
+  "factory:agent.planGoNotTyped": {
+    "de": {
+      "from": "351056e0a184",
+      "text": "c9eeb198b48b"
+    },
+    "es": {
+      "from": "351056e0a184",
+      "text": "8af5284b966d"
+    },
+    "fr": {
+      "from": "351056e0a184",
+      "text": "62cf721494df"
+    },
+    "it": {
+      "from": "351056e0a184",
+      "text": "0a48e7e8d5f3"
+    },
+    "ja": {
+      "from": "351056e0a184",
+      "text": "67e7f1ade6d6"
+    },
+    "ko": {
+      "from": "351056e0a184",
+      "text": "850ee3e4cbbc"
+    },
+    "pt-BR": {
+      "from": "351056e0a184",
+      "text": "4baf600f70c7"
+    },
+    "zh-CN": {
+      "from": "351056e0a184",
+      "text": "c1c91bf23a20"
+    }
+  },
   "factory:agent.position": {
     "de": {
       "from": "029250f3bac8",

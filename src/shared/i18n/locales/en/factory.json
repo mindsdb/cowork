@@ -760,6 +760,7 @@
     "startAgainNotListed": "Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.",
     "startAgainUnread": "Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.",
     "pickHint": "Codex’s picker shows this agent’s conversation as the one that starts with this line. If none does, this agent’s start line never ran: press Esc and paste it.",
+    "planGoNotTyped": "Cowork started {agent} again with the go on its plan, but didn’t type the go into its Terminal. If {agent} still waits at its prompt, paste this line there.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

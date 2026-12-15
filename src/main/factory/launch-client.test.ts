@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLAN_GO_LINE, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -13,6 +13,8 @@ import {
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+/* The line a held plan's go carries, which is the sidecar's to word. */
+const GO_LINE = 'Your plan has the go. Go on to Code.';
 const TARGET: SidecarTarget = {
   origin: 'http://127.0.0.1:47311',
   headers: { Authorization: 'Bearer bearer-token', 'X-Cowork-App-Secret': 'secret-1', [WINDOW_PROOF_HEADER]: 'proof' },
@@ -873,17 +875,29 @@ describe('parseRelaunchAnswer', () => {
   });
 
   it("takes a held plan's go, and reads one out of shape as none, so nothing types", () => {
-    const go = { permission_mode: 'acceptEdits', line: PLAN_GO_LINE } as const;
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
     expect(parseRelaunchAnswer(relaunched({ held_plan_go: go }), SESSION)).toMatchObject({ held_plan_go: go });
     expect(parseRelaunchAnswer(relaunched({ held_plan_go: { ...go, permission_mode: 'default' } }), SESSION))
-      .toMatchObject({ held_plan_go: { permission_mode: 'default', line: PLAN_GO_LINE } });
+      .toMatchObject({ held_plan_go: { permission_mode: 'default', line: GO_LINE, note: null } });
     for (const bad of [null, 'go', { ...go, permission_mode: 'plan' }, { ...go, permission_mode: 'bypassPermissions' },
-      { ...go, line: '' }, { ...go, line: 'a\0b' }, { permission_mode: 'default' }]) {
+      { ...go, line: '' }, { ...go, line: 'a\0b' }, { permission_mode: 'default' }, { ...go, note: 7 }, { ...go, note: 'a\0b' }]) {
       const answer = parseRelaunchAnswer(relaunched({ held_plan_go: bad as never }), SESSION);
       expect(answer).not.toBeNull();
       expect(answer).not.toHaveProperty('held_plan_go');
     }
     expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('held_plan_go');
+  });
+
+  it("takes the approval's note with a held plan's go, and reads a missing or blank one as none", () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE } as const;
+    const noteOf = (held: Record<string, unknown>) => {
+      const answer = parseRelaunchAnswer(relaunched({ held_plan_go: held as never }), SESSION);
+      return answer?.harness === 'claude_code' ? answer.held_plan_go?.note : undefined;
+    };
+    expect(noteOf({ ...go, note: 'Keep the old flag.\nShip the tests first.' })).toBe('Keep the old flag.\nShip the tests first.');
+    expect(noteOf({ ...go, note: null })).toBeNull();
+    expect(noteOf(go)).toBeNull();
+    expect(noteOf({ ...go, note: '  \n ' })).toBeNull();
   });
 
   it('takes the memory folder in effect, or null for none', () => {

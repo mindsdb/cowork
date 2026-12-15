@@ -992,7 +992,9 @@ describe('a restored agent tab', () => {
     expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
     expect(screen.queryByText('This agent’s Terminal is unavailable.')).toBeNull();
     expect(launch.agents).toHaveBeenCalledTimes(2);
-    expect(launch.relaunched.size).toBe(0);
+    /* The restore's listeners left. The one that stays is the running tab's,
+       for a change to what its page shows. */
+    expect(launch.relaunched.size).toBe(1);
     expect(launch.data.size).toBe(0);
   });
 
@@ -1522,6 +1524,44 @@ describe("the Terminal's lines", () => {
   ])('show no picker note for %s', async (_, next) => {
     await shown(next);
     expect(hint()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+  });
+
+  const GO = 'Your plan has the go. Go on to Code.\n\nKeep the old flag.';
+  const untypedGo = () => screen.queryByText('Cowork started Build again with the go on its plan, but didn’t type the go into its Terminal. '
+    + 'If Build still waits at its prompt, paste this line there.');
+  const relaunched = (sessionId: string) => act(async () => {
+    for (const listener of [...launch.relaunched]) listener(sessionId);
+  });
+
+  it("show a plan's go that Cowork didn't type into the running launch, with Copy, once main says so, until the next launch", async () => {
+    await shown({ ...AGENT, launchSeq: 2, untypedPlanGo: null });
+    expect(untypedGo()).toBeNull();
+    const reads = launch.agents.mock.calls.length;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2, untypedPlanGo: GO }]);
+    /* Another agent's change reads nothing. */
+    await relaunched(OTHER.sessionId);
+    expect(launch.agents).toHaveBeenCalledTimes(reads);
+    await relaunched(AGENT.sessionId);
+    const note = await waitFor(() => untypedGo()!);
+    expect(note).toHaveClass('factory-agent__note');
+    const block = note.parentElement!;
+    expect(within(block).getByText((_, node) => node?.tagName === 'PRE' && node.textContent === GO)).toBeVisible();
+    expect(within(block).getByRole('button', { name: 'Copy' })).toBeVisible();
+    expect(block.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The agent's next launch carries no untyped go. */
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, untypedPlanGo: null }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(untypedGo()).toBeNull());
+  });
+
+  it.each([
+    ['an agent whose go typed', { ...AGENT, untypedPlanGo: null }],
+    ['an agent whose process exited', { ...AGENT, untypedPlanGo: GO, running: false, exitCode: 1 }],
+    ['an agent started by a go', AGENT],
+  ])("show no untyped plan's go for %s", async (_, next) => {
+    await shown(next);
+    expect(untypedGo()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
   });
 });

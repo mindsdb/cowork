@@ -1,162 +1,105 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PLAN_GO_LINE, type HeldPlanGo } from '../../shared/factory-contract';
+import type { HeldPlanGo } from '../../shared/factory-contract';
 import type { ResumeResult } from '../../shared/factory-launch';
-import { createPlanRestart, heldGoText, PLAN_RESTART_WAIT_MS, type OpenAsksWatch, type PlanRestartClock } from './plan-restart';
+import { createPlanRestart, heldGoText } from './plan-restart';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
-const REQUEST = { sessionId: SESSION, askId: 'ask-plan', openedSeq: 7, note: null };
-const GO: HeldPlanGo = { permission_mode: 'acceptEdits', line: PLAN_GO_LINE };
+const OTHER = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
+const REQUEST = { sessionId: SESSION, launchSeq: 41 };
+/* The line a held go carries, which is the sidecar's to word. */
+const GO_LINE = 'Your plan has the go. Go on to Code.';
+const GO: HeldPlanGo = { permission_mode: 'acceptEdits', line: GO_LINE, note: null };
 
-/* The notifier's open asks, which the test closes and reopens. */
-function openAsks(open: Map<string, number> | null) {
-  const listeners = new Set<() => void>();
-  const watch: OpenAsksWatch = {
-    isOpen: (askId, openedSeq) => (open ? open.get(askId) === openedSeq : null),
-    onChange: (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-  };
-  return {
-    watch,
-    listeners,
-    close(askId: string) {
-      open?.delete(askId);
-      for (const listener of [...listeners]) listener();
-    },
-    change() {
-      for (const listener of [...listeners]) listener();
-    },
-  };
-}
-
-/* A clock whose timers run only when the test says the time passed. */
-function manualClock() {
-  const timers = new Map<number, { at: number; callback: () => void }>();
-  let now = 0;
-  let next = 1;
-  const clock: PlanRestartClock = {
-    setTimeout: (callback, ms) => {
-      const id = next++;
-      timers.set(id, { at: now + ms, callback });
-      return id;
-    },
-    clearTimeout: (timer) => { timers.delete(timer as number); },
-  };
-  return {
-    clock,
-    timers,
-    advance(ms: number) {
-      now += ms;
-      for (const [id, timer] of [...timers]) {
-        if (timer.at > now) continue;
-        timers.delete(id);
-        timer.callback();
-      }
-    },
-  };
-}
-
-function setup(open: Map<string, number> | null = new Map([['ask-plan', 7]]), restartResult: ResumeResult = { ok: true }) {
-  const asks = openAsks(open);
-  const time = manualClock();
-  const restart = vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => restartResult);
+function setup(restartResult: ResumeResult = { ok: true }) {
+  const restart = vi.fn<(sessionId: string, launchSeq: number) => Promise<ResumeResult>>(async () => restartResult);
   const type = vi.fn<(sessionId: string, launchSeq: number, text: string) => Promise<boolean>>(async () => true);
-  const planRestart = createPlanRestart({ asks: () => asks.watch, restart, typeWhenReady: type, clock: time.clock });
-  return { asks, time, restart, type, planRestart };
+  const untyped = vi.fn<(sessionId: string, launchSeq: number, text: string) => void>();
+  const planRestart = createPlanRestart({ restart, typeWhenReady: type, untyped });
+  return { restart, type, untyped, planRestart };
 }
 
-const flush = () => new Promise<void>(resolve => { setTimeout(resolve, 0); });
-
-describe('the restart of an agent whose plan approval saved new picks', () => {
-  it("doesn't end the agent while the plan's ask is open, and restarts it once the ask closes", async () => {
-    const { asks, time, restart, planRestart } = setup();
-    const outcome = planRestart.request(REQUEST);
-    await flush();
-    asks.change();
-    time.advance(PLAN_RESTART_WAIT_MS - 1);
-    await flush();
-    expect(restart).not.toHaveBeenCalled();
-    asks.close('ask-plan');
-    await expect(outcome).resolves.toEqual({ kind: 'restarted' });
-    expect(restart).toHaveBeenCalledExactlyOnceWith(SESSION);
-    expect(asks.listeners.size).toBe(0);
-    expect(time.timers.size).toBe(0);
+describe('the restart of an agent whose plan approval the sidecar holds', () => {
+  it('restarts the launch the request names, with no wait', async () => {
+    const { restart, planRestart } = setup();
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
+    expect(restart).toHaveBeenCalledExactlyOnceWith(SESSION, 41);
   });
 
-  it('restarts at once when the ask already closed', async () => {
-    const { restart, planRestart } = setup(new Map());
+  it("answers a second request for the same agent and launch with the first one's outcome, and ends nothing", async () => {
+    const { restart, planRestart } = setup();
+    let finish!: (result: ResumeResult) => void;
+    restart.mockImplementationOnce(() => new Promise<ResumeResult>((resolve) => { finish = resolve; }));
+    /* One request while the first restart is still under way, and one after it. */
+    const first = planRestart.request(REQUEST);
+    const second = planRestart.request({ ...REQUEST });
+    finish({ ok: true });
+    await expect(first).resolves.toEqual({ kind: 'restarted' });
+    await expect(second).resolves.toEqual({ kind: 'restarted' });
     await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
     expect(restart).toHaveBeenCalledOnce();
   });
 
-  it('reads the ask reopened under another opening as closed', async () => {
-    const { restart, planRestart } = setup(new Map([['ask-plan', 8]]));
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
+  it('restarts again for a later launch of the agent, and for another agent on the same launch', async () => {
+    const { restart, planRestart } = setup();
+    await planRestart.request(REQUEST);
+    await planRestart.request({ sessionId: SESSION, launchSeq: 44 });
+    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
+    expect(restart.mock.calls).toEqual([[SESSION, 41], [SESSION, 44], [OTHER, 41]]);
+  });
+
+  it("answers the launcher's refusal, and keeps it for a second request", async () => {
+    const { restart, planRestart } = setup({ ok: false, reason: 'not_found' });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'not_found' });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'not_found' });
     expect(restart).toHaveBeenCalledOnce();
   });
 
-  it('gives up after the wait while the ask stays open, and leaves the agent as it is', async () => {
-    const { asks, time, restart, type, planRestart } = setup();
-    const outcome = planRestart.request({ ...REQUEST, note: 'Run the migration first.' });
-    await flush();
-    time.advance(PLAN_RESTART_WAIT_MS);
-    await expect(outcome).resolves.toEqual({ kind: 'still_open' });
-    expect(restart).not.toHaveBeenCalled();
-    expect(asks.listeners.size).toBe(0);
-    /* The dropped note never types on a later start. */
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
-    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, PLAN_GO_LINE);
-  });
-
-  it('waits the whole time while main holds no snapshot of the open asks', async () => {
-    const { time, restart, planRestart } = setup(null);
-    const outcome = planRestart.request(REQUEST);
-    await flush();
-    time.advance(PLAN_RESTART_WAIT_MS);
-    await expect(outcome).resolves.toEqual({ kind: 'still_open' });
-    expect(restart).not.toHaveBeenCalled();
-  });
-
-  it('answers the relaunch refusal and drops the note', async () => {
-    const { type, planRestart } = setup(new Map(), { ok: false, reason: 'running' });
-    await expect(planRestart.request({ ...REQUEST, note: 'Keep the old API.' })).resolves.toEqual({ kind: 'not_restarted', reason: 'running' });
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
-    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, PLAN_GO_LINE);
+  it('answers a restart that threw as unavailable', async () => {
+    const { restart, planRestart } = setup();
+    restart.mockRejectedValueOnce(new Error('preflight failed'));
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable' });
+    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason: 'unavailable' });
+    expect(restart).toHaveBeenCalledOnce();
   });
 });
 
 describe("a held plan's go after the start again", () => {
-  it("types the go's line into the new launch once its hooks are ready, then the approval's note after a blank line", async () => {
-    const { type, planRestart } = setup(new Map());
-    await planRestart.request({ ...REQUEST, note: 'Run the migration first.' });
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
-    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, `${PLAN_GO_LINE}\n\nRun the migration first.`);
+  it("types the go's line into the new launch, then the approval's note after a blank line", async () => {
+    const { type, untyped, planRestart } = setup();
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: { ...GO, note: 'Run the migration first.' } });
+    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, `${GO_LINE}\n\nRun the migration first.`);
+    expect(untyped).not.toHaveBeenCalled();
   });
 
-  it('types each launch once, and the line alone on a restore that holds no note', async () => {
+  it('types each launch once, and the line alone for an approval with no note', async () => {
     const { type, planRestart } = setup();
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
-    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, PLAN_GO_LINE);
+    expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, GO_LINE);
   });
 
-  it("doesn't type the line again after a typing that didn't land", async () => {
-    const { type, planRestart } = setup();
-    type.mockResolvedValueOnce(false);
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
+  it.each([
+    ['answered that Enter never landed', async () => false],
+    ['threw', async () => { throw new Error('no terminal'); }],
+  ])("hands the page the text of a go whose typing %s, and doesn't type it again", async (_name, typing) => {
+    const { type, untyped, planRestart } = setup();
+    type.mockImplementationOnce(typing);
+    const go = { ...GO, note: 'Keep the old flag.' };
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go });
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go });
     expect(type).toHaveBeenCalledOnce();
+    expect(untyped).toHaveBeenCalledExactlyOnceWith(SESSION, 43, `${GO_LINE}\n\nKeep the old flag.`);
     /* The next launch with a held go is another start, which types its own line. */
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 44, go: GO });
-    expect(type).toHaveBeenLastCalledWith(SESSION, 44, PLAN_GO_LINE);
+    expect(type).toHaveBeenLastCalledWith(SESSION, 44, GO_LINE);
+    expect(untyped).toHaveBeenCalledOnce();
   });
 
   it('joins the note after a blank line, and leaves the line alone with none', () => {
-    expect(heldGoText(GO, null)).toBe(PLAN_GO_LINE);
-    expect(heldGoText(GO, '')).toBe(PLAN_GO_LINE);
-    expect(heldGoText(GO, 'Split it.')).toBe(`${PLAN_GO_LINE}\n\nSplit it.`);
+    expect(heldGoText(GO, null)).toBe(GO_LINE);
+    expect(heldGoText(GO, '')).toBe(GO_LINE);
+    expect(heldGoText(GO, 'Split it.')).toBe(`${GO_LINE}\n\nSplit it.`);
   });
 });

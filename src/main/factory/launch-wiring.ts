@@ -88,7 +88,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
-import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type OpenAsksWatch, type PlanRestart } from './plan-restart';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -1169,19 +1169,17 @@ export function registerFactoryLaunchHandlers(
   });
 }
 
-/* The window's hand-off of a plan approval whose receipt said `restart`, or
-   null for one out of shape. The note is the approval's own input, at most
-   PLAN_NOTE_MAX_CHARS, which the send queue checks again when it types. */
+/* The window's request to start an agent again for its plan's held
+   approval: the agent and the launch its row named, or null for one out of
+   shape. */
 export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
   if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
-    || typeof value.askId !== 'string' || value.askId === '' || !positive(value.openedSeq)) return null;
-  const { note } = value;
-  if (note !== null && (typeof note !== 'string' || note.trim() === '' || note.includes('\0'))) return null;
-  return { sessionId: value.sessionId, askId: value.askId, openedSeq: value.openedSeq, note };
+    || !positive(value.launchSeq)) return null;
+  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
 }
 
 /* Only the main window's top frame, on a document that can reach the
-   store, hands a plan's restart over. */
+   store, asks for a plan's restart. */
 export function registerFactoryPlanRestartHandler(
   restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
@@ -1358,15 +1356,8 @@ let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
-/* The start again of a writer whose plan's approval saved new picks. */
+/* The start again of a writer whose plan's approval the sidecar holds. */
 let planRestart: PlanRestart | undefined;
-/* The ask notifier's open asks, which notification-wiring.ts hands over. */
-let openAsksWatch: OpenAsksWatch | null = null;
-
-/* The ask notifier's view of the open asks, which the plan restart waits on. */
-export function watchFactoryOpenAsks(watch: OpenAsksWatch): void {
-  openAsksWatch = watch;
-}
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1445,10 +1436,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
-    asks: () => openAsksWatch,
-    restart: (sessionId) => currentLauncher.restartAgent(sessionId),
+    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
-    clock: { setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>) },
+    untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);
   const typing = createTrayTyping({

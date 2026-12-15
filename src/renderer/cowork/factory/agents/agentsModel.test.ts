@@ -120,7 +120,7 @@ describe('the snapshot parts the Agents list reads', () => {
       session_id: 's1', project_id: 'p1', work_item_id: workItemUuid(1), name: 'build-1', harness: 'claude_code', flow_agent: 'build',
       pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 2, background_tasks: 1, recurring_crons: 1,
       pending_wakeups: 1, permission_mode: 'acceptEdits', state: 'waiting_outside', state_since: minutesAgo(3),
-      last_signal_at: minutesAgo(3), launched_at: minutesAgo(160), launch_seq: 41, trust_step: true, owes_start_line: true,
+      last_signal_at: minutesAgo(3), launched_at: minutesAgo(160), launch_seq: 41, trust_step: true, owes_start_line: true, plan_go_held: true,
       watch_level: 'agent_list', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags',
       line_code: 'waiting_outside',
       line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10), cause: null },
@@ -140,7 +140,7 @@ describe('the snapshot parts the Agents list reads', () => {
       recurring_crons: 1, permission_mode: 'acceptEdits', conversation_count: 2, harness: 'claude_code', state: 'waiting_outside',
       line_code: 'waiting_outside', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags', launched_at: minutesAgo(160),
       watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',
-      records_deleted: true, launch_seq: 41, trust_step: true, owes_start_line: true,
+      records_deleted: true, launch_seq: 41, trust_step: true, owes_start_line: true, plan_go_held: true,
     });
     expect(parsed.session_costs[0].usd_priced).toBe(3_100_000);
     expect(parsed.today?.working_seconds).toBe(7500);
@@ -155,6 +155,7 @@ describe('the snapshot parts the Agents list reads', () => {
     delete older.launch_seq;
     delete older.trust_step;
     delete older.owes_start_line;
+    delete older.plan_go_held;
     delete older.tools_cause;
     const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [older] });
     expect(parsed.sessions[0].recurring_crons).toBe(0);
@@ -163,6 +164,7 @@ describe('the snapshot parts the Agents list reads', () => {
     expect(parsed.sessions[0].launch_seq).toBeNull();
     expect(parsed.sessions[0].trust_step).toBe(false);
     expect(parsed.sessions[0].owes_start_line).toBe(false);
+    expect(parsed.sessions[0].plan_go_held).toBe(false);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [{ ...older, launch_seq: null }] }).sessions[0].launch_seq).toBeNull();
     expect(parsed.sessions[0].permission_mode).toBeNull();
     expect(parsed.sessions[0].launched_at).toBeNull();

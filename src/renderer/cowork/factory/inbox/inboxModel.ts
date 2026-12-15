@@ -157,6 +157,14 @@ export interface InboxAgent {
      group is stopped, Start again starts the agent on launch_seq
      (stoppedStartAgain()). */
   owes_start_line: boolean;
+  /* An approval of the agent's own plan is held for its start again
+     (SnapshotSessionRow.plan_go_held): the newest plan ask the agent opened
+     since the launch `launch_seq` names closed as answered with a held
+     approval, so a relaunch that names that launch answers the go. The
+     window asks desktop main to start the agent again while it reads true
+     (usePlanRestarts). False once a start again carried the go out, and on
+     every row of a sidecar from before the field. */
+  plan_go_held: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
   /* Set when the agent started without Cowork's skills and tools. */
@@ -523,6 +531,7 @@ function agent(value: unknown): InboxAgent {
     launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
     trust_step: row.trust_step === true,
     owes_start_line: row.owes_start_line === true,
+    plan_go_held: row.plan_go_held === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),

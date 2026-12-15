@@ -280,7 +280,7 @@ describe("the plan restart IPC", () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
   const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
-  const request = { sessionId: SESSION_ID, askId: 'ask-plan', openedSeq: 7, note: 'Run the migration first.' };
+  const request = { sessionId: SESSION_ID, launchSeq: 41 };
 
   function call(event: object, ...args: unknown[]) {
     const handler = electron.handlers.get(IPC.FACTORY_PLAN_RESTART);
@@ -298,11 +298,12 @@ describe("the plan restart IPC", () => {
     let current = true;
     registerFactoryPlanRestartHandler(restart, () => window, () => current);
     expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'restarted' });
-    expect(await call({ senderFrame: top }, { ...request, note: null })).toEqual({ kind: 'restarted' });
+    /* Only the agent and its launch reach the restart, whatever else the window sends. */
+    expect(await call({ senderFrame: top }, { ...request, launchSeq: 44, note: 'Run the migration first.' })).toEqual({ kind: 'restarted' });
     expect(restart.request).toHaveBeenNthCalledWith(1, request);
-    expect(restart.request).toHaveBeenNthCalledWith(2, { ...request, note: null });
-    for (const bad of [null, { ...request, sessionId: 'build-12' }, { ...request, askId: '' }, { ...request, openedSeq: 0 },
-      { ...request, openedSeq: '7' }, { ...request, note: '   ' }, { ...request, note: 'a\0b' }, { ...request, note: undefined }]) {
+    expect(restart.request).toHaveBeenNthCalledWith(2, { sessionId: SESSION_ID, launchSeq: 44 });
+    for (const bad of [null, 'restart', { ...request, sessionId: 'build-12' }, { launchSeq: 41 }, { sessionId: SESSION_ID }, { ...request, launchSeq: 0 },
+      { ...request, launchSeq: '41' }, { ...request, launchSeq: 41.5 }, { ...request, launchSeq: null }]) {
       expect(parsePlanRestartRequest(bad)).toBeNull();
       expect(await call({ senderFrame: top }, bad)).toEqual({ kind: 'refused' });
     }

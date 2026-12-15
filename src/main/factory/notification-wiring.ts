@@ -8,7 +8,7 @@ import { answeredSend, FactoryActivityNotifier, isActivityFailureCandidate, refr
 import { createNotificationAuthorizationReader, type NotificationAuthorization } from './notification-authorization';
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
-import { dropDoneFactoryChatDrafts, factorySendRecordChanged, launchSidecarTarget, watchFactoryOpenAsks } from './launch-wiring';
+import { dropDoneFactoryChatDrafts, factorySendRecordChanged, launchSidecarTarget } from './launch-wiring';
 import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
 import { startFactoryNotifierStream } from './notifier-stream';
@@ -107,11 +107,6 @@ export function registerFactoryNotifications(
       notification.show();
       return notification;
     },
-  });
-  /* A plan's restart waits on the open asks this notifier keeps. */
-  watchFactoryOpenAsks({
-    isOpen: (askId, openedSeq) => policy.isOpen(askId, openedSeq),
-    onChange: (listener) => policy.onOpenAsksChange(listener),
   });
   const activity = new FactoryActivityNotifier({
     projectName,

@@ -310,9 +310,11 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
    out when false. `restart` is true when the answer approved a Claude Code
    agent's own plan with an effort or Ultracode its process doesn't run at:
-   the sidecar holds the agent in plan mode, and once the ask closes desktop
-   main ends the agent's process and resumes it (plan-restart.ts). The
-   sidecar leaves it out when false. */
+   the sidecar holds the agent in plan mode and keeps the approval's note
+   for the agent's start again, so the window types no note into the process
+   that is about to end. The agent's row then says `plan_go_held`
+   (InboxAgent in src/renderer/cowork/factory/inbox/inboxModel.ts), which
+   is what starts it again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   readonly state: 'open' | 'answered';
@@ -998,19 +1000,17 @@ interface RelaunchAnswerFields {
   readonly sideload_locked: boolean;
 }
 
-/* Mirrored as PLAN_GO_LINE in cowork-server's cowork/factory/contract.py:
-   the first prompt of a Claude Code writer that starts again after a held
-   approval of its plan. */
-export const PLAN_GO_LINE = 'Your plan has the go. Go on to Code.';
-
 /* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
    mode the process starts in, in place of plan mode: the one Approve plan
    sets, or `default` for Auto's approval. `line` is the first prompt desktop
-   main types once the process is ready. */
+   main types once the process is ready, and `note` is the note the user
+   wrote on the approval, which main types after the line and a blank line
+   in the same prompt; null when the approval carried none. */
 export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
 export interface HeldPlanGo {
   readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
   readonly line: string;
+  readonly note: string | null;
 }
 
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's

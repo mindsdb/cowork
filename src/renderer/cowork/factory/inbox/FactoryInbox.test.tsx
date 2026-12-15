@@ -16,7 +16,7 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, AskQuestion, FactoryAsk } from '../asks/types';
+import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
 import { factoryCountsOf } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -178,6 +178,108 @@ describe('the side bar', () => {
     if (surface === 'agent tab') await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  describe("a Start that Auto sent and whose launch started no agent", () => {
+    const pick = { model: null, effort: null, ultracode: false };
+    const offer = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, auto: { decision: 'start' },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', ...pick, start_line: 'Inspect parser.', repositories: [],
+        proposed_by_session_id: null, proposed_by_name: null } });
+    const setupFailed = { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } as const;
+    /* The go as the sidecar saved it for Auto's Start, with the line it recorded for the pick. */
+    const savedGo = { work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved', pick,
+      work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null };
+
+    /* The sidecar takes Auto's Start and closes the ask, and answers the
+       saved go's read with `go`, or 404 for null. */
+    function sidecar(go: () => object | null) {
+      state.open_asks = [offer];
+      const posted: unknown[] = [];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          state.open_asks = [];
+          return json({ ask_id: 'offer', state: 'answered' });
+        }
+        if (String(url).includes('/launch-opening?ask_id=offer')) {
+          const saved = go();
+          return saved ? json(saved) : json({ detail: 'not_found' }, 404);
+        }
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      return posted;
+    }
+
+    it('stays in the Inbox as a click’s kept Start does, over the go the sidecar saved, and its Retry launches that go', async () => {
+      const posted = sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      const started = { sessionId: 'b7', name: 'answer-1', workItemId: workItemUuid(1), flowAgent: 'answer', cliVersion: '2.1.322',
+        model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
+      const launch = vi.spyOn(factoryLaunch, 'launch').mockResolvedValueOnce({ ok: false, refusal: setupFailed })
+        .mockResolvedValue({ ok: true, agent: started });
+      render(<Window storeKey="test" />);
+      await openStream();
+      /* No click: Auto's Start goes once the view is live, and its launch ends on the failed setup. */
+      await waitFor(() => expect(launch).toHaveBeenCalledOnce());
+      expect(posted).toEqual([{ decision: 'start', opened_seq: 39, pick, memory_level: null, by_auto: true }]);
+      expect(launch.mock.calls[0].slice(0, 2)).toEqual(['offer', undefined]);
+      expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      await waitFor(() => expect(retry).toBeEnabled());
+      await userEvent.click(retry);
+      await waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+      expect(launch.mock.calls[1].slice(0, 2)).toEqual(['offer', 'retry']);
+      expect(launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 39 });
+      expect(posted).toHaveLength(1);
+      /* The Retry started the agent, so the kept Start leaves. */
+      await waitFor(() => expect(screen.queryByText('Checkout needs attention.')).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it.each([
+      ['the sidecar holds no go for the ask, as when it closed another way', null],
+      ['the go is for another opening of the ask', { ...savedGo, opened_seq: 40 }],
+      ["the go's agent started", { ...savedGo, state: 'used', session_id: 'b7' }],
+    ])('leaves the list once %s', async (_case, go) => {
+      vi.mocked(authFetch).mockImplementation(async url => (
+        go && String(url).includes('/launch-opening?ask_id=offer') ? json(go) : json({ detail: 'not_found' }, 404)));
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      const started = vi.fn();
+      const kept = new Map([[askProjectionKey(offer), { ask: offer, refusal: { code: 'worktree_busy' } as const }]]);
+      render(<FactoryAskCards asks={[]} retainStarts autoStarts={{ kept, answered: vi.fn(), started }} onAnswer={async () => undefined}
+        onOpenTerminal={() => {}} />);
+      await waitFor(() => expect(started).toHaveBeenCalledOnce());
+      expect(started.mock.calls[0][0]).toMatchObject({ ask_id: 'offer', opened_seq: 39 });
+      expect(screen.queryByRole('article')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    it("shows the launch's refusal under the kept Start while the sidecar holds its go", async () => {
+      sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: { code: 'worktree_busy' } });
+      render(<Window storeKey="test" />);
+      await openStream();
+      expect(await screen.findByText(/Another agent is working in this branch/)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Open work item' })).toBeVisible();
+      /* The Done tab lists none of the work item, so it shows none of its kept Start either. */
+      await userEvent.click(screen.getByRole('tab', { name: /^Done/ }));
+      expect(screen.queryByText(/Another agent is working in this branch/)).toBeNull();
+      await userEvent.click(screen.getByRole('tab', { name: /^Open/ }));
+      expect(await screen.findByText(/Another agent is working in this branch/)).toBeVisible();
+      /* A restored store starts a new epoch, whose list keeps nothing of the
+         old one. A restore reaches the stream as a state change. */
+      state = { ...state, epoch: state.epoch + 1, as_of_seq: 5 };
+      await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); });
+      await waitFor(() => expect(Stream.instances[1]).toBeDefined());
+      await waitFor(() => expect(screen.queryByText(/Another agent is working in this branch/)).toBeNull());
+      await act(async () => { Stream.instances[1].onopen?.(); });
+      expect(screen.queryByText(/Another agent is working in this branch/)).toBeNull();
+    });
   });
 
   it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {

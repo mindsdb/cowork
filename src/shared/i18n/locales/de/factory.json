@@ -760,6 +760,7 @@
     "startAgainNotListed": "Die Hooks von Codex sind noch ausgeschaltet oder nicht geladen. Schalten Sie sie in der config.toml von Codex ein und starten Sie dann erneut.",
     "startAgainUnread": "Cowork konnte Codex nicht fragen, ob es den Hooks von Cowork vertraut. Versuchen Sie es erneut.",
     "pickHint": "In der Auswahl von Codex ist die Unterhaltung dieses Agents die, die mit dieser Zeile beginnt. Beginnt keine so, wurde die Startzeile dieses Agents nie ausgeführt: Drücken Sie Esc und fügen Sie sie ein.",
+    "planGoNotTyped": "Cowork hat {agent} mit der Freigabe für seinen Plan neu gestartet, die Freigabe aber nicht in sein Terminal eingegeben. Wartet {agent} noch an seiner Eingabeaufforderung, fügen Sie diese Zeile dort ein.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

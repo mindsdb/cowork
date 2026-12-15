@@ -429,6 +429,20 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
   return tabs;
 }
 
+/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
+   the go starts in, a line with no NUL to type, and the approval's note,
+   also with no NUL, or null. A note a sidecar from before it leaves out
+   reads as null, as a blank one does. Any other value reads as none, so the
+   relaunch starts as one without it would, and types nothing. */
+export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
+  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
+  const { line } = value;
+  const note = value.note ?? null;
+  if (typeof line !== 'string' || line.trim() === '' || line.includes('\0')) return undefined;
+  if (note !== null && (typeof note !== 'string' || note.includes('\0'))) return undefined;
+  return { permission_mode: value.permission_mode, line, note: note !== null && note.trim() !== '' ? note : null };
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
@@ -443,15 +457,6 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
    it. A Codex field that a sidecar from before it leaves out, or sends as
    null, reads as empty: false for trust_step, ask_first and plan_approved,
    and null for the others. */
-/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
-   the go starts in and a line with no NUL to type. Any other value reads as
-   none, so the relaunch starts as one without it would, and types nothing. */
-export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
-  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
-  const { line } = value;
-  return typeof line === 'string' && line.trim() !== '' && !line.includes('\0') ? { permission_mode: value.permission_mode, line } : undefined;
-}
-
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;

@@ -11,15 +11,16 @@ import {
 } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
-import { useAutoAnswers } from '../asks/useAutoAnswers';
+import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
-  agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
+import { usePlanRestarts } from './usePlanRestarts';
 import type { FilterChip } from './workItemFilters';
 import { markWorkItemRead } from '../workItems';
 
@@ -124,6 +125,9 @@ export interface FactoryInbox {
   load: InboxLoad;
   asks: ReturnType<typeof useFactoryAsks>['asks'];
   answer: ReturnType<typeof useFactoryAsks>['answer'];
+  /* The Starts the window's Auto sender keeps for the Work items list
+     (useAutoAnswers). Absent on a fixture inbox. */
+  autoStarts?: AutoStarts;
   undoRuleSave: ReturnType<typeof useFactoryAsks>['undoRuleSave'];
   /* The Work items list's filter chips. They belong to the store and reset
      when Cowork relaunches. */
@@ -156,6 +160,9 @@ export interface FactoryInbox {
 /* The longest delay setTimeout keeps: a reminder further out waits in steps. */
 const MAX_TIMER_MS = 2_147_483_647;
 
+/* The agent rows before the first snapshot. */
+const NO_AGENTS: readonly InboxAgent[] = [];
+
 /* The snapshot without the New marks this window cleared: each entry it
    opened, through the seq it posted. A mark above that seq is newer than the
    open and still shows. */
@@ -182,7 +189,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     workItemChanges,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
   /* The one Auto sender of the window, over the open asks the window holds. */
-  useAutoAnswers(asks, answer, live);
+  const autoStarts = useAutoAnswers(asks, answer, live);
+  /* The window's one asker for the agents the sidecar says to start again. */
+  usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   const load: InboxLoad = {
     snapshot: latestSnapshot, loading, syncedAt, fileRead, streamOpens, retry, followUsage, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
@@ -366,7 +375,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
 
   return {
-    load, asks, answer, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
+    load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
     holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
   };
 }

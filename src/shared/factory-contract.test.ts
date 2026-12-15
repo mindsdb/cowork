@@ -198,7 +198,7 @@ import {
   MCP_TOKEN_KEY,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  PERMISSION_MODE_FLAGS, PLAN_GO_LINE, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
+  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -1062,14 +1062,14 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 00000012 (small fix).' },
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
-    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: PLAN_GO_LINE } } satisfies ClaudeRelaunchAnswer;
+    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan has the go. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
     const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import TypeAdapter',
       'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
-      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, HeldPlanGo, PLAN_GO_LINE, RelaunchAnswer, RelaunchIntent, RelaunchRefusal,',
+      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, HeldPlanGo, RelaunchAnswer, RelaunchIntent, RelaunchRefusal,',
       '    RelaunchRequest, RestorableTab, RestorableTabs)',
       'listed, request, bare, hosted_restore, answers = json.load(sys.stdin)',
       'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
@@ -1094,11 +1094,12 @@ describe('the factory launch contract with the sidecar', () => {
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
       '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
-      '    [PLAN_GO_LINE, values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
+      '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
     ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null }, ...codexAnswers]]), encoding: 'utf8', timeout: 25_000 });
     const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
-    /* A held approval's go: its line, the modes it starts in, and its fields. */
-    expect(heldGo).toEqual([PLAN_GO_LINE, [...HELD_PLAN_GO_MODES], ['line', 'permission_mode'], true]);
+    /* A held approval's go: the modes it starts in, and its fields. Its line
+       is the sidecar's own, which the desktop types as it comes. */
+    expect(heldGo).toEqual([[...HELD_PLAN_GO_MODES], ['line', 'note', 'permission_mode'], true]);
     expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
     expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
@@ -3620,6 +3621,24 @@ describe('the Agents list contract with the sidecar', () => {
     expect(owedRequired).toBe(true);
     expect(launchSeq).toMatchObject({ anyOf: [{ type: 'integer' }, { type: 'null' }], default: null });
     expect(rows).toBe('#/$defs/SnapshotSessionRow');
+  }, 30_000);
+
+  /* The window starts an agent again while its row says plan_go_held
+     (usePlanRestarts). A field the sidecar renamed or dropped would read as
+     false on every row, and an agent whose plan's approval the sidecar holds
+     would wait in plan mode with nothing to start it again. */
+  it.skipIf(!sidecar)('reads the held plan go the paired sidecar puts on an agent row', () => {
+    const field = 'plan_go_held' satisfies keyof InboxAgent;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import SnapshotSessionRow',
+      'print(json.dumps(SnapshotSessionRow.model_json_schema()["properties"].get(sys.argv[1])))',
+    ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toMatchObject({ type: 'boolean', default: false });
+    const [held, free, older] = parseInboxSnapshot(snapshot({
+      sessions: [agent('s1', null, { plan_go_held: true }), agent('s2', null, { plan_go_held: false }), agent('s3', null)],
+    })).sessions;
+    expect([held.plan_go_held, free.plan_go_held, older.plan_go_held]).toEqual([true, false, false]);
   }, 30_000);
 
   /* Start again with no tab of the agent reads the row's action, state and

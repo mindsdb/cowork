@@ -302,6 +302,79 @@ describe('Settings › Factory › Work › How work runs', () => {
     expect(await suggest()).toBeChecked();
   });
 
+  it('runs one save at a time: both controls are off while it runs, and a change made meanwhile sends nothing', async () => {
+    let answer!: (response: Response) => void;
+    const puts = settings(json({ suggest_picks: true, new_work_item_mode: 'manual' }));
+    const write = api.authFetch.getMockImplementation()!;
+    api.authFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (url !== SETTINGS_URL || init?.method !== 'PUT') return write(url, init);
+      puts.push(parseWorkSettings(JSON.parse(String(init.body))));
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    });
+    render(<FactoryWorkPane />);
+    const toggle = await suggest();
+    fireEvent.click(mode('Auto'));
+    await waitFor(() => expect(puts).toEqual([{ suggest_picks: true, new_work_item_mode: 'auto' }]));
+    /* The switch is a span, which says it is off in aria-disabled. */
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(mode('Manual')).toBeDisabled();
+    expect(mode('Auto')).toBeDisabled();
+    fireEvent.click(toggle);
+    fireEvent.click(mode('Manual'));
+    expect(puts).toHaveLength(1);
+    await act(async () => { answer(json({ suggest_picks: true, new_work_item_mode: 'auto' })); });
+    await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled'));
+    expect(mode('Manual')).toBeEnabled();
+    /* The next change carries what the first save stored. */
+    fireEvent.click(toggle);
+    await waitFor(() => expect(puts).toEqual([
+      { suggest_picks: true, new_work_item_mode: 'auto' }, { suggest_picks: false, new_work_item_mode: 'auto' },
+    ]));
+    await act(async () => { answer(json({ suggest_picks: false, new_work_item_mode: 'auto' })); });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+  });
+
+  it('shows what the sidecar holds, read again, after a save fails', async () => {
+    let stored = json({ suggest_picks: true, new_work_item_mode: 'manual' });
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
+      if (init?.method === 'PUT') {
+        /* The save's answer is lost, and another window changed the other setting meanwhile. */
+        stored = json({ suggest_picks: false, new_work_item_mode: 'auto' });
+        return json({ detail: 'unavailable' }, 503);
+      }
+      return stored;
+    });
+    render(<FactoryWorkPane />);
+    fireEvent.click(await suggest());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save this setting. Try again.');
+    expect(await suggest()).not.toBeChecked();
+    expect(mode('Auto')).toHaveAttribute('aria-pressed', 'true');
+    expect(await suggest()).not.toHaveAttribute('aria-disabled');
+    expect(mode('Manual')).toBeEnabled();
+  });
+
+  it('shows the settings from before the change when the read after a failed save fails too', async () => {
+    let reads = 0;
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/worktrees-folder')) return json({}, 404);
+      if (url === URL) return json({ branch_prefix: 'jdoe' });
+      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
+      if (init?.method === 'PUT') return json({ detail: 'unavailable' }, 503);
+      reads += 1;
+      return reads === 1 ? json({ suggest_picks: true, new_work_item_mode: 'manual' }) : json({}, 500);
+    });
+    render(<FactoryWorkPane />);
+    await suggest();
+    fireEvent.click(mode('Auto'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save this setting. Try again.');
+    expect(mode('Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(await suggest()).toBeChecked();
+    expect(reads).toBe(2);
+  });
+
   it('shows no rows for a sidecar that predates the settings', async () => {
     settings(json({}, 404));
     render(<FactoryWorkPane />);

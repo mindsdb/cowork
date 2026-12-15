@@ -75,6 +75,23 @@ function sharedAsk(harness: HostedHarness, checkouts: readonly CodexCheckout[]):
   return checkouts.length ? () => factoryLaunch.preflight(harness, checkouts) : () => factoryLaunch.preflight(harness);
 }
 
+/* A project and agent's own checks. A shell from before the project checks
+   has none to run. */
+function projectAsk(context: LaunchCheckContext): () => Promise<readonly LaunchCheck[]> {
+  return () => factoryLaunch.projectChecks?.(context) ?? Promise.resolve(NONE);
+}
+
+/* One read of the checks a Start's card reads, for a Start that no card
+   sends: those of every card on `harness` with these `checkouts`, then the
+   project and agent's own when a context names them. It keeps nothing: a
+   card that shows the same Start reads its own. */
+export async function readStartChecks(
+  harness: HostedHarness, checkouts: readonly CodexCheckout[] = NO_CHECKOUTS, context?: LaunchCheckContext,
+): Promise<readonly LaunchCheck[]> {
+  const [all, own] = await Promise.all([sharedAsk(harness, checkouts)(), context ? projectAsk(context)() : NONE]);
+  return own.length ? [...all, ...own] : all;
+}
+
 function show(entry: Read, next: readonly LaunchCheck[] | null) {
   entry.activeRead = undefined;
   entry.checks = next;
@@ -130,10 +147,7 @@ function entryFor(context: LaunchCheckContext): ProjectRead {
   const key = contextKey(context);
   const known = byContext.get(key);
   if (known) return known;
-  /* A shell from before the project checks has none to run. */
-  const entry: ProjectRead = {
-    ask: () => factoryLaunch.projectChecks?.(context) ?? Promise.resolve(NONE), listeners: new Set(), checks: null, activeRead: undefined,
-  };
+  const entry: ProjectRead = { ask: projectAsk(context), listeners: new Set(), checks: null, activeRead: undefined };
   byContext.set(key, entry);
   return entry;
 }

@@ -175,6 +175,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       stopRelaunched?.();
     };
   }, [running, sessionId]);
+  /* While the agent runs, main says `relaunched` when it changed what the
+     page shows of the running launch, such as a plan's go it didn't type
+     (HostedAgentInfo.untypedPlanGo), and the tab reads the registry again. */
+  useEffect(() => {
+    if (!running) return;
+    return factoryLaunch.onRelaunched?.((id) => { if (id === sessionId) setRereads(count => count + 1); });
+  }, [running, sessionId]);
   useEffect(() => {
     let live = true;
     let lastExit: { running: false; exitCode: number | null; resumable: boolean } | null = null;

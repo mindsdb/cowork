@@ -736,12 +736,15 @@ export interface PlanAnswer {
   /** The input the user added: some words, at most PLAN_NOTE_MAX_CHARS code
       points, with no NUL. Keep planning hands it to the agent with the deny.
       After Approve plan's receipt, desktop main types it into the agent's
-      Terminal as the user's own words, since the hook's allow carries none. */
+      Terminal as the user's own words, since the hook's allow carries none.
+      An approval with `restart` types none: the sidecar keeps the input for
+      the agent's start again (HeldPlanGo.note). */
   note?: string;
   /** Approve plan only: the effort and Ultracode the build runs at, where
       they differ from what the agent's process runs at (planRestart). The
-      receipt then says `restart`, and desktop main starts the agent again
-      on them. */
+      receipt then says `restart`, the sidecar holds the approval, and the
+      agent's row says `plan_go_held`, which starts the agent again on them
+      (usePlanRestarts). */
   restart?: PlanRestart;
   /** Approve plan only: the window's Auto sender's approval, which carries no note. */
   by_auto?: true;

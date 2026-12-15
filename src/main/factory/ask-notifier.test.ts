@@ -546,28 +546,3 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.setBadge).toHaveBeenCalledTimes(writes);
   });
 });
-
-describe("the open asks a plan's restart waits on", () => {
-  it('reads no answer before a snapshot, each open ask by its opening, and tells each change', () => {
-    const d = desktop();
-    const plan = ask(3, { kind: 'plan_review' });
-    const changed = vi.fn();
-    const stop = d.notifier.onOpenAsksChange(changed);
-    expect(d.notifier.isOpen(plan.ask_id, 3)).toBeNull();
-    d.notifier.onSnapshot(state(3, [plan]));
-    expect(changed).toHaveBeenCalledTimes(1);
-    expect(d.notifier.isOpen(plan.ask_id, 3)).toBe(true);
-    /* The same ask reopened under another opening is another ask. */
-    expect(d.notifier.isOpen(plan.ask_id, 2)).toBe(false);
-    expect(d.notifier.isOpen('ask-9', 9)).toBe(false);
-    d.notifier.onEvent(event(4, 'ask.answered', { ask_id: plan.ask_id, opened_seq: 3 }));
-    expect(changed).toHaveBeenCalledTimes(2);
-    expect(d.notifier.isOpen(plan.ask_id, 3)).toBe(false);
-    d.notifier.reset();
-    expect(changed).toHaveBeenCalledTimes(3);
-    expect(d.notifier.isOpen(plan.ask_id, 3)).toBeNull();
-    stop();
-    d.notifier.onSnapshot(state(5, [plan]));
-    expect(changed).toHaveBeenCalledTimes(3);
-  });
-});

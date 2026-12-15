@@ -760,6 +760,7 @@
     "startAgainNotListed": "Os hooks do Codex continuam desativados ou não carregados. Ative-os no config.toml do Codex e inicie de novo.",
     "startAgainUnread": "O Cowork não conseguiu perguntar ao Codex se ele confia nos hooks do Cowork. Tente de novo.",
     "pickHint": "O seletor do Codex mostra a conversa deste agente como a que começa com esta linha. Se nenhuma começar assim, a linha inicial deste agente nunca foi executada: pressione Esc e cole-a.",
+    "planGoNotTyped": "O Cowork reiniciou {agent} com a aprovação do plano, mas não a digitou no terminal dele. Se {agent} ainda estiver aguardando no prompt, cole esta linha lá.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",

@@ -203,6 +203,13 @@ export interface HostedAgentInfo {
      starts with it. null on every other Codex relaunch, and absent on a go
      and on Claude Code. */
   readonly pickHint?: string | null;
+  /* The go of a Claude Code agent's plan that desktop main didn't type into
+     this launch after it started the agent again for a held approval: the
+     go's line, with the approval's note after a blank line. The Terminal
+     shows it with Copy while the launch runs, for the user to paste. null on
+     a relaunch that typed its go or carried none, and absent on a go and on
+     Codex. */
+  readonly untypedPlanGo?: string | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -335,23 +342,22 @@ export type ResumeResult =
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
-/* The window's hand-off of a Claude Code agent's plan whose approval's
-   receipt said `restart` (AnswerReceipt): desktop main waits for that ask to
-   close, ends the agent's process and resumes it, and types the go's line
-   with `note`, the input the user added to the approval, after it
+/* The window's request to start a Claude Code agent again for the approval
+   of its plan that the sidecar holds: the agent's row said `plan_go_held`
+   on the launch `launchSeq` (InboxAgent). Desktop main ends that launch's
+   process and resumes the agent, and the relaunch's answer carries the go
    (src/main/factory/plan-restart.ts). */
 export interface PlanRestartRequest {
   readonly sessionId: string;
-  readonly askId: string;
-  readonly openedSeq: number;
-  readonly note: string | null;
+  readonly launchSeq: number;
 }
 
-/* `still_open`: the ask stayed open for the whole wait, and the agent runs
-   as it did. `not_restarted`: the relaunch refused, for `reason`. */
+/* `not_restarted`: main ended the process, or found none of that launch to
+   end, and the relaunch refused for `reason`. `refused`: the request was
+   out of shape or came from another frame, and nothing ended. A second
+   request for the same agent and launch answers the first one's outcome. */
 export type PlanRestartOutcome =
   | { readonly kind: 'restarted' }
-  | { readonly kind: 'still_open' }
   | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure }
   | { readonly kind: 'refused' };
 
@@ -507,9 +513,9 @@ export interface FactoryLaunchBridge {
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
-  /* Starts a Claude Code agent again on the picks its plan's approval saved,
-     once that plan's ask closes (PlanRestartRequest). `refused` answers a
-     request out of shape or from another frame. */
+  /* Starts a Claude Code agent again for the approval of its plan that the
+     sidecar holds, once for each agent and launch (PlanRestartRequest).
+     `refused` answers a request out of shape or from another frame. */
   restartForPlan?(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
