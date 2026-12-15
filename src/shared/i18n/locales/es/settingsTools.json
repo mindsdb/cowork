@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "personalidad / tono para este chat",
     "save": "Guardar",
     "removeRoute": "Quitar ruta",
-    "lockedRoute": "Solo quien añadió esta ruta o un administrador de la organización puede cambiarla."
+    "lockedRoute": "Solo un administrador de la organización, o quien añadió esta ruta, puede cambiarla o eliminarla."
   },
   "decisionModel": {
     "title": "Modelo de decisión",

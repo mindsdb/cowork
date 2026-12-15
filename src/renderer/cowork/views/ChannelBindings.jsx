@@ -209,7 +209,7 @@ export default function ChannelBindings({ plugins = [], channelType = null, refr
                       // A disabled button gets no hover, so the wrapper carries the tooltip.
                       <Tooltip content={t('channelBindings.lockedRoute')}>
                         <span>
-                          <Button variant="danger" size="sm" icon disabled aria-label={t('channelBindings.removeRoute')}>
+                          <Button variant="danger" size="sm" icon disabled focusableWhenDisabled aria-label={t('channelBindings.removeRoute')} aria-description={t('channelBindings.lockedRoute')}>
                             {Ico.power(14)}
                           </Button>
                         </span>

@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "persona / tom para este chat",
     "save": "Salvar",
     "removeRoute": "Remover rota",
-    "lockedRoute": "Somente quem adicionou esta rota ou um administrador da organização pode alterá-la."
+    "lockedRoute": "Somente um administrador da organização, ou quem adicionou esta rota, pode alterá-la ou removê-la."
   },
   "decisionModel": {
     "title": "Modelo de decisão",

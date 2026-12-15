@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "このチャットでのペルソナ/口調",
     "save": "保存",
     "removeRoute": "ルートを削除",
-    "lockedRoute": "このルートを変更できるのは、追加した本人または組織の管理者だけです。"
+    "lockedRoute": "このルートを変更・削除できるのは、組織の管理者か、このルートを追加した本人だけです。"
   },
   "decisionModel": {
     "title": "判定モデル",

@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "persona / ton pour cette discussion",
     "save": "Enregistrer",
     "removeRoute": "Retirer la route",
-    "lockedRoute": "Seule la personne qui a ajouté cette route ou un administrateur de l'organisation peut la modifier."
+    "lockedRoute": "Seul un administrateur de l'organisation, ou la personne qui a ajouté cette route, peut la modifier ou la supprimer."
   },
   "decisionModel": {
     "title": "Modèle de décision",

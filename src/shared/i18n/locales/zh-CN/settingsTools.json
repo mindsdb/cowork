@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "此聊天的角色 / 语气",
     "save": "保存",
     "removeRoute": "移除路由",
-    "lockedRoute": "只有添加此路由的人或组织管理员可以更改它。"
+    "lockedRoute": "只有组织管理员或添加此路由的人可以更改或删除它。"
   },
   "decisionModel": {
     "title": "决策模型",

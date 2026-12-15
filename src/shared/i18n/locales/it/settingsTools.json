@@ -190,7 +190,7 @@
     "instructionsPlaceholder": "personalità / tono per questa chat",
     "save": "Salva",
     "removeRoute": "Rimuovi instradamento",
-    "lockedRoute": "Solo chi ha aggiunto questo instradamento o un amministratore dell'organizzazione può modificarlo."
+    "lockedRoute": "Solo un amministratore dell'organizzazione, o chi ha aggiunto questo instradamento, può modificarlo o rimuoverlo."
   },
   "decisionModel": {
     "title": "Modello di decisione",
