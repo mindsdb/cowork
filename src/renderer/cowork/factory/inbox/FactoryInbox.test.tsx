@@ -1606,14 +1606,15 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('group', { name: /Start the first agent$/ })).toBeVisible();
+    /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
+    expect(await page.findByRole('region', { name: 'Start work' })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
     expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('group', { name: /Start the first agent$/ })).toBeVisible();
+    expect(page.getByRole('region', { name: 'Start work' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
     expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();

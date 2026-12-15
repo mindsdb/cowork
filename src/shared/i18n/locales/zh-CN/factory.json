@@ -220,7 +220,9 @@
       "resumes": "“开始”还会恢复 {project} 的协调者。",
       "missed": "{project} 的协调者没有启动。",
       "openPage": "打开它的页面来启动它。",
-      "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后再次点击“开始”。"
+      "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后再次点击“开始”。",
+      "prepares": "{project} 的协调者会在“开始工作”开始前准备新工作。",
+      "suggests": "{project} 的协调者建议使用这些选项。"
     }
   },
   "trySample": {
@@ -1305,7 +1307,6 @@
     "sendWaits": "发送将等到 Cowork 重新连接。",
     "none": "还没有协调者。",
     "start": "启动协调者",
-    "notNow": "暂不",
     "cardTitle": "为 {project} 启动协调者？",
     "cardBody": "它会关注此项目的工作项、回答你的问题并提出更改建议。未经你同意，它不会做任何更改。",
     "startFailed": "无法启动协调者。请重试。",
@@ -1753,6 +1754,10 @@
       "undo": "撤销",
       "undoRefused": "此待办事项在添加后已更改，因此会保留。",
       "undoFailed": "无法撤销。待办事项仍在收件箱中。"
+    },
+    "coordinator": {
+      "asks": "“添加”还会请 {coordinator} 建议它的工作类型、模型和深度。",
+      "queues": "{coordinator} 暂时不接受输入的文字。请求会在它的发送队列中等待。"
     }
   },
   "sendRecord": {

@@ -584,6 +584,11 @@
     },
     "mode": {
       "autoNote": "O Automático responde apenas ao que abrir daqui em diante. Com seu próprio login do Claude ou do ChatGPT, ele ainda espera por você."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Iniciar trabalho",
+      "failed": "Não foi possível iniciar o Iniciar trabalho. Tente de novo."
     }
   },
   "todoPage": {
@@ -610,7 +615,15 @@
       "chat": "Capturado do chat de {source}, {day}",
       "aPage": "uma página da biblioteca",
       "anAgent": "um agente"
-    }
+    },
+    "suggestion": {
+      "by": "Sugerido por {coordinator}:",
+      "depths": {
+        "lean": "Enxuto",
+        "thorough": "Minucioso"
+      }
+    },
+    "hintSuggested": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida e as escolhas sugeridas por {coordinator}."
   },
   "filters": {
     "kind": {

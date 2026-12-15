@@ -11,6 +11,13 @@ import { forgetTodoStart, requestTodoStart } from '../start/todoStart';
 import { captureTodo, deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
 import { CaptureDialog } from './CaptureDialog';
 import { openCapture, readCaptureDraft } from './captureStore';
+import { readCoordinator } from '../coordinator/coordinatorApi';
+import { askCoordinator } from '../coordinator/askCoordinator';
+import { readWorkSettings } from '../work/workSettings';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import type { FactoryCoordinatorSession } from '../../../../shared/factory-contract';
+import type { InboxSnapshot } from '../inbox/inboxModel';
 
 vi.mock('../workItems', async importActual => ({
   ...await importActual<typeof import('../workItems')>(), captureTodo: vi.fn(), deleteTodo: vi.fn(),
@@ -19,6 +26,17 @@ vi.mock('../library/pages', async importActual => ({
   ...await importActual<typeof import('../library/pages')>(), readPage: vi.fn(),
 }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn(), forgetTodoStart: vi.fn() }));
+const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(() => true) }));
+vi.mock('../../../platform/host', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
+}));
+vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
+vi.mock('../work/workSettings', async importActual => ({
+  ...await importActual<typeof import('../work/workSettings')>(), readWorkSettings: vi.fn(),
+}));
+vi.mock('../coordinator/askCoordinator', async importActual => ({
+  ...await importActual<typeof import('../coordinator/askCoordinator')>(), askCoordinator: vi.fn(),
+}));
 
 const general = { id: 'p-general', name: '_general-1', display_label: 'general' };
 const web = { id: 'p-web', name: 'web-app', display_name: 'Web App' };
@@ -46,6 +64,13 @@ beforeEach(() => {
   onOpenItem.mockReset();
   sessionStorage.clear();
   vi.mocked(captureTodo).mockImplementation(async capture => todo({ title: capture.title, project_id: capture.project_id }));
+  /* The project has no coordinator unless a test starts one. */
+  vi.mocked(readCoordinator).mockReset();
+  vi.mocked(readCoordinator).mockResolvedValue({ project_id: general.id, name: 'coord-general', coordinator: null, replies: [], started: [] });
+  vi.mocked(readWorkSettings).mockReset();
+  vi.mocked(readWorkSettings).mockResolvedValue({ kind: 'settings', settings: { suggest_picks: true, new_work_item_mode: 'manual' } });
+  vi.mocked(askCoordinator).mockReset();
+  host.supportsHostedClaude.mockReturnValue(true);
 });
 
 function show() {
@@ -372,5 +397,137 @@ describe('the To-do added toast', () => {
     const user = await add();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Couldn’t undo. The to-do is still in the Inbox.')).toBeInTheDocument();
+  });
+});
+
+describe('Capture and the project’s coordinator', () => {
+  const running: FactoryCoordinatorSession = {
+    session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-general', state: 'idle',
+    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
+  };
+  const asks = 'Add also asks coord-general to suggest its kind of work, model and depth.';
+  const queues = 'coord-general takes no typed text yet. The request waits in its send queue.';
+  const coordinatorIs = (coordinator: FactoryCoordinatorSession | null) => vi.mocked(readCoordinator).mockResolvedValue({
+    project_id: general.id, name: 'coord-general', coordinator, replies: [], started: [],
+  });
+  const suggestAsk = { sessionId: running.session_id, box: 'coordinator_suggest', workItemId: TODO_ID };
+  function showUnder(inbox: InboxSnapshot | null) {
+    return render(<ToastProvider><InboxSnapshotProvider value={inbox}>
+      <CaptureDialog storeKey={STORE} projects={[general, web]} defaultProjectId={general.id} onOpenItem={onOpenItem} />
+    </InboxSnapshotProvider></ToastProvider>);
+  }
+  const line = () => document.querySelector('.factory-capture__coordinator');
+
+  it('says Add also asks the running coordinator, and Add types the suggest line once with the to-do’s id alone', async () => {
+    coordinatorIs(running);
+    const user = userEvent.setup();
+    show();
+    act(() => openCapture());
+    expect(await within(dialog()).findByText(asks)).toBeVisible();
+    /* Under the buttons, in the box's own flow. */
+    expect(dialog().querySelector('.factory-capture__foot')!.compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.type(title(), 'Fix the flaky signup test');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
+    expect(requestTodoStart).not.toHaveBeenCalled();
+  });
+
+  it('types the same line once for Start work’s to-do', async () => {
+    coordinatorIs(running);
+    const user = userEvent.setup();
+    show();
+    act(() => openCapture());
+    await within(dialog()).findByText(asks);
+    await user.type(title(), 'Bump the lint config');
+    await user.keyboard(command());
+    await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
+    expect(requestTodoStart).toHaveBeenCalledOnce();
+  });
+
+  /* A Codex tab Cowork watches at telemetry takes no typed text: the line
+     says so, and the ask still goes to its send queue, which holds it. */
+  it('says a Codex tab coordinator at telemetry takes no typed text yet, and queues the line', async () => {
+    const codex = { ...running, harness: 'codex_tab' as const };
+    coordinatorIs(codex);
+    const user = userEvent.setup();
+    showUnder(snapshot({ sessions: [agent(codex.session_id, null, {
+      project_id: general.id, flow_agent: 'coordinator', harness: 'codex_tab', state: 'idle', watch_level: 'telemetry',
+    })] }));
+    act(() => openCapture());
+    expect(await within(dialog()).findByText(queues)).toBeVisible();
+    expect(within(dialog()).queryByText(asks)).toBeNull();
+    await user.type(title(), 'Fix the flaky signup test');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
+  });
+
+  it.each([
+    ['the coordinator is Stopped', () => coordinatorIs({ ...running, state: 'stopped' })],
+    ['the project has no coordinator running', () => coordinatorIs(null)],
+    ['its process failed', () => coordinatorIs({ ...running, state: 'failed' })],
+    ['“Suggest each agent’s picks” is off', () => {
+      coordinatorIs(running);
+      vi.mocked(readWorkSettings).mockResolvedValue({ kind: 'settings', settings: { suggest_picks: false, new_work_item_mode: 'manual' } });
+    }],
+  ])('shows no line and types nothing when %s', async (_label, arrange) => {
+    arrange();
+    const user = userEvent.setup();
+    show();
+    act(() => openCapture());
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+    expect(line()).toBeNull();
+    await user.type(title(), 'Rotate the staging deploy key');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(captureTodo).toHaveBeenCalledOnce());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+    expect(askCoordinator).not.toHaveBeenCalled();
+  });
+
+  /* The Library selection's To-do and the tray's Make a to-do open the same box. */
+  it.each([
+    ['the Library selection’s To-do', { quote: 'run the login test 50 times', origin: { page_id: 'pg_1', session_id: null, url: null, line: 42 } }],
+    ['the tray’s Make a to-do', { quote: 'Every failure follows', note: 'Is this only on staging?',
+      origin: { page_id: 'pg_1', session_id: null, url: null, line: 7 } }],
+  ])('shows the line on a box %s opens, and Add types it once', async (_label, seed) => {
+    coordinatorIs(running);
+    vi.mocked(readPage).mockResolvedValue(null);
+    show();
+    act(() => openCapture(seed));
+    expect(await within(dialog()).findByText(asks)).toBeVisible();
+    await userEvent.setup().click(within(dialog()).getByRole('button', { name: /^Add/ }));
+    await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
+  });
+
+  /* Add asks only as the line said, read again at the click. */
+  it('types nothing when the coordinator stopped after the line drew', async () => {
+    coordinatorIs(running);
+    const user = userEvent.setup();
+    show();
+    act(() => openCapture());
+    await within(dialog()).findByText(asks);
+    coordinatorIs({ ...running, state: 'stopped' });
+    await user.type(title(), 'Fix the flaky signup test');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(captureTodo).toHaveBeenCalledOnce());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 10); }); });
+    expect(askCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('types exactly ten lines for ten to-dos added in a row, one per to-do', async () => {
+    coordinatorIs(running);
+    const user = userEvent.setup();
+    show();
+    const ids = Array.from({ length: 10 }, (_, index) => `${String(index).padStart(8, '0')}-2e5a-4f93-b1c6-0d7e9a2f4b58`);
+    for (const id of ids) {
+      vi.mocked(captureTodo).mockResolvedValueOnce(todo({ id, title: 'To-do ' + id }));
+      act(() => openCapture());
+      await within(dialog()).findByText(asks);
+      await user.type(title(), 'To-do ' + id);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(captureBox()).toBeNull());
+    }
+    await waitFor(() => expect(askCoordinator).toHaveBeenCalledTimes(10));
+    expect(vi.mocked(askCoordinator).mock.calls.map(([ask]) => ask.workItemId)).toEqual(ids);
   });
 });

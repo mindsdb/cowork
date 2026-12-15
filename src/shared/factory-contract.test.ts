@@ -1,4 +1,6 @@
-import { FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE } from './factory-send-queue';
+import {
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, coordinatorLine, FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE,
+} from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
@@ -99,7 +101,8 @@ import {
   type CoordinatorProposalLink,
   type FactoryCoordinator,
   type FactoryCoordinatorSession,
-  type FactoryNewWorkCoordinator,
+  type FactoryModelMenu,
+  type WorkItemSuggestion,
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
@@ -126,7 +129,8 @@ import {
   FACTORY_WORK_ITEM_COMMENTS_PATH,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH, FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER,
-  FACTORY_NEW_WORK_COORDINATOR_PATH,
+  FACTORY_MODEL_MENU_PATH,
+  SUGGESTION_DEPTHS,
   FACTORY_BACKUP_SUFFIX,
   FACTORY_BACKUP_TEMP_SUFFIX,
   FACTORY_NOTIFIER_CURSOR_PATH,
@@ -589,8 +593,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
-    expect(FACTORY_NEW_WORK_COORDINATOR_PATH).toBe('/api/v1/factory/new-work-coordinator');
-    expectTypeOf<FactoryNewWorkCoordinator>().toEqualTypeOf<{ readonly use_coordinator: boolean }>();
+    expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
+    expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly string[] }>();
+    expect(SUGGESTION_DEPTHS).toEqual(['lean', 'thorough']);
+    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at'>();
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
@@ -1915,7 +1921,7 @@ describe('the factory launch contract with the sidecar', () => {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
-      note_base_version: 3,
+      note_base_version: 3, coordinator_prepares: true,
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -1927,6 +1933,7 @@ describe('the factory launch contract with the sidecar', () => {
        on the user's default picks. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
+      coordinator_prepares: false,
     } satisfies FactoryStartRequest;
     const unpickedFirstStart = {
       ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
@@ -2197,26 +2204,56 @@ describe('the factory launch contract with the sidecar', () => {
     expect(running).toBe(COORDINATOR_RUNNING);
   }, 30_000);
 
-  /* The setting's body and the coordinator read's session, each validated by
-     the sidecar model that carries it, with the same fields. */
-  it.skipIf(!sidecar)("accepts the new-work coordinator setting and the coordinator's session in the paired sidecar", () => {
-    const setting = { use_coordinator: false } satisfies FactoryNewWorkCoordinator;
+  /* The coordinator read's session, validated by the sidecar model that
+     carries it, with the same fields. The "Use a coordinator for new work"
+     setting and its route are gone from both sides. */
+  it.skipIf(!sidecar)("accepts the coordinator's session in the paired sidecar, which serves no new-work coordinator setting", () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
       launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null,
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.contract import FACTORY_NEW_WORK_COORDINATOR_PATH',
+      'from cowork.factory import contract',
       'from cowork.factory.coordinator import FactoryCoordinatorSession',
-      'from cowork.factory.new_work_coordinator import FactoryNewWorkCoordinator',
-      'setting, session = json.load(sys.stdin)',
-      'for model, body in [(FactoryNewWorkCoordinator, setting), (FactoryCoordinatorSession, session)]:',
-      '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
-      'print(json.dumps(FACTORY_NEW_WORK_COORDINATOR_PATH))',
-    ].join('\n')], { input: JSON.stringify([setting, session]), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toBe(FACTORY_NEW_WORK_COORDINATOR_PATH);
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'session = json.load(sys.stdin)',
+      'FactoryCoordinatorSession.model_validate(session)',
+      'assert set(session) == set(FactoryCoordinatorSession.model_fields), tuple(FactoryCoordinatorSession.model_fields)',
+      'print(json.dumps([hasattr(contract, "FACTORY_NEW_WORK_COORDINATOR_PATH"),',
+      '  any((FACTORY_PREFIX + route.path).endswith("/new-work-coordinator") for route in router.routes)]))',
+    ].join('\n')], { input: JSON.stringify(session), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([false, false]);
+  }, 30_000);
+
+  /* The model menu's PUT body, validated by the model of the route's own
+     body, with the same fields: the sidecar answers 422 for a body that
+     breaks it, and serves the route on PUT. */
+  it.skipIf(!sidecar)("accepts the model menu body the window sends on the paired sidecar's PUT route, and refuses a malformed one", () => {
+    const menu = { harness: 'claude_code', models: ['claude-opus-5-5', 'claude-sonnet-5-5'] } satisfies FactoryModelMenu;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import TypeAdapter, ValidationError',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'path, menu = json.load(sys.stdin)',
+      'routes = [route for route in router.routes if FACTORY_PREFIX + route.path == path]',
+      'methods = sorted({method for route in routes for method in route.methods})',
+      'route = next(route for route in routes if "PUT" in route.methods)',
+      'model = route.body_field.field_info.annotation if route.body_field is not None else None',
+      'adapter = TypeAdapter(model)',
+      'adapter.validate_python(menu)',
+      'assert set(menu) == set(model.model_fields), tuple(model.model_fields)',
+      'def refused(body):',
+      '    try:',
+      '        adapter.validate_python(body)',
+      '    except ValidationError:',
+      '        return True',
+      '    return False',
+      'print(json.dumps([methods, refused({"harness": "claude_code"}), refused({"harness": "claude_code", "models": "opus"})]))',
+    ].join('\n')], { input: JSON.stringify([FACTORY_MODEL_MENU_PATH, menu]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([expect.arrayContaining(['PUT']), true, true]);
   }, 30_000);
 
   /* The Work settings' body, validated by the sidecar model that carries it
@@ -2796,6 +2833,8 @@ describe('the factory launch contract with the sidecar', () => {
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
+    suggestion: { work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test in one fixture.', coordinator_name: 'coord-auth',
+      stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<WorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
@@ -3362,7 +3401,7 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery']);
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest']);
     expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_STATES).toEqual([
       'queued', 'written', 'tab_gone', 'removed', 'read', 'answered', 'needs_attention', 'finished_unanswered', 'resolved',
@@ -3405,7 +3444,8 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at' | 'retry'>();
+      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'work_item_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'
+      | 'retry'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
@@ -3423,9 +3463,11 @@ describe('the send record contract with the sidecar', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)('matches the paired sidecar send record routes, literals and models', () => {
     const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+    const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
-      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, text: 'Check the export too.', reason: null,
+      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, work_item_id: null, text: 'Check the export too.',
+      reason: null,
       screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null, retry: true,
     } satisfies SendRecordWrite;
     const writtenWrite = {
@@ -3458,6 +3500,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, ask_id: 'ask-1' },
       { ...queuedWrite, box: 'sign_off_delivery', text: SIGN_OFF_LINE },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1' },
+      { ...queuedWrite, work_item_id: WORK_ITEM },
+      { ...queuedWrite, box: 'coordinator_prepare', text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
+      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: 'Prepare work item 3f9a1c2e: Fix the flaky login test' },
+      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       { ...removedWrite, reason: null },
@@ -3468,6 +3514,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
       { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
+      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
+      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_suggest', WORK_ITEM) },
+      { ...writtenWrite, box: 'coordinator_suggest' },
+      { ...removedWrite, box: 'coordinator_prepare', reason: 'removed_by_user' },
     ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
@@ -3499,6 +3549,7 @@ describe('the send record contract with the sidecar', () => {
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
       '  "sign_off_line": records.SIGN_OFF_LINE,',
+      '  "coordinator_lines": [records.COORDINATOR_PREPARE_LINE, records.COORDINATOR_SUGGEST_LINE],',
       '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "write_states": list(get_args(records.SendRecordWriteState)),',
@@ -3525,6 +3576,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
     expect(contract.sign_off_line).toBe(SIGN_OFF_LINE);
+    expect(contract.coordinator_lines).toEqual([COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE]);
     expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.write_states).toEqual([...SEND_RECORD_WRITE_STATES]);

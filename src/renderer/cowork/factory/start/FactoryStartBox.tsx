@@ -15,7 +15,10 @@ import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
 import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
-import { bringCoordinator, useCoordinatorOnStart } from '../coordinator/coordinatorOnStart';
+import { askCoordinator } from '../coordinator/askCoordinator';
+import { readCoordinator } from '../coordinator/coordinatorApi';
+import { bringCoordinator, coordinatorTakesLine, useCoordinatorOnStart, type CoordinatorRead } from '../coordinator/coordinatorOnStart';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { flowFor } from '../flow';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
@@ -29,7 +32,8 @@ import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
+import { suggestedPick, suggestionHolds } from './coordinatorSuggestion';
+import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
 
 const LOGGER = 'renderer.factory';
@@ -66,6 +70,36 @@ interface StartDraft {
   /** The text the to-do's seed put in. A later Start on the same to-do
    *  replaces a text still equal to it, and keeps one the user edited. */
   seedText?: string;
+  /** The user picked from the kind menu in this box, so a kind the project's
+   *  coordinator suggested for the to-do no longer takes the menu's place. */
+  kindPicked?: boolean;
+  /** The picks the user changed in this box, which the coordinator's
+   *  suggestion for the to-do leaves as they are, even one that arrives
+   *  while the box is open. */
+  ownPicks?: OwnPicks;
+}
+
+interface OwnPicks {
+  readonly model?: boolean;
+  readonly effort?: boolean;
+}
+
+/* The picks the user changed from `shown` to `next`: the model, and the
+   effort with Ultracode. */
+function changedPicks(shown: FactoryStartPick, next: FactoryStartPick, before: OwnPicks | undefined): OwnPicks {
+  return {
+    ...before,
+    ...(next.model !== shown.model && { model: true }),
+    ...((next.effort !== shown.effort || next.ultracode !== shown.ultracode) && { effort: true }),
+  };
+}
+
+/* The pick an opening's row puts in the box, on the Claude path the user
+   picked when the row runs Claude Code. */
+function openingPick(opening: ResolvedStartPrefill, claudeMode: StartDraft['selectedClaudeMode']): FactoryStartPick {
+  const { harness, launch_mode, model, effort, ultracode } = opening.prefill;
+  const hosted = harness === 'claude_code' && (claudeMode ?? launch_mode) === 'mindshub';
+  return { ...(harness !== 'claude_code' && { harness }), ...(hosted && { launch_mode: 'mindshub' as const }), model, effort, ultracode };
 }
 
 function freshDraft(projectId: string | null): StartDraft {
@@ -277,6 +311,9 @@ function checkedDraft(value: unknown): StartDraft | null {
         selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
+        kindPicked: draft.kindPicked === true || undefined,
+        ownPicks: draft.ownPicks && typeof draft.ownPicks === 'object'
+          ? { ...(draft.ownPicks.model === true && { model: true }), ...(draft.ownPicks.effort === true && { effort: true }) } : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
           && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0 ? receipt : null,
       };
@@ -312,6 +349,16 @@ export type StartFocusRequest = object;
 
 /* The kind menu's value for no kind: Start work picks one as it hands off. */
 const NO_KIND = 'no-kind';
+
+/* The session of the project's coordinator as the sidecar has it now, as
+   after Start started one, or null when it has none or the read fails. */
+async function coordinatorSession(projectId: string, signal: AbortSignal): Promise<string | null> {
+  try {
+    return (await readCoordinator(projectId, signal)).coordinator?.session_id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
@@ -400,7 +447,18 @@ function StartDraftForm({
   const [refresh, setRefresh] = useState(0);
   const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
   const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
-  const shownKind = opening ? opening.work_kind : draft.kind;
+  /* The to-do this box would start, as the Inbox snapshot has it, and the
+     project's coordinator's suggestion for it. The box opens on the
+     suggested kind until the user picks from the kind menu, and a
+     suggestion that arrives while the box is open fills only the picks the
+     user hasn't changed. Once Start sends its request, the request holds
+     what the box showed. */
+  const snapshot = useInboxSnapshot();
+  const todo = draft.workItemId !== undefined ? snapshot?.work_items.find(item => item.id === draft.workItemId) : undefined;
+  const suggestion = draft.request ? null : todo?.suggestion ?? null;
+  const suggestedKind = suggestion?.work_kind && draft.kind === null && !draft.kindPicked ? suggestion.work_kind : null;
+  const draftKind = draft.kind ?? suggestedKind;
+  const shownKind = opening ? opening.work_kind : draftKind;
   const flow = shownKind ? flowFor(shownKind) : [];
   const firstAgent = flow[0] ?? 'start_work';
   /* Fix my PR's first agent, Review, takes the PR's branch at its launch
@@ -436,9 +494,11 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness,
-    engine && !claude);
-  const draftOpening = manualOpening ?? resolution.opening;
+  /* A suggestion lays its picks over the kind's row, so the row is read
+     even after the user changed a pick. */
+  const resolution = useStartPrefill((claude || engine) && !draft.request && (!manualOpening || suggestion) ? project?.id ?? null : null,
+    draftKind, harness, engine && !claude);
+  const draftOpening = suggestion ? resolution.opening : manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
   /* A request waiting for its receipt replays its own pick, and an unedited
@@ -447,15 +507,31 @@ function StartDraftForm({
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
   let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
+  const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
+  const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
-  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
-  else if (draftOpening) {
-    const { harness: resolvedHarness, launch_mode, model, effort, ultracode } = draftOpening.prefill;
-    const hosted = resolvedHarness === 'claude_code' && (draft.selectedClaudeMode ?? launch_mode) === 'mindshub';
-    shownPick = startBoxPick({ ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }),
-      ...(hosted && { launch_mode: 'mindshub' }), model, effort, ultracode });
+  else if (suggestion && rowPick) {
+    /* The kind's row, the user's own model, the suggestion over the rest,
+       with the depth mapped on the model the box shows, then the user's own
+       effort. */
+    const own = draft.ownPicks;
+    const base = own?.model ? { ...rowPick, model: draft.pick.model } : rowPick;
+    const suggested = suggestedPick(base, own?.model ? { ...suggestion, model: null } : suggestion, levelsFor);
+    shownPick = startBoxPick({ ...suggested, ...(own?.effort && { effort: draft.pick.effort, ultracode: draft.pick.ultracode }) });
   }
+  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
+  else if (rowPick) shownPick = startBoxPick(rowPick);
+  /* The "Suggested" tags: on the kind the box opened on for the
+     suggestion, and on each pick that still holds the suggestion. Their
+     tooltip names who suggested them. */
+  const suggestionTip = t('startBox.coordinator.suggests', { project: projectLabel });
+  const coordinatorTags: CoordinatorTags | undefined = suggestion && rowPick
+    ? { ...suggestionHolds(shownPick, rowPick, suggestion, levelsFor), tip: suggestionTip } : undefined;
+  const kindTagged = suggestedKind !== null && shownKind === suggestedKind;
+  /* The coordinator's row's watch level in the Inbox snapshot, which says
+     whether a Codex tab takes typed text. */
+  const watchLevelOf = (sessionId: string | undefined) => (sessionId && snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level) || null;
   function save(changed: StartDraft) {
     const next = keptBindings(changed);
     current.current = next;
@@ -512,7 +588,8 @@ function StartDraftForm({
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
       if (projectChanged || (kindChanged && !(before.kind === null && before.manualOpening))) {
         const replacingContext = (projectChanged && before.projectId !== null) || (kindChanged && before.kind !== null);
-        const next = { ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
+        const next = { ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined, ownPicks: undefined,
+          kindPicked: before.kindPicked || changes.kind !== undefined || undefined,
           selectedHarness: replacingContext ? undefined : before.selectedHarness,
           selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode,
           updatePageId: projectChanged ? undefined : before.updatePageId };
@@ -522,12 +599,14 @@ function StartDraftForm({
         const selectedHarness = changes.pick.harness ?? 'claude_code';
         const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
         if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening ? changes.pick : DEFAULT_START_PICK,
-          manualOpening: sameHarnessOpening ?? undefined, selectedHarness,
+          manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: undefined,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
       } else if (changes.pick && draftOpening) {
-        save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening });
+        save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening,
+          ownPicks: changedPicks(shownPick, changes.pick, before.ownPicks) });
       } else {
-        save({ ...(replacesText ? withoutTodo(before) : before), ...changes });
+        save({ ...(replacesText ? withoutTodo(before) : before), ...changes,
+          ...(changes.kind !== undefined && { kindPicked: true }) });
       }
     } else if (changes.pick && opening?.state === 'open') {
       save({ ...before, pick: changes.pick, editedOpening: opening.opened_seq });
@@ -556,6 +635,15 @@ function StartDraftForm({
     onStarted?.(intent.receipt.id, agent);
   }
 
+  /* The coordinator prepares the work item: Start work's card waits on its
+     page, and the box opens a new draft. */
+  function prepared(workItemId: string) {
+    const intent = current.current;
+    if (!intent.receipt || intent.receipt.id !== workItemId) return;
+    resetDraft(intent.projectId);
+    onOpenItem?.(workItemId);
+  }
+
   async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]) {
     interaction.current++;
@@ -565,32 +653,43 @@ function StartDraftForm({
     const projectId = latest.projectId ?? initialProjectId;
     if (!projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
     if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
-    /* A first click brings the coordinator the line under Start names, once:
-       a retry of the same request leaves it as it is. A step that changed
-       since the line drew waits for a click on the new line. */
+    /* A first click brings the coordinator Start's tooltip names, once: a
+       retry of the same request leaves it as it is. A step that changed
+       since the tooltip drew waits for a click on the new one. */
     const firstClick = !latest.request && !latest.receipt;
-    const confirmed = firstClick ? coordinator.confirm(coordinator.step, signal) : true;
-    if (confirmed !== true && !await confirmed) {
+    const confirmed: CoordinatorRead | null = firstClick ? await coordinator.confirm(coordinator.read?.step ?? null, signal) : null;
+    if (firstClick && confirmed === null) {
       signal.throwIfAborted();
       throw new StartRequestError(t('startBox.coordinator.changed', { project: projectLabel }));
     }
-    const coordinatorStep = firstClick ? coordinator.step : null;
+    const coordinatorStep = confirmed?.step ?? null;
+    let brought = true;
     if (coordinatorStep) {
       setCoordinatorMissed(null);
       /* The warnings shown are Claude Code's, as the coordinator's, only
          when the Start box starts Claude Code. */
       const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
-      if (!await bringCoordinator(projectId, coordinatorStep, seenWarnings)) setCoordinatorMissed({ id: projectId, label: projectLabel });
+      brought = await bringCoordinator(projectId, coordinatorStep, seenWarnings);
+      if (!brought) setCoordinatorMissed({ id: projectId, label: projectLabel });
       coordinator.reload();
       signal.throwIfAborted();
     }
+    /* The coordinator prepares the new work item when it runs after the
+       step and takes typed text, and the box doesn't start a to-do it
+       already suggested picks for. Otherwise Start work starts at once. */
+    const prepares = confirmed !== null && brought && suggestion === null
+      && coordinatorTakesLine(confirmed, watchLevelOf(confirmed.coordinator?.session_id));
+    const prepareTo = prepares ? confirmed.coordinator?.session_id ?? await coordinatorSession(projectId, signal) : null;
+    signal.throwIfAborted();
     const request = latest.request ?? startRequestBody({
-      projectId, text: latest.text, kind: latest.kind, pick, opening: draftOpening, memoryLevel: memory_level,
+      projectId, text: latest.text, kind: draftKind, pick, opening: draftOpening, memoryLevel: memory_level,
       updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
+      coordinatorPrepares: prepareTo !== null,
     });
+    const preparing = request.coordinator_prepares === true;
     let receipt = latest.receipt;
     if (!receipt) {
-      if (!latest.request) save({ ...latest, projectId, pick, request });
+      if (!latest.request) save({ ...latest, projectId, pick, request, kind: request.work_kind });
       try {
         receipt = await createStartWorkItem(request, signal, project ? project.display_name || project.name : '');
       } catch (error) {
@@ -628,7 +727,8 @@ function StartDraftForm({
         .catch(error => diagnostic(LOGGER, 'WARNING', 'factory_start_mark_read_failed', error));
       // An ambiguous request can have been accepted and reopened elsewhere.
       // Render that opening before a new click authorizes it, even with identical picks.
-      if (latest.request) throw new StartRequestError(t('startBox.proposalChanged'));
+      // A request the coordinator prepares records no go, so its card waits either way.
+      if (latest.request && !preparing) throw new StartRequestError(t('startBox.proposalChanged'));
     }
     try {
       const actual = await readFirstStart(receipt.id, signal);
@@ -637,6 +737,17 @@ function StartDraftForm({
         || (opening ? actual.opened_seq !== opening.opened_seq : !actual.original_opening)) {
         throw new StartRequestError(t('startBox.proposalChanged'));
       }
+      /* The sidecar opened Start work's card with no go: the coordinator
+         gets the prepare line once, and the user's Start on the card starts
+         Start work. An answered ask means the sidecar recorded the go, as
+         for a to-do that holds a suggestion, so Start work starts here. */
+      if (preparing && actual.state === 'open' && !opening) {
+        const sessionId = prepareTo ?? await coordinatorSession(projectId, signal);
+        if (sessionId) void askCoordinator({ sessionId, box: 'coordinator_prepare', workItemId: receipt.id });
+        prepared(receipt.id);
+        return null;
+      }
+      if (preparing && latest.request) throw new StartRequestError(t('startBox.proposalChanged'));
       if (actual.state === 'open') {
         if (!opening || opening.state !== 'open' || action) throw new StartRequestError(t('startBox.proposalChanged'));
         await postFirstStartAnswer(receipt.id, actual.ask_id, {
@@ -690,20 +801,28 @@ function StartDraftForm({
   const skillLineList = project && !draft.request && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, project.id, firstAgent, shownKind, shownPick.harness ?? 'claude_code') : [];
   const todoRefused = refusedTodo !== null && refusedTodo === draft.workItemId ? refusedTodo : null;
-  const coordinatorLine = coordinator.step && !draft.request
-    ? t(coordinator.step.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
+  const coordinatorStep = coordinator.read?.step ?? null;
+  const coordinatorLine = coordinatorStep && !draft.request
+    ? t(coordinatorStep.kind === 'start' ? 'startBox.coordinator.starts' : 'startBox.coordinator.resumes', { project: projectLabel })
     : null;
+  /* Whenever the coordinator will prepare the new work item: it takes typed
+     text, and the to-do this box starts holds no suggestion of its. */
+  const prepareLine = coordinator.read && !draft.request && suggestion === null
+    && coordinatorTakesLine(coordinator.read, watchLevelOf(coordinator.read.coordinator?.session_id))
+    ? t('startBox.coordinator.prepares', { project: projectLabel }) : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
      box names a hidden copy of the reason as its description. */
   let offReason: string | null = null;
   if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
-  /* Start's tooltip says why Start is off and which coordinator Start also
-     starts or resumes, as C-StartBox-k8a and Main-TryIt-a draw it. */
-  const startTip = offReason || coordinatorLine
-    ? <>{[offReason, coordinatorLine].filter(Boolean).map(line => <span key={line} className="block">{line}</span>)}</>
+  /* Start's tooltip says why Start is off, which coordinator Start also
+     starts or resumes, and that the coordinator prepares the new work item,
+     as C-StartBox-k8a and the suggested Start box's board draw it. */
+  const startTip = offReason || coordinatorLine || prepareLine
+    ? <>{[offReason, coordinatorLine, prepareLine].filter(Boolean).map(line => <span key={line} className="block">{line}</span>)}</>
     : null;
+  const kindTagId = useId();
   /* Under the box, only what holds in one state, most of it with a button:
      a coordinator that didn't start, the first agent's skill lines, a
      refused Fix my PR or to-do, and starting picks that didn't load. */
@@ -746,7 +865,7 @@ function StartDraftForm({
         ?? (shownPick.launch_mode === 'mindshub' && opening?.state === 'open' && opening.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
-      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary} startTip={startTip}
+      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary} startTip={startTip} coordinatorTags={coordinatorTags}
       pickSource={shownSource ? t('startBox.prefillSource.' + shownSource) : null}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>
@@ -757,12 +876,14 @@ function StartDraftForm({
         </span>}
         {/* A to-do's Start turns that to-do into the work item, and its note
             lives in its project, so the box offers that project alone. */}
+        {kindTagged && <span id={kindTagId} hidden>{t('startBox.suggested') + '. ' + suggestionTip}</span>}
         <span className="factory-start__project">
           <ProjectPicker projects={draft.workItemId && project ? [project] : projects} project={project}
             onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
         </span>
         <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
           ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
+          trailing={kindTagged ? <SuggestedTag tip={suggestionTip} /> : undefined} aria-describedby={kindTagged ? kindTagId : undefined}
           menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuFitsWindow menuLabel={t('startBox.kind')} onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
             if (value === NO_KIND) return edit({ kind: null });

@@ -220,7 +220,9 @@
       "resumes": "Iniciar também retoma o coordenador de {project}.",
       "missed": "O coordenador de {project} não foi iniciado.",
       "openPage": "Abra a página dele para iniciá-lo.",
-      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
+      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente.",
+      "prepares": "O coordenador de {project} prepara o trabalho novo antes de Iniciar trabalho começar.",
+      "suggests": "O coordenador de {project} sugere estas escolhas."
     }
   },
   "trySample": {
@@ -1305,7 +1307,6 @@
     "sendWaits": "Enviar espera até o Cowork reconectar.",
     "none": "Ainda não há coordenador.",
     "start": "Iniciar o coordenador",
-    "notNow": "Agora não",
     "cardTitle": "Iniciar um coordenador para {project}?",
     "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
@@ -1753,6 +1754,10 @@
       "undo": "Desfazer",
       "undoRefused": "Este afazer mudou desde que você o adicionou, então ele continua.",
       "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
+    },
+    "coordinator": {
+      "asks": "Adicionar também pede a {coordinator} que sugira o tipo de trabalho, o modelo e a profundidade.",
+      "queues": "{coordinator} ainda não aceita texto digitado. O pedido espera na fila de envio."
     }
   },
   "sendRecord": {

@@ -23,7 +23,7 @@
  * without answering, with Retry or Ask again and Resolve. Its answer, a
  * message to the user, shows as a reply.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, HostedHarness, MemoryLevel,
@@ -178,7 +178,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      never by its handle, such as coord-general. */
   const [footLine, setFootLine] = useState<SendFootLine | null>(null);
   const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
-  const [dismissed, setDismissed] = useState(false);
   /* The ask whose go a launch left unused. The next click launches it again
      with the pick its go recorded, so the picks stay frozen meanwhile. */
   const [held, setHeld] = useState<string | null>(null);
@@ -191,7 +190,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      null when the click launched none. */
   const launched = useRef<FactoryAgentInfo | null>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const noCoordinator = useRef<HTMLParagraphElement>(null);
   const stick = useStickToBottom();
   const reconnecting = !serverOnline || streamDown;
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
@@ -393,11 +391,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     setPick(next);
   }
 
-  /* Not now removes the button that had focus, so the line it leaves above
-     the composer takes it. */
-  useLayoutEffect(() => {
-    if (dismissed) noCoordinator.current?.focus();
-  }, [dismissed]);
   const ownSignIn = startable && pick.launch_mode === 'mindshub' && !held ? () => {
     launcher.reread();
     changePick({ ...pick, launch_mode: 'own_login' });
@@ -467,8 +460,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     </ChatScroller>
     <footer data-start={startable || undefined}
       className={COLUMN + ' factory-coordinator-foot flex flex-col gap-2 pb-[18px] pt-2.5 [--composer-max-width:720px]'}>
-      {startable && <CoordinatorStartCard ref={noCoordinator} projectName={projectName} dismissed={dismissed} busy={launcher.busy}
-        onDismiss={() => setDismissed(true)} />}
+      {startable && <CoordinatorStartCard projectName={projectName} />}
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
       <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0" />
       {/* One composer in every state, so the box keeps its text and its focus
@@ -573,28 +565,15 @@ function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDele
 
 /* The start card, which sits on the composer while the project has no
    coordinator: its words alone, since the composer under it holds the picks
-   and Start the coordinator. Not now leaves the card's first line. */
-function CoordinatorStartCard({ ref, projectName, dismissed, busy, onDismiss }: {
-  /* The line that stays after Not now, which takes focus then. */
-  ref: Ref<HTMLParagraphElement>;
-  projectName: string;
-  dismissed: boolean;
-  /* A start is on its way. */
-  busy: boolean;
-  onDismiss: () => void;
-}) {
+   and Start the coordinator. Every Cowork project has a coordinator, so the
+   card offers no Not now. */
+function CoordinatorStartCard({ projectName }: { projectName: string }) {
   const { t } = useTranslation('factory');
   const cardTitle = useId();
-  if (dismissed) {
-    return <p ref={ref} tabIndex={-1} className="m-0 text-[11px] font-semibold text-ink-3 focus:outline-none">{t('coordinator.none')}</p>;
-  }
   return <section aria-labelledby={cardTitle} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <p className="m-0 text-[11px] font-semibold text-ink-3">{t('coordinator.none')}</p>
     <h3 id={cardTitle} className="m-0 text-[13.5px] font-semibold text-ink">{t('coordinator.cardTitle', { project: projectName })}</h3>
     <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t('coordinator.cardBody')}</p>
-    <div className="flex justify-end">
-      <Button type="button" variant="default" size="sm" disabled={busy} onClick={onDismiss}>{t('coordinator.notNow')}</Button>
-    </div>
   </section>;
 }
 

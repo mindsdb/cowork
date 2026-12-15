@@ -149,8 +149,9 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
   const plain = startRequestBody(draft);
   expect(plain).toEqual({
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), project_id: request.project_id, text: 'Fix the flaky login test',
-    work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning',
+    work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning', coordinator_prepares: false,
   });
+  expect(startRequestBody({ ...draft, coordinatorPrepares: true })).toMatchObject({ coordinator_prepares: true });
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
   const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });

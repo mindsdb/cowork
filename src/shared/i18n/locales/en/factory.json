@@ -220,7 +220,9 @@
       "resumes": "Start also resumes {project}’s coordinator.",
       "missed": "{project}’s coordinator didn’t start.",
       "openPage": "Open its page to start it.",
-      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start again."
+      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start again.",
+      "prepares": "{project}’s coordinator prepares new work before Start work begins.",
+      "suggests": "{project}’s coordinator suggests these picks."
     }
   },
   "trySample": {
@@ -1305,7 +1307,6 @@
     "sendWaits": "Send waits until Cowork reconnects.",
     "none": "No coordinator yet.",
     "start": "Start the coordinator",
-    "notNow": "Not now",
     "cardTitle": "Start a coordinator for {project}?",
     "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your go.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
@@ -1753,6 +1754,10 @@
       "undo": "Undo",
       "undoRefused": "This to-do changed since you added it, so it stays.",
       "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
+    },
+    "coordinator": {
+      "asks": "Add also asks {coordinator} to suggest its kind of work, model and depth.",
+      "queues": "{coordinator} takes no typed text yet. The request waits in its send queue."
     }
   },
   "sendRecord": {

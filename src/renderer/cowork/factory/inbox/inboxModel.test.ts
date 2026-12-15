@@ -465,6 +465,19 @@ describe('the snapshot', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [item] }).work_items).toEqual([item]);
   });
 
+  /* The coordinator's suggestion rides on the work item and the to-do. */
+  it("reads a work item's and a to-do's suggestion, null for none, and a suggestion out of the contract's shape as an error", () => {
+    const suggestion = {
+      work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test.', coordinator_name: 'coord-auth', stored_at: '2026-12-15T14:00:00Z',
+    };
+    const items = [workItem(1, { suggestion: suggestion as never }), workItem(2, { item_type: 'todo', suggestion: { ...suggestion, depth: 'thorough' } as never }),
+      workItem(3, { suggestion: null })];
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: items }).work_items.map(item => item.suggestion))
+      .toEqual([suggestion, { ...suggestion, depth: 'thorough' }, null]);
+    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [workItem(4, { suggestion: { ...suggestion, depth: 'deep' } as never })] }))
+      .toThrow(MalformedBody);
+  });
+
   it("keeps each agent row's harness it knows, the user's own Codex included, and reads another as none", () => {
     const harnesses = ['claude_code', 'codex_engine', 'codex_tab', 'anton', 'a_newer_harness'];
     const body = { epoch: 1, as_of_seq: 3, sessions: harnesses.map(harness => agent(harness, null, { harness: harness as never })) };

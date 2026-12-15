@@ -135,6 +135,28 @@
 }
 
 .factory-todo__source,
+/* The coordinator's suggestion, 8px under the title (the page's 14px gap
+   less 6px), with 2px between its lines, as the to-do page's board draws it. */
+.factory-todo__suggestion {
+  display: grid;
+  gap: 2px;
+  margin-top: -6px;
+}
+.factory-todo__suggested {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.factory-todo__suggested-picks {
+  color: var(--ink-2);
+}
+.factory-todo__suggestion-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
 .factory-todo__hint {
   margin: 0;
   color: var(--ink-3);

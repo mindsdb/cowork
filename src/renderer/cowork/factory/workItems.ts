@@ -4,7 +4,7 @@ import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type WorkItemOrigin, type WorkItemReadRequest,
-  type WorkItemSnoozeRequest, type WorkKind,
+  type WorkItemSnoozeRequest, type WorkItemSuggestion, type WorkKind,
 } from '../../../shared/factory-contract';
 import { underBase, type ContractPath } from './contractRoute';
 import { MalformedBody, record, text } from './health/parseHelpers';
@@ -84,6 +84,10 @@ export interface WorkItem {
   finished_at?: string | null;
   pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
+  /* The project's coordinator's suggestion of a kind, a model and a depth,
+     or null: none stored, "Suggest each agent's picks" off, or a sidecar
+     that predates the field. */
+  suggestion?: WorkItemSuggestion | null;
 }
 
 export interface WorkItemPatch {

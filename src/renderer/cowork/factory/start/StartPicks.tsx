@@ -18,6 +18,7 @@ import Button from '../../components/ui/Button';
 import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
@@ -156,6 +157,44 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
 }
 
+/** The levels the Start box's effort menu offers for `pick`. */
+export function startEffortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta']): readonly string[] {
+  return effortLevels(pick, meta, 'start');
+}
+
+/** The ids the Start box's model menu lists for Claude Code: the newest
+ * model of each Claude family in the catalog, or Claude Code's own aliases
+ * when the catalog holds no Claude model. */
+export function claudeMenuModelIds(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): string[] {
+  const ids = claudeCodeModels(models, meta);
+  return ids.size > 0 ? [...ids.keys()] : [...aliases.keys()];
+}
+
+/** The picks the project's coordinator suggested that a start's pick still
+ * holds, each tagged "Suggested", and the tags' tooltip, which names the
+ * coordinator where no line beside the picks names it. */
+export interface CoordinatorTags {
+  readonly model: boolean;
+  readonly effort: boolean;
+  readonly tip?: string;
+}
+
+/* Where a tag's tooltip goes when it doesn't fit beside the tag: the other
+   side, else above it, so the box or the pane never cuts it. Beside the tag
+   it clears the rest of the pill, the chevron and the pill's padding, as
+   the suggested Start box's board draws it to the pill's right. */
+const TAG_TIP_PLACEMENT = { side: 'flip', fallbackAxisSide: 'start' } as const;
+const TAG_TIP_GAP = 36;
+
+/** The "Suggested" tag inside a pill, between its text and its chevron. Its
+ * tooltip, when it has one, opens beside it. The pill names the tag and the
+ * tooltip in its own description, so the tag is hidden from a screen reader. */
+export function SuggestedTag({ tip }: { tip?: string }) {
+  const { t } = useTranslation('factory');
+  const tag = <span className="factory-start__suggested" aria-hidden>{t('startBox.suggested')}</span>;
+  return tip ? <Tooltip content={tip} side="right" sideOffset={TAG_TIP_GAP} collisionAvoidance={TAG_TIP_PLACEMENT}>{tag}</Tooltip> : tag;
+}
+
 /** The Claude Code levels `model` takes, as a running agent's composer
  * offers them (a null model is the agent's own default, which takes them all). */
 export function claudeEffortLevels(model: string | null, meta: StartCatalog['modelMeta']): ClaudeEffortLevel[] {
@@ -167,7 +206,7 @@ export function claudeEffortLevels(model: string | null, meta: StartCatalog['mod
  * shows, the "Suggested" tag while the pick holds a suggestion, and a chevron.
  * Its name is `label`, or the element `labelledBy` names, and its hidden
  * description says the selected level and the tag. */
-export function EffortPill({ label, labelledBy, shown, selected, suggested, disabled, items }: {
+export function EffortPill({ label, labelledBy, shown, selected, suggested, tip, disabled, items }: {
   label: string;
   labelledBy?: string;
   /* The pill's text. */
@@ -175,6 +214,8 @@ export function EffortPill({ label, labelledBy, shown, selected, suggested, disa
   /* The selected level, as its description reads it. */
   selected: string;
   suggested: boolean;
+  /* The tag's tooltip, which names who suggested the level. */
+  tip?: string;
   disabled?: boolean;
   items: MenuItem[];
 }) {
@@ -186,10 +227,10 @@ export function EffortPill({ label, labelledBy, shown, selected, suggested, disa
       trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={disabled}
         aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} aria-describedby={description}>
         <span>{shown}</span>
-        {tag && <span className="factory-start__suggested" aria-hidden>{tag}</span>}<ChevronDown size={12} aria-hidden />
+        {tag && <SuggestedTag tip={tip} />}<ChevronDown size={12} aria-hidden />
       </button>} />
     {/* The button's description: hidden, so it stays out of the button's own text. */}
-    <span id={description} hidden>{t('shell:ui.select.selected', { label: selected + (tag ? ' · ' + tag : '') })}</span>
+    <span id={description} hidden>{t('shell:ui.select.selected', { label: selected + (tag ? ' · ' + tag : '') })}{tag && tip ? ' ' + tip : ''}</span>
   </>;
 }
 
@@ -213,7 +254,7 @@ export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['m
 }
 
 export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
-  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested }: StartCatalog & {
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
   /* Whether this shell runs terminal tabs, which both Claude Code and the
@@ -235,6 +276,9 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   /** The picks a hand-off suggested. The effort pill carries a Suggested tag
    * while the pick holds them (holdsSuggestion). */
   suggested?: SuggestedPick;
+  /** The picks the project's coordinator suggested that the pick still
+   * holds: the model and effort pills carry a Suggested tag with its tooltip. */
+  coordinatorTags?: CoordinatorTags;
 } & ({ fixedHarness: true; harnessLocked?: never; agent?: never } | {
   fixedHarness?: false;
   /** A running agent's picks, as its Chat's composer shows them: the
@@ -304,6 +348,9 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
   const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   const suggestedPick = holdsSuggestion(pick, suggested);
+  const modelTagged = coordinatorTags?.model === true;
+  const effortTagged = coordinatorTags?.effort === true;
+  const modelDescription = useId();
   function changeEffort(effort: FactoryStartPick['effort']) {
     onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
@@ -323,6 +370,8 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       }} />}
     <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
       className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
+      trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
+      aria-describedby={modelTagged ? modelDescription : undefined}
       value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
@@ -337,9 +386,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
           changeModel(value === DEFAULT ? null : value);
         }
       }} />
+    {modelTagged && <span id={modelDescription} hidden>{t('startBox.suggested') + (coordinatorTags?.tip ? '. ' + coordinatorTags.tip : '')}</span>}
     {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
     {(levels.length > 0 || pick.effort || harnessLocked) && <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
-      shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel} suggested={suggestedPick}
+      shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}
+      suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : undefined}
       items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
         aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
         ...levels.map(effort => ({ id: effort, label: effortLabel(effort),

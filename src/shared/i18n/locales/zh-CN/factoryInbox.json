@@ -584,6 +584,11 @@
     },
     "mode": {
       "autoNote": "自动模式只回答从现在起打开的内容。使用你自己的 Claude 或 ChatGPT 登录时，它仍会等你。"
+    },
+    "startCard": {
+      "kind": "类型",
+      "start": "开始工作",
+      "failed": "无法启动“开始工作”。请重试。"
     }
   },
   "todoPage": {
@@ -610,7 +615,15 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator} 的建议：",
+      "depths": {
+        "lean": "精简",
+        "thorough": "全面"
+      }
+    },
+    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
   },
   "filters": {
     "kind": {

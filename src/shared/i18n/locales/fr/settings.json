@@ -576,16 +576,6 @@
         "saved": "Enregistré"
       }
     },
-    "newWork": {
-      "title": "Nouveau travail",
-      "coordinator": {
-        "label": "Utiliser un coordinateur pour le nouveau travail",
-        "description": "Démarrer lance aussi le coordinateur du projet, ou reprend un coordinateur arrêté, avant Start work.",
-        "readFailed": "Impossible de lire le réglage du coordinateur.",
-        "retry": "Réessayer",
-        "saveFailed": "Impossible d’enregistrer le réglage du coordinateur. Réessayez."
-      }
-    },
     "howWorkRuns": {
       "title": "Déroulement du travail",
       "suggestPicks": {

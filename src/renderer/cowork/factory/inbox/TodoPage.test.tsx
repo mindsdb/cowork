@@ -10,6 +10,8 @@ import { FactoryWorkItemActions } from '../keys/workItemActions';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { PageDetail } from '../library/pages';
 import { requestTodoStart } from '../start/todoStart';
+import { askCoordinator } from '../coordinator/askCoordinator';
+import type { WorkItemSuggestion } from '../../../../shared/factory-contract';
 import { agent, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, inWorkItemsTab, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import type { CloseCheck } from './workItemLifecycle';
@@ -23,6 +25,7 @@ vi.mock('../../api', async importOriginal => ({
   BASE: 'http://localhost/api/v1',
 }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
+vi.mock('../coordinator/askCoordinator', () => ({ askCoordinator: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -462,6 +465,56 @@ describe("a to-do's page", () => {
     expect(screen.getByText('Reconnecting… showing the to-do as last loaded')).toBeVisible();
     view.rerender(<Page state={withTodo()} />);
     expect(screen.queryByText(/^Reconnecting/)).toBeNull();
+  });
+});
+
+describe("a to-do's suggestion from the project's coordinator", () => {
+  const ops: WorkItemSuggestion = {
+    work_kind: 'ops', model: null, depth: 'lean', reason: 'One key to rotate and one CI secret to update.',
+    coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z',
+  };
+  const block = () => page().querySelector('.factory-todo__suggestion');
+
+  it('names the suggested picks under the title, with the reason under them, and says Start work puts them in place', () => {
+    sidecar();
+    render(<Page state={withTodo({ suggestion: ops })} />);
+    expect(block()).toHaveTextContent(/^Suggested by coord-auth: Ops · LeanOne key to rotate and one CI secret to update\.$/);
+    expect(within(page()).getByText('Ops · Lean')).toHaveClass('factory-todo__suggested-picks');
+    /* Under the title, over the Priority and Due row. */
+    const heading = within(page()).getByRole('heading', { name: TITLE });
+    expect(heading.compareDocumentPosition(block()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block()!.compareDocumentPosition(within(page()).getByRole('button', { name: 'Priority: High' }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(page()).getByText('A to-do runs no agents. Start work opens the Start box with this note filled in and '
+      + 'coord-auth’s suggested picks in place.')).toBeVisible();
+  });
+
+  it.each([
+    ['a model and a depth', { work_kind: null, model: 'claude-opus-5-5', depth: 'thorough' as const }, 'Opus 5.5 · Thorough'],
+    ['a kind alone', { work_kind: 'small_fix' as const, model: null, depth: null }, 'Small fix'],
+  ])('names only the picks it suggested: %s', (_label, picks, words) => {
+    sidecar();
+    render(<Page state={withTodo({ suggestion: { ...ops, ...picks } })} />);
+    expect(within(page()).getByText(words)).toHaveClass('factory-todo__suggested-picks');
+  });
+
+  it('shows no suggestion and the old line for a to-do with none', () => {
+    sidecar();
+    render(<Page state={withTodo({ suggestion: null })} />);
+    expect(block()).toBeNull();
+    expect(within(page()).getByText('A to-do runs no agents. Start work opens the Start box with this note filled in, '
+      + 'and you pick its kind of work there.')).toBeVisible();
+  });
+
+  it('types nothing into the coordinator when the page opens, reads again or opens again', async () => {
+    sidecar();
+    const view = render(<Page state={withTodo({ suggestion: null })} />);
+    view.rerender(<Page state={withTodo({ suggestion: ops }, { as_of_seq: 41 })} />);
+    view.unmount();
+    render(<Page state={withTodo({ suggestion: ops }, { as_of_seq: 42 })} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(vi.mocked(authFetch).mock.calls.map(([url]) => String(url))).not.toContainEqual(expect.stringMatching(/send-records|model-menu/));
   });
 });
 

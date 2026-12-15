@@ -584,6 +584,11 @@
     },
     "mode": {
       "autoNote": "Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you."
+    },
+    "startCard": {
+      "kind": "Kind",
+      "start": "Start work",
+      "failed": "Couldn’t start Start work. Try again."
     }
   },
   "todoPage": {
@@ -610,7 +615,15 @@
       "chat": "Captured from {source}’s chat, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggested by {coordinator}:",
+      "depths": {
+        "lean": "Lean",
+        "thorough": "Thorough"
+      }
+    },
+    "hintSuggested": "A to-do runs no agents. Start work opens the Start box with this note filled in and {coordinator}’s suggested picks in place."
   },
   "filters": {
     "kind": {

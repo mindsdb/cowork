@@ -576,16 +576,6 @@
         "saved": "Gespeichert"
       }
     },
-    "newWork": {
-      "title": "Neue Arbeit",
-      "coordinator": {
-        "label": "Einen Koordinator für neue Arbeit verwenden",
-        "description": "„Starten“ startet auch den Koordinator des Projekts oder setzt einen gestoppten fort, bevor Start work beginnt.",
-        "readFailed": "Die Koordinator-Einstellung konnte nicht gelesen werden.",
-        "retry": "Erneut versuchen",
-        "saveFailed": "Die Koordinator-Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
-      }
-    },
     "howWorkRuns": {
       "title": "So läuft die Arbeit",
       "suggestPicks": {

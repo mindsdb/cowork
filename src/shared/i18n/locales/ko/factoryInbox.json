@@ -584,6 +584,11 @@
     },
     "mode": {
       "autoNote": "자동은 지금부터 열리는 항목에만 답합니다. 본인의 Claude 또는 ChatGPT 로그인에서는 계속 사용자를 기다립니다."
+    },
+    "startCard": {
+      "kind": "종류",
+      "start": "작업 시작",
+      "failed": "작업 시작을 시작하지 못했습니다. 다시 시도하세요."
     }
   },
   "todoPage": {
@@ -610,7 +615,15 @@
       "chat": "{source}의 채팅에서 가져옴, {day}",
       "aPage": "라이브러리 페이지",
       "anAgent": "에이전트"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator}의 추천:",
+      "depths": {
+        "lean": "가볍게",
+        "thorough": "꼼꼼하게"
+      }
+    },
+    "hintSuggested": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모와 {coordinator}이(가) 추천한 선택이 채워진 시작 상자가 열립니다."
   },
   "filters": {
     "kind": {

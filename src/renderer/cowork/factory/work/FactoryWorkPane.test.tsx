@@ -20,7 +20,6 @@ function sidecar(read: () => Response, write: (prefix: string) => Response = (pr
   const puts: unknown[] = [];
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
-    if (url === COORDINATOR_URL) return json({ use_coordinator: true });
     if (url !== URL) throw new Error(`unexpected ${url}`);
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as { branch_prefix: string };
@@ -168,71 +167,17 @@ describe('Settings › Factory › Work', () => {
   });
 });
 
-describe('Settings › Factory › Work › New work', () => {
-  /* Answers the setting's GET with `stored` and each PUT through `write`,
-     recording the PUT bodies; the branch prefix reads as filled. */
-  function setting(stored: Response, write: (use: boolean) => Response = (use) => json({ use_coordinator: use })) {
-    const puts: unknown[] = [];
-    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
-      if (url === URL) return json({ branch_prefix: 'jdoe' });
-      if (url !== COORDINATOR_URL) throw new Error(`unexpected ${url}`);
-      if (init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body)) as { use_coordinator: boolean };
-        puts.push(body);
-        return write(body.use_coordinator);
-      }
-      return stored;
-    });
-    return puts;
-  }
-
-  const toggle = () => screen.findByRole('switch', { name: 'Use a coordinator for new work' });
-
-  it('shows the setting on when the sidecar stores nothing, under New work', async () => {
-    setting(json({ use_coordinator: true }));
+/* Every Cowork project has a coordinator, so Start brings it with no
+   setting: the page has no "Use a coordinator for new work" row and reads no
+   such setting. */
+describe('Settings › Factory › Work with no coordinator setting', () => {
+  it('shows no "Use a coordinator for new work" row and reads no setting for it', async () => {
+    sidecar(() => json({ branch_prefix: 'jdoe' }));
     render(<FactoryWorkPane />);
-    expect(await toggle()).toBeChecked();
-    expect(screen.getByRole('region', { name: 'New work' })).toBeInTheDocument();
-    expect(await toggle()).toHaveAccessibleDescription('Start also starts the project’s coordinator, or resumes a stopped one, before Start work.');
-  });
-
-  it('saves a flip with a PUT and shows what the sidecar stored', async () => {
-    const puts = setting(json({ use_coordinator: true }));
-    render(<FactoryWorkPane />);
-    fireEvent.click(await toggle());
-    await waitFor(() => expect(puts).toEqual([{ use_coordinator: false }]));
-    await waitFor(async () => expect(await toggle()).not.toBeChecked());
-    expect(api.authFetch).toHaveBeenCalledWith(COORDINATOR_URL, expect.objectContaining({ method: 'PUT' }));
-  });
-
-  it('puts the switch back and says so when a save fails', async () => {
-    setting(json({ use_coordinator: false }), () => json({ detail: 'nope' }, 500));
-    render(<FactoryWorkPane />);
-    fireEvent.click(await toggle());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the coordinator setting. Try again.');
-    expect(await toggle()).not.toBeChecked();
-  });
-
-  it('shows no row for a sidecar that predates the setting', async () => {
-    setting(json({}, 404));
-    render(<FactoryWorkPane />);
-    await screen.findByRole('textbox', { name: 'Branch prefix' });
+    await field();
     expect(screen.queryByRole('switch', { name: 'Use a coordinator for new work' })).toBeNull();
-  });
-
-  it('says when the read failed, and reads again on Try again', async () => {
-    let fail = true;
-    api.authFetch.mockImplementation(async (url: string) => {
-      if (url.endsWith('/worktrees-folder') || url === SETTINGS_URL) return json({}, 404);
-      if (url === URL) return json({ branch_prefix: 'jdoe' });
-      return fail ? json({}, 500) : json({ use_coordinator: true });
-    });
-    render(<FactoryWorkPane />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t read the coordinator setting.');
-    fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await toggle()).toBeChecked();
+    expect(screen.queryByRole('region', { name: 'New work' })).toBeNull();
+    expect(api.authFetch.mock.calls.map(([url]) => url)).not.toContain(COORDINATOR_URL);
   });
 });
 
@@ -244,7 +189,6 @@ describe('Settings › Factory › Work › How work runs', () => {
     api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/worktrees-folder')) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
-      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
       if (url !== SETTINGS_URL) throw new Error(`unexpected ${url}`);
       if (init?.method === 'PUT') {
         const body = parseWorkSettings(JSON.parse(String(init.body)));
@@ -274,7 +218,7 @@ describe('Settings › Factory › Work › How work runs', () => {
       + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks.')).toBeInTheDocument();
   });
 
-  it('keeps the cards in order, New work last, each on Cowork’s own settings card, row and switch', async () => {
+  it('keeps the cards in order, each on Cowork’s own settings card and row', async () => {
     settings(json({ suggest_picks: true, new_work_item_mode: 'manual' }));
     const read = api.authFetch.getMockImplementation()!;
     api.authFetch.mockImplementation(async (url: string, init?: RequestInit) =>
@@ -284,7 +228,7 @@ describe('Settings › Factory › Work › How work runs', () => {
     await screen.findByRole('heading', { name: 'Worktrees' });
     const [title, ...cards] = screen.getAllByRole('heading', { level: 2 });
     expect([title, ...cards].map(heading => heading.textContent))
-      .toEqual(['Work', 'Branches and agents', 'Worktrees', 'How work runs', 'Your default picks', 'New work']);
+      .toEqual(['Work', 'Branches and agents', 'Worktrees', 'How work runs', 'Your default picks']);
     expect(title).toHaveClass('text-[22px]', 'font-semibold');
     /* Every card is Cowork's SettingsGroup: the same heading and the same box
        as Branches and agents. */
@@ -294,13 +238,10 @@ describe('Settings › Factory › Work › How work runs', () => {
       expect(card.className).toBe(branches.className);
       expect(card.parentElement!.className).toBe(branches.parentElement!.className);
     }
-    /* How work runs' rows and switch are Cowork's Section and Switch, as New
-       work's are. Both switches are on. */
-    const coordinator = await screen.findByRole('switch', { name: 'Use a coordinator for new work' });
-    const cowork = coordinator.closest('.settings-section')!.className;
-    expect((await suggest()).closest('.settings-section')!.className).toBe(cowork);
+    /* How work runs' rows are Cowork's Section, as the branch prefix's row is. */
+    expect((await field()).closest('.settings-section')).not.toBeNull();
+    const cowork = (await suggest()).closest('.settings-section')!.className;
     expect(mode('Manual').closest('.settings-section')!.className).toBe(cowork);
-    expect((await suggest()).className).toBe(coordinator.className);
   });
 
   it('saves a flip of the switch with both settings and shows what the sidecar stored', async () => {
@@ -368,7 +309,6 @@ describe('Settings › Factory › Work › How work runs', () => {
     api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/worktrees-folder')) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
-      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
       if (init?.method === 'PUT') {
         /* The save's answer is lost, and another window changed the other setting meanwhile. */
         stored = json({ suggest_picks: false, new_work_item_mode: 'auto' });
@@ -390,7 +330,6 @@ describe('Settings › Factory › Work › How work runs', () => {
     api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/worktrees-folder')) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
-      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
       if (init?.method === 'PUT') return json({ detail: 'unavailable' }, 503);
       reads += 1;
       return reads === 1 ? json({ suggest_picks: true, new_work_item_mode: 'manual' }) : json({}, 500);
@@ -408,7 +347,7 @@ describe('Settings › Factory › Work › How work runs', () => {
     settings(json({}, 404));
     render(<FactoryWorkPane />);
     await screen.findByRole('textbox', { name: 'Branch prefix' });
-    await screen.findByRole('switch', { name: 'Use a coordinator for new work' });
+    await waitFor(() => expect(api.authFetch).toHaveBeenCalledWith(SETTINGS_URL, expect.anything()));
     expect(screen.queryByRole('region', { name: 'How work runs' })).toBeNull();
   });
 
@@ -417,7 +356,6 @@ describe('Settings › Factory › Work › How work runs', () => {
     api.authFetch.mockImplementation(async (url: string) => {
       if (url.endsWith('/worktrees-folder')) return json({}, 404);
       if (url === URL) return json({ branch_prefix: 'jdoe' });
-      if (url === COORDINATOR_URL) return json({ use_coordinator: true });
       return answer;
     });
     render(<FactoryWorkPane />);

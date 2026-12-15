@@ -126,10 +126,12 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
+    /* The Start box reads the coordinator's watch level and a to-do's
+       suggestion from the Inbox snapshot. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}>
+      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </FactoryStartColumn>;
+      </InboxSnapshotProvider></FactoryStartColumn>;
     default:
       return null;
   }

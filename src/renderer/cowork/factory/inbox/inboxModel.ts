@@ -26,6 +26,7 @@ import { isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
+import { parseSuggestion } from '../start/coordinatorSuggestion';
 
 /* The seven ask kinds that put a work item under Needs you. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
@@ -434,7 +435,11 @@ function workItem(value: unknown): InboxWorkItem {
   /* A sidecar from before `changed_seq` still lists its items; they then order
      by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
-  return { ...(row as unknown as WorkItem), repositories, changed_seq: changed };
+  /* A sidecar from before `suggestion` sends none, which reads as no suggestion. */
+  return {
+    ...(row as unknown as WorkItem), repositories, changed_seq: changed,
+    ...(row.suggestion !== undefined && { suggestion: parseSuggestion(row.suggestion) }),
+  };
 }
 
 function number(value: unknown): number {

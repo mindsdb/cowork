@@ -21,6 +21,7 @@ import {
   type TrayHoldReason,
 } from './factory-contract';
 import type { ScreenBlocker } from './factory-tray';
+import { shortWorkItemId } from './factory-worktree';
 
 /* Why a queued item waits, as the sidecar or desktop main's own checks
    answered at its latest release check. */
@@ -104,15 +105,23 @@ export interface SendQueueSnapshot {
    cowork-server's `_FIXED_LINE_BOXES` (cowork/factory/send_records.py)
    lists them: the window can't edit the line, and no box takes it back once
    it leaves the queue unsent. */
-export const FIXED_LINE_BOXES = ['mail_delivery', 'sign_off_delivery'] as const satisfies readonly SendBox[];
+export const FIXED_LINE_BOXES = [
+  'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest',
+] as const satisfies readonly SendBox[];
 export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
+/* The fixed lines that ask the project's coordinator about new work, each
+   naming a work item or a to-do by its id. */
+export const COORDINATOR_LINE_BOXES = ['coordinator_prepare', 'coordinator_suggest'] as const satisfies readonly FixedLineBox[];
+export type CoordinatorLineBox = (typeof COORDINATOR_LINE_BOXES)[number];
 /* A text send's box, with what a fixed line carries: held mail's batch for
-   `mail_delivery`, and the answered sign-off whose line it types for
-   `sign_off_delivery`. */
+   `mail_delivery`, the answered sign-off whose line it types for
+   `sign_off_delivery`, and the work item or to-do whose line it types for
+   the coordinator's boxes. */
 export type SendBoxFields =
   | { readonly box: Exclude<SendBox, FixedLineBox> }
   | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
-  | { readonly box: 'sign_off_delivery'; readonly askId: string };
+  | { readonly box: 'sign_off_delivery'; readonly askId: string }
+  | { readonly box: CoordinatorLineBox; readonly workItemId: string };
 /* The window's text send to the hosted tab of `sessionId`. */
 export type SendTypeRequest = SendBoxFields & {
   readonly sessionId: string;
@@ -124,6 +133,25 @@ export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read
    goes on after it. Mirrored as SIGN_OFF_LINE in cowork-server's
    cowork/factory/send_record_contracts.py. */
 export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
+/* The lines desktop main types into the project's coordinator: the Start
+   box's Start on a new work item, and Capture's Add or Start work on a new
+   to-do. `{short_id}` stands for the id's first eight characters. Mirrored
+   as COORDINATOR_PREPARE_LINE and COORDINATOR_SUGGEST_LINE in
+   cowork-server's cowork/factory/send_record_contracts.py. */
+export const COORDINATOR_PREPARE_LINE = 'Prepare work item {short_id} for Start work';
+export const COORDINATOR_SUGGEST_LINE = 'Suggest a kind of work, a model and a depth for to-do {short_id}';
+const COORDINATOR_LINES: Readonly<Record<CoordinatorLineBox, string>> = {
+  coordinator_prepare: COORDINATOR_PREPARE_LINE,
+  coordinator_suggest: COORDINATOR_SUGGEST_LINE,
+};
+/* A work item's or a to-do's id, a lowercase UUID, as the sidecar makes it. */
+const WORK_ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/* The line a coordinator box types for the work item or to-do `workItemId`:
+   its template with the id's short form, and never the item's title or note. */
+export function coordinatorLine(box: CoordinatorLineBox, workItemId: string): string {
+  return COORDINATOR_LINES[box].replace('{short_id}', () => shortWorkItemId(workItemId));
+}
 /* Why desktop main typed nothing and queued nothing. The box keeps the text. */
 export type SendRefusal =
   /* The text starts with `/` or `!`, which Cowork never types. */
@@ -209,6 +237,10 @@ export type SendQueueActionOutcome =
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
   deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
+  /* Types the coordinator line of `box` for the work item or to-do
+     `workItemId` into the coordinator's hosted tab of `sessionId`. The window
+     names the box and the id, and desktop main builds the line. */
+  askCoordinator?(sessionId: string, box: CoordinatorLineBox, workItemId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -238,7 +270,9 @@ function wellFormedText(value: unknown): value is string {
 }
 
 /* The window's text send, only when every field has its type: a Cowork
-   session id, a known box and well-formed text. Unknown fields are dropped.
+   session id, a known box and well-formed text. A fixed line's box carries
+   no text: its line comes from what the box names, held mail's batch, an
+   answered sign-off or a work item's id. Unknown fields are dropped.
    An empty, overlong or command text still reads, so desktop main can answer
    its own refusal for it. */
 export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
@@ -252,6 +286,10 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
     if (value.text !== undefined || !nonEmptyString(value.askId) || value.askId.length > ASK_ID_MAX_CHARS
       || !wellFormedText(value.askId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
+  }
+  if (isOneOf(COORDINATOR_LINE_BOXES, value.box)) {
+    if (value.text !== undefined || typeof value.workItemId !== 'string' || !WORK_ITEM_ID.test(value.workItemId)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: coordinatorLine(value.box, value.workItemId), workItemId: value.workItemId };
   }
   if (!wellFormedText(value.text)) return null;
   return { sessionId: value.sessionId, box: value.box, text: value.text };

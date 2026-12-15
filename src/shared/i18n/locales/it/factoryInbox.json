@@ -584,6 +584,11 @@
     },
     "mode": {
       "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi. Con il tuo accesso Claude o ChatGPT, ti aspetta comunque."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Avvia lavoro",
+      "failed": "Impossibile avviare Avvia lavoro. Riprova."
     }
   },
   "todoPage": {
@@ -610,7 +615,15 @@
       "chat": "Acquisito dalla chat di {source}, {day}",
       "aPage": "una pagina della libreria",
       "anAgent": "un agente"
-    }
+    },
+    "suggestion": {
+      "by": "Suggerito da {coordinator}:",
+      "depths": {
+        "lean": "Leggero",
+        "thorough": "Approfondito"
+      }
+    },
+    "hintSuggested": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata e le scelte suggerite da {coordinator}."
   },
   "filters": {
     "kind": {

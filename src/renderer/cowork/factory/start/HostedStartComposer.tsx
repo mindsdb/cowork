@@ -19,7 +19,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { StartPicks, supportedStartPick, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
@@ -423,6 +423,9 @@ interface HostedStartProps extends StartCatalog {
      starts, and the agent's picks' says where they came from. */
   startTip?: ReactNode;
   pickSource?: ReactNode;
+  /* The picks the project's coordinator suggested that still hold, which
+     the model and effort pills tag. */
+  coordinatorTags?: CoordinatorTags;
   /* A hand-off's card: Start sits at the right of the picks row, Not now sits
      alone under the launch checks, and the edited start line must be one this
      harness takes. `suggested`: the picks the hand-off suggested, which the
@@ -483,7 +486,7 @@ function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegist
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
-  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
+  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, coordinatorTags, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
   onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
@@ -521,7 +524,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     } : undefined} />;
   const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
     codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
-    models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />;
+    models={models} modelMeta={modelMeta} suggested={handoff?.suggested} coordinatorTags={coordinatorTags} />;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>

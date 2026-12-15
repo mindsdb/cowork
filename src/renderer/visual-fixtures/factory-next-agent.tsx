@@ -12,6 +12,7 @@ import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
 import { shortWorkItemId } from '../../shared/factory-worktree';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
+import type { WorkItemSuggestion } from '../../shared/factory-contract';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
    Build, as the D-NextMore board draws it, and Build hands off to Review, as
@@ -29,7 +30,11 @@ import { AUTH, skillLayerRoute } from './skill-layers-scenario';
    worktree folder is known.
    ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
    draws it, and ?case=draft-pr-review Review's, with a PR that merges first
-   and the Depends-On line the sidecar adds under the body for it. */
+   and the Depends-On line the sidecar adds under the body for it.
+   ?case=prepared-a, prepared-b and prepared-c draw the prepared work item's
+   board of Start work's card on a work item the project's coordinator prepared: a, no
+   kind picked, with coord-auth's Small fix and Lean; b, Debug picked in the
+   Start box, with its Sonnet 5.5; c, the Small fix row with no suggestion. */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -52,6 +57,14 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/coding/projects/')) return Response.json({ resources: [] });
   /* No first start and no hand-off opening yet: the agent hasn't started. */
   if (url.includes('/first-start') || url.includes('/launch-opening')) return new Response(null, { status: 404 });
+  /* The kinds' rows the prepared cards open on: Small fix on Sonnet 5.5 at
+     Medium, Debug on Opus 5.5 at Xhigh, and the user's defaults. */
+  if (url.includes('/kind-of-work/prefill')) {
+    const kind = new URL(url, window.location.href).searchParams.get('work_kind');
+    const [model, effort] = kind === 'debug' ? ['claude-opus-5-5', 'xhigh'] : ['claude-sonnet-5-5', kind ? 'medium' : 'high'];
+    return Response.json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', model, effort, ultracode: false, mode: 'manual' },
+      prefill_source: kind ? 'kind_of_work_table' : 'user_default' });
+  }
   const scenario = layers ? skillLayerRoute(new URL(url, window.location.href)) : undefined;
   if (scenario !== undefined) return Response.json(scenario);
   return originalFetch(input, init);
@@ -92,6 +105,25 @@ const ask = openAsk('handoff', {
 });
 
 const rowsCase = params.get('case');
+/* Start work's first start, open with no go, as the Start box leaves it
+   while the coordinator prepares the work item, and the work item's kind and
+   coord-auth's suggestion for each prepared case. */
+const preparedCase = rowsCase === 'prepared-a' || rowsCase === 'prepared-b' || rowsCase === 'prepared-c' ? rowsCase : null;
+const suggested = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
+  work_kind: null, model: null, depth: null, reason: 'The login test is flaky since the session cache change.',
+  coordinator_name: 'coord-auth', stored_at: new Date().toISOString(), ...fields,
+});
+const PREPARED = {
+  'prepared-a': { work_kind: null, suggestion: suggested({ work_kind: 'small_fix', depth: 'lean' }) },
+  'prepared-b': { work_kind: 'debug' as const, suggestion: suggested({ model: 'claude-sonnet-5-5' }) },
+  'prepared-c': { work_kind: 'small_fix' as const, suggestion: null },
+};
+const preparedAsk = openAsk('start-work', {
+  kind: 'next_agent', state: 'open', opened_seq: 3, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  opened_at: new Date(Date.now() - 60_000).toISOString(), summary: 'Start work', handoff: null, questions: [],
+  proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.`, proposed_by_session_id: null, proposed_by_name: null },
+});
 const HANDOFF = [
   'TLDR; Start work wrote the plan for `fee(amount)` in billing_core.py, and Build can start.',
   '',
@@ -125,6 +157,13 @@ function Fixture() {
   const [ready, setReady] = useState(false);
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
+  if (preparedCase) {
+    const item = { id: LOGIN_TEST_ID, project_id: 'p-1', ...PREPARED[preparedCase] };
+    return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">
+      <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
+        models={MODELS} modelMeta={MODEL_META} workItem={item} live />
+    </main>;
+  }
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"

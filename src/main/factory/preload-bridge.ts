@@ -164,6 +164,7 @@ export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 
   return {
     deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
     deliverSignOff: (sessionId, askId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery' }),
+    askCoordinator: (sessionId, box, workItemId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, workItemId, box }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

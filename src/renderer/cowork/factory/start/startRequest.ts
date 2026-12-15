@@ -57,16 +57,20 @@ export interface StartDraftRequest {
   workItemId?: string;
   /** The to-do's note version the draft's text was read from. */
   noteBaseVersion?: number;
+  /** The project's coordinator prepares the new work item, so the sidecar
+   *  opens Start work's card with no go. */
+  coordinatorPrepares?: boolean;
 }
 
 /** The body a draft's Start sends, with a new request id. It carries
     `update_page_id` only for a page's grant, and `work_item_id` only for a
     to-do's Start, which turns that to-do into the work item in place, with
-    the note version the draft read as `note_base_version`. */
+    the note version the draft read as `note_base_version`. It always
+    carries `coordinator_prepares`. */
 export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest {
   return {
     request_id: crypto.randomUUID(), project_id: draft.projectId, text: draft.text, work_kind: draft.kind,
-    pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel,
+    pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel, coordinator_prepares: draft.coordinatorPrepares ?? false,
     ...(draft.updatePageId !== undefined && { update_page_id: draft.updatePageId }),
     ...(draft.workItemId !== undefined && { work_item_id: draft.workItemId }),
     ...(draft.workItemId !== undefined && draft.noteBaseVersion !== undefined && { note_base_version: draft.noteBaseVersion }),
