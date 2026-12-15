@@ -58,12 +58,19 @@ export function AttachmentChip({ attachment, onRemove, imageRef = null }) {
 }
 
 /** A row of chips; nothing when `attachments` is empty. */
-export function AttachmentStrip({ attachments, onRemove, className = '' }) {
+// `imageRefs`: attachment id → its image number (lib/imageRefs), for a strip
+// whose composer puts `[image n]` in its text.
+export function AttachmentStrip({ attachments, onRemove, className = '', imageRefs = null }) {
   if (!attachments?.length) return null;
   return (
     <div className={`attachment-strip${className ? ` ${className}` : ''}`}>
       {attachments.map((attachment) => (
-        <AttachmentChip key={attachment.id} attachment={attachment} onRemove={onRemove} />
+        <AttachmentChip
+          key={attachment.id}
+          attachment={attachment}
+          onRemove={onRemove}
+          imageRef={imageRefs?.get(attachment.id) ?? null}
+        />
       ))}
     </div>
   );
