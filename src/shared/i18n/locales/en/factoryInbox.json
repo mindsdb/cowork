@@ -475,8 +475,8 @@
       "none": "No steps yet.",
       "done": "Done",
       "notStarted": "Not started",
-      "waitsOnYou": "waits on you",
-      "waitsOnYouStep": "{step} · waits on you",
+      "waitsOnYou": "waiting on you",
+      "waitsOnYouStep": "{step} · waiting on you",
       "current": "In progress"
     },
     "cost": {
