@@ -356,6 +356,7 @@
     "nameTaken": "Hai già un tema con questo nome.",
     "save": "Salva tema",
     "delete": "Elimina",
+    "builtinNote": "I temi predefiniti non possono essere sovrascritti o eliminati.",
     "deleteTitle": "Eliminare il tema “{name}”?",
     "deleteLead": "I documenti che lo usano mantengono il loro aspetto.",
     "cancel": "Annulla",

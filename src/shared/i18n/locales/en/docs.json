@@ -356,6 +356,7 @@
     "nameTaken": "You already have a theme with this name.",
     "save": "Save theme",
     "delete": "Delete",
+    "builtinNote": "Built-in themes can’t be overwritten or deleted.",
     "deleteTitle": "Delete the theme “{name}”?",
     "deleteLead": "Docs that use it keep their look.",
     "cancel": "Cancel",

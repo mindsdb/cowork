@@ -356,6 +356,7 @@
     "nameTaken": "Ya tienes un tema con este nombre.",
     "save": "Guardar tema",
     "delete": "Eliminar",
+    "builtinNote": "Los temas integrados no se pueden sobrescribir ni eliminar.",
     "deleteTitle": "¿Eliminar el tema «{name}»?",
     "deleteLead": "Los documentos que lo usan conservan su aspecto.",
     "cancel": "Cancelar",

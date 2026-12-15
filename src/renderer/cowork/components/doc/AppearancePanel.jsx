@@ -217,6 +217,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
           <Button size="sm" variant="primary" disabled={!canSave} onClick={save}>{t('appearance.save')}</Button>
           <Button size="sm" variant="danger" disabled={!canDelete} onClick={() => setConfirming(true)}>{t('appearance.delete')}</Button>
         </div>
+        {selected?.builtin && <p className="doc-appearance__note">{t('appearance.builtinNote')}</p>}
       </div>
       <ConfirmModal open={confirming} destructive onClose={() => setConfirming(false)} onConfirm={remove}
         title={t('appearance.deleteTitle', { name: selected ? tileName(selected) : '' })}

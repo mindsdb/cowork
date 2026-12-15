@@ -374,9 +374,15 @@ describe('Save and Delete', () => {
     expect(api.fetchDocThemes).toHaveBeenCalledTimes(2);
   });
 
-  it('leave Save off while a tile is selected, and Delete off for a built-in one', async () => {
-    setup({ theme: DARK });
+  it('leave Save off while a tile is selected, and Delete off for a built-in one, which a note explains', async () => {
+    const note = 'Built-in themes can’t be overwritten or deleted.';
+    const { rerender } = setup({ theme: OCEAN_THEME });
     await tiles().findByRole('button', { name: 'Ocean' });
+    expect(screen.queryByText(note)).toBeNull();
+    rerender({ theme: { ...DARK, name: 'Custom', font: 'mono' } });
+    expect(screen.queryByText(note)).toBeNull();
+    rerender({ theme: DARK });
+    expect(screen.getByText(note)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save theme' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });

@@ -102781,6 +102781,40 @@
       "text": "aa0819dfc4d8"
     }
   },
+  "docs:appearance.builtinNote": {
+    "de": {
+      "from": "3ba90048b585",
+      "text": "9e2d8819dc44"
+    },
+    "es": {
+      "from": "3ba90048b585",
+      "text": "82ffbd82e32d"
+    },
+    "fr": {
+      "from": "3ba90048b585",
+      "text": "f2b0c48e44b7"
+    },
+    "it": {
+      "from": "3ba90048b585",
+      "text": "08561cee753a"
+    },
+    "ja": {
+      "from": "3ba90048b585",
+      "text": "affc7a39d4d0"
+    },
+    "ko": {
+      "from": "3ba90048b585",
+      "text": "909754a88a0a"
+    },
+    "pt-BR": {
+      "from": "3ba90048b585",
+      "text": "2d8492ec1399"
+    },
+    "zh-CN": {
+      "from": "3ba90048b585",
+      "text": "e2400bb0496e"
+    }
+  },
   "docs:appearance.button": {
     "de": {
       "from": "3907fa7f8072",

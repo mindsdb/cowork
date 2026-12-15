@@ -356,6 +356,7 @@
     "nameTaken": "Sie haben bereits ein Design mit diesem Namen.",
     "save": "Design speichern",
     "delete": "Löschen",
+    "builtinNote": "Integrierte Designs können nicht überschrieben oder gelöscht werden.",
     "deleteTitle": "Design „{name}“ löschen?",
     "deleteLead": "Dokumente, die es verwenden, behalten ihr Aussehen.",
     "cancel": "Abbrechen",

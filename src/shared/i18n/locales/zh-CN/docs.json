@@ -356,6 +356,7 @@
     "nameTaken": "你已有同名主题。",
     "save": "保存主题",
     "delete": "删除",
+    "builtinNote": "内置主题无法覆盖或删除。",
     "deleteTitle": "删除主题“{name}”？",
     "deleteLead": "使用该主题的文档会保持原有外观。",
     "cancel": "取消",
