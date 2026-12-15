@@ -127,7 +127,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>
+      return <FactoryStartColumn title={t('workspace.startWork')}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
       </FactoryStartColumn>;
     default:

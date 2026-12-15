@@ -109,10 +109,6 @@
   },
   "inbox": "Inbox",
   "sidebar": {
-    "agentsOn": "Agents on {title}",
-    "findings": "Findings",
-    "findingsFrom": "Findings from {title}",
-    "showAll": "Show all",
     "openInSplit": "Open in split view"
   },
   "workItems": "Work items",
@@ -303,21 +299,6 @@
     "interrupted": "Interrupted",
     "failed": "Failed",
     "done": "Done"
-  },
-  "sideBarAgentStates": {
-    "starting": "starting",
-    "waiting_on_trust": "waiting on trust",
-    "waiting_on_approval": "waiting on approval",
-    "working": "working",
-    "needs_you": "needs you",
-    "waiting_outside": "waiting outside",
-    "limit_reached": "usage limit",
-    "idle": "idle",
-    "stopping": "stopping",
-    "stopped": "stopped",
-    "interrupted": "interrupted",
-    "failed": "failed",
-    "done": "done"
   },
   "partStates": {
     "proposed": "Proposed",

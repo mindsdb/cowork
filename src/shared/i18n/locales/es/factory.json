@@ -142,8 +142,8 @@
     "noKindName": "Tipo: lo elige Iniciar trabajo",
     "noKindLead": "Si no eliges un tipo, Iniciar trabajo propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
     "offReasons": {
-      "project": "Elige un proyecto",
-      "text": "Describe el trabajo"
+      "project": "Elige un proyecto para empezar.",
+      "text": "Describe el trabajo para empezar."
     },
     "model": "Modelo",
     "effort": "Esfuerzo",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "Iniciar seguirá desactivado hasta que Cowork pueda leerlos.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "runsOn": "Se ejecuta con",
     "retry": "Reintentar",
-    "flows": {
-      "feature": "Tres agentes para una funcionalidad",
-      "small_fix": "Tres agentes para una corrección menor",
-      "debug": "Tres agentes para depurar",
-      "pr_review": "Un agente para revisar un PR",
-      "pr_fix": "Un agente para corregir tu PR",
-      "refactor": "Tres agentes para una refactorización",
-      "tests": "Tres agentes para pruebas",
-      "docs": "Tres agentes para documentación",
-      "dependency_update": "Tres agentes para actualizar dependencias",
-      "security": "Tres agentes para trabajo de seguridad",
-      "ops": "Tres agentes para trabajo de operaciones",
-      "architecture": "Tres agentes para trabajo de arquitectura",
-      "general": "Dos agentes para una pregunta general"
-    },
     "createFailed": "No se pudo iniciar este elemento de trabajo. Inténtalo de nuevo.",
     "answerFailed": "No se pudo iniciar este agente. Inténtalo de nuevo.",
     "kindLabels": {
@@ -1007,8 +993,7 @@
     "history": "Historial",
     "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
-    "welcomeTitle": "Empieza tu primer elemento de trabajo",
-    "welcomeLead": "Di lo que quieres hacer. Factory lo planifica, pone agentes a trabajar en ello y te pregunta cuando necesita una decisión."
+    "welcomeTitle": "Empieza tu primer elemento de trabajo"
   },
   "parts": {
     "asks": "{count, plural, one {# pregunta} other {# preguntas}}",
@@ -1306,6 +1291,7 @@
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
     "noMessages": "Todavía no hay mensajes.",
+    "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
     "messages": "Mensajes",
     "replyFrom": "{sender} · {time}",

@@ -214,7 +214,7 @@ function Fixture() {
     onOpenCoordinator: () => {},
     onStartWork: () => open({ kind: 'start' }),
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} online={!inbox.load.stale} />,
+      selection={selection} onOpen={open} />,
   };
   const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
     initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });

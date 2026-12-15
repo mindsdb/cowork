@@ -109,10 +109,6 @@
   },
   "inbox": "收件箱",
   "sidebar": {
-    "agentsOn": "{title} 的智能体",
-    "findings": "调查结果",
-    "findingsFrom": "{title} 的调查结果",
-    "showAll": "全部显示",
     "openInSplit": "在拆分视图中打开"
   },
   "workItems": "工作项",
@@ -290,21 +286,6 @@
     "auto": "自动"
   },
   "agentStates": {
-    "starting": "正在启动",
-    "waiting_on_trust": "等待信任",
-    "waiting_on_approval": "等待批准",
-    "working": "工作中",
-    "needs_you": "需要你处理",
-    "waiting_outside": "在外部等待",
-    "limit_reached": "使用限额",
-    "idle": "空闲",
-    "stopping": "正在停止",
-    "stopped": "已停止",
-    "interrupted": "已中断",
-    "failed": "失败",
-    "done": "已完成"
-  },
-  "sideBarAgentStates": {
     "starting": "正在启动",
     "waiting_on_trust": "等待信任",
     "waiting_on_approval": "等待批准",

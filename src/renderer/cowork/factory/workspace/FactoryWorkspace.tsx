@@ -325,7 +325,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
   };
   const slot = (route: WorkspaceRoute, context: ViewRenderContext): ReactNode => {
     if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
-    return <FactoryStartColumn title={t('workspace.welcomeTitle')} lead={t('workspace.welcomeLead')}>{startBox}</FactoryStartColumn>;
+    return <FactoryStartColumn title={t('workspace.welcomeTitle')}>{startBox}</FactoryStartColumn>;
   };
   const splitLabel = t('workspace.splitView');
   const closeLabel = t('workspace.closeSplit');

@@ -140,8 +140,8 @@
     "noKindName": "Kind: Start work picks",
     "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
     "offReasons": {
-      "project": "Pick a project",
-      "text": "Describe the work"
+      "project": "Pick a project to start.",
+      "text": "Describe the work to start."
     },
     "model": "Model",
     "effort": "Effort",
@@ -158,22 +158,8 @@
     "projectReadFailedBody": "Start stays off until Cowork reads them.",
     "preparing": "Preparing",
     "start": "Start",
+    "runsOn": "Runs on",
     "retry": "Try again",
-    "flows": {
-      "feature": "Three agents for a feature",
-      "small_fix": "Three agents for a small fix",
-      "debug": "Three agents for debugging",
-      "pr_review": "One agent for a PR review",
-      "pr_fix": "One agent to fix your PR",
-      "refactor": "Three agents for a refactor",
-      "tests": "Three agents for tests",
-      "docs": "Three agents for docs",
-      "dependency_update": "Three agents for a dependency update",
-      "security": "Three agents for security work",
-      "ops": "Three agents for ops work",
-      "architecture": "Three agents for architecture work",
-      "general": "Two agents for a general question"
-    },
     "newDraft": "Start another work item",
     "createFailed": "Couldn’t start this work item. Try again.",
     "answerFailed": "Couldn’t start this agent. Try again.",
@@ -1007,8 +993,7 @@
     "history": "History",
     "whereYouAre": "Where you are",
     "welcome": "Welcome",
-    "welcomeTitle": "Start your first work item",
-    "welcomeLead": "Say what you want done. The factory plans it, runs agents on it, and asks you when it needs a decision."
+    "welcomeTitle": "Start your first work item"
   },
   "parts": {
     "asks": "{count, plural, one {# ask} other {# asks}}",
@@ -1306,6 +1291,7 @@
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
     "noMessages": "No messages yet.",
+    "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
