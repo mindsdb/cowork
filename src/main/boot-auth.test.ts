@@ -8,6 +8,7 @@ import { decideConfigured, type ConfiguredAnswer } from './boot-configured';
 import { readEnvFileAt } from './cowork-home';
 import type { TokenRefreshResult } from './minds-auth';
 
+/** A promise with its resolve exposed, so a test decides when it settles. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((res) => { resolve = res; });
@@ -20,6 +21,7 @@ beforeEach(() => {
   envPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'boot-auth-')), '.env');
 });
 
+/** Boot auth deps for an installed, signed-in boot whose refresh succeeds. */
 function deps(overrides: Partial<BootAuthDeps> = {}): BootAuthDeps {
   return {
     antonInstalled: true,

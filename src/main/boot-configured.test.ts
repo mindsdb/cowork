@@ -43,16 +43,18 @@ describe('probeServerReadiness', () => {
     expect(p.readHealth).not.toHaveBeenCalled();
   });
 
+  // A real start reads as not running and starting: serverStarted is set only
+  // once the start is healthy.
   it('is unreachable while a start is in flight on the current account', async () => {
     // The running roots still name the last sidecar until the start is healthy.
-    const p = probe({ isStarting: () => true, isOnCurrentStores: () => false });
+    const p = probe({ isRunning: () => false, isStarting: () => true, isOnCurrentStores: () => false });
     expect(await probeServerReadiness(p)).toEqual({ kind: 'unreachable' });
     expect(p.moveToCurrentRoot).not.toHaveBeenCalled();
     expect(p.readHealth).not.toHaveBeenCalled();
   });
 
   it('reports another account while a start is in flight on another account', async () => {
-    const p = probe({ isStarting: () => true, isStartingOnCurrentStores: () => false });
+    const p = probe({ isRunning: () => false, isStarting: () => true, isStartingOnCurrentStores: () => false });
     expect(await probeServerReadiness(p)).toEqual({ kind: 'other-account' });
     expect(p.moveToCurrentRoot).not.toHaveBeenCalled();
     expect(p.readHealth).not.toHaveBeenCalled();
@@ -138,7 +140,9 @@ describe('decideConfigured', () => {
     // and A's sidecar is still coming up.
     const i = {
       ...inputs(SIGNED_IN, { kind: 'unreachable' }, false, true),
-      readServer: () => probeServerReadiness(probe({ isStarting: () => true, isStartingOnCurrentStores: () => false })),
+      readServer: () => probeServerReadiness(probe({
+        isRunning: () => false, isStarting: () => true, isStartingOnCurrentStores: () => false,
+      })),
     };
     expect(await decideConfigured(i)).toEqual({ configured: false, provider: '' });
     expect(i.hasMindsCredential).not.toHaveBeenCalled();

@@ -60,9 +60,9 @@ async function refreshStoredSession(deps: BootAuthDeps): Promise<void> {
   if (!deps.getRefreshToken()) return;
   const outcome = await deps.refreshTokensOnly();
   if (outcome.status === 'invalid_grant') {
-    // Tokens are already cleared by refreshTokensOnly. The strip stays on the
-    // installed path only, as before this step moved: a not-installed boot
-    // leaves `.env` as it is, because the OpenAI line may be the user's own key.
+    // Tokens are already cleared by refreshTokensOnly. The strip runs on
+    // installed boots only: a not-installed boot leaves `.env` as it is,
+    // because the OpenAI line may be the user's own key.
     if (deps.antonInstalled) stripApiKeys(deps.getEnvPath());
   } else if (outcome.status === 'transient') {
     diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');
