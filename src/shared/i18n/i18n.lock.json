@@ -185367,6 +185367,40 @@
       "text": "54ceada5b019"
     }
   },
+  "factoryInbox:workItemPage.start.draftPrDue": {
+    "de": {
+      "from": "f429442f3377",
+      "text": "9cc4d025ef91"
+    },
+    "es": {
+      "from": "f429442f3377",
+      "text": "6447751001fc"
+    },
+    "fr": {
+      "from": "f429442f3377",
+      "text": "30f4e38d56af"
+    },
+    "it": {
+      "from": "f429442f3377",
+      "text": "c421e69348eb"
+    },
+    "ja": {
+      "from": "f429442f3377",
+      "text": "73c087a39931"
+    },
+    "ko": {
+      "from": "f429442f3377",
+      "text": "2c41bf59c580"
+    },
+    "pt-BR": {
+      "from": "f429442f3377",
+      "text": "9e937021edc3"
+    },
+    "zh-CN": {
+      "from": "f429442f3377",
+      "text": "c9105f0e252b"
+    }
+  },
   "factoryInbox:workItemPage.start.failed": {
     "de": {
       "from": "912ebb27cc07",

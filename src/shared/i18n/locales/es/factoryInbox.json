@@ -560,6 +560,7 @@
       "goPending": "{agent} ya se está iniciando.",
       "running": "{agent} sigue en ejecución.",
       "signOffRequired": "Aprueba el borrador de {first} antes de que se inicie {agent}.",
+      "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
       "refused": "Cowork no inició {agent}."
     },
     "signOff": {

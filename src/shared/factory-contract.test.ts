@@ -3637,7 +3637,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
       'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-      'sign_off_required',
+      'sign_off_required', 'draft_pr_due',
     ]);
     expect(WORK_ITEM_EVENTS_MAX_LIMIT).toBe(500);
     expect(WORK_ITEM_EVENTS_LEFT_OUT).toEqual([
@@ -3656,18 +3656,22 @@ describe("the work item page's reads and its next-agent route", () => {
   }, 30_000);
 
   /* The page parses each item as a WorkItemEvent, so a frame body that the
-     stream's serializer adds a field to, or renames one in, shows here. */
+     stream's serializer adds a field to, or renames one in, shows here. The
+     row carries every column the store writes, and the body is the frame as
+     the route's response model serializes it. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads an event as the paired sidecar's events route serves it, minus the kinds it leaves out", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from datetime import datetime, timezone',
       'from cowork.factory.event_stream import frame_body',
       'from cowork.factory.models import FactoryEventRow',
+      'from cowork.factory.records import SCHEMA_VERSION',
       'from cowork.factory.work_item_events import WORK_ITEM_EVENTS_LEFT_OUT',
-      'row = FactoryEventRow(seq=7, event_id="e7", user_id="owner", project_id="p1", kind="stopped", source="launcher",',
-      '                      at=datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc), session_id="build-1", harness="claude_code",',
-      '                      work_item_id="3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f", data={"how": "now"})',
-      'print(json.dumps({"body": frame_body(row=row), "left_out": list(WORK_ITEM_EVENTS_LEFT_OUT)}, default=str))',
+      'row = FactoryEventRow(seq=7, event_id="e7", schema_version=SCHEMA_VERSION, user_id="owner", project_id="p1", kind="stopped",',
+      '                      source="launcher", at=datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc),',
+      '                      received_at=datetime(2026, 12, 13, 10, 0, 1, tzinfo=timezone.utc), session_id="build-1",',
+      '                      harness="claude_code", work_item_id="3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f", data={"how": "now"})',
+      'print(json.dumps({"body": frame_body(row=row).model_dump(mode="json"), "left_out": list(WORK_ITEM_EVENTS_LEFT_OUT)}))',
     ].join('\n')], { encoding: 'utf8' });
     const { body, left_out: leftOut } = JSON.parse(output) as { body: Record<string, unknown>; left_out: string[] };
     const fields: readonly (keyof WorkItemEvent)[] = ['seq', 'kind', 'at', 'session_id', 'work_item_id', 'harness', 'source', 'data'];
@@ -3710,6 +3714,24 @@ describe("the work item page's reads and its next-agent route", () => {
     expect(WORK_ITEM_NEXT_AGENT_PATH).toBe('/api/v1/factory/work-items/{work_item_id}/next-agent');
     expect(Object.keys(contract.statuses)).toEqual([...NEXT_AGENT_REFUSALS]);
     expect(Object.entries(contract.statuses).filter(([, status]) => status !== 409)).toEqual([['invalid_agent', 422]]);
+  }, 30_000);
+
+  /* The page reads a draft PR due (draftPrDue in
+     src/renderer/cowork/factory/inbox/workItemControlView.ts) from the
+     `continue_line` an answered sign-off's ask.answered event carries, the
+     mark handoffs.hand_off_due_after_sign_off reads from the hand-off. The
+     event carries it only when set, so a field renamed on one side reads as
+     no draft PR due. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's continue_line on an answered sign-off's event", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import AskAnsweredData',
+      'def data(**fields): return AskAnsweredData(ask_id="so-1", decision="sign_off", answered_in="inbox", **fields).model_dump(mode="json")',
+      'print(json.dumps({"marked": data(continue_line=True), "plain": data()}))',
+    ].join('\n')], { encoding: 'utf8' });
+    const { marked, plain } = JSON.parse(output) as Record<'marked' | 'plain', Record<string, unknown>>;
+    expect(marked.continue_line).toBe(true);
+    expect('continue_line' in plain).toBe(false);
   }, 30_000);
 
   it('names the manual gate, its request, its receipt and the refusals of a sign-off by hand', () => {

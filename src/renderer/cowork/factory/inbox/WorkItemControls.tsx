@@ -65,6 +65,7 @@ const NEXT_AGENT_WORDS: Readonly<Record<NextAgentRefusal, string>> = {
   go_pending: 'workItemPage.start.goPending',
   agent_running: 'workItemPage.start.running',
   sign_off_required: 'workItemPage.start.signOffRequired',
+  draft_pr_due: 'workItemPage.start.draftPrDue',
   work_item_not_found: 'workItemPage.controls.gone',
   other: 'workItemPage.start.refused',
 };
@@ -219,8 +220,11 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
         if (outcome.kind === 'ask' || outcome.kind === 'ask_open') focus(outcome.ask_id);
         if (outcome.kind !== 'refused') return null;
         const words = view.kind === 'again' && NOT_CURRENT.has(outcome.code) ? 'workItemPage.signOff.notCurrent' : NEXT_AGENT_WORDS[outcome.code];
-        /* `sign_off_required` names Start work, whose draft waits on a sign-off. */
-        return refusal(t(words, { agent, first: flowAgentTitle(t, 'start_work') }));
+        /* `sign_off_required` names Start work, whose draft waits on a
+           sign-off, and `draft_pr_due` the current agent, whose draft PR
+           comes first. */
+        const subject = outcome.code === 'draft_pr_due' ? agentTitle(t, view.current) : agent;
+        return refusal(t(words, { agent: subject, first: flowAgentTitle(t, 'start_work') }));
       }, t('workItemPage.start.failed', { agent }));
     },
     signOff(current) {

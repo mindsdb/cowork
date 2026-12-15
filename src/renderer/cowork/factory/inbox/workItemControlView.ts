@@ -4,9 +4,10 @@
  * hand-off." when it starts that agent again), sign-off by hand in the More
  * menu, and a Draft's "No agent yet." frame. Each reads the Inbox's entry,
  * and the Start card and sign-off by hand also read the work item's history
- * (useWorkItemHistory) for the user's sign-off and Start and for an end
- * without a hand-off. None of them shows on a closed, dropped or combined
- * work item. WorkItemControls draws them.
+ * (useWorkItemHistory) for the user's sign-off and Start, for a draft PR
+ * due after the sign-off, and for an end without a hand-off. None of them
+ * shows on a closed, dropped or combined work item. WorkItemControls draws
+ * them.
  */
 import { type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
@@ -39,16 +40,64 @@ function askIdsOf(events: readonly WorkItemEvent[], sessionId: string, kind: str
     .map(event => event.data.ask_id));
 }
 
-/** Whether the user signed `sessionId` off: the newest sign-off ask of that
-    agent that the history holds was answered Sign off. */
-export function signedOff(events: readonly WorkItemEvent[], sessionId: string): boolean {
-  const signOffs = askIdsOf(events, sessionId, 'sign_off');
-  return newestOf(events.filter(event => event.kind === 'ask.answered' && signOffs.has(event.data.ask_id)))?.data.decision === 'sign_off';
-}
-
 /* The events that open, answer or close an ask. A launch that fails opens
    its go's ask again, as a fresh ask.opened. */
 const ASK_STEPS: ReadonlySet<string> = new Set(['ask.opened', 'ask.answered', 'ask.withdrawn', 'ask.expired']);
+
+/* An agent's sign-off that the user answered Sign off: the ask.opened event
+   that opened it, and the ask.answered event that answered it. */
+interface SignOffAnswer {
+  opened: WorkItemEvent;
+  answered: WorkItemEvent;
+}
+
+/* `sessionId`'s newest sign-off ask, when the user answered it Sign off, or
+   undefined. It reads the ask as latest_sign_off in cowork-server's
+   cowork/factory/handoffs.py does: the newest sign-off ask the agent opened,
+   whose own newest step is an answer of Sign off. A newer sign-off ask that
+   still waits, or that closed with no answer, leaves the agent not signed
+   off, whatever an older one's answer was. */
+function signOffAnswer(events: readonly WorkItemEvent[], sessionId: string): SignOffAnswer | undefined {
+  const opened = newestOf(events.filter(event => event.kind === 'ask.opened' && event.session_id === sessionId
+    && event.data.kind === 'sign_off'));
+  if (!opened) return undefined;
+  const answered = newestOf(events.filter(event => ASK_STEPS.has(event.kind) && event.data.ask_id === opened.data.ask_id));
+  return answered?.kind === 'ask.answered' && answered.data.decision === 'sign_off' ? { opened, answered } : undefined;
+}
+
+/** Whether the user signed `sessionId` off: the newest sign-off ask of that
+    agent that the history holds was answered Sign off (signOffAnswer). The
+    sidecar reads the same ask to refuse a second sign-off (`signed_off`) and
+    Start work's next agent before its draft is signed off
+    (`sign_off_required`). */
+export function signedOff(events: readonly WorkItemEvent[], sessionId: string): boolean {
+  return signOffAnswer(events, sessionId) !== undefined;
+}
+
+/* The hand-off kinds that hand an agent's work on: the agent after it, a
+   run again included, or the flow's end. */
+const HANDS_ON: ReadonlySet<string> = new Set(['next', 'final']);
+
+/**
+ * Whether `sessionId`'s Sign off left its draft PR due, so the agent after
+ * it waits until the agent hands off itself: the user answered the agent's
+ * newest sign-off ask Sign off (signOffAnswer), that answer's ask.answered
+ * event carries `continue_line`, and no next-agent or final ask of the agent
+ * opened after that sign-off ask. The sidecar marks `continue_line` when
+ * the agent's own work goes on after its Sign off, as a code-first writer's
+ * draft PR does (`_decide` in cowork-server's
+ * cowork/factory/handoff_answers.py), and the next-agent route refuses the
+ * agent after it as `draft_pr_due` on the same three facts
+ * (hand_off_due_after_sign_off in cowork/factory/handoffs.py).
+ */
+export function draftPrDue(events: readonly WorkItemEvent[], sessionId: string): boolean {
+  const signOff = signOffAnswer(events, sessionId);
+  if (!signOff || signOff.answered.data.continue_line !== true) return false;
+  return !events.some(event => {
+    const handoff = openedHandoff(event);
+    return handoff?.session === sessionId && event.seq > signOff.opened.seq && HANDS_ON.has(handoff.kind);
+  });
+}
 
 /**
  * Whether a Start the user gave on one of `sessionId`'s next-agent asks
@@ -113,14 +162,18 @@ export type StartCardView =
  * kind's flow hasn't started. Its `next` state shows once the user signed
  * the current agent off and it doesn't run (idle, stopped or ended), or once
  * it is done, when an agent follows it. A done agent that ended without a
- * hand-off gets it too, since its ended card offers that agent. Its `again`
- * state shows once the current agent ended without a hand-off and doesn't
- * run (endedWithoutHandoff), when the card offers no next agent: for the
- * flow's last agent, for Start work on a work item with no kind, for an
- * agent neither done nor signed off, and for Start work whose draft the user
- * hasn't signed off. That Start work's ended card offers Rerun alone
- * (agent_ended in cowork-server's cowork/factory/handoffs.py), and the route
- * refuses its next agent as `sign_off_required`. A hand-off ask of the
+ * hand-off gets it too, since its ended card offers that agent. It waits
+ * while the user's Sign off left the agent's draft PR due (draftPrDue): the
+ * agent hands off itself once its PR is open, and until then the route
+ * refuses the agent after it as `draft_pr_due`. Its `again` state shows
+ * once the current agent ended without a hand-off and doesn't run
+ * (endedWithoutHandoff), when the card offers no next agent: for the flow's
+ * last agent, for Start work on a work item with no kind, for an agent
+ * neither done nor signed off, for Start work whose draft the user hasn't
+ * signed off, and for an agent whose draft PR is due, which the route lets
+ * run again. That Start work's ended card offers Rerun alone (agent_ended in
+ * cowork-server's cowork/factory/handoffs.py), and the route refuses its
+ * next agent as `sign_off_required`. A hand-off ask of the
  * current agent that waits offers its own Start, so the card waits for it:
  * the next agent's ask, a run again's ask, and the card of an agent that
  * ended without a hand-off, which offers Run again and the next agent
@@ -143,7 +196,8 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
   const signed = signedOff(events, current.session_id);
   const ended = !agentRuns(current) && endedWithoutHandoff(events, current.session_id);
   const draftUnsigned = ended && current.flow_agent === 'start_work' && !signed;
-  if (next && !draftUnsigned && (current.state === 'done' || signed && !agentRuns(current))) {
+  const prDue = draftPrDue(events, current.session_id);
+  if (next && !draftUnsigned && !prDue && (current.state === 'done' || signed && !agentRuns(current))) {
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
     return { kind: 'next', current, start: next, signedOff: signed, pr };
   }

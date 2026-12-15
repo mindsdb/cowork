@@ -560,6 +560,7 @@
       "goPending": "{agent}はすでに開始中です。",
       "running": "{agent}はまだ実行中です。",
       "signOffRequired": "{agent}を開始する前に、{first}の下書きを承認してください。",
+      "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },
     "signOff": {

@@ -31,7 +31,8 @@ describe('startNextAgent', () => {
   it('answers the blocking ask on ask_open, and each other refusal by its code', async () => {
     answer(409, { error: 'ask_open', ask_id: 'ask-9' });
     expect(await startNextAgent(ID, 'review', true, signal)).toEqual({ kind: 'ask_open', ask_id: 'ask-9' });
-    for (const code of ['not_open', 'go_pending', 'agent_running', 'wrong_agent', 'redo_session_unavailable', 'sign_off_required'] as const) {
+    for (const code of ['not_open', 'go_pending', 'agent_running', 'wrong_agent', 'redo_session_unavailable', 'sign_off_required',
+      'draft_pr_due'] as const) {
       answer(409, { error: code });
       expect(await startNextAgent(ID, 'build', true, signal)).toEqual({ kind: 'refused', code });
     }

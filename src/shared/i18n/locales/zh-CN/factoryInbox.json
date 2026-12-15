@@ -560,6 +560,7 @@
       "goPending": "{agent} 已在启动中。",
       "running": "{agent} 仍在运行。",
       "signOffRequired": "请先签核 {first} 的草稿，再启动 {agent}。",
+      "draftPrDue": "{agent} 正在先创建草稿 PR。",
       "refused": "Cowork 未启动 {agent}。"
     },
     "signOff": {

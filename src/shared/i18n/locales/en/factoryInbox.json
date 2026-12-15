@@ -560,6 +560,7 @@
       "goPending": "{agent} is already starting.",
       "running": "{agent} is still running.",
       "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
+      "draftPrDue": "{agent} is opening its draft PR first.",
       "refused": "Cowork didn’t start {agent}."
     },
     "signOff": {

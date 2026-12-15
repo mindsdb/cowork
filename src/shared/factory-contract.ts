@@ -2568,14 +2568,17 @@ export interface NextAgentReceipt {
    agent waits (ask_open), the ended card's Rerun can't run because its
    session's records were deleted (redo_session_unavailable), a recorded go
    isn't used yet (go_pending), the current agent still runs
-   (agent_running), or Start work's draft isn't signed off, so the agent
-   after it can't start (sign_off_required). Mirrored as the Literal
-   NextAgentRefusalCode in cowork-server's cowork/factory/contract.py, which
-   types NextAgentRefusal's `error`: the route answers the gate's and the
-   ended card's own refusals as one of these codes. */
+   (agent_running), Start work's draft isn't signed off, so the agent
+   after it can't start (sign_off_required), or the current agent was
+   signed off with its draft PR due and hasn't handed off since, so the
+   agent after it waits for that hand-off (draft_pr_due). Mirrored as the
+   Literal NextAgentRefusalCode in cowork-server's
+   cowork/factory/contract.py, in the same order, which types
+   NextAgentRefusal's `error`: the route answers the gate's and the ended
+   card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-  'sign_off_required',
+  'sign_off_required', 'draft_pr_due',
 ] as const;
 export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
 

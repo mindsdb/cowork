@@ -72,7 +72,16 @@ function event(kind: string, sessionId: string, data: Record<string, unknown>): 
   seq += 1;
   return { seq, kind, at: minutesAgo(30), session_id: sessionId, work_item_id: ID, harness: 'claude_code', source: 'window', data };
 }
-const SIGNED_OFF = [event('ask.opened', 'build', { ask_id: 'so-1', kind: 'sign_off' }), event('ask.answered', 'build', { ask_id: 'so-1', decision: 'sign_off' })];
+/* Build's Sign off, which opened no next-agent ask and marked continue_line,
+   as when its draft PR is due (handoffs.sign_off_successor in cowork-server). */
+const SIGN_OFF = [event('ask.opened', 'build', { ask_id: 'so-1', kind: 'sign_off' }),
+  event('ask.answered', 'build', { ask_id: 'so-1', decision: 'sign_off', continue_line: true })];
+/* Build's Sign off, then the hand-off after it: Review's next-agent ask,
+   which the user answered Not now. */
+const SIGNED_OFF = [...SIGN_OFF,
+  event('ask.opened', 'build', { ask_id: 'next-0', kind: 'next_agent', session_id: 'build',
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true, redo_of: null } }),
+  event('ask.answered', 'build', { ask_id: 'next-0', decision: 'not_now', pick: null })];
 
 function handoffAsk(askId: string, kind: FactoryAsk['kind'], handoff: NonNullable<FactoryAsk['handoff']>['kind'], fields: Partial<FactoryAsk> = {}) {
   return ask(askId, { kind, session_id: 'build', work_item_id: ID, opened_seq: 30, summary: askId,
@@ -167,6 +176,20 @@ describe('the Start card', () => {
     expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
   });
 
+  /* Build's Sign off left its draft PR due: the sidecar opens Review's ask
+     once Build hands off itself, and refuses a Start of Review until then as
+     draft_pr_due. */
+  it("shows no card while Build's draft PR is due after its Sign off, and Start Review once Build handed off", () => {
+    const { again } = page({ item: { prs: [PR] }, events: SIGN_OFF });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    again({ item: { prs: [PR] }, events: SIGN_OFF, sessions: [startWork, agent('build', ID, { name: 'build-3f9a', group: 'ended', state: 'done' })] });
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    again(signedOff);
+    expect(screen.getByRole('group', { name: 'Next agent' }))
+      .toHaveTextContent('Build opened PR #812, and you signed it off. Start Review when you’re ready.');
+  });
+
   /* The user answered Start on Review's ask, so Review's saved Start row
      stands on the page until its launch, and the sidecar refuses a second
      Start as go_pending. */
@@ -217,6 +240,9 @@ describe('the Start card', () => {
     [409, { error: 'go_pending' }, 'Review is already starting.'],
     [409, { error: 'agent_running' }, 'Review is still running.'],
     [409, { error: 'sign_off_required' }, 'Sign off Start work’s draft before Review starts.'],
+    /* The page's card waits while the draft PR is due (draftPrDue), so only a
+       Start that crossed Build's Sign off gets this. */
+    [409, { error: 'draft_pr_due' }, 'Build is opening its draft PR first.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
     [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
     [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],
