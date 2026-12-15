@@ -306,7 +306,7 @@ describe('LaunchRefusalNote', () => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" projectId="p-auth"
       refusal={{ code: 'launch_failed', reason: 'extra_folder_unavailable' }} />);
     const card = screen.getByRole('alert');
-    expect(within(card).getByText('Build didn\'t start')).toBeVisible();
+    expect(within(card).getByText('Build didn’t start')).toBeVisible();
     expect(bodyOf(card)).toBe('Build didn\'t start: one of the project’s extra folders is missing, moved or can’t be read.');
     await userEvent.click(within(card).getByRole('button', { name: 'Project settings' }));
     expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
@@ -363,7 +363,7 @@ describe('LaunchRefusalNote', () => {
   ] as const)('names the refused skill %j and where to fix it', (skill, body) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'skill_unavailable', skill }} />);
     const card = screen.getByRole('alert');
-    expect(within(card).getByText("Build didn't start")).toBeVisible();
+    expect(within(card).getByText("Build didn’t start")).toBeVisible();
     expect(bodyOf(card)).toBe(body);
   });
 
@@ -375,7 +375,7 @@ describe('LaunchRefusalNote', () => {
 
   it.each(LAUNCH_FAILED_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('says why a launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn’t start/);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
@@ -423,7 +423,7 @@ describe('LaunchRefusalNote', () => {
     const view = render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} onRetry={onRetry} />);
     const card = screen.getByRole('alert');
     expect(card.querySelector('.factory-launch-checks__kicker')).toHaveTextContent('Refused');
-    expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent("Build didn't start");
+    expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent("Build didn’t start");
     expect(bodyOf(card)).toBe(body);
     await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
