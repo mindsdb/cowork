@@ -327,7 +327,6 @@ export default function Composer({
   const [pendingSends, setPendingSends] = useState(() => new Set());
   const busy = updatingConnector || pendingSends.has(surface);
   const [error, setError] = useState('');
-  const [listening, setListening] = useState(false);
   /** True when the caret is currently inside a fenced block. The boolean
       changes much less often than the caret itself, so we track caret
       position in a ref and only set state on the derived flag. */

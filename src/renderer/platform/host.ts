@@ -72,8 +72,6 @@ const ANTON_SERVER_PORT = 26866;
 // tell us the manifest URL over the bridge (ENG-1103).
 const SHELL_MANIFEST_URL = 'https://mindsdb.github.io/antontron-releases/latest.json';
 
-type Bridge = typeof window extends { antontron?: infer T } ? T : never;
-
 const bridge: any =
   typeof window !== 'undefined' ? (window as any).antontron : undefined;
 
@@ -350,7 +348,7 @@ export interface PendingTab {
 // the address. The address passes the same scheme rule as openExternal. Null
 // when the browser blocks the tab.
 export function openPendingTab(): PendingTab | null {
-  let tab: Window | null = null;
+  let tab: Window | null;
   try { tab = window.open('', '_blank'); } catch { tab = null; }
   if (!tab) return null;
   const opened = tab;
@@ -548,7 +546,7 @@ export async function getVersionInfo(): Promise<VersionInfo> {
 // `server/routes/settings.py` that mirror the IPC shapes 1:1, so the
 // React pages are shell-agnostic once they go through `host.*`.
 
-async function fetchJson(path: string, init?: RequestInit): Promise<any> {
+async function fetchJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) };
   // Web: attach the Keycloak token as a Bearer header so the ingress auth
   // subrequest validates the caller (mirrors cowork/api.js authFetch). Electron
@@ -1846,11 +1844,11 @@ async function persistPickedFiles(
     resourceKey: f.resourceKey ?? null,
     projects: projectName ? [projectName] : [],
   }));
-  const merged = await fetchJson(
+  const merged = await fetchJson<{ files?: DrivePickerFile[] } | null>(
     `/api/v1/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}/picked-files`,
     { method: 'PATCH', body: JSON.stringify({ files: body }) },
   );
-  return (merged?.files as DrivePickerFile[]) || files;
+  return merged?.files || files;
 }
 
 // Web equivalent of the Electron flow above. The Picker renders as an in-page
@@ -1920,7 +1918,6 @@ async function pickDriveFilesWeb(
     // A newer pick supersedes one still on screen — same intent the popup
     // flow had, without the window bookkeeping.
     webPickerCancelPrevious?.();
-    let widget: { setVisible(visible: boolean): void } | undefined;
     webPickerCancelPrevious = () => {
       try { widget?.setVisible(false); } catch { /* already disposed */ }
       finish({ ok: false, reason: 'cancelled' });
@@ -1970,7 +1967,9 @@ async function pickDriveFilesWeb(
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setOwnedByMe(false));
     builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true));
 
-    widget = builder.build();
+    // The closures above read this only from callbacks that fire after this
+    // line, and each wraps the call in a try.
+    const widget = builder.build();
     widget.setVisible(true);
   });
 

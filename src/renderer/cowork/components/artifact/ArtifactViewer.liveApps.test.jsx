@@ -78,7 +78,7 @@ vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => workspaceMock,
 }));
 vi.mock('./ArtifactViewerHeader', () => ({
-  ArtifactViewerHeader: ({ publication, review }) => (
+  ArtifactViewerHeader: ({ publication }) => (
     <>
       <div data-testid="publishable">{String(publication?.publishable)}</div>
     </>

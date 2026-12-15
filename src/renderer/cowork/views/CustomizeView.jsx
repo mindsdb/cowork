@@ -528,7 +528,6 @@ const JUST_CONNECTED_MS = 3200;
 export default function CustomizeView({
   connectors: initialConnectors = [],
   onConnectNew,
-  onModifyConnection,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
   onReconnect,

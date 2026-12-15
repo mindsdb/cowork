@@ -114,6 +114,7 @@ const SPACE = new RegExp(SPACE_CLASS);
 const PUNCT = /[\p{P}\p{S}]/u; // CommonMark's Unicode punctuation
 const CHIP_HEAD = new RegExp(`\\{\\{${SPACE_CLASS}*(date|status|user)${SPACE_CLASS}*:`, 'y');
 const LINK_HEAD = /\]\((?:https?:\/\/|mailto:)/y;
+// eslint-disable-next-line no-control-regex -- CommonMark ends a bare address at a control character
 const HREF_END = /[)\x00-\x20\x7f]/g; // where CommonMark ends an address not in <…>
 const HREF_ESCAPE = new RegExp(`\\\\(${ESCAPABLE})`, 'g');
 const [EM, STRONG, STRIKE] = [['<em>', '</em>'], ['<strong>', '</strong>'], ['<s>', '</s>']];
@@ -377,6 +378,7 @@ function wrap(inner, mark) {
 // A backslash is escaped, since an escape in the address is read as the character.
 function linkTarget(href) {
   return href.replace(/\\/g, '\\\\').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
+    // eslint-disable-next-line no-control-regex -- percent-encodes control characters in the address
     .replace(/[\x00-\x1f\x7f]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 

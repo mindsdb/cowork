@@ -1187,7 +1187,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
       return;
     }
-    let bridgeError = null;
+    let bridgeError;
     try {
       const result = await host.showItemInFolder(path);
       if (result?.ok) {
@@ -2637,7 +2637,6 @@ export default function ChatView({
   health,
   onSend,
   onSwitchToAirAndResend,
-  onBack,
   project,
   model,
   onModelChange,
@@ -2965,7 +2964,6 @@ export default function ChatView({
     const assistants = msgs.filter((m) => m.role === 'assistant').length;
     return `${task?.status ?? 'idle'}:${assistants}:${msgs.length}`;
   }, [task?.status, task?.messages]);
-  const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
   // Where an inline generated image (ENG-4024) is read from: the project the
@@ -2984,7 +2982,6 @@ export default function ChatView({
   useEffect(() => {
     setArtifactsScope({ projectId: project?.id || '', projectPath: artifactProjectPath });
   }, [project?.id, artifactProjectPath]);
-  const taskAttachments = task.attachments || visibleMessages.flatMap((m) => m.attachments || []);
   /* The shared browser's pane shows one session: the live turn's, when its
      Browser step appears, or the one whose Browser step the person clicks.
      Past turns never open it on their own. Closing it sets null, so a pane
