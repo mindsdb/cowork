@@ -91,16 +91,22 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
 
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setInstructions('');
+      setFiles([]);
+      setBusy(false);
+      setError('');
+      setDragActive(false);
+      setFolderPath('');
+      setFolderOfferOpen(false);
+    }
+  }
   useEffect(() => {
-    if (!open) return;
-    setName('');
-    setInstructions('');
-    setFiles([]);
-    setBusy(false);
-    setError('');
-    setDragActive(false);
-    setFolderPath('');
-    setFolderOfferOpen(false);
+    if (!open) return undefined;
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);

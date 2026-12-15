@@ -587,7 +587,7 @@ export default function ContextFileModal({
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing]);
+  }, [open, filePath, projectName, initialContent, isAnton, loader, genericMode, startInEditMode, isImage, documentType, rawUrl, showRawText, missing, t]);
 
   // Esc + backdrop dismissal are handled by <Modal> (suppressed while busy).
 

@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const publishMock = vi.hoisted(() => ({ onChange: null }));
 
@@ -85,7 +85,7 @@ let openArtifact;
 // Mirrors ChatView's wiring: open derives from the state onChange writes.
 function Host() {
   const [previewArt, setPreviewArt] = useState(null);
-  openArtifact = setPreviewArt;
+  useEffect(() => { openArtifact = setPreviewArt; }, []);
   return (
     <ArtifactViewer
       open={!!previewArt}
