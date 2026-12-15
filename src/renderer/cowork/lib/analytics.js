@@ -214,7 +214,7 @@ const EVENTS = {
   SCHEDULE_CREATED:         'schedule_created',         // { from: 'scheduled_page'|'answer', cadence } — on the server's create response
   SETTINGS_OPENED:          'settings_opened',          // { section: the nav id shown, or 'list' on mobile's section list, from: 'nav'|'link'|'server_help'|'usage'|'other' } — every open
   SETTINGS_SECTION_VIEWED:  'settings_section_viewed',  // { section }  a move to another section while Settings is open
-  SETTING_CHANGED:          'setting_changed',          // { section, setting } — one per setting key on a confirmed save; the key's name only, never its value
+  SETTING_CHANGED:          'setting_changed',          // { section, setting } — one per setting the person changed, after the save where there is one to wait for; the setting's name only, never its value. The language picker, outside any section, sends section 'language'
   TASK_OPENED:              'task_opened',              // { from: 'sidebar'|'home'|'tasks_page'|'project'|'search'|'artifact'|'schedule_run'|'voice_call' } — an existing chat the person chose to open
   // A message sent while a turn runs (ENG-4194). Never carries its text.
   ADDON_ADDED:              'addon_added',              // { decided_by: 'jev'|'user', via: 'send'|'queue' } — joined the running task
