@@ -141541,6 +141541,40 @@
       "text": "450472021041"
     }
   },
+  "factory:projectSettings.libraryFolder.refusals.imagesUnreadable": {
+    "de": {
+      "from": "e46eb11ac962",
+      "text": "49f8c5c92f16"
+    },
+    "es": {
+      "from": "e46eb11ac962",
+      "text": "28a773058e46"
+    },
+    "fr": {
+      "from": "e46eb11ac962",
+      "text": "2da1f239b154"
+    },
+    "it": {
+      "from": "e46eb11ac962",
+      "text": "3617ff82e386"
+    },
+    "ja": {
+      "from": "e46eb11ac962",
+      "text": "9d5825987d45"
+    },
+    "ko": {
+      "from": "e46eb11ac962",
+      "text": "f84076bd2272"
+    },
+    "pt-BR": {
+      "from": "e46eb11ac962",
+      "text": "bdf6d2f3ad68"
+    },
+    "zh-CN": {
+      "from": "e46eb11ac962",
+      "text": "7e37e598c22d"
+    }
+  },
   "factory:projectSettings.libraryFolder.refusals.inUse": {
     "de": {
       "from": "1ab189b0e634",

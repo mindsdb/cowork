@@ -597,7 +597,8 @@
         "imagesReadOnly": "Cowork non riesce a copiare le immagini incollate del progetto nella cartella images di questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
         "imagesLink": "La cartella images di questa cartella, dove Cowork copierebbe le immagini incollate del progetto, è un collegamento. Sostituisci il collegamento con una cartella o scegli un’altra cartella.",
         "imagesNotAFolder": "Questa cartella contiene un file chiamato images, dove Cowork copierebbe le immagini incollate del progetto. Sposta quel file o scegli un’altra cartella.",
-        "imageExists": "Questa cartella contiene già {path}, dove Cowork copierebbe un’immagine incollata. Sposta quel file o scegli un’altra cartella."
+        "imageExists": "Questa cartella contiene già {path}, dove Cowork copierebbe un’immagine incollata. Sposta quel file o scegli un’altra cartella.",
+        "imagesUnreadable": "Cowork non riesce a leggere le immagini incollate di questo progetto nella propria cartella dei dati. Verifica che Cowork possa leggere la sua cartella dei dati, poi salva di nuovo."
       },
       "lookRefusals": {
         "notFound": "Cowork non trova questa cartella. Rimettila al suo posto, poi ripeti la ricerca di nuovi file.",

@@ -75,6 +75,7 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_images_not_a_folder' })).toEqual({ error: 'library_folder_images_not_a_folder' });
     expect(parseRefusal({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' }))
       .toEqual({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' });
+    expect(parseRefusal({ error: 'library_folder_images_unreadable' })).toEqual({ error: 'library_folder_images_unreadable' });
   });
 
   it.each([

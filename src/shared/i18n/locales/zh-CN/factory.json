@@ -597,7 +597,8 @@
         "imagesReadOnly": "Cowork 无法将项目中粘贴的图片复制到此文件夹的 images 文件夹中。请检查 Cowork 是否有权写入它，或选择其他文件夹。",
         "imagesLink": "此文件夹的 images 文件夹是一个链接，Cowork 会将项目中粘贴的图片复制到那里。请用文件夹替换该链接，或选择其他文件夹。",
         "imagesNotAFolder": "此文件夹中有一个名为 images 的文件，Cowork 会将项目中粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",
-        "imageExists": "此文件夹中已有 {path}，Cowork 会将一张粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。"
+        "imageExists": "此文件夹中已有 {path}，Cowork 会将一张粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",
+        "imagesUnreadable": "Cowork 无法读取其自身数据文件夹中此项目粘贴的图片。请检查 Cowork 是否有权读取其数据文件夹，然后再次保存。"
       },
       "lookRefusals": {
         "notFound": "Cowork 找不到此文件夹。请将它移回原处，然后再次查找新文件。",

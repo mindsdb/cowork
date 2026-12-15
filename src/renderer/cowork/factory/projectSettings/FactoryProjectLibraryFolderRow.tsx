@@ -72,6 +72,7 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
     case 'library_folder_images_not_a_folder': return t('projectSettings.libraryFolder.refusals.imagesNotAFolder');
     case 'library_folder_image_exists':
       return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
+    case 'library_folder_images_unreadable': return t('projectSettings.libraryFolder.refusals.imagesUnreadable');
   }
 }
 

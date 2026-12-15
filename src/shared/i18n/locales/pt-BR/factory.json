@@ -597,7 +597,8 @@
         "imagesReadOnly": "O Cowork não consegue copiar as imagens coladas do projeto para a pasta images desta pasta. Verifique se o Cowork tem permissão para gravar nela ou escolha outra pasta.",
         "imagesLink": "A pasta images desta pasta, onde o Cowork copiaria as imagens coladas do projeto, é um link. Substitua o link por uma pasta ou escolha outra pasta.",
         "imagesNotAFolder": "Esta pasta contém um arquivo chamado images, onde o Cowork copiaria as imagens coladas do projeto. Mova esse arquivo ou escolha outra pasta.",
-        "imageExists": "Esta pasta já contém {path}, onde o Cowork copiaria uma imagem colada. Mova esse arquivo ou escolha outra pasta."
+        "imageExists": "Esta pasta já contém {path}, onde o Cowork copiaria uma imagem colada. Mova esse arquivo ou escolha outra pasta.",
+        "imagesUnreadable": "O Cowork não consegue ler as imagens coladas deste projeto na própria pasta de dados. Verifique se o Cowork tem permissão para ler a pasta de dados dele e salve novamente."
       },
       "lookRefusals": {
         "notFound": "O Cowork não encontra esta pasta. Coloque-a de volta no lugar e procure arquivos novos outra vez.",

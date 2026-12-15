@@ -388,6 +388,8 @@ describe('the Library folder row', () => {
       'This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.'],
     ['library_folder_image_exists', { path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
       'This folder already holds images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png, where Cowork would copy a pasted image. Move that file or pick another folder.'],
+    ['library_folder_images_unreadable', {},
+      'Cowork can’t read this project’s pasted images in its own data folder. Check that Cowork may read its data folder, then save again.'],
   ];
 
   it.each(refusals)('shows %s as one error line under the row, keeps the picked folder and leaves Save on', async (code, extras, line) => {

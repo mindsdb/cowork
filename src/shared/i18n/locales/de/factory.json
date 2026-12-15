@@ -597,7 +597,8 @@
         "imagesReadOnly": "Cowork kann die eingefügten Bilder des Projekts nicht in den Ordner images dieses Ordners kopieren. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
         "imagesLink": "Der Ordner images in diesem Ordner, wohin Cowork die eingefügten Bilder des Projekts kopieren würde, ist ein Link. Ersetzen Sie den Link durch einen Ordner oder wählen Sie einen anderen Ordner.",
         "imagesNotAFolder": "Dieser Ordner enthält eine Datei namens images, wohin Cowork die eingefügten Bilder des Projekts kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
-        "imageExists": "Dieser Ordner enthält bereits {path}, wohin Cowork ein eingefügtes Bild kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner."
+        "imageExists": "Dieser Ordner enthält bereits {path}, wohin Cowork ein eingefügtes Bild kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
+        "imagesUnreadable": "Cowork kann die eingefügten Bilder dieses Projekts in seinem eigenen Datenordner nicht lesen. Prüfen Sie, ob Cowork seinen Datenordner lesen darf, und speichern Sie dann erneut."
       },
       "lookRefusals": {
         "notFound": "Cowork findet diesen Ordner nicht. Verschieben Sie ihn zurück und suchen Sie dann erneut nach neuen Dateien.",

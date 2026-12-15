@@ -597,7 +597,8 @@
         "imagesReadOnly": "Cowork ne peut pas copier les images collées du projet dans le dossier images de ce dossier. Vérifiez que Cowork a le droit d’y écrire, ou choisissez un autre dossier.",
         "imagesLink": "Le dossier images de ce dossier, où Cowork copierait les images collées du projet, est un lien. Remplacez le lien par un dossier, ou choisissez un autre dossier.",
         "imagesNotAFolder": "Ce dossier contient un fichier nommé images, où Cowork copierait les images collées du projet. Déplacez ce fichier ou choisissez un autre dossier.",
-        "imageExists": "Ce dossier contient déjà {path}, où Cowork copierait une image collée. Déplacez ce fichier ou choisissez un autre dossier."
+        "imageExists": "Ce dossier contient déjà {path}, où Cowork copierait une image collée. Déplacez ce fichier ou choisissez un autre dossier.",
+        "imagesUnreadable": "Cowork ne peut pas lire les images collées de ce projet dans son propre dossier de données. Vérifiez que Cowork a le droit de lire son dossier de données, puis enregistrez de nouveau."
       },
       "lookRefusals": {
         "notFound": "Cowork ne trouve pas ce dossier. Remettez-le à sa place, puis relancez la recherche de nouveaux fichiers.",

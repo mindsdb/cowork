@@ -1738,9 +1738,14 @@ export const LIBRARY_FOLDER_REFUSALS = [
      folder. */
   'library_folder_images_not_a_folder',
   /* A pasted image's name in images/ holds something other than that very
-     image: another image, a part-written copy, a link, a folder or a file the
-     sidecar may not read. The refusal's path is images/<name>. */
+     image with one name: another image, a part-written copy, the image with a
+     second name someone made, a link, a folder or a file the sidecar may not
+     read. The refusal's path is images/<name>. */
   'library_folder_image_exists',
+  /* A pasted image the Save copies, or a folder on the way to it, in Cowork's
+     own data folder, where the paste stored it, is one the sidecar may not
+     read. The picked folder is fine, and another folder fails the same way. */
+  'library_folder_images_unreadable',
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
