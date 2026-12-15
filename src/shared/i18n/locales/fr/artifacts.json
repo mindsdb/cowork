@@ -753,8 +753,7 @@
     "placeholderChat": "Posez une question sur cet artefact ou modifiez-le…",
     "openInChat": "Ouvrir dans le chat",
     "needsAnswer": "Attend votre réponse dans le chat",
-    "workingInChat": "En cours dans le chat…",
-    "sentToChat": "Envoyé dans le chat.",
+    "workingOnIt": "Travail en cours…",
     "chatStopped": "Le tour du chat s'est arrêté avant de répondre.",
     "resolveThread": {
       "question": "Marquer le commentaire comme résolu ?",

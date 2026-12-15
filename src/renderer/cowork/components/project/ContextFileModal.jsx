@@ -55,6 +55,7 @@ import { noPreviewDownloadedNote } from '../../lib/artifactActions';
 import { downloadFailedNote, DocumentPreview, previewFailedDownloadedNote } from '../../preview/DocumentPreview';
 import { useTranslation } from '../../../lib/i18n';
 import { documentPreviewType } from '../../preview/kinds';
+import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../../../../shared/document-preview';
 
 /* Where the file's bytes are read from: an attachment's raw URL, else the
    project file's download URL. */
@@ -712,6 +713,7 @@ export default function ContextFileModal({
             <div className="flex-1 min-h-0 rounded-card-row overflow-hidden border border-solid border-line bg-surface-2">
               <iframe
                 title={headerTitle || t('contextFileModal.preview')}
+                name={PROJECT_HTML_PREVIEW_FRAME_NAME}
                 src={previewHtml ? undefined : previewUrl}
                 srcDoc={limitArtifactFrames(previewHtml) || undefined}
                 sandbox="allow-scripts allow-popups allow-forms allow-modals"

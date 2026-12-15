@@ -19,6 +19,7 @@ export function TaskMenu({
   projects = [],
   open,
   anchorRect,                 // {top, left, bottom, right} from trigger.getBoundingClientRect()
+  navigationItems = [],
   align = 'right',
   onClose,
   onPin,
@@ -41,6 +42,8 @@ export function TaskMenu({
   // dropped by `.filter(Boolean)`. Dividers are sectioned the same way
   // so they only render when the section they separate is present.
   const items = [
+    ...navigationItems,
+    navigationItems.length > 0 && { divider: true },
     // Header-only extras (chat header), then a divider off the rest.
     showHeaderActions && { id: 'schedule', icon: Ico.schedule(14), label: t('taskMenu.schedule'), hint: 'WIP', onClick: onSchedule },
     showHeaderActions && { id: 'skill', icon: Ico.brain(14), label: t('taskMenu.turnIntoSkill'), onClick: onTurnIntoSkill },

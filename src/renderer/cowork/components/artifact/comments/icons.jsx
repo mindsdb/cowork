@@ -4,12 +4,6 @@
 // design says so). Feature-local on purpose — these are not the app-wide
 // Iconoir-style icons in components/Icons.jsx.
 
-export const CommentIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M8 2.5C11.0376 2.5 13.5 4.96243 13.5 8C13.5 11.0376 11.0376 13.5 8 13.5H4.40039C3.35105 13.5 2.5 12.649 2.5 11.5996V8L2.50684 7.7168C2.65422 4.81084 5.05741 2.5 8 2.5Z" stroke="currentColor" />
-  </svg>
-);
-
 export const XIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M4.33333 4.33333L11.6667 11.6667M11.6667 4.33333L4.33333 11.6667" stroke="currentColor" strokeLinecap="round" />

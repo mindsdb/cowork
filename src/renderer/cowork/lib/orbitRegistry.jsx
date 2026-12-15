@@ -44,10 +44,6 @@ export function useOrbitSlot(id) {
   );
 }
 
-export function useOrbitController() {
-  return useContext(OrbitContext);
-}
-
 export function OrbitProvider({
   // The relative-positioned ancestor the orb is laid against. The
   // provider renders an absolute-positioned canvas inside this element

@@ -145,5 +145,3 @@ export function ArtifactAddressPill({
     </div>
   );
 }
-
-export default ArtifactAddressPill;

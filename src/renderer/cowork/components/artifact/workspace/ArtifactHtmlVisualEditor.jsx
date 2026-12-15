@@ -487,5 +487,3 @@ export function ArtifactHtmlVisualEditor({
     </div>
   );
 }
-
-export default ArtifactHtmlVisualEditor;
