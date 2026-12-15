@@ -402,6 +402,40 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return label && shown(label, boxOf(label)) ? label : el;
   };
 
+  /* The text a person sees: text whose element meets the viewport, with a
+     quarter screen above and below, in page order; a new line where the
+     next text sits on another line. A document with no layout (no box for
+     its body) gives its whole text. */
+  const SCREEN_TEXT_MARGIN = 0.25;
+  const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+  const screenText = (body: HTMLElement): string => {
+    const bodyBox = boxOf(body);
+    if (bodyBox.width <= 0 && bodyBox.height <= 0) return textOf(body);
+    const margin = viewport.height * SCREEN_TEXT_MARGIN;
+    const seenBoxes = new Map<Element, Box | null>();
+    const seenBox = (el: Element): Box | null => {
+      if (!seenBoxes.has(el)) {
+        const box = boxOf(el);
+        const near = box.x < viewport.width && box.x + box.width > 0 && box.y < viewport.height + margin && box.y + box.height > -margin;
+        seenBoxes.set(el, near && shown(el, box) ? box : null);
+      }
+      return seenBoxes.get(el) ?? null;
+    };
+    let text = '';
+    let lastTop: number | null = null;
+    const walker = doc.createTreeWalker(body, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = (node.textContent || '').replace(/\s+/g, ' ').trim();
+      const parent = node.parentElement;
+      if (!words || !parent || NO_TEXT_TAGS.has(tagOf(parent))) continue;
+      const box = seenBox(parent);
+      if (!box) continue;
+      text += (lastTop === null ? '' : Math.abs(box.y - lastTop) < 4 ? ' ' : '\n') + words;
+      lastTop = box.y;
+    }
+    return text;
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -445,7 +479,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
-    const fullText = (doc.body ? textOf(doc.body) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+    const fullText = (doc.body ? screenText(doc.body) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     const scroller = doc.scrollingElement || doc.documentElement;
     return {
       url: String(doc.location?.href || ''),

@@ -283,6 +283,26 @@ describe('the isolated-world page read', () => {
     expect(page.truncated).toBe(false);
   });
 
+  it('reads the text a person sees after a scroll, not the start of the page', () => {
+    document.body.innerHTML = `
+      <p id="header">Skip to main content</p>
+      <h2 id="title">Hotel Sol</h2><span id="price">€120</span>
+      <p id="near">Free cancellation</p>
+      <p id="hidden" style="display: none">Hidden note</p>
+      <script>var tracking = 1;</script>
+      <p id="footer">Contact us</p>`;
+    const vh = window.innerHeight;
+    place(document.body, 0, -1500, 800, 4000);
+    place(document.getElementById('header')!, 0, -1400, 800, 20);
+    place(document.getElementById('title')!, 0, 100, 300, 30);
+    place(document.getElementById('price')!, 310, 102, 60, 30);
+    place(document.getElementById('near')!, 0, vh + vh * 0.2, 800, 20);
+    place(document.getElementById('hidden')!, 0, 200, 800, 20);
+    place(document.getElementById('footer')!, 0, vh * 2, 800, 20);
+    const page = snapshot(freshWorld());
+    expect(page.text).toBe('Hotel Sol €120\nFree cancellation');
+  });
+
   it('lists what is on screen before what is not, so a cut list keeps the screen', () => {
     document.body.innerHTML = `${[1, 2, 3, 4, 5].map((n) => `<button class="below">Below ${n}</button>`).join('')}<button id="seen">On screen</button>`;
     document.querySelectorAll('.below').forEach((el, i) => place(el, 10, window.innerHeight + 100 + i * 30, 80, 20));
