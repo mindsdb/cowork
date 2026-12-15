@@ -1050,8 +1050,9 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
     await user.click(await within(groups()).findByRole('button', { name: /^B runs/ }));
-    const agents = await within(groups()).findByRole('group', { name: 'Agents on B runs' });
-    await user.click(within(agents).getByRole('button', { name: /^Build/ }));
+    /* The side bar lists work items only, so the agent opens from its work item's page. */
+    await screen.findByRole('heading', { name: 'B runs' });
+    await user.click(within(shownView('B runs')).getByRole('button', { name: /^Build/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
 
     await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
@@ -1111,8 +1112,9 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     const title = within(panel).getByRole('heading', { level: 1, name: 'Start work' });
     const column = title.parentElement;
     expect(column).toHaveClass('factory-start-column');
-    expect(within(column).getByText(/^Say what you want done\./)).toHaveClass('factory-start-column__lead');
-    expect(column).toContainElement(box);
+    /* The heading, then the box, with no lead line between them. */
+    expect(title.nextElementSibling).toContainElement(box);
+    expect(within(column).queryByText(/^Say what you want done\./)).toBeNull();
   });
 
   it('asks the Start box to take the caret each time Start work runs', async () => {

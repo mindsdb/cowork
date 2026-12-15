@@ -312,12 +312,6 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   font: 600 26px/1.25 var(--font-display);
 }
 
-.factory-start-column__lead {
-  margin: -4px 0 0;
-  color: var(--ink-3);
-  font-size: 15px;
-}
-
 /* The Inbox's groups sit below a rule, under the side bar's rows. */
 .factory-sidebar__list {
   /* The 10px inset is the nav list's gutter, so the groups line up with the rows. */
@@ -326,9 +320,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   border-top: 1px solid var(--line);
 }
 
-/* The work item in view: a bar on its left, a lighter fill and a heavier
-   title. Under it, indented, its agents and its newest findings, and the one
-   in view carries the same bar. */
+/* The work item in view: a bar on its left, a lighter fill and a heavier title. */
 .factory-sidebar .factory-sidebar__item[aria-current] {
   padding-left: 8px;
   border-left: 2px solid var(--accent);
@@ -337,66 +329,6 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
 }
 .factory-sidebar__item[aria-current] .factory-sidebar__item-title {
   font-weight: 600;
-}
-.factory-sidebar__subrows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 4px 14px;
-}
-.factory-sidebar__subrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px 0 11px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-2);
-  font: 400 13px/1.3 var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-}
-.factory-sidebar__subrow:hover {
-  background: var(--ghost-hover);
-  color: var(--ink);
-}
-.factory-sidebar__subrow[aria-current] {
-  padding-left: 9px;
-  border-left: 2px solid var(--accent);
-  border-radius: 0 8px 8px 0;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-  font-weight: 600;
-}
-.factory-sidebar__subrow > svg {
-  flex: none;
-  margin: 0 -2px 0 -3px;
-  color: var(--ink-3);
-}
-.factory-sidebar__subrow-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.factory-sidebar__subrow-state {
-  flex: none;
-  margin-left: auto;
-  color: var(--ink-3);
-  font-size: 11.5px;
-}
-.factory-sidebar__findings-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 2px 11px;
-  color: var(--ink-3);
-  font: 600 11.5px/1.3 var(--font-sans);
-}
-.factory-sidebar__show-all {
-  color: var(--info-text);
 }
 
 /* Both bars and every mounted view share a grid. Repositioning a view keeps its

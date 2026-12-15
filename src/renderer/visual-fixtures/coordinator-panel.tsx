@@ -20,7 +20,8 @@ import { LOGIN_TEST_ID } from './factory-sample-ids';
    running coordinator with one reply; ?case=asks adds its own ask,
    ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
-   light pass. The bridge names the change card's cases; ?case=change-undone
+   light pass. ?width=1440 sets the panel's width in px, where 440 is the
+   default, and ?style=normal draws it in the Normal style. The bridge names the change card's cases; ?case=change-undone
    undoes the applied row as the page loads. */
 
 const params = new URLSearchParams(window.location.search);
@@ -32,7 +33,10 @@ document.body.style.height = 'auto';
 
 const fixtureCase = params.get('case');
 // The C-Change boards draw in the Normal style.
-if (fixtureCase?.startsWith('change')) document.body.dataset.skin = 'normal';
+if (fixtureCase?.startsWith('change') || params.get('style') === 'normal') document.body.dataset.skin = 'normal';
+const panelWidth = Number(params.get('width')) || 440;
+// The model a running coordinator's pick names.
+const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }];
 
 function Panel({ projectId, height = 920, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
   const { t } = useTranslation('factory');
@@ -42,13 +46,13 @@ function Panel({ projectId, height = 920, serverOnline = true }: { projectId: st
     const stopNote = coordinator.lifecycle?.note;
     if (stopNote?.page_id === page.id) setNote({ title: page.title, markdown: stopNote.markdown });
   };
-  return <div style={{ width: 440, height, display: 'flex', flexDirection: 'column' }}>
+  return <div style={{ width: panelWidth, height, display: 'flex', flexDirection: 'column' }}>
     {note ? <article className="space-y-3 p-4 text-ink">
       <Button size="sm" variant="subtle" onClick={() => setNote(null)}>{t('workspace.back')}</Button>
       <h2>{note.title}</h2>
       <MarkdownContent text={note.markdown} reader />
     </article> : <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general"
-      serverOnline={serverOnline} onOpenPage={openNote} />}
+      serverOnline={serverOnline} onOpenPage={openNote} models={MODELS} />}
   </div>;
 }
 

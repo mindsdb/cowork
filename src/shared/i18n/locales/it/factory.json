@@ -142,8 +142,8 @@
     "noKindName": "Tipo: lo sceglie Avvia lavoro",
     "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
     "offReasons": {
-      "project": "Scegli un progetto",
-      "text": "Descrivi il lavoro"
+      "project": "Scegli un progetto per avviare.",
+      "text": "Descrivi il lavoro per avviare."
     },
     "model": "Modello",
     "effort": "Impegno",
@@ -160,22 +160,8 @@
     "projectReadFailedBody": "Avvia resta disattivato finché Cowork non riesce a leggerli.",
     "preparing": "Preparazione",
     "start": "Avvia",
+    "runsOn": "Funziona con",
     "retry": "Riprova",
-    "flows": {
-      "feature": "Tre agenti per una funzionalità",
-      "small_fix": "Tre agenti per una piccola correzione",
-      "debug": "Tre agenti per il debug",
-      "pr_review": "Un agente per la revisione di una PR",
-      "pr_fix": "Un agente per correggere la tua PR",
-      "refactor": "Tre agenti per un refactoring",
-      "tests": "Tre agenti per i test",
-      "docs": "Tre agenti per la documentazione",
-      "dependency_update": "Tre agenti per l’aggiornamento di una dipendenza",
-      "security": "Tre agenti per un lavoro di sicurezza",
-      "ops": "Tre agenti per un lavoro di operazioni",
-      "architecture": "Tre agenti per un lavoro di architettura",
-      "general": "Due agenti per una domanda generale"
-    },
     "createFailed": "Impossibile avviare questa attività. Riprova.",
     "answerFailed": "Impossibile avviare questo agente. Riprova.",
     "kindLabels": {
@@ -1007,8 +993,7 @@
     "history": "Cronologia",
     "whereYouAre": "Dove ti trovi",
     "welcome": "Benvenuto",
-    "welcomeTitle": "Inizia il tuo primo elemento di lavoro",
-    "welcomeLead": "Di’ cosa vuoi che venga fatto. Factory lo pianifica, ci fa lavorare degli agenti e ti chiede quando serve una decisione."
+    "welcomeTitle": "Inizia il tuo primo elemento di lavoro"
   },
   "parts": {
     "asks": "{count, plural, one {# domanda} other {# domande}}",
@@ -1306,6 +1291,7 @@
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
     "noMessages": "Ancora nessun messaggio.",
+    "terminalWaits": "Il terminale del coordinatore compare qui appena si avvia.",
     "started": "{agent} avviato su {title}, dopo il tuo via libera",
     "messages": "Messaggi",
     "replyFrom": "{sender} · {time}",

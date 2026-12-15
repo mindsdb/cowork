@@ -57,7 +57,7 @@ interface LibraryProps {
   onRemoved?: (id: string) => void;
   requests?: LibraryRequests;
   initialProjectId?: string | null;
-  /** Opens the list filtered to this work item's pages, as the side bar's "Show all" does. */
+  /** Opens the list filtered to this work item's pages, as a restored tab's route names it. */
   initialWorkItemId?: string;
   serverOnline: boolean;
   /** Opens Factory's search, which "/" on the list opens. */
@@ -337,7 +337,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const { t: tReader } = useTranslation('factory');
   const listen = serverOnline && (workspacePage?.active ?? true);
   const prefs = useLibraryPreferences(projectId, listen, requests.preferences);
-  /* "Show all" sets the work item filter once its preferences load, as a pick in the filter would. */
+  /* A route that names a work item sets the work item filter once its preferences load, as a pick in the filter would. */
   const filteredFor = useRef<string | null>(null);
   useEffect(() => {
     if (!workItemId || !prefs.ready || filteredFor.current === workItemId) return;

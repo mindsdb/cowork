@@ -123,12 +123,30 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Start work picks"
    with none. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
-/* The line over a box with no kind. */
+/* The kind menu's second line under Start work picks. */
 const noKindLead = 'With no kind picked, Start work proposes one as it hands off, and you can change it on the work item\u2019s page.';
+/* The lead line anywhere but in the kind menu, which stays mounted while closed. */
+const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
+/* Why Start is off, which Start's tooltip says and the box names as its description. */
+const offText = 'Describe the work to start.';
+const offProject = 'Pick a project to start.';
+/* A kind's row in the menu, whose name starts with the kind and goes on with its agents. */
+const kindRow = (label: string) => screen.getByRole('option', { name: new RegExp('^' + label, 'i') });
 async function choose(label: string) {
   const user = userEvent.setup();
   await user.click(kindPill());
-  await user.click(screen.getByRole('option', { name: new RegExp(label, 'i') }));
+  await user.click(kindRow(label));
+}
+/* Where the picks came from: the tooltip of the foot's picks. */
+async function expectPickSource(text: string) {
+  const picks = () => document.querySelector('.factory-start__agent-picks')!;
+  /* The tooltip comes with the source, so a pointer that came first moves out and in again. */
+  await waitFor(async () => {
+    await userEvent.unhover(picks());
+    await userEvent.hover(picks());
+    expect(await screen.findByText(text, {}, { timeout: 200 })).toBeInTheDocument();
+  }, { timeout: 3000 });
+  await userEvent.unhover(picks());
 }
 async function fill(text: string, kind = 'Small fix') {
   fireEvent.change(description(), { target: { value: text } });
@@ -200,7 +218,7 @@ describe('Factory Start', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
     expect(start()).toBeDisabled();
   });
 
@@ -238,7 +256,7 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     await act(async () => finishAlpha(harnessDefault));
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
-    expect(screen.getByText(t('startBox.prefillSource.kind_of_work_table'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.kind_of_work_table'));
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -257,7 +275,7 @@ describe('Factory Start', () => {
     const model = () => screen.getByRole('combobox', {name: 'Model'});
     expect(model()).toHaveTextContent(/sonnet/i);
     expect(screen.getByRole('button', {name: 'Effort'})).toHaveTextContent(/low/i);
-    expect(screen.getByText(t('startBox.prefillSource.kind_of_work_table'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.kind_of_work_table'));
     await userEvent.click(model());
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
     await act(async () => finishAlpha(harnessDefault));
@@ -318,7 +336,7 @@ describe('Factory Start', () => {
     const page = render(<FactoryStartBox {...props} />);
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/sonnet/i);
-    expect(screen.getByText(t('startBox.prefillSource.harness_default'))).toBeVisible();
+    await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
@@ -566,11 +584,11 @@ describe('Factory Start', () => {
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
     await selectHarness('Codex · MindsHub');
-    await screen.findByText(t('startBox.prefillSource.project_default'));
+    await expectPickSource(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     await selectHarness('Claude · your sign-in');
-    await screen.findByText(t('startBox.prefillSource.harness_default'));
+    await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
     await selectHarness('Codex · MindsHub');
     await waitFor(() => expect(start()).toBeEnabled());
@@ -584,31 +602,32 @@ describe('Factory Start', () => {
     });
   });
 
-  it('updates the ordered agents when the kind changes, including a single PR review', async () => {
+  it("names each kind's agents in the kind menu, under the kind, and draws no flow under the box", async () => {
+    const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
-    await fill('Fix a bug', 'Feature');
-    expect(screen.getByText('Three agents for a feature')).toBeVisible();
-    expect(screen.getByText('Build').parentElement?.parentElement?.textContent).toBe('Start work→Build→Review');
-    await choose('General');
-    expect(screen.getByText('Answer').parentElement?.parentElement?.textContent).toBe('Start work→Answer');
-    await choose('PR review');
-    expect(screen.getByText('One agent for a PR review')).toBeVisible();
-    expect(screen.queryByText('Build')).toBeNull();
-    await choose('Small fix');
-    expect(screen.getByText('Three agents for a small fix')).toBeVisible();
+    fireEvent.change(description(), { target: { value: 'Fix a bug' } });
+    await user.click(kindPill());
+    expect(kindRow('Feature')).toHaveTextContent(/^FeatureStart work → Build → Review$/);
+    expect(kindRow('Debug')).toHaveTextContent(/^DebugStart work → Debug → Review$/);
+    expect(kindRow('General')).toHaveTextContent(/^GeneralStart work → Answer$/);
+    expect(kindRow('PR review')).toHaveTextContent(/^PR reviewPR review$/);
+    await user.click(kindRow('Feature'));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(/^Three agents/)).toBeNull();
+    expect(document.querySelector('.factory-start__chip')).toBeNull();
     expect(host.launch).not.toHaveBeenCalled();
-  }, 15_000);
+  });
 
-  it('names the picked kind alone, in a menu of kind names only', async () => {
+  it('names the picked kind alone, in a menu of kind names, each over its agents', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     const kind = kindPill();
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
       'Start work picks', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
-    await user.click(screen.getByRole('option', { name: 'Feature' }));
+    await user.click(kindRow('Feature'));
     expect(kind).toHaveTextContent(/^Feature$/);
   });
 
@@ -1271,31 +1290,33 @@ describe('A Start with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Start work picks, with the lead line, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Start work picks, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
     const pill = screen.getByRole('combobox', { name: 'Kind: Start work picks' });
     expect(pill).toHaveTextContent(/^Start work picks$/);
     expect(pill).toHaveAttribute('title', 'Kind: Start work picks');
-    expect(screen.getByText(noKindLead)).toBeVisible();
-    expect(await screen.findByText('Your default picks')).toBeVisible();
+    expect(leadOverBox()).toBeNull();
+    await expectPickSource('Your default picks');
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
     expect(screen.queryByText(/^Three agents/)).toBeNull();
     expect(screen.queryByText('Build')).toBeNull();
   });
 
-  it('shows the lead line at the top of an embedded box too', () => {
+  it("puts the lead line under the kind menu's first row, as its second line, and none over the box", async () => {
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
+    await userEvent.click(kindPill());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Start work picks' + noKindLead);
   });
 
   it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {
     const onStarted = vi.fn();
     render(<FactoryStartBox {...props} onStarted={onStarted} />);
-    expect(screen.getByText('Describe the work')).toBeVisible();
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
     fireEvent.click(start());
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
@@ -1305,34 +1326,43 @@ describe('A Start with no kind', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
   });
 
   it('says to pick a project while none is picked, and not to describe the work', async () => {
     render(<FactoryStartBox {...props} initialProjectId={null} />);
     fireEvent.change(description(), { target: { value: '   ' } });
-    expect(screen.getByText('Pick a project')).toBeVisible();
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.getByText(offProject, { selector: '[role="status"]' })).toBeVisible();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
     expect(readStartPrefill).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
-    expect(screen.queryByText('Pick a project')).toBeNull();
-    expect(screen.getByText('Describe the work')).toBeVisible();
+    expect(screen.queryByText(offProject, { selector: '[role="status"]' })).toBeNull();
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
-    expect(screen.queryByText('Describe the work')).toBeNull();
+    expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
   });
 
-  /* A disabled Start takes no focus, so the text carries the reason. */
+  /* A disabled Start takes no focus, so the text carries the reason, and Start's tooltip says it too. */
   it('gives the reason Start is off as a status that describes the text', async () => {
     render(<FactoryStartBox {...props} initialProjectId={null} />);
-    expect(screen.getByText('Pick a project')).toHaveAttribute('role', 'status');
-    expect(description()).toHaveAccessibleDescription('Pick a project');
+    expect(screen.getByText(offProject, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription(offProject);
+    expect(start()).toHaveAccessibleDescription(offProject);
     fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: alpha.id } });
-    expect(screen.getByText('Describe the work')).toHaveAttribute('role', 'status');
-    expect(description()).toHaveAccessibleDescription('Describe the work');
+    expect(screen.getByText(offText, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
+    expect(description()).toHaveAccessibleDescription(offText);
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
     await waitFor(() => expect(start()).toBeEnabled());
     expect(description()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it("opens Start's tooltip above Start, flush with its right edge, as the board draws it", async () => {
+    render(<FactoryStartBox {...props} />);
+    await userEvent.hover(document.querySelector('.factory-start__go-tip')!);
+    const bubble = (await screen.findByText(offText, { ignore: '[role="status"], [hidden], [hidden] *' })).closest('[data-side]');
+    expect(bubble).toHaveAttribute('data-side', 'top');
+    expect(bubble).toHaveAttribute('data-align', 'end');
   });
 
   /* The user picked the model on purpose, so a kind picked after it keeps
@@ -1343,7 +1373,7 @@ describe('A Start with no kind', () => {
     vi.mocked(readStartPrefill).mockImplementation(async (_project, kind) => kind === 'docs' ? docsRow : userDefault);
     render(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Write the guide' } });
-    expect(await screen.findByText('Your default picks')).toBeVisible();
+    await expectPickSource('Your default picks');
     const model = () => screen.getByRole('combobox', { name: 'Model' });
     await waitFor(() => expect(model()).toBeEnabled());
     await user.click(model());
@@ -1351,7 +1381,7 @@ describe('A Start with no kind', () => {
     await choose('Docs');
     expect(kindPill()).toHaveTextContent(/^Docs$/);
     expect(model()).toHaveTextContent(/opus/i);
-    expect(screen.getByText('Your default picks')).toBeVisible();
+    await expectPickSource('Your default picks');
     expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
     expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).not.toContain('docs');
     await waitFor(() => expect(start()).toBeEnabled());
@@ -1369,14 +1399,14 @@ describe('A Start with no kind', () => {
     const pill = screen.getByRole('combobox', { name: 'Kind of work' });
     expect(pill).toHaveTextContent(/^Docs$/);
     expect(pill).toHaveAttribute('title', 'Docs');
-    expect(screen.queryByText(noKindLead)).toBeNull();
+    expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(rows[0]).toHaveTextContent('Start work picks');
     await user.click(rows[0]);
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
-    expect(screen.getByText(noKindLead)).toBeVisible();
+    expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
 });
@@ -2142,6 +2172,11 @@ describe('the Start box and the project’s coordinator', () => {
   const renderBox = (box: ReactElement) => render(box, { wrapper: ToastProvider });
   const starts = 'Start also starts alpha’s coordinator.';
   const resumes = 'Start also resumes alpha’s coordinator.';
+  /* Start's tooltip, which Start names as its description. */
+  const startTip = () => {
+    const id = document.querySelector('[data-factory-start]')?.getAttribute('aria-describedby');
+    return (id && document.getElementById(id)?.textContent) || '';
+  };
   const missed = 'alpha’s coordinator didn’t start. Open its page to start it.';
 
   /* The setting on, and the coordinator reads `first`, then `after` once Start ran. */
@@ -2161,7 +2196,7 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null, { ...stopped, state: 'idle' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({
@@ -2170,7 +2205,7 @@ describe('the Start box and the project’s coordinator', () => {
     expect(host.launch.mock.calls.map(call => call[0])).toEqual(['coordinator-ask', 'ask12']);
     expect(host.launch.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createStartWorkItem).mock.invocationCallOrder[0]);
     expect(host.resumeStopped).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
     expect(screen.queryByText(missed)).toBeNull();
   });
 
@@ -2180,13 +2215,13 @@ describe('the Start box and the project’s coordinator', () => {
     host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: false }]);
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(resumes)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(resumes));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(stopped.session_id, { launchSeq: 7, harness: 'claude_code' });
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
-    await waitFor(() => expect(screen.queryByText(resumes)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(resumes));
   });
 
   it('leaves alone a Stopped coordinator whose process still runs here, as right after its Stop', async () => {
@@ -2197,7 +2232,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(screen.queryByText(resumes)).toBeNull();
+    expect(startTip()).not.toContain(resumes);
     expect(host.resumeStopped).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
   });
@@ -2211,7 +2246,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.resumeStopped).not.toHaveBeenCalled();
   });
@@ -2224,7 +2259,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(readCoordinator).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
   });
 
   it.each([
@@ -2234,11 +2269,11 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null);
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     /* Settings › Factory › Work turns it off while this box stays open. */
     vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
     act(() => readAgain());
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
@@ -2251,7 +2286,7 @@ describe('the Start box and the project’s coordinator', () => {
     renderBox(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Fix the flaky login test' } });
     await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     expect(readNewWorkCoordinator).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
   });
@@ -2269,7 +2304,7 @@ describe('the Start box and the project’s coordinator', () => {
     refuse();
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(/alpha’s coordinator\./);
+    await waitFor(() => expect(startTip()).toMatch(/alpha’s coordinator\./));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     /* The launch empties the box, so "Describe the work" is a status line too. */
@@ -2284,7 +2319,7 @@ describe('the Start box and the project’s coordinator', () => {
     const openCoordinator = vi.fn();
     renderBox(<FactoryStartBox {...props} onOpenCoordinator={openCoordinator} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     const links = await screen.findAllByRole('button', { name: 'Open its page to start it.' });
     expect(links).toHaveLength(2);
@@ -2298,7 +2333,7 @@ describe('the Start box and the project’s coordinator', () => {
     const opened: string[] = [];
     const view = renderBox(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push(id)} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
@@ -2321,7 +2356,7 @@ describe('the Start box and the project’s coordinator', () => {
     });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     expect(await screen.findByRole('status')).toHaveTextContent(missed);
     fireEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
@@ -2338,7 +2373,7 @@ describe('the Start box and the project’s coordinator', () => {
     host.launch.mockImplementation((askId: string) => askId === 'ask12' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(success));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     await act(async () => finish(success));
@@ -2351,13 +2386,13 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     /* Start work launched, so the box opens a new draft, and the next Start fails too. */
     await waitFor(() => expect(description()).toHaveValue(''));
     await fill('Add retry to the sync job');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1));
@@ -2368,7 +2403,7 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
@@ -2380,7 +2415,7 @@ describe('the Start box and the project’s coordinator', () => {
     vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('lost reply'));
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    await screen.findByText(starts);
+    await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     await waitFor(() => expect(start()).toBeEnabled());
@@ -2396,11 +2431,11 @@ describe('the Start box and the project’s coordinator', () => {
       .mockImplementation(listener => { opened.push(listener); return () => {}; });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     /* The panel's start card started it. */
     vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead({ ...stopped, state: 'starting' }));
     act(() => opened.forEach(listener => listener({ sessionId: stopped.session_id, workItemId: null })));
-    await waitFor(() => expect(screen.queryByText(starts)).toBeNull());
+    await waitFor(() => expect(startTip()).not.toContain(starts));
   });
 
   it('shows the new line and waits for another click when the coordinator changed since the line drew', async () => {
@@ -2409,11 +2444,11 @@ describe('the Start box and the project’s coordinator', () => {
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
-    expect(screen.queryByText(starts)).toBeNull();
+    expect(startTip()).not.toContain(starts);
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
     await userEvent.click(start());
     expect(await screen.findByText('alpha’s coordinator changed. Check the line under Start, then click Start again.')).toBeVisible();
-    expect(screen.getByText(starts)).toBeVisible();
+    expect(startTip()).toContain(starts);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
@@ -2427,7 +2462,7 @@ describe('the Start box and the project’s coordinator', () => {
     coordinatorOn(null, { ...stopped, state: 'idle' });
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    expect(await screen.findByText(starts)).toBeVisible();
+    await waitFor(() => expect(startTip()).toContain(starts));
     host.preflight.mockResolvedValue([warning]);
     fireEvent(window, new Event('focus'));
     await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
@@ -2454,14 +2489,12 @@ describe('Fix my PR in the Start box', () => {
   it('lists Fix my PR right after PR review, and names its one agent', async () => {
     render(<FactoryStartBox {...props} />);
     await userEvent.click(kindPill());
-    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent);
+    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent);
     expect(names.indexOf('Fix my PR')).toBe(names.indexOf('PR review') + 1);
-    await userEvent.click(screen.getByRole('option', { name: 'Fix my PR' }));
-    expect(await screen.findByText('One agent to fix your PR')).toBeVisible();
-    expect(screen.getByText('Review', { selector: '.factory-start__chip' })).toBeVisible();
+    expect(kindRow('Fix my PR')).toHaveTextContent(/^Fix my PRReview$/);
   });
 
-  it("shows the Start's PR refusal under the box, above the flow line, with Start off until the draft changes", async () => {
+  it("shows the Start's PR refusal under the box, with Start off until the draft changes", async () => {
     const line = t('startBox.prFixRefusals.pr_not_yours', { project: alpha.name });
     expect(line).toBe('This PR is someone else’s: use PR review.');
     vi.mocked(createStartWorkItem).mockRejectedValue(new PrFixRefused(line, 'pr_not_yours'));
@@ -2471,7 +2504,6 @@ describe('Fix my PR in the Start box', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(line);
     expect(alert).toHaveClass('factory-start__refusal');
-    expect(alert.nextElementSibling).toHaveClass('factory-start__flow');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(vi.mocked(createStartWorkItem).mock.calls[0][2]).toBe('alpha');
     expect(host.launch).not.toHaveBeenCalled();
