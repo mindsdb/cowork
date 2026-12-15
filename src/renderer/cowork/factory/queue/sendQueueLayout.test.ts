@@ -58,6 +58,9 @@ describe('a queued item’s row in a narrow bar', () => {
     const panel = declarations(queue, '.factory-send-queue--panel');
     expect(panel.get('max-height')).toBe('30vh');
     expect(panel.get('overflow-y')).toBe('auto');
+    const chat = declarations(queue, '.factory-send-queue--chat');
+    expect(chat.get('max-height')).toBe('30vh');
+    expect(chat.get('overflow-y')).toBe('auto');
     expect(declarations(queue, '.factory-send-queue').has('max-height')).toBe(false);
   });
 

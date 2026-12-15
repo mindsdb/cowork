@@ -11,6 +11,7 @@ import type { ConnectorConnection } from '../cowork/api';
 import type { CodeProject } from '../cowork/code/api';
 import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
+import { WorkItemRemindHost } from '../cowork/factory/inbox/WorkItemRemindHost';
 import {
   FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider,
 } from '../cowork/factory/keys/workItemActions';
@@ -39,8 +40,9 @@ import { isScene, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-i
    Normal style in Dark: the side bar, its rail, and the sync job's page in
    Linear's layout, or the work items list behind Project settings.
    ?scene names the board (factory-work-item-scenes.ts): start, draft, more,
-   due, account, activity, project or rerun. ?actions=later adds the Remind
-   me later and Combine actions that the app's providers don't offer yet.
+   due, account, activity, project or rerun. Remind me later comes from the
+   app's own host (WorkItemRemindHost), and ?actions=later adds the Combine
+   action that the app's providers don't offer yet.
    Open with `npm run dev:renderer` at
    /visual-fixtures/factory-work-items.html?scene=start. Times read at the
    board's clock only when the page's clock is fixed at 11:02 AM on Tue
@@ -95,6 +97,8 @@ window.fetch = (input: RequestInfo | URL) => {
   if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) {
     return answer({ sends: url.searchParams.get('work_item_id') === SYNC_JOB_ID ? scene.sends : [] } satisfies TraySendList);
   }
+  /* No work item was a to-do with comments. */
+  if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   if (path.endsWith('/factory/library/pages')) return answer({ pages: scene.pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
   const page = scene.pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
@@ -166,12 +170,12 @@ function OpenProjectSettings({ ready }: { ready: boolean }) {
   return null;
 }
 
-/* ?actions=later: Remind me later and Combine, which no provider in the app
-   offers yet, so the More menu and the bell can be seen with them. */
+/* ?actions=later: Combine, which no provider in the app offers yet, so the
+   More menu can be seen with it. */
 function LaterActions({ children }: { children: ReactNode }) {
   const actions = useWorkItemActions();
   if (params.get('actions') !== 'later') return <>{children}</>;
-  return <WorkItemActionsProvider value={{ ...actions, remind: () => {}, combine: () => {} }}>{children}</WorkItemActionsProvider>;
+  return <WorkItemActionsProvider value={{ ...actions, combine: () => {} }}>{children}</WorkItemActionsProvider>;
 }
 
 function Fixture() {
@@ -227,10 +231,11 @@ function Fixture() {
           renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
             storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [projectRow]}
             startProps={startProps(context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
-            onOpenMemories={() => {}} onOutcome={items.report} />}
+            onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
           modeSwitch={null} startBox={<FactoryStartBox {...startProps('welcome')} />} onStartWork={sideBar.onStartWork} keysActive />
       </main>
       <WorkItemLifecycleHost storeKey={JSON.stringify([sceneName, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
+      {inbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([sceneName, inbox.load.snapshot.epoch])} inbox={inbox} />}
       <OpenProjectSettings ready={inbox.load.live} />
     </div>
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
-import { endedWithoutHandoff, goPending, isOpenItem, showsDraftFrame, signedOff, signOffAgent, startCard } from './workItemControlView';
+import { endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signOffAgent, startCard } from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
 
 const ID = workItemUuid(12);
@@ -309,7 +309,7 @@ describe('signOffAgent', () => {
   });
 });
 
-describe('showsDraftFrame and isOpenItem', () => {
+describe('showsDraftFrame', () => {
   it('shows the frame on a Draft work item no agent has joined', () => {
     expect(showsDraftFrame(entry({ state: 'draft' }, []))).toBe(true);
     /* A first start that failed to launch, or a change of kind, opens its ask again, whose row has its own Start. */
@@ -321,10 +321,5 @@ describe('showsDraftFrame and isOpenItem', () => {
     expect(showsDraftFrame(entry({ state: 'in_progress' }, []))).toBe(false);
     expect(showsDraftFrame(entry({ state: 'draft', item_type: 'todo' }, []))).toBe(false);
     for (const state of ['done', 'dropped', 'combined'] as const) expect(showsDraftFrame(entry({ state }, []))).toBe(false);
-  });
-
-  it('counts a Draft and an item in progress as open', () => {
-    expect(['draft', 'in_progress', 'done', 'dropped', 'combined'].map(state => isOpenItem({ state: state as InboxWorkItem['state'] })))
-      .toEqual([true, true, false, false, false]);
   });
 });

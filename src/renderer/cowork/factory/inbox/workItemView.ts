@@ -7,7 +7,9 @@
  * Activity timeline with its filters, and the labels over the description's
  * blocks that agents added. WorkItemPage draws it.
  */
-import { LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemEvent } from '../../../../shared/factory-contract';
+import {
+  LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
+} from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
@@ -213,13 +215,16 @@ export type ActivityEntry =
   | { type: 'stop'; key: string; at: string; agent: EntryAgent | undefined; byYou: boolean }
   | { type: 'end'; key: string; at: string; agent: EntryAgent | undefined }
   | { type: 'comment'; key: string; at: string; send: TraySendRow; agent: EntryAgent | undefined; page: CommentPage }
+  /* A comment the user wrote on the work item while it was a to-do, which
+     names no page and no writer (workItemComments). */
+  | { type: 'todoComment'; key: string; at: string; comment: WorkItemComment }
   | { type: 'finding'; key: string; at: string; page: PageSummary; agent: InboxAgent | undefined }
   | { type: 'description'; key: string; at: string; version: PageVersion; agent: EntryAgent | undefined; added: string | null }
   | { type: 'created'; key: string; at: string; agent: InboxAgent | undefined };
 
 const FILTER_OF: Readonly<Record<ActivityEntry['type'], ActivityFilter | null>> = {
-  ask: 'asks', launch: 'agents', finish: 'agents', stop: 'agents', end: 'agents', comment: 'comments', finding: 'findings',
-  description: 'description', created: null,
+  ask: 'asks', launch: 'agents', finish: 'agents', stop: 'agents', end: 'agents', comment: 'comments', todoComment: 'comments',
+  finding: 'findings', description: 'description', created: null,
 };
 
 export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean {
@@ -237,9 +242,10 @@ export interface DescriptionChange {
 export interface ActivityHistory {
   events: readonly WorkItemEvent[];
   sends: readonly TraySendRow[];
+  comments: readonly WorkItemComment[];
 }
 
-const NO_HISTORY: ActivityHistory = { events: [], sends: [] };
+const NO_HISTORY: ActivityHistory = { events: [], sends: [], comments: [] };
 
 /* A `session.ended` reason that starts a new conversation in the same
    session rather than ending it (`/clear`, `/resume` and a fork). */
@@ -320,7 +326,8 @@ function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly Page
    which reads as a finish unless the agent ended without a hand-off (the
    ended hand-off ask that followed it). Then
    one comment per tray send made from the work item's pages, with the page
-   `pageOf` names. An entry names the agent's row when the snapshot lists
+   `pageOf` names, and one per comment the user wrote on the work item while
+   it was a to-do. An entry names the agent's row when the snapshot lists
    the session, else the name and flow agent its launch recorded. */
 export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<string, InboxAgent>,
   pageOf: (pageId: string) => CommentPage): ActivityEntry[] {
@@ -369,6 +376,9 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
     entries.push({ type: 'comment', key: 'comment:' + send.send_id, at: send.created_at, send,
       agent: agents.get(send.session_id) ?? launches.get(send.session_id), page: pageOf(send.page_id) });
   }
+  for (const comment of history.comments) {
+    entries.push({ type: 'todoComment', key: 'todoComment:' + comment.id, at: comment.created_at, comment });
+  }
   return entries;
 }
 
@@ -384,7 +394,7 @@ export function versionAgent(version: PageVersion, agents: ReadonlyMap<string, I
 }
 
 /* The Activity timeline, newest first: the open asks, the agents' launches,
-   Stops and ends, the comments, each finding, each description version an
+   Stops and ends, the comments, a to-do's included, each finding, each description version an
    agent saved, and the work item's creation, by `creator` when an agent
    captured it. An open ended card stays out, since its agent's end entry
    already says the agent ended without a hand-off. Before the history has

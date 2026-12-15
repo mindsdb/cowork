@@ -2,28 +2,28 @@
  * A work item's page, opened from a row in the side bar or in Work items, in
  * Linear's layout. A title row names the work item, its ticket, its agent
  * count and its state once, with the Remind me later bell and More at its
- * end (Rename, sign-off by hand, Remind me later, Combine, Close and Drop).
- * Under it, the Overview,
- * Activity and History view pills, with the right panel's toggle at the
- * row's end, and a stale load's line, which every view shows. Overview's
- * main column shows the account line, then the open asks, then the Start
- * card or a Draft's "No agent yet." frame (WorkItemControls), then the
- * agents under a group bar per state, each with the findings it wrote, then
- * Details, folded, with the fields the panel doesn't show. Activity's main
- * column shows the timeline, with the work item's past events and comments
- * (useWorkItemHistory), and the open asks' cards but an ended card's under
- * its newest open ask. The right panel holds Description, with a label over
- * each block an agent added, Properties, Steps, Time and cost, and, on
- * Overview, Activity. P and D open Priority
- * and Due, showing the panel and the Properties card first when either is
- * hidden. Overview stays mounted on Activity, so an answer typed in an ask's
- * card survives the switch. History lists the work item's closed asks and
- * your answers, from every agent, newest first, as the agent page's History
- * tab does.
+ * end (Rename, sign-off by hand, Remind me later, Combine, Close and Drop),
+ * and a reminded work item's chip and Clear reminder on the line under it.
+ * Under them, the Overview, Activity and History view pills, with the right
+ * panel's toggle at the row's end, and a stale load's line, which every view
+ * shows. Overview's main column shows the account line, then the open asks,
+ * then the Start card or a Draft's "No agent yet." frame (WorkItemControls),
+ * then the agents under a group bar per state, each with the findings it
+ * wrote, then Details, folded, with the fields the panel doesn't show.
+ * Activity's main column shows the timeline, with the work item's past
+ * events and comments, a to-do's included (useWorkItemHistory), and the open
+ * asks' cards but an ended card's under its newest open ask. The right panel
+ * holds Description, with a label over each block an agent added,
+ * Properties, Steps, Time and cost, and, on Overview, Activity. P and D open
+ * Priority and Due, showing the panel and the Properties card first when
+ * either is hidden. Overview stays mounted on Activity, so an answer typed in
+ * an ask's card survives the switch. History lists the work item's closed
+ * asks and your answers, from every agent, newest first, as the agent page's
+ * History tab does.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Bell, PanelRight } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
@@ -46,8 +46,11 @@ import { useWorkItemChange } from '../asks/workItemChanges';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { PanelCard, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { canMoveWorkItem, type EntryStanding, type InboxAgent, type InboxEntry } from './inboxModel';
-import { duration, retainedLabel } from './inboxLabels';
+import {
+  canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry,
+} from './inboxModel';
+import { duration, remindedWhen, retainedLabel } from './inboxLabels';
+import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent, type OpenFinding } from './WorkItemAgents';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
@@ -63,13 +66,14 @@ import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
-import { currentAgent, isOpenItem, showsDraftFrame, signOffAgent, startCard } from './workItemControlView';
+import { currentAgent, showsDraftFrame, signOffAgent, startCard } from './workItemControlView';
 import {
   activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
+import './new-and-reminded.css';
 
 const LINK_FOCUS_CLASS = 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
 const LINK_CLASS = 'text-accent ' + LINK_FOCUS_CLASS;
@@ -133,6 +137,24 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid grid-cols-[10rem_1fr] gap-3 py-1.5">
     <dt className="text-ink-3">{label}</dt>
     <dd className="m-0 min-w-0 break-words text-ink">{children}</dd>
+  </div>;
+}
+
+/* A reminded work item's chip, "Reminded later · Tomorrow, 9 AM", and Clear
+   reminder, on their own line under the title, so the title keeps its room.
+   The wrapper always draws, so the menu Z opens on the page has a spot to open
+   beside (WorkItemRemindHost). */
+function Reminder({ entry }: { entry: InboxEntry }) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const { clearReminder } = useWorkItemActions();
+  const now = useNow();
+  const until = entry.remindedUntil;
+  return <div className="factory-wi-reminder" {...{ [REMIND_ANCHOR_ATTRIBUTE]: '' }}>
+    {until && <span className="factory-reminder" role="status">
+      <Icon of={Bell} size={12} />{t('reminder.chip', { time: remindedWhen(t, until, now, i18n.language) })}
+    </span>}
+    {until && clearReminder && <button type="button" className="factory-reminder__clear"
+      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
   </div>;
 }
 
@@ -245,9 +267,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const cost = useMemo(() => costSummary(entry.agents, costs), [entry.agents, costs]);
   const working = (agent: InboxAgent) => costs.find(row => row.session_id === agent.session_id)?.working_seconds ?? 0;
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
-  const { events, sends } = timeline;
-  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends }),
-    [entry, findings, description.value, creator, events, sends]);
+  const { events, sends, comments } = timeline;
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
+    [entry, findings, description.value, creator, events, sends, comments]);
   /* A comment's mark is the signed-in user's initials. */
   const account = useAccountUser();
   const userInitials = account ? accountInitials(account) : '';
@@ -266,7 +288,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* While the Draft's frame shows, it stands in its saved Start's place, and
      the saved Start's own Start waits on the stream as the frame's does. */
   const frame = useMemo((): SavedStartFrame | null => (draftFrame ? { ...savedStarts, live } : null), [draftFrame, savedStarts, live]);
-  const open = isOpenItem(item);
+  /* Combine and the account line act only on an open work item. */
+  const open = isOpenWorkItem(item);
+  /* Remind me later shows where WorkItemRemindHost opens its menu: an open
+     work item, once the host has registered actions.remind. */
+  const remindable = Boolean(lifecycle.remind) && canRemindWorkItem(item);
   const accounts = useAccountLine(open && item.repositories.length > 0 ? item.project_id : null, item.repositories);
   /* A control's line shows while the control still offers the same thing. */
   const lineFor = (control: WorkItemControl, subject: string | undefined) =>
@@ -281,16 +307,16 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         disabled: !live || calls.busy !== null, onClick: () => calls.signOff(signOffBy) }] : [],
     ],
     [
-      ...open && lifecycle.remind ? [{ id: 'remind', label: t('keys.remind'), hint: 'Z', title: t('selection.remind'),
+      ...remindable ? [{ id: 'remind', label: t('keys.remind'), hint: 'Z', title: t('selection.remind'),
         onClick: () => lifecycle.remind?.([item.id]) }] : [],
       ...open && lifecycle.combine ? [{ id: 'combine', label: t('workItemPage.more.combine'),
         onClick: () => lifecycle.combine?.([item.id]) }] : [],
     ],
     [
       ...lifecycle.close && canMoveWorkItem(item, 'done') ? [{ id: 'close', label: t('keys.close'), hint: 'E', disabled: !live,
-        onClick: () => lifecycle.close?.([item.id]) }] : [],
+        title: live ? undefined : t('lifecycle.closeWaits'), onClick: () => lifecycle.close?.([item.id]) }] : [],
       ...lifecycle.drop && canMoveWorkItem(item, 'drop') ? [{ id: 'drop', label: t('keys.drop'), hint: 'X', danger: true, disabled: !live,
-        onClick: () => lifecycle.drop?.([item.id]) }] : [],
+        title: live ? undefined : t('lifecycle.dropWaits'), onClick: () => lifecycle.drop?.([item.id]) }] : [],
     ],
   ];
   const moreItems = moreGroups.filter(group => group.length > 0)
@@ -324,9 +350,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
         actions={<>
-          {open && lifecycle.remind && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
+          {remindable && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
           <WorkItemMoreMenu items={moreItems} />
         </>} />
+      <Reminder entry={entry} />
       <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-panel-toggle"
         aria-pressed={panel} aria-label={panelLabel} title={panelLabel} onClick={() => setPanel(!panel)}>
         <Icon of={PanelRight} size={16} />
@@ -362,6 +389,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
         {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
         {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+        {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
+          retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
         <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
           onOpenFinding={openFinding} asks={activityAsks} userInitials={userInitials} />
       </BaseTabs.Panel>

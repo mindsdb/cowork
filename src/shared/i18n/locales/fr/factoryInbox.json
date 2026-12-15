@@ -9,7 +9,6 @@
     "changesTitle": "Supprimer les modifications locales ?",
     "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
-    "stopNowAgent": "Arrêter {name} maintenant",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
     "dropAnyway": "Abandonner quand même",
@@ -18,11 +17,13 @@
     "reopen": "Rouvrir",
     "undo": "Annuler",
     "closed": "Fermé : {titles}",
+    "markedDone": "Marqué comme terminé : {titles}",
     "stopUnavailable": "{name} ne peut pas être arrêté à cette étape et continue de fonctionner.",
     "dropped": "Abandon effectué : {titles}",
     "retry": "Réessayer",
     "changed": "Les résultats des vérifications ont changé. Vérifiez-les à nouveau.",
     "failure": "Impossible de mettre à jour l’élément de travail. Vérifiez son état actuel et réessayez.",
+    "todoFailure": "Impossible de mettre à jour l’élément à faire. Vérifiez son état actuel et réessayez.",
     "stopFailed": "Impossible d’arrêter {name}. Ouvrez l’agent pour réessayer.",
     "closedRunning": "{count, plural, one {Fermé, # agent est toujours en cours d’exécution} other {Fermé, # agents sont toujours en cours d’exécution}}",
     "droppedRunning": "{count, plural, one {Abandonné, # agent est toujours en cours d’exécution} other {Abandonné, # agents sont toujours en cours d’exécution}}",
@@ -81,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "L’action Fermer est indisponible pour {titles}.",
+    "cannotMarkDone": "L’action Marquer comme terminé est indisponible pour {titles}.",
     "cannotDrop": "L’action Abandonner est indisponible pour {titles}.",
     "cannotCloseOrDrop": "Les actions Fermer et Abandonner sont indisponibles pour {titles}.",
+    "cannotMarkDoneOrDrop": "Les actions Marquer comme terminé et Abandonner sont indisponibles pour {titles}.",
+    "cannotRemind": "L’action Me le rappeler plus tard est indisponible pour {titles}.",
     "row": "Sélectionner {title}",
     "all": "Sélection : {selected} sur {total}",
     "count": "Sélection : {count}",
@@ -92,6 +96,7 @@
     "remind": "Me le rappeler plus tard (Z)",
     "combine": "Combiner…",
     "close": "Fermer (E)",
+    "markDone": "Marquer comme terminé (E)",
     "drop": "Abandonner (X)",
     "clear": "Effacer la sélection",
     "apply": "Appliquer",
@@ -149,6 +154,7 @@
     "inProgressFor": "En cours · {time}",
     "todo": "À faire",
     "done": "Terminé",
+    "markedDone": "Terminé · marqué comme terminé",
     "dropped": "Abandonné",
     "combined": "Combiné"
   },
@@ -517,6 +523,7 @@
       "commented": "Vous avez commenté {title}",
       "commentedOnDescription": "Vous avez commenté la description",
       "commentedOnPage": "Vous avez commenté une page",
+      "youCommented": "Vous avez commenté",
       "created": "Vous avez créé l’élément de travail",
       "createdBy": "{agent} a créé l’élément de travail",
       "ask": {
@@ -526,6 +533,7 @@
         "question": "{agent} vous pose une question",
         "permission": "{agent} demande votre autorisation",
         "reachesPeople": "{agent} demande avant de contacter des personnes",
+        "draftPr": "{agent} demande à pousser {head} et à ouvrir une PR brouillon sur {repo}",
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
@@ -579,6 +587,32 @@
       "pick": "En choisir une dans les paramètres du projet"
     }
   },
+  "todoPage": {
+    "markDone": "Marquer comme terminé",
+    "markDoneWaits": "Le marquage comme terminé attend que Cowork se reconnecte.",
+    "meta": "À faire · {project} · ajouté {day}",
+    "startWork": "Démarrer le travail",
+    "more": "Plus d’actions",
+    "note": "Note",
+    "comments": "Commentaires",
+    "commentsCount": "Commentaires {count}",
+    "addComment": "Ajouter un commentaire",
+    "commentFailed": "Impossible d’ajouter le commentaire. Votre texte est toujours là.",
+    "commentsFailed": "Impossible de charger les commentaires.",
+    "hint": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie, et vous y choisissez le type de travail.",
+    "loadError": "Impossible de charger cet élément à faire.",
+    "missing": "Cet élément à faire n’est pas dans la boîte de réception.",
+    "stale": "Reconnexion… Affichage de l’élément à faire tel qu’il a été chargé en dernier",
+    "staleAsOf": "Reconnexion… état à {time}",
+    "source": {
+      "key": "Capturé avec C, {day}",
+      "from": "Capturé depuis {source}, {day}",
+      "fromLine": "Capturé depuis {source}, ligne {line}, {day}",
+      "chat": "Capturé depuis le chat de {source}, {day}",
+      "aPage": "une page de la bibliothèque",
+      "anAgent": "un agent"
+    }
+  },
   "filters": {
     "kind": {
       "label": "Type"
@@ -612,5 +646,74 @@
   "calendar": {
     "previousMonth": "Mois précédent",
     "nextMonth": "Mois suivant"
+  },
+  "newLine": {
+    "label": "Nouveau",
+    "ask": {
+      "permission": {
+        "command": "{agent} demande à exécuter {target}",
+        "file_write": "{agent} demande à modifier {target}",
+        "network": "{agent} demande à joindre {target}",
+        "tool": "{agent} demande à utiliser {target}"
+      },
+      "question": "{agent} vous pose une question",
+      "plan_review": "Le plan de {agent} est prêt",
+      "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
+      "next_agent_final": "{agent} a terminé",
+      "next_agent_ended": "{agent} a terminé sans passer le relais",
+      "sign_off": "{agent} demande votre validation",
+      "reaches_people": "{agent} demande à : {target}",
+      "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}"
+    },
+    "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "waiting": "{agent} vous attend",
+    "report": {
+      "findings": "Nouveau constat : {summary}",
+      "plan": "Nouveau plan : {summary}",
+      "answer": "Nouvelle réponse : {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} ouverte",
+      "merged": "PR #{number} fusionnée",
+      "closed": "PR #{number} fermée"
+    },
+    "ci": {
+      "failing": "CI en échec : {checks}",
+      "passing_again": "La CI passe à nouveau"
+    },
+    "part": {
+      "done": "Partie {part} terminée",
+      "failed": "Partie {part} en échec"
+    },
+    "failed": "{agent} a échoué",
+    "interrupted": "{agent} a été interrompu",
+    "resume_needed": "{agent} peut reprendre, ouvrez son onglet",
+    "mail": {
+      "stopped": "{agent} : {count, plural, one {# message retenu jusqu’à sa reprise} other {# messages retenus jusqu’à sa reprise}}",
+      "loop_stopped": "{agent} et {other_agent} se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés",
+      "permission_class": "{agent} : {count, plural, one {# message retenu} other {# messages retenus}} · une règle a bloqué le réveil"
+    },
+    "notes_answered": "{agent} a répondu à vos notes",
+    "reminder_due": "Votre rappel est arrivé à échéance",
+    "unnamed": {
+      "permission": "{agent} demande une autorisation",
+      "reachesPeople": "{agent} demande à contacter d’autres personnes",
+      "findings": "Nouveau constat",
+      "plan": "Nouveau plan",
+      "answer": "Nouvelle réponse",
+      "ciFailing": "CI en échec",
+      "trustPending": "Répondez à la demande de confiance dans le terminal de l’agent",
+      "loopStopped": "{agent} et un autre agent se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés"
+    }
+  },
+  "reminder": {
+    "today": "Aujourd’hui, {time}",
+    "tomorrow": "Demain, {time}",
+    "chip": "Rappel programmé · {time}",
+    "clear": "Supprimer le rappel",
+    "failed": "Impossible de programmer le rappel. Réessayez.",
+    "clearFailed": "Impossible de supprimer le rappel. Réessayez.",
+    "closed": "Impossible de programmer le rappel : {count, plural, one {{titles} est fermé} other {{titles} sont fermés}}.",
+    "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   }
 }

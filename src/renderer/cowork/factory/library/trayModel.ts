@@ -21,7 +21,8 @@ import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel'
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
 
 /* Where a note's passage sits on the version the reader rendered. A found or
-   moved passage carries the words of its block on either side of it, cut to
+   moved passage carries its whole words, which a long anchor keeps only the
+   two ends of, and the words of its block on either side of it, cut to
    CONTEXT_CHARS, and says where the cut fell inside the block. */
 export type TrayPlacement =
   | {
@@ -29,6 +30,7 @@ export type TrayPlacement =
     line: number;
     start: number;
     end: number;
+    passage: string;
     before: string;
     after: string;
     cutBefore: boolean;
@@ -41,6 +43,9 @@ export interface TrayPlacements {
   pageId: string;
   version: number;
   byNote: ReadonlyMap<string, TrayPlacement>;
+  /* The source line of each open send's passage the reader found on this
+     version, by note id, which a Retry carries (TrayRetry.notes). */
+  sent: ReadonlyMap<string, number>;
 }
 
 export const CONTEXT_CHARS = 48;
@@ -89,7 +94,8 @@ export function placeNote(anchor: TrayAnchor, rendered: RenderedText): TrayPlace
   const before = wordsBefore(rendered.text, block.start, found.start, CONTEXT_CHARS);
   const after = wordsAfter(rendered.text, found.end, block.end, CONTEXT_CHARS);
   return {
-    ...found, before: before.words, after: after.words, cutBefore: before.cut, cutAfter: after.cut,
+    ...found, passage: rendered.text.slice(found.start, found.end), before: before.words, after: after.words,
+    cutBefore: before.cut, cutAfter: after.cut,
   };
 }
 

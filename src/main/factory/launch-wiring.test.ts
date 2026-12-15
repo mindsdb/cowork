@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
@@ -64,7 +64,9 @@ import type { LaunchPreflight } from './launch-checks';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
+import { ChatDraftStore } from './chat-drafts';
 import {
+  dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
@@ -338,7 +340,7 @@ describe('the tray send IPC', () => {
   });
 
   describe("a Sent row's Retry", () => {
-    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
     const retryCall = (event: object, ...args: unknown[]) => {
       const handler = electron.handlers.get(IPC.FACTORY_TRAY_RETRY);
       if (!handler) throw new Error('no tray retry handler');
@@ -577,6 +579,152 @@ describe('the send queue IPC', () => {
     const step = wiring.slice(from, wiring.indexOf('\n}\n', from));
     expect(from).toBeGreaterThan(0);
     expect(step).toContain('sendQueue?.startRead()');
+  });
+});
+
+describe("the Chat's unsent text IPC", () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const fromTop = { senderFrame: top };
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-ipc-'));
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function call(channel: string, event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(channel);
+    if (!handler) throw new Error(`no handler for ${channel}`);
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(electron.handlers.has(IPC.FACTORY_CHAT_DRAFT_READ)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_CHAT_DRAFT_WRITE)).toBe(true);
+  });
+
+  it("reads and writes for the main window's top frame, in the store it names", async () => {
+    const store = new ChatDraftStore(() => root);
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'read', text: '' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'Run it again.')).toBe(true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'read', text: 'Run it again.' });
+    expect(new ChatDraftStore(() => root).read(SESSION_ID)).toBe('Run it again.');
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, '')).toBe(true);
+    expect(store.read(SESSION_ID)).toBe('');
+  });
+
+  it('answers failed to a subframe, the preview, a gone frame, no window or an expired store, and reads or writes nothing', async () => {
+    const store = { read: vi.fn(() => 'kept'), write: vi.fn() };
+    let access = true;
+    let current: BrowserWindow | null = window;
+    registerFactoryChatDraftHandlers(store, () => current, () => false, () => access);
+    for (const frame of [{ senderFrame: { name: 'child' } }, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, frame, SESSION_ID)).toEqual({ kind: 'failed' });
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, frame, SESSION_ID, 'x')).toBe(false);
+    }
+    access = false;
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+    access = true;
+    current = null;
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+    expect(store.read).not.toHaveBeenCalled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  it('answers failed to a malformed call, and passes nothing on', async () => {
+    const store = { read: vi.fn(() => ''), write: vi.fn() };
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    for (const id of [undefined, 7, 'not-a-session', '../' + SESSION_ID]) {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, id)).toEqual({ kind: 'failed' });
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, id, 'x')).toBe(false);
+    }
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, { text: 'x' })).toBe(false);
+    expect(store.read).not.toHaveBeenCalled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  /* The window holds its writes after a read that failed, so main's file
+     keeps the words it couldn't read. Root reads a mode-000 file anyway. */
+  it.skipIf(process.getuid?.() === 0)('answers failed when the file is there but unreadable, and leaves it as it was', async () => {
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION_ID, 'the words main kept');
+    const file = path.join(root, 'factory-chat-drafts', SESSION_ID + '.json');
+    const before = fs.readFileSync(file, 'utf8');
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    fs.chmodSync(file, 0o000);
+    try {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    } finally {
+      fs.chmodSync(file, 0o600);
+    }
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('keeps nothing for an agent this run saw end for good, nor once a write fails', async () => {
+    const store = new ChatDraftStore(() => root);
+    const ended = new Set<string>();
+    registerFactoryChatDraftHandlers(store, () => window, (sessionId) => ended.has(sessionId), () => true);
+    ended.add(SESSION_ID);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'late words')).toBe(false);
+    expect(store.read(SESSION_ID)).toBe('');
+    ended.clear();
+    const failing = { read: () => '', write: () => { throw new Error('EACCES'); } };
+    registerFactoryChatDraftHandlers(failing, () => window, () => false, () => true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+  });
+
+  /* The app's launcher drops the text when the agent ends for good, and
+     app.ts drops it once the sidecar deleted the agent's records. An exit
+     that comes back keeps it: a Resume, and a Codex trust step's Start
+     again, whose exit offers no Resume. */
+  it("drops the agent's text in the current store when it ends for good, and at its records delete", () => {
+    server.storeRoot = root;
+    registerFactoryLaunchIpc(() => null);
+    if (!wiring.deps) throw new Error('the app launcher was not built');
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION_ID, 'unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, true, true);
+    expect(store.read(SESSION_ID)).toBe('unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, false, true);
+    expect(store.read(SESSION_ID)).toBe('unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, false, false);
+    expect(store.read(SESSION_ID)).toBe('');
+    store.write(SESSION_ID, 'typed again');
+    dropFactoryChatDraft(SESSION_ID);
+    expect(store.read(SESSION_ID)).toBe('');
+    server.owner = '';
+    dropFactoryChatDraft(SESSION_ID);
+  });
+
+  /* An agent can reach Done without this run seeing it end, as when a
+     restore gives up, so the store's first snapshot drops its text. */
+  it("drops the text of the store's Done agents at its first snapshot, once per store, and keeps the others'", () => {
+    const running = '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e';
+    const later = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-other-'));
+    try {
+      const store = new ChatDraftStore(() => root);
+      for (const [sessionId, text] of [[SESSION_ID, 'done'], [running, 'running'], [later, 'done later']]) store.write(sessionId, text);
+      new ChatDraftStore(() => other).write(SESSION_ID, 'another store');
+      dropDoneFactoryChatDrafts(root, [
+        { session_id: SESSION_ID, name: 'build-1', state: 'done' },
+        { session_id: running, name: 'build-2', state: 'working' },
+        { session_id: later, name: 'build-3' },
+      ]);
+      expect([store.read(SESSION_ID), store.read(running), store.read(later)]).toEqual(['', 'running', 'done later']);
+      expect(new ChatDraftStore(() => other).read(SESSION_ID)).toBe('another store');
+      dropDoneFactoryChatDrafts(root, [{ session_id: later, name: 'build-3', state: 'done' }]);
+      expect(store.read(later)).toBe('done later');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

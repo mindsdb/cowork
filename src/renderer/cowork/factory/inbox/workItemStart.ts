@@ -13,14 +13,14 @@
  * rejects as fetch does, and the Draft's read rejects as readFirstStart does.
  */
 import {
-  NEXT_AGENT_REFUSALS, SIGN_OFF_REFUSALS, WORK_ITEM_GATE_PATH, WORK_ITEM_NEXT_AGENT_PATH, workItemRoute,
+  NEXT_AGENT_REFUSALS, SIGN_OFF_REFUSALS, WORK_ITEM_GATE_PATH, WORK_ITEM_NEXT_AGENT_PATH,
   type FactoryFirstStart, type FlowAgent, type GateRequest, type NextAgentRefusalCode, type NextAgentRequest,
   type SignOffRefusalCode,
 } from '../../../../shared/factory-contract';
-import { authFetch } from '../../api';
+import { authFetch, BASE } from '../../api';
 import type { FactoryAsk } from '../asks/types';
-import { factoryRouteUrl } from '../factoryRead';
 import { readFirstStart } from '../start/firstStart';
+import { workItemPath } from '../workItems';
 import { compareAsks } from './inboxModel';
 
 /* A status or body that neither route names. */
@@ -68,8 +68,9 @@ function member<T extends string>(allowed: readonly T[], value: string | null): 
   return allowed.find(entry => entry === value) ?? null;
 }
 
-async function post(path: string, request: NextAgentRequest | GateRequest, signal: AbortSignal): Promise<{ status: number; body: unknown }> {
-  const response = await authFetch(factoryRouteUrl(path).href, {
+/* POSTs `request` to `route`, a route under BASE (workItemPath). */
+async function post(route: string, request: NextAgentRequest | GateRequest, signal: AbortSignal): Promise<{ status: number; body: unknown }> {
+  const response = await authFetch(BASE + route, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal,
   });
   const body: unknown = await response.json().catch(() => null);
@@ -80,7 +81,7 @@ async function post(path: string, request: NextAgentRequest | GateRequest, signa
     once the Inbox's stream is `live`. */
 export async function startNextAgent(workItemId: string, flowAgent: FlowAgent, live: boolean, signal: AbortSignal): Promise<NextAgentOutcome> {
   if (!live) return { kind: 'reconnecting' };
-  const { status, body } = await post(workItemRoute(WORK_ITEM_NEXT_AGENT_PATH, workItemId), { flow_agent: flowAgent }, signal);
+  const { status, body } = await post(workItemPath(WORK_ITEM_NEXT_AGENT_PATH, workItemId), { flow_agent: flowAgent }, signal);
   const askId = field(body, 'ask_id');
   if ((status === 200 || status === 201) && askId) return { kind: 'ask', ask_id: askId, opened: status === 201 };
   if (status === 404 && field(body, 'detail') === 'work_item_not_found') return { kind: 'refused', code: 'work_item_not_found' };
@@ -99,7 +100,7 @@ export async function startNextAgent(workItemId: string, flowAgent: FlowAgent, l
     `sign_off`, once the Inbox's stream is `live`. */
 export async function requestSignOff(workItemId: string, live: boolean, signal: AbortSignal): Promise<SignOffOutcome> {
   if (!live) return { kind: 'reconnecting' };
-  const { status, body } = await post(workItemRoute(WORK_ITEM_GATE_PATH, workItemId), { kind: 'sign_off' }, signal);
+  const { status, body } = await post(workItemPath(WORK_ITEM_GATE_PATH, workItemId), { kind: 'sign_off' }, signal);
   const askId = field(body, 'gate_ask_id');
   if (status === 201 && askId) return { kind: 'ask', ask_id: askId };
   const detail = field(body, 'detail');

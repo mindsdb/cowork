@@ -20,9 +20,12 @@ export interface WorkItemChange {
      out (WORK_ITEM_EVENTS_LEFT_OUT), so a read of its events after them
      finds nothing new. */
   readonly chat: number;
+  /* Of those, the `work_item.comment_added` frames: a comment on the work
+     item, which its comments route (workItemComments) serves. */
+  readonly comments: number;
 }
 
-const UNCHANGED: WorkItemChange = { events: 0, sends: 0, chat: 0 };
+const UNCHANGED: WorkItemChange = { events: 0, sends: 0, chat: 0, comments: 0 };
 
 export class WorkItemChanges {
   private readonly counts = new Map<string, WorkItemChange>();
@@ -31,11 +34,12 @@ export class WorkItemChanges {
   /* Counts one frame of `kind` that named `workItemId`. */
   count(workItemId: string, kind: string): void {
     if (kind === 'usage.request') return;
-    const { events, sends, chat } = this.of(workItemId);
+    const { events, sends, chat, comments } = this.of(workItemId);
     this.counts.set(workItemId, {
       events: events + 1,
       sends: kind === 'tray_send.changed' ? sends + 1 : sends,
       chat: isOneOf(WORK_ITEM_EVENTS_LEFT_OUT, kind) ? chat + 1 : chat,
+      comments: kind === 'work_item.comment_added' ? comments + 1 : comments,
     });
     for (const listener of [...this.listeners]) listener();
   }

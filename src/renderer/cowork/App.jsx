@@ -1,3 +1,4 @@
+import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
@@ -11,6 +12,7 @@ import { toDatasourceRows } from './lib/datasourceConnectionRows';
 import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
+import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -30,6 +32,8 @@ import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
+import { useTodoStart } from './factory/start/todoStart';
+import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -55,6 +59,7 @@ import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
 import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
 import { localFileAttachments } from './lib/localFileAttachments';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
 import TasksView from './views/TasksView';
 import ScheduleDetailView from './views/ScheduleDetailView';
@@ -129,6 +134,7 @@ import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { skillScopeKey } from './lib/accountUser';
@@ -147,7 +153,7 @@ import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTrigge
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
 import { gaugeModelId } from './lib/usageGauge';
-import { usageTransitions, walletCanPay } from './lib/usageWarnings';
+import { usageBaseline, usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -201,14 +207,14 @@ import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider } from './lib/settingsTransform';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
 import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
 import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
-import { offeredModelId, offeredModels } from './lib/modelPickerOptions';
+import { sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
@@ -235,6 +241,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
+import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
@@ -760,12 +767,18 @@ export function searchRecents(tasks, projects) {
   ];
 }
 
-function RoutedArtifactsView(props) {
+export function RoutedArtifactsView(props) {
   const location = useLocation();
   const navigate = useNavigate();
   const target = location.state?.sharedArtifact;
+  const openRequest = location.state?.openArtifact ?? null;
+  /* An ask to open an artifact is taken once: after the view opens it, the
+     entry drops the ask, so a later mount on the same entry opens nothing. */
+  useEffect(() => {
+    if (openRequest) navigate({ pathname: location.pathname, search: location.search }, { replace: true });
+  }, [openRequest, navigate, location.pathname, location.search]);
   return <>
-    <ArtifactsView {...props} />
+    <ArtifactsView {...props} openRequest={openRequest} />
     {target && <SharedArtifactPreview key={location.key} target={target}
       onClose={() => navigate({ pathname: location.pathname, search: location.search }, { replace: true })} />}
   </>;
@@ -920,7 +933,36 @@ function AppCore() {
   // call, says a short line in it.
   const voicePrefs = useVoicePrefs();
   const voicePrefsSeenRef = useRef(null);
-  voicePrefsSeenRef.current = { voiceCall, voiceAvailable };
+  // After a ZDR refusal, voice stays hidden for that account and org until a fresh read says ZDR is off
+  // (lib/voice/zdrVoice.js); the scope is set where the account is known, below.
+  const [zdrLatch, setZdrLatch] = useState(null);
+  const zdrScopeRef = useRef(null);
+  const zdrLatchRef = useRef(null);
+  useEffect(() => { zdrLatchRef.current = zdrLatch; }, [zdrLatch]);
+  // Every settings read that carries `routing` (app data refresh, saves, availability) can lift it.
+  // `scope` is the account and org when the read started.
+  const noteZdrRead = useCallback((routing, startedAt, scope) => {
+    setZdrLatch((latch) => releaseZdrLatch(latch, routing, startedAt, scope));
+  }, []);
+  // ZDR known on ends a live call, with a line saying why (ENG-5272). An unreadable ZDR state only
+  // hides voice: the server refuses the next voice step if ZDR is on.
+  const { cutOff: cutOffCall } = voiceCall;
+  const endCallForZdr = useCallback((notice) => {
+    callBackRef.current = false;
+    setCallBackPending(false);
+    cutOffCall(notice);
+  }, [cutOffCall]);
+  const voiceZdrOn = zdrKnownOn(settings.routing);
+  useEffect(() => {
+    if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) endCallForZdr(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
+  }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
+  // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
+  const voiceZdrOff = jevOffForZdr(settings.routing);
+  const voiceZdrOffRef = useRef(voiceZdrOff);
+  useEffect(() => {
+    if (voiceZdrOffRef.current && !voiceZdrOff) readVoiceStatus();
+    voiceZdrOffRef.current = voiceZdrOff;
+  }, [voiceZdrOff, readVoiceStatus]);
   useEffect(() => subscribeVoicePrefs((prefs, { voiceChanged }) => {
     const { voiceCall: calling, voiceAvailable: canCall } = voicePrefsSeenRef.current;
     if (!prefs.enabled) {
@@ -1446,6 +1488,13 @@ function AppCore() {
     refetchConversationMessages(cid);
   }), [hasLiveTurnHere, refetchConversationMessages]);
 
+  // The task list, refreshed in the background whenever someone is about to
+  // look at it, so work done in another window or on another device shows
+  // without waiting (ENG-5491). Throttled, one request at a time.
+  const refreshTaskList = useMemo(() => createTaskListRefresher(() => fetchSessions().then((data) => {
+    if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
+  })), []);
+
   const reconcileInFlight = useCallback(async () => {
     const items = await fetchInFlightList();
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
@@ -1528,18 +1577,22 @@ function AppCore() {
       // refetch that conversation's messages so the UI catches up.
       const next = new Set(inFlightIds);
       const finished = finishedCids(prev, inFlightIds, activeStreamingTaskIdRef.current);
-      if (finished.length > 0) {
+      const started = startedCids(prev, inFlightIds);
+      if (finished.length > 0 || started.length > 0) {
         // Defer the refetch so we don't synchronously trigger a
         // re-render storm.
         setTimeout(() => {
           finished.forEach((cid) => {
             refetchConversationMessages(cid);
           });
+          // A turn that started or ended elsewhere moves its task in the list
+          // (or adds it, when it is new): refresh the list too (ENG-5491).
+          refreshTaskList({ force: true });
         }, 0);
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages]);
+  }, [abortStream, hasLiveTurnHere, refetchConversationMessages, refreshTaskList]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1579,10 +1632,18 @@ function AppCore() {
   // is evaluated at render time and would TDZ-throw otherwise.
   useEffect(() => {
     refreshInFlightSet();
-    const onFocus = () => { refreshInFlightSet(); };
+    // Coming back to the window (or to the tab, or to the phone app, where
+    // there is no window focus) is when work done elsewhere is looked for:
+    // refresh what is running and the task list (ENG-5491).
+    const onFocus = () => { refreshInFlightSet(); refreshTaskList(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [refreshInFlightSet]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshInFlightSet, refreshTaskList]);
 
   // Stray-drop guard: a file dropped OUTSIDE a registered dropzone would
   // otherwise make the (Electron) window navigate to / open the file.
@@ -2277,9 +2338,9 @@ function AppCore() {
   // operator has since removed, runs on the operator's model instead of being
   // refused. Without it this is the identity, and api.js sends no model.
   const [pickerMode] = useState(modelPickerMode);
-  const sendableModelId = useCallback((id) => (
-    pickerMode === 'off' ? (id ?? null) : offeredModelId(id, offeredModels(models, settings.modelEnabled))
-  ), [pickerMode, models, settings.modelEnabled]);
+  const sendableModelId = useCallback((id) => sendableModelPick(id, {
+    pickerMode, models, modelEnabled: settings.modelEnabled, modelDisabledReasons: settings.modelDisabledReasons,
+  }), [pickerMode, models, settings.modelEnabled, settings.modelDisabledReasons]);
   const showCompare = useMemo(
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
@@ -2289,17 +2350,83 @@ function AppCore() {
   const availability = useRef(null);
   if (!availability.current) {
     availability.current = createAvailabilityRefresher({
-      fetch: (scope) => fetchRecommendedModels({ refresh: true, scope }),
+      // When the read started, so the ZDR latch lets go only on one past the server's cache.
+      fetch: async (scope) => {
+        const startedAt = Date.now();
+        const zdrScope = zdrScopeRef.current;
+        const data = await fetchRecommendedModels({ refresh: true, scope });
+        return data ? { data, startedAt, zdrScope } : null;
+      },
       // keepOrder: a menu may be open on this list. Skipping a no-op keeps App from re-rendering per poll.
-      apply: (data) => setSettings((prev) => {
-        const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
-        return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
-      }),
+      apply: ({ data, startedAt, zdrScope }) => {
+        noteZdrRead(data.routing, startedAt, zdrScope);
+        setSettings((prev) => {
+          const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+          return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+        });
+      },
     });
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
   const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
+  // A ZDR refusal (a turn, a call, dictation; noted in api.js) hides voice until a fresh read says
+  // ZDR is off, ends a live call and dictation, and refetches settings and voice status: now, once
+  // per burst, and again once the server's ZDR cache has expired.
+  useEffect(() => {
+    const reread = () => {
+      refreshMindsModels();
+      readVoiceStatus();
+    };
+    const refetch = oncePerGap(reread);
+    // Once the server's ZDR cache has expired; while voice is held off, a read that fails or says
+    // ZDR is unreadable tries again. Only the newest refusal's re-check (`generation`) reschedules.
+    let recheck = null;
+    let generation = 0;
+    let disposed = false;
+    const scheduleRecheck = (delay, failed, gen) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(async () => {
+        const scope = zdrScopeRef.current;
+        if (!zdrRecheckWanted(zdrLatchRef.current, scope, scope)) return;
+        readVoiceStatus();
+        const startedAt = Date.now();
+        const data = await fetchRecommendedModels({ refresh: true, scope: REFRESH_SCOPE.minds });
+        if (data) {
+          noteZdrRead(data.routing, startedAt, scope);
+          setSettings((prev) => {
+            const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+            return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+          });
+        }
+        if (disposed || gen !== generation || !zdrRecheckWanted(zdrLatchRef.current, scope, zdrScopeRef.current)) return;
+        const latch = data ? releaseZdrLatch(zdrLatchRef.current, data.routing, startedAt, scope) : zdrLatchRef.current;
+        if (!latch) return;
+        const early = zdrRecheckWait(latch, Date.now());
+        if (data && early > 0) { scheduleRecheck(early, failed, gen); return; }
+        // Known on: settings hide voice now, and a later read that says off lifts the hold.
+        if (latch.onSeenAt !== null) return;
+        const next = nextZdrRecheck(failed + 1);
+        if (next !== null) scheduleRecheck(next, failed + 1, gen);
+      }, delay);
+    };
+    const unsubscribe = onZdrRefusal((failure) => {
+      setZdrLatch(latchZdr(zdrScopeRef.current, Date.now()));
+      setVoiceZdrOff(true);
+      const calling = voicePrefsSeenRef.current?.voiceCall;
+      if (calling && zdrEndsCall(true, calling.phase)) {
+        endCallForZdr(zdrRefusalNotice(failure, i18n.t('voiceCall.endedZdr', { ns: 'chat' })));
+      }
+      refetch();
+      generation += 1;
+      scheduleRecheck(ZDR_RECHECK_MS, 0, generation);
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+      clearTimeout(recheck);
+    };
+  }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2715,7 +2842,9 @@ function AppCore() {
   // Never re-synced from settings after that: its whole point is that it
   // always tracks Settings live, server-side, without the renderer needing
   // to know the current planning/coding/router model.
-  const [selectedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  const [pickedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  // A pick ZDR now blocks shows and sends as Model Router, as a task's does; the pick comes back if ZDR goes off.
+  const selectedModel = shownModelPick(pickedModel, settings, MODEL_ROUTER);
   // Reasoning-effort pick for the home/new-task composer (ENG-1940) —
   // sibling state to selectedModel. '' means "no explicit pick, use the
   // model's (or account's) default effort" — never re-synced from
@@ -2859,14 +2988,17 @@ function AppCore() {
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
+    const settingsAskedAt = Date.now();
+    const settingsScope = zdrScopeRef.current;
     fetchSettings().then((data) => {
       if (data && typeof data === 'object') {
+        noteZdrRead(data.routing, settingsAskedAt, settingsScope);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
 
   useEffect(() => {
     refreshData();
@@ -2956,9 +3088,12 @@ function AppCore() {
   }, []);
 
   const saveSettings = useCallback(async (patch) => {
+    const savedAt = Date.now();
+    const savedScope = zdrScopeRef.current;
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
+    noteZdrRead(result.settings?.routing, savedAt, savedScope);
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
@@ -2966,7 +3101,7 @@ function AppCore() {
       if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
-  }, []);
+  }, [noteZdrRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -4128,6 +4263,16 @@ function AppCore() {
   useEffect(() => {
     if (serverOnline || health.status === 'ok') refreshFactoryVersion();
   }, [serverOnline, health, codeSkillScopeKey, refreshFactoryVersion]);
+  // Voice for this account and org: served, settings don't report ZDR, and no ZDR refusal holds it off.
+  useEffect(() => {
+    zdrScopeRef.current = codeSkillScopeKey;
+    setZdrLatch((latch) => bindZdrLatch(latch, codeSkillScopeKey));
+  }, [codeSkillScopeKey]);
+  const zdrLatched = zdrLatchHolds(zdrLatch, codeSkillScopeKey);
+  const voiceOn = voiceServed(voiceAvailable, settings.routing) && !zdrLatched;
+  voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };
+  // Held off for ZDR (known on, or refused) stops a running dictation.
+  useEffect(() => { setVoiceZdrOff(voiceZdrOn || zdrLatched); }, [voiceZdrOn, zdrLatched]);
 
   // undefined (never a real accountId or the null of "signed out") so the
   // very first render always runs the check below at least once.
@@ -4371,7 +4516,7 @@ function AppCore() {
   const prevHubUsage = useRef(hubUsage);
   useEffect(() => {
     const before = prevHubUsage.current;
-    prevHubUsage.current = hubUsage;
+    prevHubUsage.current = usageBaseline(before, hubUsage);
     const streamingId = activeStreamingTaskIdRef.current;
     const providerType = hubUsageCtx.providerType;
     if (!streamingId || !usageTransitions(before, hubUsage, { providerType }).length) return;
@@ -4468,6 +4613,19 @@ function AppCore() {
     // enterRoute() (re)fetches that view's data.
     setRoute(key);
   };
+  /* An Anton agent's artifact link on Factory's Agents list: Cowork's
+     Artifacts view, with that artifact open in its viewer as a click on its
+     card opens it. The route's state carries the ask with the link's own card
+     (RoutedArtifactsView), which the viewer shows while the app's list lacks
+     it, such as an artifact older than the list's newest cards. Entering the
+     route reads the artifact list again; a view already on it reads it here,
+     so an artifact made since its last read opens from the list too. */
+  const openFactoryArtifact = (artifact) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    setWorkspaceMode('cowork');
+    routerRef.current.navigate('/artifacts', { state: { openArtifact: { path: artifact.path, artifact } } });
+    if (route === 'artifacts') reloadArtifacts();
+  };
   // The project of the place the user came to Factory from: the open work
   // item's, else the Code task's or the Cowork task's, else Cowork's project.
   const factorySourceProjectId = () => {
@@ -4504,12 +4662,14 @@ function AppCore() {
     setStartFocus({});
     workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
-  // "Update it with an agent" opens the Start view on the page's project, and
-  // only that view's box gets the opening.
-  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+  // "Update it with an agent" and a to-do's Start open the Start view on
+  // their project, and only that view's box gets the opening.
+  const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspacePanes.open({ kind: 'start', projectId });
-  });
+  };
+  usePageUpdateStart(codeSkillScopeKey, openStartTab);
+  useTodoStart(codeSkillScopeKey, openStartTab);
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
   useEffect(() => {
@@ -4622,7 +4782,9 @@ function AppCore() {
   const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
 
   const handleAttachFiles = (files) => {
-    const list = localFileAttachments(files);
+    const { allowed, refused } = splitRefusedUploads(files);
+    if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
+    const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
   };
 
@@ -6210,13 +6372,13 @@ function AppCore() {
   // The composers' dictate mic (ENG-4630): the call's lane, so only where live
   // voice is served through MindsHub, and not during a call, which holds the
   // microphone. Not tied to the voice agent setting: it only types.
-  const dictationAvailable = voiceAvailable && llmViaMindsHub(settings) && noCallRunning;
+  const dictationAvailable = voiceOn && llmViaMindsHub(settings) && noCallRunning;
   // Voice calls only where the LLM provider is MindsHub: the call runs on
   // MindsHub. With another provider every call button is hidden.
   const voiceOffered = llmViaMindsHub(settings) && voicePrefs.enabled;
   // A call back needs voice calls on.
-  callBackSeenRef.current = { canCallBack: voiceAvailable && voiceOffered };
-  const startVoiceCall = voiceAvailable && voiceOffered && noCallRunning
+  callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
+  const startVoiceCall = voiceOn && voiceOffered && noCallRunning
     ? () => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
@@ -6250,7 +6412,7 @@ function AppCore() {
       label: callBackPending ? tApp('voiceCall.callBackPending', { agent: agentLabel }) : tApp('voiceCall.call', { agent: agentLabel }),
       onClick: () => { if (voiceCall.phase === 'ended') voiceCall.dismiss(); startVoiceCall(); },
     };
-  } else if (voiceAvailable) {
+  } else if (voiceOn) {
     voiceCallShortcut = {
       label: tApp('voiceCall.anotherCall'),
       disabled: true,
@@ -7904,9 +8066,16 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
+    // Opening the menu refreshes its chats in the background (ENG-5491).
+    onPeekTasks: refreshTaskList,
+    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+      <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
+        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
+    ) : null,
     route,
     currentTask,
-    selectedProject,
+    selectedProject: route === 'home' ? runnableSelectedProject : selectedProject,
     tasks,
     projects,
     scheduled,
@@ -7946,22 +8115,6 @@ function AppCore() {
     navLogo: look.logo,
     navLogoWide: look.logoSource === 'org',
     navTitleHidden: look.navTitleHidden,
-    // Mobile has no room for the desktop floating-toggle-row (bottom-right,
-    // over the FAB) — the theme toggle moves into the top bar, opposite the
-    // hamburger, and the coding-mode toggle is dropped entirely rather than
-    // hunting for a second spot.
-    theme,
-    showThemeToggle: appearanceSettings.showThemeToggle !== false
-      && ['menu', 'theme'].includes(displayToggleMode(appearanceSettings, look.lockedByOrg)),
-    /* Opens Display settings only when the corner button would; otherwise it
-       flips the theme. */
-    onToggleTheme: () => {
-      if (displayToggleMode(appearanceSettings, look.lockedByOrg) === 'menu') {
-        setThemeModalOpen(true);
-      } else {
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-      }
-    },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
     callPays: walletCanPay(hubUsage),
@@ -8018,7 +8171,7 @@ function AppCore() {
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
-    onOpenCoordinator: openFactoryCoordinatorFor,
+    onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });
@@ -8170,6 +8323,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
           artifactsCount={artifacts.length}
@@ -8322,7 +8476,7 @@ function AppCore() {
             onSelectTask={selectTask}
             onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
-            project={canRunProject(selectedProject) ? selectedProject : null}
+            project={runnableSelectedProject}
             onProjectChange={setSelectedProject}
             model={selectedModel}
             onModelChange={setSelectedModel}
@@ -8786,9 +8940,15 @@ function AppCore() {
 
         {factoryAvailable && factoryInbox.load.snapshot && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
           storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
+        {factoryAvailable && factoryInbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
+          inbox={factoryInbox} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
+        {/* Capture lives only in Factory, beside the keys that open it. */}
+        {factoryKeysActive && <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
+          defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
+          onOpenItem={id => factoryInbox.showItem(id, 'todo')} />}
 
         {codeModeEnabled && codeWorkspaceMounted && (
           <div
@@ -8854,7 +9014,7 @@ function AppCore() {
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
-                canOpenCoordinator={canRunProjectId}
+                canOpenCoordinator={canRunProjectId} onOpenArtifact={openFactoryArtifact}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
                 onOpenMemories={() => navigate('memory')} />}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}

@@ -9,14 +9,18 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder,
-  parseAskPermission, parseAskProposal, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk,
-  type FactoryAskSnapshot, type MemoryChange,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption,
+  type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type AnsweredPick, type SessionState } from '../../../../shared/factory-contract';
+import {
+  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  type AgentLatestPage, type AnsweredPick, type FlowAgent, type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+} from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
+import { isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
@@ -171,6 +175,10 @@ export interface InboxAgent {
      deleted loses its Code task whatever its state, and its row gets the
      flag in whatever state it holds. */
   records_deleted: boolean;
+  /* The latest Library page the agent's session wrote, which an Anton row
+     names (writtenPage()); null while it wrote none, and from a sidecar
+     older than the field. */
+  latest_page: AgentLatestPage | null;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -199,9 +207,29 @@ export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
 }
 
+/* A New entry as the snapshot's `unread` part carries it (UnreadEntry in the
+   shared contract). A line code a newer sidecar adds reads as null, so the
+   row still shows its New dot. */
+export interface InboxUnread {
+  entry_key: string;
+  last_read_seq: number;
+  marked_seq: number;
+  unread_reason: InboxNewLineCode | null;
+  unread_params: InboxNewLineParams;
+}
+
+/* The one line a New row shows on what changed: its code and the values its
+   text names (newLineText in inboxLabels.ts). */
+export interface NewLine {
+  code: InboxNewLineCode | null;
+  params: InboxNewLineParams;
+}
+
 export interface InboxSnapshot extends FactoryAskSnapshot {
   sessions: InboxAgent[];
   work_items: InboxWorkItem[];
+  /* The New entries; empty from a sidecar from before them. */
+  unread: InboxUnread[];
   session_costs: SessionCost[];
   /* null from a sidecar that sends no `today` part. */
   today: TodayTotals | null;
@@ -261,6 +289,12 @@ export interface InboxEntry {
   prompt: InboxAgent | null;
   /* The bar and the label's agent, step and parts count. */
   progress: ProgressLine;
+  /* Set while the entry is New: something changed since the user last
+     opened it (the snapshot's `unread`). */
+  newLine: NewLine | null;
+  /* The work item's reminder time while it lies ahead. Remind me later
+     takes the entry out of the side bar and the Open tab until then. */
+  remindedUntil: string | null;
 }
 
 export type WorkItemsTab = 'open' | 'done' | 'dropped' | 'all';
@@ -278,8 +312,25 @@ export function agentRuns(agent: InboxAgent): boolean {
    agent that can take another turn. A missing state gives no evidence it is live. */
 export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'failed', 'interrupted', 'done']);
 
+/* Whether Close (done) or Drop may move the item. A work item closes from In
+   progress and drops from Draft or In progress. A to-do runs no agents, so
+   Mark done and Drop both move it from Draft, with no checks. */
 export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
+  if (item.item_type === 'todo') return item.state === 'draft';
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
+}
+
+/* A work item or to-do that is still open: a Draft or in progress, not
+   done, dropped or combined. */
+export function isOpenWorkItem(item: Pick<WorkItem, 'state'>): boolean {
+  return item.state === 'draft' || item.state === 'in_progress';
+}
+
+/* Remind me later takes an open work item or to-do. A done, dropped or
+   combined one has nothing to come back to, and the sidecar's snooze route
+   refuses it; a reminder it still holds can only be cleared. */
+export function canRemindWorkItem(item: Pick<WorkItem, 'state'>): boolean {
+  return isOpenWorkItem(item);
 }
 
 export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
@@ -423,6 +474,12 @@ function watchCodes(value: unknown): WatchCode[] {
   return texts(value).filter((code): code is WatchCode => (WATCH_CODES as readonly string[]).includes(code));
 }
 
+function latestPage(value: unknown): AgentLatestPage | null {
+  if (value === undefined || value === null) return null;
+  const page = record(value);
+  return { page_id: text(page.page_id), title: text(page.title) };
+}
+
 function agent(value: unknown): InboxAgent {
   const row = record(value);
   const unread = row.unread_mail == null ? 0 : count(row.unread_mail);
@@ -467,6 +524,47 @@ function agent(value: unknown): InboxAgent {
     watch_codes: watchCodes(row.watch_codes),
     watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
     records_deleted: row.records_deleted === true,
+    latest_page: latestPage(row.latest_page),
+  };
+}
+
+function flowAgent(value: unknown): FlowAgent | undefined {
+  return known(FLOW_AGENTS, optionalText(value)) ?? undefined;
+}
+
+function optionalCount(value: unknown): number | undefined {
+  return value === undefined || value === null ? undefined : count(value);
+}
+
+/* A New line's values. A flow agent this build doesn't know reads as absent,
+   so the line names the generic agent instead. */
+function newLineParams(value: unknown): InboxNewLineParams {
+  const row = record(value);
+  const params: { -readonly [K in keyof InboxNewLineParams]: InboxNewLineParams[K] } = {};
+  const named = flowAgent(row.agent);
+  const other = flowAgent(row.other_agent);
+  if (named) params.agent = named;
+  if (other) params.other_agent = other;
+  for (const key of ['target', 'repo', 'summary', 'part'] as const) {
+    const words = optionalText(row[key]);
+    if (words !== null) params[key] = words;
+  }
+  const prNumber = optionalCount(row.number);
+  if (prNumber !== undefined) params.number = prNumber;
+  const held = optionalCount(row.count);
+  if (held !== undefined) params.count = held;
+  if (row.checks !== undefined && row.checks !== null) params.checks = texts(row.checks);
+  return params;
+}
+
+function unread(value: unknown): InboxUnread {
+  const row = record(value);
+  return {
+    entry_key: text(row.entry_key),
+    last_read_seq: count(row.last_read_seq),
+    marked_seq: count(row.marked_seq),
+    unread_reason: known(INBOX_NEW_LINE_CODES, optionalText(row.unread_reason)),
+    unread_params: row.unread_params === undefined || row.unread_params === null ? {} : newLineParams(row.unread_params),
   };
 }
 
@@ -594,6 +692,8 @@ function ask(value: unknown): FactoryAsk {
      and one a restart withdrew names why. */
   for (const key of ['page_id', 'item_key', 'page_title', 'conversation_id', 'question_id', 'withdrawal_reason']) optionalText(row[key]);
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
+  /* Only a draft PR ask carries `draft_pr`; the sidecar leaves the key off every other ask. */
+  const draftPr = parseDraftPr(row.draft_pr);
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
@@ -601,6 +701,7 @@ function ask(value: unknown): FactoryAsk {
   return {
     ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
   };
@@ -648,9 +749,9 @@ function answeredPick(value: unknown): AnsweredPick {
 
 /**
  * The parts of a snapshot body the Inbox and the Agents list read, from the
- * window's one read. A sidecar from before `work_items`, `session_costs` or
- * `today` answers no such part, which reads as no work items, no costs and no
- * totals. A part that is there but has the wrong shape throws MalformedBody,
+ * window's one read. A sidecar from before `work_items`, `unread`,
+ * `session_costs` or `today` answers no such part, which reads as no work
+ * items, no New entries, no costs and no totals. A part that is there but has the wrong shape throws MalformedBody,
  * so a contract drift shows as a load error, never as an empty Inbox.
  */
 export function parseInboxSnapshot(body: unknown): InboxSnapshot {
@@ -664,6 +765,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
     sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
+    unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
     session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),
     today: snapshot.today === undefined || snapshot.today === null ? null : todayTotals(snapshot.today),
   };
@@ -737,17 +839,20 @@ export interface TerminalPromptScope {
 }
 
 /**
- * A Claude Code prompt a work item's agents wait on in their terminals: each
- * permission ask, each question or plan the agent's hook opened, which the
- * window may answer too, and each other question or plan review the window
- * can't answer. The work item's page shows them all, and an agent's page
- * shows its own, so both pages pick them with this one rule.
+ * A prompt a work item's hosted agents, in Claude Code and Codex tabs, wait on
+ * in their terminals: each permission ask, each question or plan a Claude Code
+ * agent's hook opened, which the window may answer too, and each other
+ * question or plan review the window can't answer, such as a Codex tab's Plan
+ * mode question. A Codex tab's permission ask counts while the Inbox holds it
+ * too, when Codex's Terminal shows only a status line and the Inbox takes the
+ * answer. The work item's page shows them all, and a hosted agent's own page
+ * shows its own (agentPageAsks), so both pages pick them with this one rule.
  */
 export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
   return asks.filter(ask => {
     if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
     const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
-    if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
+    if (askWorkItemId(ask, agent) !== scope.workItemId || !isOneOf(HOSTED_HARNESSES, ask.harness ?? agent?.harness)) return false;
     if (ask.kind === 'permission' || isHookQuestion(ask) || isHookPlan(ask)) return true;
     const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
     return terminalPrompt && !ask.answerable_in.includes('inbox');
@@ -762,31 +867,36 @@ export interface AgentPageScope {
   sessionId: string;
   /* The agent's row, when the snapshot holds it. */
   agent: InboxAgent | undefined;
-  /* A hosted Claude Code agent's page, which shows its Terminal alone. */
-  terminalOnly: boolean;
+  /* A page that shows a hosted agent's Terminal, a Claude Code or Codex
+     tab's, whose strip shows the agent's terminal prompts above every
+     section. */
+  showsPrompts: boolean;
+  /* A hosted Claude Code agent's page, whose strip also shows the agent's
+     open questions above every section. */
+  hostedClaude: boolean;
 }
 
 export interface AgentPageAsks {
   /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
-     the questions on the pages it wrote and, on a Claude Code page, its open
-     `ask_user` questions. */
+     its open draft PR asks, the questions on the pages it wrote and, on a
+     Claude Code page, its open `ask_user` questions. */
   cards: FactoryAsk[];
 }
 
 /**
- * The asks an agent's page shows above its Terminal. A notification click
+ * The asks an agent's page shows above its sections. A notification click
  * opens the agent only for an ask this rule shows, so the click never lands
  * on a Terminal without its card.
  */
 export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope): AgentPageAsks {
-  const { projectId, workItemId, epoch, sessionId, agent, terminalOnly } = scope;
-  const prompts = terminalOnly && agent ? terminalPrompts(asks, {
+  const { projectId, workItemId, epoch, sessionId, agent, showsPrompts, hostedClaude } = scope;
+  const prompts = showsPrompts && agent ? terminalPrompts(asks, {
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
+    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isDraftPrAsk(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
@@ -818,8 +928,11 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkIt
  *
  * ⌘K search's Needs you filter keeps the same rule as SQL, in `_work_items`
  * in cowork-server's cowork/factory/search.py. Change both together.
+ *
+ * `now` decides whether a reminder still lies ahead (InboxEntry.remindedUntil).
  */
-export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
+export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEntry[] {
+  const newLines = new Map(snapshot.unread.map(row => [row.entry_key, { code: row.unread_reason, params: row.unread_params }]));
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
   const agentsByItem = new Map<string, InboxAgent[]>();
   for (const agent of snapshot.sessions) {
@@ -864,6 +977,8 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      newLine: newLines.get(item.id) ?? null,
+      remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
     };
   });
 }
@@ -922,11 +1037,12 @@ const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number
   todos: comparePriorityThenDue,
 };
 
-/* The side bar's four groups, each in its own order. Closed entries leave. */
+/* The side bar's four groups, each in its own order. Closed entries leave,
+   and so do reminded ones until their reminder comes due. */
 export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, InboxEntry[]> {
   const groups: Record<SideBarGroup, InboxEntry[]> = { needs_you: [], in_progress: [], idle: [], todos: [] };
   for (const entry of entries) {
-    if (entry.standing in groups) groups[entry.standing as SideBarGroup].push(entry);
+    if (entry.standing in groups && !entry.remindedUntil) groups[entry.standing as SideBarGroup].push(entry);
   }
   for (const group of SIDE_BAR_GROUPS) groups[group].sort(GROUP_ORDER[group]);
   return groups;
@@ -936,11 +1052,13 @@ export function matchesRulesFilter(entry: InboxEntry): boolean {
   return ruleItemTotal(entry.reviewCounts) > 0 || entry.hasOutsideEdit;
 }
 
+/* Open lists what the side bar does, so a reminded entry shows only on All
+   until its reminder comes due. */
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'all') return true;
   if (tab === 'done') return entry.standing === 'done';
   if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
-  return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
+  return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup) && !entry.remindedUntil;
 }
 
 /* What a row shows, so the hold can count the rows a change would move or
@@ -951,7 +1069,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
   return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
+    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's
@@ -965,8 +1083,9 @@ export function withLatestProgress(shown: InboxEntry[], latest: InboxEntry[]): I
   });
 }
 
+/* An entry the side bar lists: open, and not reminded for later. */
 function isOpen(entry: InboxEntry | undefined): boolean {
-  return entry !== undefined && SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
+  return entry !== undefined && SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup) && !entry.remindedUntil;
 }
 
 /* How many open entries differ between what a held list shows and the latest

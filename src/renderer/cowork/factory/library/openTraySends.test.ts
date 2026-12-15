@@ -43,7 +43,7 @@ describe('the window’s open tray sends', () => {
     await settle();
     expect(store.getState().map(row => row.state)).toEqual(['typed']);
     expect(followed.current?.kinds).toEqual(new Set([TRAY_SEND_CHANGED]));
-    followed.current!.onFrame({ kind: TRAY_SEND_CHANGED, sessionId: 'build-1', data: {} });
+    followed.current!.onFrame({ kind: TRAY_SEND_CHANGED, sessionId: 'build-1', workItemId: null, data: {} });
     await settle();
     expect(store.getState().map(row => row.state)).toEqual(['read']);
     expect(heard).toHaveBeenCalledTimes(2);

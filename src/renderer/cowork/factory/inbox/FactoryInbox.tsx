@@ -2,9 +2,10 @@
  * The Inbox's main area: every work item, or one work item's page. A second
  * click on a row that is already open shows the same page again, since the
  * view holds one work item id, never a stack of copies. A work item's page
- * shows its first agent's proposal, its agents' questions, Claude Code's
- * prompts and the agents' requests to end. The list shows the coordinator's
- * questions, plans and requests to end, which belong to no work item.
+ * shows its first agent's proposal, its agents' questions, the prompts of
+ * its Claude Code and Codex tabs, and the agents' requests to end. The list
+ * shows the coordinator's questions, plans and requests to end, which belong
+ * to no work item.
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -25,6 +26,7 @@ import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { RestoreCard } from './RestoreCard';
 import { reviewCountLabel } from './inboxLabels';
+import { TodoPage } from './TodoPage';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
@@ -112,10 +114,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       })}
     </WorkItemsList>;
   }
-  const { id, notification: target } = inbox.view;
+  const { id, notification: target, itemType } = inbox.view;
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
+    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
   const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
   const review = entry ? reviewCountLabel(t, entry) : null;

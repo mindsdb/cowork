@@ -200,7 +200,9 @@
       "invalidInput": "Revisa la descripción y la configuración de los repositorios del proyecto y vuelve a intentarlo.",
       "existingItem": "Esta solicitud ya pertenece a un elemento de trabajo. Ábrelo desde la bandeja de entrada.",
       "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para iniciar sin ella.",
-      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo."
+      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo.",
+      "notADraftTodo": "Este pendiente ya se inició o se cerró.",
+      "todoGone": "Este pendiente ya no existe."
     },
     "prFixRefusals": {
       "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
@@ -209,6 +211,19 @@
       "pr_not_open": "Este PR está cerrado. Corregir mi PR funciona con un PR abierto.",
       "pr_head_in_fork": "La rama de este PR está en un fork. Corregir mi PR solo hace push a una rama del repositorio de {project}.",
       "pr_not_yours": "Este PR es de otra persona: usa Revisión de PR."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "No se puede guardar la nota de este pendiente: el archivo de la página es un enlace simbólico.",
+      "page_file_unreadable": "No se puede guardar la nota de este pendiente: Cowork no puede leer el archivo de la página.",
+      "page_file_not_text": "No se puede guardar la nota de este pendiente: el archivo de la página no es texto UTF-8 válido.",
+      "page_file_too_large": "No se puede guardar la nota de este pendiente: el archivo de la página es demasiado grande.",
+      "invalid_argument": "No se puede guardar la nota de este pendiente: la biblioteca rechazó el texto."
+    },
+    "todo": {
+      "starts": "Inicia el pendiente: {title}",
+      "drop": "Iniciar sin este pendiente",
+      "open": "Abrirlo",
+      "noteUnreadable": "No se pudo leer la nota de este pendiente. Inténtalo de nuevo."
     },
     "editInSkills": "Editar en Habilidades",
     "forThisProject": "para este proyecto",
@@ -334,6 +349,11 @@
       "memory_change": "Cambio en la memoria",
       "session_close": "Finalizar agente"
     },
+    "draftPr": {
+      "question": "¿Hacer push de {head} y abrir una PR en borrador en {repo} hacia {base}?",
+      "mergesAfter": "Se fusiona después de {prs}",
+      "agentLine": "{agent} terminó sus tareas y las pruebas pasan. Nada llega a GitHub hasta que lo permitas."
+    },
     "states": {
       "open": "Abierta",
       "sent": "Enviada",
@@ -346,6 +366,7 @@
       "restarted": "Cowork se reinició",
       "expired": "Caducada",
       "terminal": "Responde en su terminal",
+      "draftPrTerminal": "Deja pasar la llamada en su terminal; nada llega a GitHub hasta que elijas «Permitir una vez» aquí.",
       "denied": "Rechazado por ti",
       "remembered": "Regla aprobada por ti",
       "timeUp": "Se acabó el tiempo",
@@ -360,6 +381,7 @@
       "engineWithdrew": "El motor retiró la solicitud",
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
+      "superseded": "Reemplazada por una solicitud más reciente",
       "planRevised": "Se revisó el plan",
       "conversationChanged": "La conversación cambió",
       "notStarted": "No iniciado",
@@ -378,6 +400,10 @@
       "toolOn": "¿Usar {tool} en {values}?"
     },
     "stillAsksInTerminal": "Claude Code sigue preguntando en su Terminal.",
+    "codexOutsideSandbox": "Es posible que Codex lo ejecute fuera de su sandbox.",
+    "codexTabQuestion": "Codex hace una pregunta en su Terminal",
+    "earlierAskFirst": "Responde primero a la solicitud anterior de {agent}.",
+    "earlierAskFirstUnknown": "Responde primero a la solicitud anterior del agente.",
     "reconnecting": "Reconectando con Cowork…",
     "expiry": {
       "model_told": "Cuando se agota el tiempo, se informa al agente de que no hubo respuesta.",
@@ -712,7 +738,61 @@
     "resumeSkillUnavailableYours": "No se pudo reanudar: {skill}, una habilidad de tu biblioteca de Habilidades, supera los 8 MB o no se puede leer. Corrígela o desactívala en la biblioteca de Habilidades y luego reanuda el agente.",
     "resumeSkillUnavailableTeam": "No se pudo reanudar: {skill}, una habilidad de la fuente del equipo {source}, supera los 8 MB o no se puede leer. Corrígela en esa fuente, o quítala de este proyecto en la biblioteca de habilidades del modo Código, y luego reanuda el agente.",
     "resumeSkillUnavailableManaged": "No se pudo reanudar: {skill}, una de las habilidades administradas de tu organización, supera los 8 MB o no se puede leer, o no se puede leer la carpeta de habilidades administradas. Pide a tu administrador que lo corrija, o desactiva la habilidad para ti en la biblioteca de Habilidades, y luego reanuda el agente.",
-    "resumeTeamSourcesUnreadable": "No se pudo reanudar: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego reanuda el agente."
+    "resumeTeamSourcesUnreadable": "No se pudo reanudar: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego reanuda el agente.",
+    "chatView": {
+      "loading": "Cargando el chat de este agente…",
+      "loadFailed": "No se pudo cargar el chat de este agente.",
+      "empty": "Todavía no hay prompts. Lo que escribas en el terminal aparece aquí.",
+      "trustQuestion": "Si Claude Code pregunta si confías en esta carpeta, la pregunta aparece en el terminal.",
+      "reconnecting": "Reconectando… este chat a las {time}",
+      "degraded": {
+        "agentView": "vista de chat no disponible: se observa desde la vista de agentes de Claude Code",
+        "telemetry": "vista de chat no disponible: se observa desde la telemetría"
+      },
+      "lines": {
+        "wrapUp": "Detener le pidió a {agent} que escribiera su nota",
+        "unseenPrompt": "Un turno que Cowork vio sin su prompt",
+        "mail": "Un correo abrió este turno",
+        "peerMessage": "El mensaje de otro agente abrió este turno",
+        "taskNotification": "Una notificación de tarea abrió este turno",
+        "resume": "Reanudar la sesión abrió este turno"
+      },
+      "tray": "Desde la bandeja de la Biblioteca",
+      "subagent": "subagente",
+      "searchIn": "{pattern} en {path}",
+      "terminalReply": "las respuestas aparecen en el terminal",
+      "compacted": "Contexto compactado",
+      "newConversation": "Nueva conversación",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Respuesta de {agent}",
+      "notes": {
+        "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos. La salida completa está en el terminal: pulsa Ctrl+O allí.",
+        "inputCut": "Se muestra el inicio de esta entrada. El resto está en el terminal: pulsa Ctrl+O allí.",
+        "promptCut": "Se muestran los primeros 8192 caracteres de este prompt. El resto está en el terminal: pulsa Ctrl+O allí.",
+        "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta. El resto está en el terminal: pulsa Ctrl+O allí.",
+        "answerLength": "Cowork solo guarda la longitud de la respuesta. La respuesta está en el terminal.",
+        "commandNotStored": "Cowork no guardó este comando ni su salida. Están en el terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos. La salida completa está en el terminal.",
+        "inputCut": "Se muestra el inicio de esta entrada. El resto está en el terminal.",
+        "promptCut": "Se muestran los primeros 8192 caracteres de este prompt. El resto está en el terminal.",
+        "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta. El resto está en el terminal."
+      },
+      "composer": {
+        "placeholder": "Mensaje para {agent}",
+        "nextResume": "{agent} aplicará esto la próxima vez que se reanude.",
+        "picksFailed": "No se pudo guardar la selección de {agent}. Vuelve a intentarlo.",
+        "picksLocked": "Cowork no puede cambiar el modelo ni el esfuerzo de {agent}.",
+        "picksHeld": "{agent} mantiene su modelo y su esfuerzo mientras se ejecuta.",
+        "picksEffortRequired": "Elige un esfuerzo para usar Ultracode.",
+        "picksNotFound": "No se pudo guardar la selección de {agent}: Cowork no encuentra este agente en esta cuenta.",
+        "picksRefused": "No se pudo guardar la selección de {agent}: Claude Code no acepta este modelo o esfuerzo.",
+        "draftUnread": "No se pudo cargar tu texto sin enviar para {agent}. Cowork no guardará lo que escribas aquí después de reiniciar."
+      }
+    }
   },
   "quitDialog": {
     "title": "¿Salir de Cowork?",
@@ -941,6 +1021,8 @@
     "retry": "Reintentar",
     "reconnecting": "Reconectando… tus notas a las {time}",
     "sendWaits": "Podrás enviar cuando Cowork vuelva a conectarse.",
+    "makeTodo": "Crear un pendiente",
+    "makeTodoLabel": "Crear un pendiente a partir de la nota {number}",
     "remove": "Quitar",
     "removeLabel": "Quitar la nota {number}",
     "held": {
@@ -1028,7 +1110,13 @@
         "answered": "Respondido",
         "resolved": "Resuelto",
         "queued": "En cola",
-        "queuedWhy": "En cola: {reason}"
+        "queuedWhy": "En cola: {reason}",
+        "queuedReasons": {
+          "needs_you": "espera tu respuesta en {agent}",
+          "no_input_state": "espera hasta que {agent} pueda recibir texto",
+          "stopped": "espera hasta que {agent} se reanude",
+          "writer_paused": "espera mientras Factory pausa a {agent}"
+        }
       },
       "notDelivered": "Puede que {agent} no haya leído el mensaje de Cowork: su sesión terminó o se reinició antes, o Cowork perdió el rastro del envío. Tus notas están otra vez en la bandeja.",
       "resolve": "Resolver",
@@ -1049,7 +1137,8 @@
     "toolbar": {
       "label": "Selección",
       "highlight": "Resaltar",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Pendiente"
     }
   },
   "sendQueue": {
@@ -1510,6 +1599,57 @@
       "save": "Guardado",
       "edit": "Editado y guardado",
       "drop": "Descartado"
+    }
+  },
+  "capture": {
+    "title": "Capturar un pendiente",
+    "titleField": "Título del pendiente",
+    "placeholder": "¿Qué hay que hacer?",
+    "escHint": "Esc guarda lo que escribiste para la próxima vez",
+    "startWork": "Iniciar trabajo",
+    "add": "Añadir",
+    "priority": "Prioridad",
+    "due": "Vence",
+    "dueOn": "Vence {day}",
+    "project": "Proyecto",
+    "projectIs": "Proyecto: {project}",
+    "noProject": "Sin proyecto",
+    "source": {
+      "chat": "Del chat de {agent}",
+      "pages": {
+        "findings": "Del hallazgo {title}",
+        "plans": "Del plan {title}",
+        "answers": "De la respuesta {title}",
+        "projectNotes": "De la nota del proyecto {title}",
+        "sources": "De la fuente {title}",
+        "other": "De la página {title}"
+      },
+      "onWorkItem": "{source} · en {workItem}"
+    },
+    "errors": {
+      "failed": "No se ha podido añadir el pendiente. Tu texto sigue aquí, así que puedes volver a pulsar Añadir.",
+      "originPageUnknown": "La página de la que viene este texto ya no existe, así que el pendiente guarda el texto sin su enlace. Pulsa Añadir de nuevo para guardarlo.",
+      "signIn": "Inicia sesión en Cowork y vuelve a añadir el pendiente.",
+      "reopen": "Vuelve a abrir Capturar un pendiente en la ventana de Cowork e inténtalo de nuevo.",
+      "invalid": "Cowork no puede añadir este pendiente tal como está escrito. Revísalo y vuelve a añadirlo.",
+      "invalidField": "Cowork no puede añadir este pendiente tal como está escrito. Revisa este campo: {field}. Luego vuelve a añadirlo."
+    },
+    "fields": {
+      "title": "título",
+      "project_id": "proyecto",
+      "note": "nota",
+      "quote": "texto citado",
+      "origin": "origen",
+      "priority": "prioridad",
+      "due": "fecha de vencimiento",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "Pendiente añadido: {title}",
+      "open": "Abrir",
+      "undo": "Deshacer",
+      "undoRefused": "Este pendiente cambió después de que lo añadieras, así que se queda.",
+      "undoFailed": "No se ha podido deshacer. El pendiente sigue en la bandeja de entrada."
     }
   },
   "sendRecord": {

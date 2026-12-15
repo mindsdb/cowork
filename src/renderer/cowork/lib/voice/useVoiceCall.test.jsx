@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -219,6 +219,35 @@ describe('a voice call', () => {
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
     expect(track.stop).toHaveBeenCalled();
     expect(result.current.micOn).toBe(false);
+  });
+
+  it('cut off (ZDR turned on): the microphone stops and the card ends on the reason, and the line closes once confirmed', async () => {
+    track.stop.mockClear();
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => result.current.cutOff('Zero data retention is on.'));
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+    expect(track.stop).toHaveBeenCalled();
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toBe('Zero data retention is on.');
+    expect(voiceCallRunning(result.current.phase)).toBe(false);
+    // Still open, so the close reaches the session.
+    expect(peer.closed).toBe(false);
+
+    act(() => peer.channel.emit({ type: 'session.closed', reason: 'client_requested' }));
+    expect(peer.closed).toBe(true);
+    // The confirmation doesn't touch the card.
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toBe('Zero data retention is on.');
+  });
+
+  it('cut off: closes the line anyway when the session never confirms', async () => {
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => result.current.cutOff('Zero data retention is on.'));
+    expect(peer.closed).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(CUT_OFF_CLOSE_MS + 10));
+    expect(peer.closed).toBe(true);
   });
 
   it('a call that ends by itself stops the microphone only when the session has closed', async () => {

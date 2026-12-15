@@ -5,11 +5,12 @@ import { startFactoryNotifierStream } from './notifier-stream';
 import type { FactoryNotificationEvent, FactoryNotificationSnapshot, FactoryNotificationTarget } from '../../shared/factory-notifications';
 import { FactoryActivityNotifier, isActivityFailureCandidate, refreshForActivity } from './activity-notifier';
 import { FactoryAskNotifier, type FactoryAskNotifierOptions } from './ask-notifier';
+import { notificationLanguage } from './notification-language';
 
 function state(as_of_seq = 10): FactoryNotificationSnapshot {
   return {
     epoch: 1, as_of_seq, open_asks: [],
-    sessions: [{ session_id: 'build', name: 'Build', work_item_id: 'wi', harness: 'claude_code', flow_agent: 'build' }],
+    sessions: [{ session_id: 'build', name: 'build-3f9a1c2e', work_item_id: 'wi', harness: 'claude_code', flow_agent: 'build' }],
     work_items: [{ id: 'wi', title: 'Fix login', parts: [{ label: 'a', state: 'running' }, { label: 'b', state: 'running' }],
       prs: [{ repo: 'cowork', number: 812, ci: 'pending' }] }],
   };
@@ -26,7 +27,9 @@ function ci(seq: number, state: string) {
 function harness() {
   const post = vi.fn();
   const enabled = vi.fn<(kind: string) => boolean>(() => true);
-  const translate = vi.fn((key: string, values?: Record<string, string | number>) => key.split('.').at(-1) + ' ' + Object.values(values ?? {}).join(' '));
+  /* Agent kinds read their names from the English catalog, as the Agents list does; every other key reads as its last part and its values. */
+  const translate = vi.fn((key: string, values?: Record<string, string | number>) => key.startsWith('factoryInbox:')
+    ? english(key, values) : key.split('.').at(-1) + ' ' + Object.values(values ?? {}).join(' '));
   const events: FactoryNotificationEvent[] = [];
   const history = vi.fn(async (visit: (e: FactoryNotificationEvent) => void) => { events.forEach(visit); });
   const notifier = new FactoryActivityNotifier({ post, enabled, translate });
@@ -36,6 +39,8 @@ function harness() {
   }
   return { notifier, post, enabled, history, emit };
 }
+
+const english = notificationLanguage('en');
 
 describe('Factory activity notifications', () => {
   it('uses the transition recorded for each failure receipt across launch modes and engine exits', async () => {
@@ -87,7 +92,7 @@ describe('Factory activity notifications', () => {
     snapshot.sessions.push({ session_id: 'coord', name: 'Helper', flow_agent: 'coordinator' });
     h.notifier.onSnapshot(snapshot, 10);
     await h.emit({ ...event('session.ended', 11, { reason: 'spawn_failed', session_state_transition: 'failed' }), session_id: 'coord', work_item_id: null });
-    expect(h.post).toHaveBeenCalledWith({ title: 'coordinator project', body: 'agentFailed Helper' },
+    expect(h.post).toHaveBeenCalledWith({ title: 'coordinator project', body: 'agentFailed Coordinator' },
       { kind: 'coordinator', projectId: 'project', sessionId: 'coord' });
   });
 
@@ -258,7 +263,7 @@ describe('Factory activity notifications', () => {
   it('keeps a marked wait through a later CI change and deduplicates a reminder across a desktop restart', async () => {
     const first = harness();
     const latest = state(13);
-    latest.unread = [{ entry_key: 'wi', last_read_seq: 10, unread_reason: 'CI failing on cowork #812' }];
+    latest.unread = [{ entry_key: 'wi', last_read_seq: 10, unread_reason: 'ci.failing', unread_params: { number: 812 }, marked_seq: 12 }];
     const wait = (seq: number, marked_new: boolean) => event('waiting.user', seq, { marked_new });
     const marked = wait(11, true);
     const red = ci(12, 'failing');
@@ -295,6 +300,16 @@ describe('Factory activity notifications', () => {
     const target: FactoryNotificationTarget = { kind: 'library-thread', pageId: 'pg_one', sendId, storeEpoch: 1 };
     expect(h.post).toHaveBeenCalledExactlyOnceWith({ title: 'Fix login', body: 'answeredNotes Build' }, target);
     expect(h.enabled).toHaveBeenCalledWith('notes');
+  });
+
+  it('names an agent by its kind, as the Agents list does, and by its handle for a kind this build doesn’t name', async () => {
+    const h = harness();
+    const snapshot = state();
+    snapshot.sessions.push({ session_id: 'later', name: 'later-kind-1a2b3c4d', work_item_id: 'wi', harness: 'claude_code', flow_agent: 'later_kind' });
+    h.notifier.onSnapshot(snapshot, 10);
+    await h.emit(event('tray_send.changed', 11, { send_id: 'snd_one', page_id: 'pg', state: 'answered' }));
+    await h.emit({ ...event('tray_send.changed', 12, { send_id: 'snd_two', page_id: 'pg', state: 'answered' }), session_id: 'later' });
+    expect(h.post.mock.calls.map(([post]) => post.body)).toEqual(['answeredNotes Build', 'answeredNotes later-kind-1a2b3c4d']);
   });
 
   it('posts nothing for a send that needs attention, finished without answering or names no page', async () => {

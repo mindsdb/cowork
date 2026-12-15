@@ -104,7 +104,7 @@ function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], 
       session_ids: sessions.map(row => row.session_id), ...item })],
     sessions, open_asks: openAsks,
   });
-  vi.mocked(useWorkItemHistory).mockReturnValue({ events: unread ? [] : events, loaded: !unread, sends: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: unread ? [] : events, loaded: !unread, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
   const load = { snapshot: state, loading: false, failed: false, stale: !live, live, retry: vi.fn(), fileRead: 1 };
   return <WorkItemActionsProvider value={actions}>
     <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined} asks={asks} />
@@ -483,12 +483,14 @@ describe('the More menu', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Work item title' })).toHaveFocus());
   });
 
-  it('keeps sign-off, Close and Drop off while the stream is down', async () => {
+  it('keeps sign-off, Close and Drop off while the stream is down, and says what Close and Drop wait for', async () => {
     page({ sessions: [startWork, runningBuild], actions: actions(), live: false });
     const menu = await openMenu();
     for (const name of [/^Open Build’s sign-off/, /^Close/, /^Drop/]) {
       expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
     }
+    expect(within(menu).getByRole('menuitem', { name: /^Close/ })).toHaveAttribute('title', 'Close waits until Cowork reconnects.');
+    expect(within(menu).getByRole('menuitem', { name: /^Drop/ })).toHaveAttribute('title', 'Drop waits until Cowork reconnects.');
     expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).not.toHaveAttribute('aria-disabled');
   });
 

@@ -9,7 +9,6 @@
     "changesTitle": "丢弃本地更改？",
     "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
-    "stopNowAgent": "立即停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
     "dropAnyway": "仍然放弃",
@@ -18,11 +17,13 @@
     "reopen": "重新打开",
     "undo": "撤销",
     "closed": "已关闭：{titles}",
+    "markedDone": "已标记为完成：{titles}",
     "stopUnavailable": "此阶段无法停止 {name}，该智能体将继续运行。",
     "dropped": "已放弃：{titles}",
     "retry": "重试",
     "changed": "检查结果已更改。请重新确认。",
     "failure": "无法更新工作项。请检查其当前状态，然后重试。",
+    "todoFailure": "无法更新待办事项。请检查其当前状态，然后重试。",
     "stopFailed": "无法停止 {name}。请打开该智能体，然后重试。",
     "closedRunning": "{count, plural, other {已关闭，仍有 # 个智能体在运行}}",
     "droppedRunning": "{count, plural, other {已放弃，仍有 # 个智能体在运行}}",
@@ -81,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "无法关闭 {titles}。",
+    "cannotMarkDone": "无法将 {titles} 标记为已完成。",
     "cannotDrop": "无法放弃 {titles}。",
     "cannotCloseOrDrop": "无法关闭或放弃 {titles}。",
+    "cannotMarkDoneOrDrop": "无法将 {titles} 标记为已完成或放弃。",
+    "cannotRemind": "无法为 {titles} 设置稍后提醒。",
     "row": "选择{title}",
     "all": "已选 {selected} 项，共 {total} 项",
     "count": "已选 {count} 项",
@@ -92,6 +96,7 @@
     "remind": "稍后提醒我 (Z)",
     "combine": "合并…",
     "close": "关闭 (E)",
+    "markDone": "标记为已完成 (E)",
     "drop": "放弃 (X)",
     "clear": "清除选择",
     "apply": "应用",
@@ -149,6 +154,7 @@
     "inProgressFor": "进行中 · {time}",
     "todo": "待办事项",
     "done": "已完成",
+    "markedDone": "已完成 · 已标记为完成",
     "dropped": "已放弃",
     "combined": "已并入"
   },
@@ -517,6 +523,7 @@
       "commented": "你评论了 {title}",
       "commentedOnDescription": "你评论了描述",
       "commentedOnPage": "你评论了一个页面",
+      "youCommented": "你发表了评论",
       "created": "你创建了此工作项",
       "createdBy": "{agent} 创建了此工作项",
       "ask": {
@@ -526,6 +533,7 @@
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
@@ -579,6 +587,32 @@
       "pick": "在项目设置中选择一个"
     }
   },
+  "todoPage": {
+    "markDone": "标记为已完成",
+    "markDoneWaits": "Cowork 重新连接后才能标记为已完成。",
+    "meta": "待办事项 · {project} · {day} 添加",
+    "startWork": "开始工作",
+    "more": "更多操作",
+    "note": "笔记",
+    "comments": "评论",
+    "commentsCount": "评论 {count}",
+    "addComment": "添加评论",
+    "commentFailed": "无法添加评论。你的文字仍保留在这里。",
+    "commentsFailed": "无法加载评论。",
+    "hint": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记的“开始”框，你在那里选择工作类型。",
+    "loadError": "无法加载此待办事项。",
+    "missing": "此待办事项不在收件箱中。",
+    "stale": "正在重新连接… 当前显示上次加载的待办事项",
+    "staleAsOf": "正在重新连接… 截至 {time}",
+    "source": {
+      "key": "用 C 采集，{day}",
+      "from": "采集自 {source}，{day}",
+      "fromLine": "采集自 {source} 第 {line} 行，{day}",
+      "chat": "采集自 {source} 的聊天，{day}",
+      "aPage": "资料库页面",
+      "anAgent": "智能体"
+    }
+  },
   "filters": {
     "kind": {
       "label": "类型"
@@ -612,5 +646,74 @@
   "calendar": {
     "previousMonth": "上个月",
     "nextMonth": "下个月"
+  },
+  "newLine": {
+    "label": "新",
+    "ask": {
+      "permission": {
+        "command": "{agent} 请求运行 {target}",
+        "file_write": "{agent} 请求编辑 {target}",
+        "network": "{agent} 请求访问 {target}",
+        "tool": "{agent} 请求使用 {target}"
+      },
+      "question": "{agent} 向你提了一个问题",
+      "plan_review": "{agent} 的计划已准备好",
+      "next_agent": "{agent} 已完成。接下来是 {other_agent}。",
+      "next_agent_final": "{agent} 已完成",
+      "next_agent_ended": "{agent} 已结束，未进行交接",
+      "sign_off": "{agent} 请求你的批准",
+      "reaches_people": "{agent} 请求：{target}",
+      "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR"
+    },
+    "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "waiting": "{agent} 正在等你",
+    "report": {
+      "findings": "新发现：{summary}",
+      "plan": "新计划：{summary}",
+      "answer": "新回答：{summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} 已打开",
+      "merged": "PR #{number} 已合并",
+      "closed": "PR #{number} 已关闭"
+    },
+    "ci": {
+      "failing": "CI 失败：{checks}",
+      "passing_again": "CI 已重新通过"
+    },
+    "part": {
+      "done": "部分 {part} 已完成",
+      "failed": "部分 {part} 失败"
+    },
+    "failed": "{agent} 失败了",
+    "interrupted": "{agent} 被中断了",
+    "resume_needed": "{agent} 可以继续，请打开它的标签页",
+    "mail": {
+      "stopped": "{agent}：{count, plural, other {# 条消息已暂存，等待其继续}}",
+      "loop_stopped": "{agent} 和 {other_agent} 连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止",
+      "permission_class": "{agent}：{count, plural, other {# 条消息已暂存}} · 一条规则阻止了唤醒"
+    },
+    "notes_answered": "{agent} 回复了你的笔记",
+    "reminder_due": "你的提醒时间到了",
+    "unnamed": {
+      "permission": "{agent} 请求权限",
+      "reachesPeople": "{agent} 请求联系其他人",
+      "findings": "新发现",
+      "plan": "新计划",
+      "answer": "新回答",
+      "ciFailing": "CI 失败",
+      "trustPending": "请在智能体的终端中回应信任提示",
+      "loopStopped": "{agent} 和另一个智能体连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止"
+    }
+  },
+  "reminder": {
+    "today": "今天 {time}",
+    "tomorrow": "明天 {time}",
+    "chip": "稍后提醒 · {time}",
+    "clear": "清除提醒",
+    "failed": "无法设置提醒，请重试。",
+    "clearFailed": "无法清除提醒，请重试。",
+    "closed": "无法设置提醒：{count, plural, other {{titles} 已关闭}}。",
+    "outOfRange": "无法设置提醒：请选择从现在起一年内的时间。"
   }
 }

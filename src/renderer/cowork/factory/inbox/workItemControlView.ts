@@ -21,12 +21,6 @@ type ControlEntry = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
    step lists of FactoryAgentTab. Answer has none, and the gate refuses it. */
 const SIGN_OFF_AGENTS: ReadonlySet<string> = new Set<FlowAgent>(['start_work', 'build', 'debug', 'review', 'pr_review']);
 
-/** An item that is still open: not done, dropped or combined. Remind me
-    later, Combine and the account line act only on an open one. */
-export function isOpenItem(item: Pick<ControlEntry['item'], 'state'>): boolean {
-  return item.state === 'draft' || item.state === 'in_progress';
-}
-
 /** The work item's current agent: the newest agent of its flow step
     (newestAgentOfStep). */
 export function currentAgent(entry: Pick<ControlEntry, 'item' | 'agents'>): InboxAgent | undefined {

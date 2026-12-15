@@ -200,7 +200,9 @@
       "invalidInput": "Confira a descrição e as configurações dos repositórios do projeto e tente novamente.",
       "existingItem": "Esta solicitação já pertence a um item de trabalho. Abra-o pela caixa de entrada.",
       "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
-      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente."
+      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Inicie novamente.",
+      "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
+      "todoGone": "Este afazer não existe mais."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -209,6 +211,19 @@
       "pr_not_open": "Este PR está fechado. Corrigir meu PR funciona em um PR aberto.",
       "pr_head_in_fork": "A branch deste PR está em um fork. Corrigir meu PR só faz push para uma branch no repositório de {project}.",
       "pr_not_yours": "Este PR é de outra pessoa: use Revisão de PR."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "Não é possível salvar a nota deste afazer: o arquivo da página é um link simbólico.",
+      "page_file_unreadable": "Não é possível salvar a nota deste afazer: o Cowork não consegue ler o arquivo da página.",
+      "page_file_not_text": "Não é possível salvar a nota deste afazer: o arquivo da página não é um texto UTF-8 válido.",
+      "page_file_too_large": "Não é possível salvar a nota deste afazer: o arquivo da página é grande demais.",
+      "invalid_argument": "Não é possível salvar a nota deste afazer: a biblioteca recusou o texto."
+    },
+    "todo": {
+      "starts": "Inicia o afazer: {title}",
+      "drop": "Iniciar sem este afazer",
+      "open": "Abrir",
+      "noteUnreadable": "Não foi possível ler a nota deste afazer. Tente novamente."
     },
     "editInSkills": "Editar em Habilidades",
     "forThisProject": "para este projeto",
@@ -334,6 +349,11 @@
       "memory_change": "Alteração na memória",
       "session_close": "Encerrar agente"
     },
+    "draftPr": {
+      "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
+      "mergesAfter": "É mesclado depois de {prs}",
+      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir."
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",
@@ -346,6 +366,7 @@
       "restarted": "O Cowork foi reiniciado",
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
+      "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
       "denied": "Negado por você",
       "remembered": "Regra aprovada por você",
       "timeUp": "Tempo esgotado",
@@ -360,6 +381,7 @@
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
+      "superseded": "Substituída por uma solicitação mais recente",
       "planRevised": "O plano foi revisado",
       "conversationChanged": "A conversa mudou",
       "notStarted": "Não iniciado",
@@ -378,6 +400,10 @@
       "toolOn": "Usar {tool} em {values}?"
     },
     "stillAsksInTerminal": "O Claude Code ainda está perguntando no próprio terminal.",
+    "codexOutsideSandbox": "É possível que o Codex execute o comando fora do próprio sandbox.",
+    "codexTabQuestion": "O Codex está fazendo uma pergunta no próprio terminal",
+    "earlierAskFirst": "Responda primeiro à solicitação anterior de {agent}.",
+    "earlierAskFirstUnknown": "Responda primeiro à solicitação anterior do agente.",
     "reconnecting": "Reconectando ao Cowork…",
     "expiry": {
       "model_told": "Quando o tempo se esgota, o agente é informado de que não houve resposta.",
@@ -712,7 +738,61 @@
     "resumeSkillUnavailableYours": "Não foi possível retomar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e retome o agente.",
     "resumeSkillUnavailableTeam": "Não foi possível retomar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e retome o agente.",
     "resumeSkillUnavailableManaged": "Não foi possível retomar: {skill}, uma das habilidades gerenciadas da sua organização, passa de 8 MB ou não pode ser lida, ou a pasta de habilidades gerenciadas não pode ser lida. Peça ao seu administrador para corrigir o problema ou desative a habilidade para você na biblioteca de Habilidades e retome o agente.",
-    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente."
+    "resumeTeamSourcesUnreadable": "Não foi possível retomar: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e retome o agente.",
+    "chatView": {
+      "loading": "Carregando o chat deste agente…",
+      "loadFailed": "Não foi possível carregar o chat deste agente.",
+      "empty": "Ainda não há prompts. O que você digitar no terminal aparece aqui.",
+      "trustQuestion": "Se o Claude Code perguntar se você confia nesta pasta, a pergunta aparece no terminal.",
+      "reconnecting": "Reconectando… este chat atualizado às {time}",
+      "degraded": {
+        "agentView": "visão do chat indisponível: acompanhando pela visão de agentes do Claude Code",
+        "telemetry": "visão do chat indisponível: acompanhando pela telemetria"
+      },
+      "lines": {
+        "wrapUp": "Parar pediu a {agent} que escrevesse sua nota",
+        "unseenPrompt": "Um turno que o Cowork viu sem o prompt",
+        "mail": "Um e-mail abriu este turno",
+        "peerMessage": "A mensagem de outro agente abriu este turno",
+        "taskNotification": "Uma notificação de tarefa abriu este turno",
+        "resume": "Retomar a sessão abriu este turno"
+      },
+      "tray": "Da bandeja da Biblioteca",
+      "subagent": "subagente",
+      "searchIn": "{pattern} em {path}",
+      "terminalReply": "as respostas aparecem no terminal",
+      "compacted": "Contexto compactado",
+      "newConversation": "Nova conversa",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Resposta de {agent}",
+      "notes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal: pressione Ctrl+O lá.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal: pressione Ctrl+O lá.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal: pressione Ctrl+O lá.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
+        "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
+        "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",
+        "inputCut": "Mostrando o início desta entrada. O resto está no terminal.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt. O resto está no terminal.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal."
+      },
+      "composer": {
+        "placeholder": "Mensagem para {agent}",
+        "nextResume": "{agent} aplica isto na próxima retomada.",
+        "picksFailed": "Não foi possível salvar as escolhas de {agent}. Tente de novo.",
+        "picksLocked": "O Cowork não pode mudar o modelo nem o esforço de {agent}.",
+        "picksHeld": "{agent} mantém o modelo e o esforço enquanto está em execução.",
+        "picksEffortRequired": "Escolha um esforço para usar o Ultracode.",
+        "picksNotFound": "Não foi possível salvar as escolhas de {agent}: o Cowork não encontra este agente nesta conta.",
+        "picksRefused": "Não foi possível salvar as escolhas de {agent}: o Claude Code não aceita este modelo ou esforço.",
+        "draftUnread": "Não foi possível carregar seu texto não enviado para {agent}. O Cowork não vai manter o que você digitar aqui depois de reiniciar."
+      }
+    }
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -941,6 +1021,8 @@
     "retry": "Tentar novamente",
     "reconnecting": "Reconectando… suas notas atualizadas às {time}",
     "sendWaits": "O envio aguarda o Cowork se reconectar.",
+    "makeTodo": "Criar um afazer",
+    "makeTodoLabel": "Criar um afazer a partir da nota {number}",
     "remove": "Remover",
     "removeLabel": "Remover a nota {number}",
     "held": {
@@ -1028,7 +1110,13 @@
         "answered": "Respondido",
         "resolved": "Resolvido",
         "queued": "Na fila",
-        "queuedWhy": "Na fila: {reason}"
+        "queuedWhy": "Na fila: {reason}",
+        "queuedReasons": {
+          "needs_you": "aguarda sua resposta em {agent}",
+          "no_input_state": "aguarda até {agent} poder receber texto",
+          "stopped": "aguarda até {agent} ser retomado",
+          "writer_paused": "aguarda enquanto o Factory pausa {agent}"
+        }
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
       "resolve": "Resolver",
@@ -1049,7 +1137,8 @@
     "toolbar": {
       "label": "Seleção",
       "highlight": "Destacar",
-      "note": "Nota"
+      "note": "Nota",
+      "todo": "Afazer"
     }
   },
   "sendQueue": {
@@ -1510,6 +1599,57 @@
       "save": "Salvo",
       "edit": "Editado e salvo",
       "drop": "Descartado"
+    }
+  },
+  "capture": {
+    "title": "Registrar um afazer",
+    "titleField": "Título do afazer",
+    "placeholder": "O que precisa ser feito?",
+    "escHint": "Esc guarda o que você digitou para a próxima vez",
+    "startWork": "Iniciar trabalho",
+    "add": "Adicionar",
+    "priority": "Prioridade",
+    "due": "Vence",
+    "dueOn": "Vence {day}",
+    "project": "Projeto",
+    "projectIs": "Projeto: {project}",
+    "noProject": "Sem projeto",
+    "source": {
+      "chat": "Do chat de {agent}",
+      "pages": {
+        "findings": "Do resultado {title}",
+        "plans": "Do plano {title}",
+        "answers": "Da resposta {title}",
+        "projectNotes": "Da nota do projeto {title}",
+        "sources": "Da fonte {title}",
+        "other": "Da página {title}"
+      },
+      "onWorkItem": "{source} · em {workItem}"
+    },
+    "errors": {
+      "failed": "Não foi possível adicionar o afazer. Seu texto continua aqui, então você pode tentar Adicionar de novo.",
+      "originPageUnknown": "A página de onde veio este texto não existe mais, então o afazer guarda o texto sem o link. Adicione de novo para salvá-lo.",
+      "signIn": "Entre no Cowork e adicione o afazer de novo.",
+      "reopen": "Abra novamente Registrar um afazer na janela do Cowork e tente de novo.",
+      "invalid": "O Cowork não pode adicionar este afazer como está escrito. Confira e adicione de novo.",
+      "invalidField": "O Cowork não pode adicionar este afazer como está escrito. Confira este campo: {field}. Depois, adicione de novo."
+    },
+    "fields": {
+      "title": "título",
+      "project_id": "projeto",
+      "note": "nota",
+      "quote": "texto citado",
+      "origin": "origem",
+      "priority": "prioridade",
+      "due": "data de vencimento",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "Afazer adicionado: {title}",
+      "open": "Abrir",
+      "undo": "Desfazer",
+      "undoRefused": "Este afazer mudou desde que você o adicionou, então ele continua.",
+      "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
     }
   },
   "sendRecord": {

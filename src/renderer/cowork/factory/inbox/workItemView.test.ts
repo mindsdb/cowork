@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktree';
 import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
@@ -158,13 +158,14 @@ describe('the Activity timeline', () => {
 
   it('shows only its kind of entry under each filter, and every entry under All', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [] }],
-      undefined, { events: [launching(1, 'gone', 70, 'Review'), stopped(2, 'gone', 60), ended(3, 'gone', 59)], sends: [send('s1', 'build', 4)] });
+      undefined, { events: [launching(1, 'gone', 70, 'Review'), stopped(2, 'gone', 60), ended(3, 'gone', 59)], sends: [send('s1', 'build', 4)],
+        comments: [todoComment('c1', 95)] });
     const kinds = (filter: Parameters<typeof inFilter>[1]) => entries.filter(row => inFilter(row, filter)).map(row => row.type);
     expect(ACTIVITY_FILTERS).toEqual(['all', 'asks', 'agents', 'findings', 'description', 'comments']);
     expect(kinds('asks')).toEqual(['ask']);
     expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'finish', 'stop', 'launch', 'launch']);
     expect(kinds('findings')).toEqual(['finding']);
-    expect(kinds('comments')).toEqual(['comment']);
+    expect(kinds('comments')).toEqual(['comment', 'todoComment']);
     expect(kinds('description')).toEqual(['description']);
     expect(kinds('all')).toHaveLength(entries.length);
   });
@@ -178,7 +179,7 @@ describe('the Activity timeline', () => {
       launching(5, 'review', 50, 'Review'),
       ended(6, 'review', 45),
     ];
-    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
     expect(entries.map(row => [row.type, row.key, 'agent' in row ? row.agent?.name : null])).toEqual([
       ['finish', 'end:6', 'Review'], ['launch', 'launch:5', 'Review'], ['end', 'end:3', 'Review'], ['stop', 'stop:2', 'Review'],
       ['launch', 'launch:1', 'Review'], ['created', 'created', undefined],
@@ -192,7 +193,7 @@ describe('the Activity timeline', () => {
       launching(1, 'build', 30, 'Build'), ended(2, 'build', 29, 'clear'), ended(3, 'build', 28, 'resume'), ended(4, 'build', 27, 'fork'),
       ended(5, 'build', 20), ended(6, 'build', 20, 'launcher_exit'), endedHandoff(7, 'build', 20),
     ];
-    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
     expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([['end', 'end:5'], ['launch', 'launch:1']]);
   });
 
@@ -202,14 +203,14 @@ describe('the Activity timeline', () => {
   it('counts no finish for a launch that failed to start, and still counts a launcher end of an agent that ran', () => {
     const failed = { ...ended(2, 'build', 29, 'spawn_failed'), source: 'launcher' };
     const events = [launching(1, 'build', 30, 'Build'), failed, launching(3, 'build', 20, 'Build'), ended(4, 'build', 10, 'launcher_exit')];
-    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
     expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([
       ['finish', 'end:4'], ['launch', 'launch:3'], ['launch', 'launch:1'],
     ]);
     const failedAgent = agent('failed', ID, { name: 'Build', flow_agent: 'build', group: 'ended', state: 'failed',
       launched_at: minutesAgo(30), state_since: minutesAgo(29) });
     const fromSnapshot = activityEntries(entryOf([failedAgent], []), [], [], undefined,
-      { events: [launching(1, 'failed', 30, 'Build'), { ...ended(2, 'failed', 29, 'worktree_failed'), source: 'launcher' }], sends: [] });
+      { events: [launching(1, 'failed', 30, 'Build'), { ...ended(2, 'failed', 29, 'worktree_failed'), source: 'launcher' }], sends: [], comments: [] });
     expect(fromSnapshot.map(row => row.key)).toEqual(['launch:1', 'created']);
   });
 
@@ -223,7 +224,7 @@ describe('the Activity timeline', () => {
       opened(2, 'sign_off', 'sign_off'), event(3, 'ask.answered', 'build', 19, { ask_id: 'ask-2', decision: 'sign_off' }),
       opened(4, 'next_agent', 'next'), event(5, 'ask.answered', 'build', 18, { ask_id: 'ask-4', decision: 'start' }),
     ];
-    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] });
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
     expect(entries.map(row => row.key)).toEqual(['launch:1', 'created']);
   });
 
@@ -244,7 +245,7 @@ describe('the Activity timeline', () => {
 
     it("is left out, and the agent's end without a hand-off and every other open ask stay", () => {
       const events = [launching(1, 'review', 30, 'Review'), ended(2, 'review', 9), endedHandoff(3, 'review', 9)];
-      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], [], undefined, { events, sends: [] });
+      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], [], undefined, { events, sends: [], comments: [] });
       expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
       const end = entries.find(row => row.key === 'end:2');
       expect(end && end.type === 'end' && end.agent).toBe(review);
@@ -294,14 +295,28 @@ describe('the Activity timeline', () => {
 
   it("takes an agent's launches and finish from its events once they hold them, and from the snapshot until then", () => {
     const events = [launching(1, 'start', 80, 'Start work'), ended(2, 'start', 42)];
-    const entries = activityEntries(entryOf(), [], [], undefined, { events, sends: [] });
+    const entries = activityEntries(entryOf(), [], [], undefined, { events, sends: [], comments: [] });
     expect(entries.map(row => row.key)).toEqual(['ask:plan', 'launch:anton', 'launch:build', 'end:2', 'launch:1', 'created']);
     const named = entries.find(row => row.key === 'end:2');
     expect(named && named.type === 'finish' && named.agent).toBe(startWork);
   });
 
+  /* The comments route answers oldest first, by time and then id
+     (list_comments in cowork-server's cowork/factory/todos.py), and only a
+     to-do takes a comment, so a work item's comments predate its Start. */
+  it("places each comment a to-do kept among the timeline's entries by its own time, and keeps the route's order at the same time", () => {
+    const comments = [todoComment('c1', 95), todoComment('c2', 85), todoComment('c3', 85)];
+    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4)], comments });
+    expect(entries.map(row => row.key)).toEqual([
+      'ask:plan', 'comment:s1', 'launch:anton', 'finish:start', 'launch:build', 'launch:start',
+      'todoComment:c2', 'todoComment:c3', 'todoComment:c1', 'created',
+    ]);
+    const first = entries.find(row => row.key === 'todoComment:c1');
+    expect(first && first.type === 'todoComment' && [first.at, first.comment]).toEqual([at(95), comments[0]]);
+  });
+
   it("lists each send from the work item's pages as one comment by its agent, at the time it was sent", () => {
-    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4), send('s2', 'gone', 6)] });
+    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4), send('s2', 'gone', 6)], comments: [] });
     const comments = entries.filter(row => row.type === 'comment');
     expect(comments.map(row => [row.key, row.at, row.agent?.name])).toEqual([
       ['comment:s1', minutesAgo(4), 'Build'], ['comment:s2', minutesAgo(6), undefined],
@@ -310,7 +325,7 @@ describe('the Activity timeline', () => {
 
   /* The window's Stop writes `stop.requested` from the window, and the
      `stopped` event's source says only when the Stop took. */
-  const stops = (events: WorkItemEvent[]) => activityEntries(entryOf([], []), [], [], undefined, { events, sends: [] })
+  const stops = (events: WorkItemEvent[]) => activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] })
     .flatMap(row => (row.type === 'stop' ? [[row.key, row.byYou]] : []));
 
   it("marks a Stop the window asked for as the user's, whether it took at once or the sidecar held it until the turn ended", () => {
@@ -338,7 +353,7 @@ describe('the Activity timeline', () => {
       page('note', null, 2, { kind: 'note', title: 'Add retry to the sync job' })]);
     const sends = [{ ...send('s1', 'build', 4), page_id: 'c' }, send('s2', 'build', 5), { ...send('s3', 'build', 6), page_id: 't' },
       { ...send('s4', 'build', 7), page_id: 'elsewhere' }];
-    const entries = activityEntries(entryOf(), findings, [], undefined, { events: [], sends });
+    const entries = activityEntries(entryOf(), findings, [], undefined, { events: [], sends, comments: [] });
     expect(entries.flatMap(row => (row.type === 'comment' ? [[row.key, row.page]] : []))).toEqual([
       ['comment:s1', { on: 'page', title: 'Page c' }], ['comment:s2', { on: 'description' }],
       ['comment:s3', { on: 'other' }], ['comment:s4', { on: 'other' }],
@@ -421,6 +436,11 @@ function ended(seq: number, sessionId: string, minutes: number, reason = 'prompt
 }
 function endedHandoff(seq: number, sessionId: string, minutes: number): WorkItemEvent {
   return event(seq, 'ask.opened', sessionId, minutes, { kind: 'next_agent', handoff: { kind: 'ended', session_id: sessionId } });
+}
+/* A comment the user wrote on the work item while it was a to-do, as the
+   comments route serves it: no page and no writer. */
+function todoComment(id: string, minutes: number): WorkItemComment {
+  return { id, work_item_id: ID, body: 'Comment ' + id, created_at: at(minutes) };
 }
 function send(id: string, sessionId: string, minutes: number, notes: TraySendRowNote[] = []): TraySendRow {
   return {

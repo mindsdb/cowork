@@ -31,36 +31,7 @@ const { spies, streams, streamStub } = vi.hoisted(() => {
 const GMAIL = { engine: 'gmail', name: 'gmail' };
 const SLACK = { engine: 'slack', name: 'slack' };
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => spies.sessions.map((t) => ({ ...t }))),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [
-    { id: 'proj-general', name: 'general', path: '/tmp/general' },
-    { id: 'proj-shared', name: 'shared', path: '/tmp/shared', shared: true },
-  ]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchArtifactsStrict: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  allocateConversationId: vi.fn(() => 'conv-new'),
-  submitAnswer: (...args) => spies.submitAnswer(...args),
-  streamMessage: streamStub(spies.streamMessage),
-  streamNewSession: streamStub(spies.streamNewSession),
-  tailInFlight: (...args) => ({ opts: args[args.length - 1], abort: vi.fn() }),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ChatView', () => ({
   default: ({ task, onSend, disabledConnections, onUpdateConnectorMute }) => (
@@ -152,35 +123,23 @@ vi.mock('./views/ArtifactsView', async () => {
   return { default: Page };
 });
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
-import { SHORT_REQUEST_TIMEOUT_MS } from './api';
+import { SHORT_REQUEST_TIMEOUT_MS, fetchSessions, fetchSessionResult, fetchProjects, submitAnswer, streamMessage, streamNewSession, tailInFlight } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
+
+fetchSessions.mockImplementation(async () => spies.sessions.map((t) => ({ ...t })));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchProjects.mockImplementation(async () => [
+  { id: 'proj-general', name: 'general', path: '/tmp/general' },
+  { id: 'proj-shared', name: 'shared', path: '/tmp/shared', shared: true },
+]);
+submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
+streamMessage.mockImplementation(streamStub(spies.streamMessage));
+streamNewSession.mockImplementation(streamStub(spies.streamNewSession));
+tailInFlight.mockImplementation((...args) => ({ opts: args[args.length - 1], abort: vi.fn() }));
 
 // The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
 const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));

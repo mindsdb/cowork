@@ -799,6 +799,54 @@ describe('ContextCard — project file uploads', () => {
   });
 });
 
+describe('ContextCard — unsupported file types', () => {
+  const REFUSED = 'data.dat is not a supported file type.';
+
+  it("shows the server's sentence when it refuses a project file's type", async () => {
+    apiMock.uploadProjectFiles.mockRejectedValue(Object.assign(new Error(REFUSED), { status: 415 }));
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId={null} />);
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'data.dat')] } });
+    });
+
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+  });
+
+  it("shows the server's reason for a project file it refused in a 200 answer", async () => {
+    const refusal = "evil.pdf can't be uploaded: it isn't a valid .pdf file.";
+    apiMock.uploadProjectFiles.mockResolvedValue({
+      results: [{ name: 'notes.md', ok: true, size: 1 }, { name: 'evil.pdf', ok: false, error: refusal }],
+    });
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId={null} />);
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), {
+        target: { files: [new File(['x'], 'notes.md'), new File(['y'], 'evil.pdf')] },
+      });
+    });
+
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+  });
+
+  it('uploads a task file and names the archive it kept back', async () => {
+    apiMock.uploadAttachments.mockResolvedValue([]);
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId="conv-1" />);
+    });
+    const taskInput = Array.from(document.querySelectorAll('input[type="file"]')).at(-1);
+    await act(async () => {
+      fireEvent.change(taskInput, { target: { files: [new File(['x'], 'notes.md'), new File(['y'], 'backup.zip')] } });
+    });
+
+    await waitFor(() => expect(apiMock.uploadAttachments).toHaveBeenCalledTimes(1));
+    expect(apiMock.uploadAttachments.mock.calls[0][0].map((f) => f.name)).toEqual(['notes.md']);
+    expect(screen.getByText('Files not uploaded: backup.zip. Archives, executables and SVG images aren’t supported.')).toBeInTheDocument();
+  });
+});
+
 describe('ContextCard — working folders section', () => {
   async function renderCard(conversationId = 'chat-1') {
     await act(async () => {

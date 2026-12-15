@@ -530,7 +530,8 @@
       "requestTooLarge": "Esta solicitud supera el límite de tamaño. Intenta enviar menos contenido."
     },
     "projectUploads": {
-      "notUploaded": "Archivos no subidos: {files}."
+      "notUploaded": "Archivos no subidos: {files}.",
+      "unsupportedType": "Archivos no subidos: {files}. No se admiten archivos comprimidos, ejecutables ni imágenes SVG."
     },
     "fileDrop": {
       "uploading": "Subiendo…"
@@ -619,13 +620,8 @@
       "switchStyle": "Cambiar al estilo {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Pensando...",
       "thinking": "Pensando…",
       "runningTask": "Ejecutando tarea…",
-      "finishedReasoning": "Razonamiento terminado",
-      "updatedContext": "Contexto actualizado",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} está trabajando",
       "unexpectedError": "Ocurrió un error inesperado."
     },
     "cloudConnector": {

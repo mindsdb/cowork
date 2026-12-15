@@ -1,28 +1,33 @@
 /*
  * A work item's history for its page: the item's events from the events
- * route, and the tray sends made from its pages, which Activity shows as
+ * route, the tray sends made from its pages, and the comments the user wrote
+ * on it while it was a to-do (workItemComments), which Activity shows as
  * past launches, stops, ends and comments. The page opens no stream of its
  * own. It follows the Inbox's (useFactoryAsks): it reads the events to their
- * end and the sends when it mounts, when the stream turns live again after a
- * drop, and when the store's epoch changes; it reads only the events after
- * the last read when a frame of a kind the events route serves names the
- * work item, and the sends again when a tray send of the work item changes.
+ * end, the sends and the comments when it mounts, when the stream turns live
+ * again after a drop, and when the store's epoch changes; it reads only the
+ * events after the last read when a frame of a kind the events route serves
+ * names the work item, the sends again when a tray send of the work item
+ * changes, and the comments again when a comment is added to it.
  * A read for another work item or another epoch never lands. A failed read
  * keeps what the last one got, and says it failed only when it has nothing
  * to show; with something to show, it reads again on its own after a wait
  * that doubles up to HISTORY_RETRY_MAX_MS, since no Retry shows and no
- * frame may come.
+ * frame may come. A failed comments read says so apart from the others
+ * (commentsFailure), with whether a later try can fix it, as the to-do
+ * page's comments do; it also reads again on its own after the same wait
+ * unless the sidecar refused it for good (retryable).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  WORK_ITEM_EVENTS_PATH, WORK_ITEM_EVENTS_MAX_LIMIT, workItemRoute, type TraySendRow, type WorkItemEvent,
-  type WorkItemEventsPage,
+  WORK_ITEM_EVENTS_PATH, WORK_ITEM_EVENTS_MAX_LIMIT, type TraySendRow, type WorkItemComment, type WorkItemEvent, type WorkItemEventsPage,
 } from '../../../../shared/factory-contract';
-import { authFetch } from '../../api';
+import { authFetch, BASE } from '../../api';
 import type { WorkItemChange } from '../asks/workItemChanges';
-import { FACTORY_READ_TIMEOUT_MS, FactoryReadFailed, factoryRouteUrl } from '../factoryRead';
+import { FACTORY_READ_TIMEOUT_MS, FactoryReadFailed } from '../factoryRead';
 import { MalformedBody, record, text } from '../health/parseHelpers';
 import { listWorkItemSends } from '../library/trayRequests';
+import { retryable, workItemComments, workItemPath } from '../workItems';
 import { count } from './inboxModel';
 
 /* A string or null, as an event's optional ids are. */
@@ -55,7 +60,8 @@ async function readWorkItemEvents(workItemId: string, epoch: number, after: numb
   const items: WorkItemEvent[] = [];
   let from = after;
   for (;;) {
-    const url = factoryRouteUrl(workItemRoute(WORK_ITEM_EVENTS_PATH, workItemId));
+    /* A relative BASE, as a same-origin development proxy uses, resolves against the window. */
+    const url = new URL(BASE + workItemPath(WORK_ITEM_EVENTS_PATH, workItemId), window.location.href);
     url.search = new URLSearchParams({ after: String(from), limit: String(WORK_ITEM_EVENTS_MAX_LIMIT), epoch: String(epoch) }).toString();
     const response = await authFetch(url.href, { signal: AbortSignal.any([signal, AbortSignal.timeout(FACTORY_READ_TIMEOUT_MS)]) });
     if (response.status === 409) return null;
@@ -71,6 +77,11 @@ async function readWorkItemEvents(workItemId: string, epoch: number, after: numb
   }
 }
 
+/* How a read failed: `retry` says whether a later try can fix it (retryable). */
+export interface ReadFailure {
+  retry: boolean;
+}
+
 export interface WorkItemHistory {
   /* The work item's events, oldest first: empty until `loaded`. */
   events: readonly WorkItemEvent[];
@@ -80,8 +91,15 @@ export interface WorkItemHistory {
   loaded: boolean;
   /* The sends made from its pages, as the sidecar lists them. */
   sends: readonly TraySendRow[];
-  /* A read failed and the page has nothing from it to show. */
+  /* The comments on it, oldest first: those a to-do keeps once Start makes
+     it a work item. Empty until a read of them lands. */
+  comments: readonly WorkItemComment[];
+  /* An events or sends read failed and the page has nothing from it to
+     show. A failed comments read never sets it. */
   failed: boolean;
+  /* The comments read failed and none has landed, so the comments' absence
+     reads as a failure rather than as none: null otherwise. */
+  commentsFailure: ReadFailure | null;
   retry: () => void;
 }
 
@@ -91,13 +109,20 @@ interface HistoryState {
   key: string;
   events: readonly WorkItemEvent[] | null;
   sends: readonly TraySendRow[] | null;
+  comments: readonly WorkItemComment[] | null;
   eventsFailed: boolean;
   sendsFailed: boolean;
+  commentsFailure: ReadFailure | null;
 }
 
-const EMPTY: Omit<HistoryState, 'key'> = { events: null, sends: null, eventsFailed: false, sendsFailed: false };
+const EMPTY: Omit<HistoryState, 'key'> = {
+  events: null, sends: null, comments: null, eventsFailed: false, sendsFailed: false, commentsFailure: null,
+};
 
-type ReadKind = 'full' | 'after' | 'sends';
+type ReadKind = 'full' | 'after' | 'sends' | 'comments';
+
+/* Every read a mount, a stream that turns live again, and Retry ask for. */
+const EVERY_READ: readonly ReadKind[] = ['full', 'sends', 'comments'];
 
 const NONE: readonly never[] = [];
 
@@ -193,6 +218,24 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       }
     }
 
+    /* A failed comments read that a later try can fix reads again on its
+       own whether or not one landed before, as the page's Retry for it shows
+       only while none has. */
+    async function readComments() {
+      wanted.delete('comments');
+      try {
+        const comments = await workItemComments(workItemId, AbortSignal.any([signal, AbortSignal.timeout(FACTORY_READ_TIMEOUT_MS)]));
+        if (signal.aborted) return;
+        retryDelay = HISTORY_RETRY_MS;
+        land(() => ({ comments, commentsFailure: null }));
+      } catch (cause) {
+        if (signal.aborted) return;
+        const retry = retryable(cause);
+        land(() => ({ commentsFailure: { retry } }));
+        if (retry) retryLater('comments');
+      }
+    }
+
     /* One read at a time: a read asked for while another runs follows it,
        so an events read after the cursor waits for the full read that sets
        the cursor. */
@@ -202,7 +245,8 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       try {
         while (!signal.aborted && wanted.size) {
           if (wanted.has('full') || wanted.has('after')) await readEvents();
-          else await readSends();
+          else if (wanted.has('sends')) await readSends();
+          else await readComments();
         }
       } finally {
         running = false;
@@ -213,7 +257,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       for (const kind of kinds) wanted.add(kind);
       void run();
     };
-    request.current(['full', 'sends']);
+    request.current(EVERY_READ);
     return () => {
       controller.abort();
       clearTimeout(retryTimer);
@@ -224,7 +268,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
   /* The stream came back after a drop: frames may have gone by unheard. */
   const wasLive = useRef(live);
   useEffect(() => {
-    if (live && !wasLive.current) request.current?.(['full', 'sends']);
+    if (live && !wasLive.current) request.current?.(EVERY_READ);
     wasLive.current = live;
   }, [live]);
 
@@ -244,13 +288,21 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
     seenSends.current = { key, count: change.sends };
   }, [key, change.sends]);
 
-  const retry = useCallback(() => request.current?.(['full', 'sends']), []);
-  const { events, sends, eventsFailed, sendsFailed } = key !== '' && state.key === key ? state : EMPTY;
+  const seenComments = useRef({ key, count: change.comments });
+  useEffect(() => {
+    if (seenComments.current.key === key && seenComments.current.count !== change.comments) request.current?.(['comments']);
+    seenComments.current = { key, count: change.comments };
+  }, [key, change.comments]);
+
+  const retry = useCallback(() => request.current?.(EVERY_READ), []);
+  const { events, sends, comments, eventsFailed, sendsFailed, commentsFailure } = key !== '' && state.key === key ? state : EMPTY;
   return {
     events: events ?? NONE,
     loaded: events !== null,
     sends: sends ?? NONE,
+    comments: comments ?? NONE,
     failed: (eventsFailed && events === null) || (sendsFailed && sends === null),
+    commentsFailure: comments === null ? commentsFailure : null,
     retry,
   };
 }

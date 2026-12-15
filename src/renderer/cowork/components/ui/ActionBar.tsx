@@ -53,6 +53,9 @@ export interface ActionSpec {
   /** A secondary the design draws bordered beside the primary takes the
    *  outlined treatment, as it does beside a tertiary. */
   outlined?: boolean;
+  /** The id of a line that says what the action does, for `aria-describedby`,
+   *  such as a caveat beside an Allow. */
+  describedBy?: string;
 }
 
 export type ActionBarSize = 'xs' | 'sm' | 'md';
@@ -101,6 +104,7 @@ function ActionButton({ action, variant, size }: { action: ActionSpec; variant: 
       aria-busy={action.busy || undefined}
       aria-keyshortcuts={action.shortcut}
       aria-expanded={action.expanded}
+      aria-describedby={action.describedBy}
       type={action.type}
       className={action.busy ? 'is-busy' : undefined}
       onClick={action.onClick}

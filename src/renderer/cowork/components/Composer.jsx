@@ -203,6 +203,7 @@ export default function Composer({
   /** Leaves out the usage bar above the box, for a surface that does not
       spend the Cowork chat's usage (Factory's coordinator panel). */
   hideUsage = false,
+  hideProjectPicker = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -244,6 +245,10 @@ export default function Composer({
   // and to the shared "new task" surface otherwise; the project view passes
   // its own so a per-project draft is separate from the home one.
   draftKey = null,
+  // Where the unsent text lives, `{ get(key), set(key, text) }`: the window's
+  // own draft store by default (lib/draftStore.js). A hosted agent's Chat
+  // passes the store whose text desktop main keeps (factory/agent/chatDrafts.ts).
+  draftStore = undefined,
   // Coding mode (MVP, ENG-1656 follow-up): when true, show a harness pill
   // (Anton / Claude Code) independent of `metaReadOnly` (which only locks
   // the project pill). Model selection is separate and requires platform UI;
@@ -279,7 +284,7 @@ export default function Composer({
   const { t } = useTranslation('chat');
   const placeholder = placeholderProp === undefined ? t('composer.placeholder') : placeholderProp;
   const surface = draftKey || conversationId || 'new';
-  const [value, setValue] = useDraft(surface);
+  const [value, setValue] = useDraft(surface, draftStore);
   const [focused, setFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
   // Output: Doc — the next message asks for its answer as a doc. Held as the
@@ -1773,7 +1778,7 @@ export default function Composer({
                 {metaTrailing}
               </span>
             </>
-          ) : (
+          ) : hideProjectPicker ? null : (
             <>
               {/* Wrap the pill in its own relative anchor so the
                   menu (position: absolute) measures against the pill,

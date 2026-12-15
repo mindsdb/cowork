@@ -2,16 +2,19 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
+import { ToastProvider } from '../../components/ui/Toast';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
 import { WorkItemDescription } from '../library/LibraryPage';
 import type { PageSummary, PageVersion } from '../library/pages';
-import { FactoryWorkItemActions, useWorkItemActions, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
+import { ActivityList } from './WorkItemActivity';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
 /* The account line's read (useAccountLine) waits: WorkItemControls.test.tsx covers the line. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
@@ -28,7 +31,7 @@ vi.mock('../library/LibraryPage', async importOriginal => ({
 beforeEach(() => {
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
-  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], failed: false, retry: vi.fn() });
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -229,7 +232,7 @@ describe("the work item page in Linear's layout", () => {
     page({ notice: <p role="status">Showing the last snapshot</p> });
     vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: true, retry: retryPages });
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: true, retry: retryDescription });
-    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], failed: true, retry: retryHistory });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], comments: [], failed: true, commentsFailure: null, retry: retryHistory });
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
@@ -245,6 +248,25 @@ describe("the work item page in Linear's layout", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
     expect(retryPages).toHaveBeenCalledOnce();
+  });
+
+  /* A failed comments read with none landed says so, as the to-do page's
+     comments do, so a to-do's comments never read as none. */
+  it('says the comments could not load, with Retry only for a failure a later try can fix', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const retryHistory = vi.fn();
+    const history = { events: [], loaded: true, sends: [], comments: [], failed: false, retry: retryHistory };
+    vi.mocked(useWorkItemHistory).mockReturnValue({ ...history, commentsFailure: { retry: false } });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    expect(within(screen.getByRole('tabpanel')).getByRole('alert')).toHaveTextContent(/^Couldn’t load the comments\.$/);
+    expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Retry' })).toBeNull();
+    /* The switch draws the page again, with the history's new failure. */
+    vi.mocked(useWorkItemHistory).mockReturnValue({ ...history, commentsFailure: { retry: true } });
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Retry' }));
+    expect(retryHistory).toHaveBeenCalledOnce();
   });
 
   it('names the agent that captured the work item, in Properties and in Activity', async () => {
@@ -296,7 +318,7 @@ describe("the work item page in Linear's layout", () => {
       { ...at(3, 25, 'stopped', 'review', { attempt_id: 'stop-1', how: 'now' }), source: 'sidecar' },
       at(4, 24, 'session.ended', 'review', { reason: 'other' }),
       at(5, 24, 'ask.opened', 'review', { handoff: { kind: 'ended', session_id: 'review' } }),
-    ], loaded: true, sends: [sent], failed: false, retry: vi.fn() });
+    ], loaded: true, sends: [sent], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
     page();
     /* The panel's Activity card marks the comment with the same initials. */
     expect(screen.getByRole('complementary').querySelector('[data-type="comment"] .factory-wi-event__avatar')?.textContent).toBe('AM');
@@ -336,7 +358,7 @@ describe("the work item page in Linear's layout", () => {
       at(1, 20, 'session.launching', { name: 'Review', flow_agent: 'review', mode: 'manual' }),
       at(2, 1, 'session.ended', { reason: 'prompt_input_exit' }),
       at(3, 1, 'ask.opened', { ask_id: 'ended-review', kind: 'next_agent', handoff: { kind: 'ended', flow_agent: 'review' } }),
-    ], loaded: true, sends: [], failed: false, retry: vi.fn() });
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
     const endedCard = ask('ended-review', { kind: 'next_agent', session_id: 'review', agent_name: 'Review', work_item_id: ID,
       opened_at: minutesAgo(1), summary: 'Review ended without a hand-off.',
       handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
@@ -368,7 +390,7 @@ describe("the work item page in Linear's layout", () => {
         + 'Passage 2 at f1.md:9.\nMy note: Log **each** wait.',
     };
     const empty: TraySendRow = { ...sent, send_id: 'snd-3', created_at: minutesAgo(6), note_count: 1, sent_notes: [], sent_message: null, reply: null };
-    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [sent, empty], failed: false, retry: vi.fn() });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [sent, empty], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
     page();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const view = screen.getByRole('tabpanel');
@@ -418,6 +440,94 @@ describe("the work item page in Linear's layout", () => {
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+});
+
+describe("a draft PR ask's Activity line", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['build', 'Build'], ['review', 'Review'], ['debug', 'Debug']] as const)(
+    'names the branch %s pushes and the repository it opens the PR on', (flowAgent, name) => {
+      const writer = agent('w1', ID, { name, flow_agent: flowAgent });
+      const draft = draftPrAsk('draft', { session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) }, { agent: flowAgent });
+      render(<ActivityList entries={[{ type: 'ask', key: 'ask:draft', at: draft.opened_at, ask: draft, agent: writer }]}
+        models={undefined} onOpenFinding={vi.fn()} userInitials="" />);
+      const line = document.querySelector('.factory-wi-event__text');
+      expect(line?.firstChild?.textContent).toBe(name);
+      expect(line?.firstChild?.nodeName).toBe('B');
+      expect(line?.textContent?.split(' · ')[0]).toBe(`${name} asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork`);
+      /* The branch reads as code, as the card's question draws it. */
+      const head = line?.querySelector('code');
+      expect(head?.textContent).toBe('jdoe/ENG-123-login-flake');
+      expect(line?.querySelectorAll('code')).toHaveLength(1);
+    });
+
+  it('keeps the kind\'s own line for a reaches_people ask with no draft PR', () => {
+    const people = ask('people', { kind: 'reaches_people', session_id: 'w1', work_item_id: ID, opened_at: minutesAgo(2) });
+    render(<ActivityList entries={[{ type: 'ask', key: 'ask:people', at: people.opened_at, ask: people, agent: agent('w1', ID) }]}
+      models={undefined} onOpenFinding={vi.fn()} userInitials="" />);
+    expect(document.querySelector('.factory-wi-event__text')?.textContent?.split(' · ')[0]).toBe('Build asks before it reaches people');
+  });
+});
+
+describe('a reminded work item page', () => {
+  it('shows when the reminder comes back, and clears it from Clear reminder', async () => {
+    const clearReminder = vi.fn();
+    const until = new Date(Date.now() + 3 * 86_400_000);
+    until.setHours(9, 0, 0, 0);
+    render(<WorkItemActionsProvider value={{ clearReminder }}>
+      <WorkItemPage entry={entry({ snoozed_until: until.toISOString() })} titleOf={() => undefined} models={undefined} />
+    </WorkItemActionsProvider>);
+    const chip = screen.getByRole('status');
+    expect(chip).toHaveClass('factory-reminder');
+    expect(chip).toHaveTextContent(/^Reminded later · .*9\s?AM$/);
+    expect(chip.closest('[data-remind-anchor]')).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear reminder' }));
+    expect(clearReminder).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  /* ENG-4763's host gives the page actions.remind: the bell and More's
+     Remind me later open its menu of times, and a pick reminds this work
+     item alone. */
+  it("opens WorkItemRemindHost's menu of times from the bell and from More, and a pick reminds this work item", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json(workItem(12, { id: ID })));
+    const latest = [entry()];
+    render(<ToastProvider><FactoryWorkItemActions>
+      <WorkItemPage entry={latest[0]} titleOf={() => undefined} models={undefined} />
+      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn() } }} />
+    </FactoryWorkItemActions></ToastProvider>);
+    const snoozes = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/snooze'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remind me later (Z)' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
+    await waitFor(() => expect(snoozes()).toHaveLength(1));
+    expect(snoozes()[0][0]).toBe(`http://localhost/api/v1/factory/work-items/${ID}/snooze`);
+    expect(snoozes()[0][1]).toMatchObject({ method: 'PUT' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    /* More's item leaves the page as More closes, so the menu of times opens
+       beside More's button, and a pick puts focus back on it. */
+    const more = screen.getByRole('button', { name: 'More for this work item' });
+    await userEvent.click(more);
+    await userEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Remind me later/ }));
+    const tomorrow = await screen.findByRole('menuitem', { name: /Tomorrow/ });
+    expect(tomorrow).toBeVisible();
+    await userEvent.click(tomorrow);
+    await waitFor(() => expect(snoozes()).toHaveLength(2));
+    expect(snoozes()[1][0]).toBe(`http://localhost/api/v1/factory/work-items/${ID}/snooze`);
+    expect(snoozes()[1][1]).toMatchObject({ method: 'PUT' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(more).toHaveFocus());
+  });
+
+  it('shows no chip once the reminder has come due, and keeps the spot the menu opens beside', () => {
+    const { container } = render(<WorkItemPage entry={entry({ snoozed_until: new Date(Date.now() - 60_000).toISOString() })}
+      titleOf={() => undefined} models={undefined} />);
+    expect(container.querySelector('.factory-reminder')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear reminder' })).toBeNull();
+    expect(container.querySelector('[data-remind-anchor]')).not.toBeNull();
   });
 });
 

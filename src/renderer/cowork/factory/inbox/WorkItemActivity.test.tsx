@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { clockTime, dayLabel } from './inboxLabels';
@@ -65,7 +65,7 @@ function stopRequested(seq: number, sessionId: string, minutes: number, attempt:
 
 function entries(history: Partial<ActivityHistory>, description: DescriptionChange[] = [], agents?: InboxAgent[]) {
   const entry = entryOf(agents);
-  return activityEntries(entry, workItemFindings(entry, [FINDING]), description, undefined, { events: [], sends: [], ...history });
+  return activityEntries(entry, workItemFindings(entry, [FINDING]), description, undefined, { events: [], sends: [], comments: [], ...history });
 }
 
 function view(rows: ReturnType<typeof entries>) {
@@ -177,6 +177,48 @@ describe('a comment in Activity', () => {
     expect(comment.querySelector('.factory-wi-event__text')?.textContent).toBe('You commented on The sync job gives up after one timeout · 4 min ago');
     expect(comment.querySelector('.factory-wi-event__more')).toBeNull();
     expect(within(comment).queryByRole('article')).toBeNull();
+  });
+});
+
+/* A comment the user wrote on the work item while it was a to-do, as the
+   comments route serves it: no page and no writer. */
+function todoComment(id: string, body: string, minutes: number): WorkItemComment {
+  return { id, work_item_id: ID, body, created_at: minutesAgo(minutes) };
+}
+
+describe("a to-do's comment in Activity", () => {
+  const comments = [todoComment('c1', 'Check the CI secret too', 30), todoComment('c2', 'Line one\nline two', 8)];
+
+  it('reads "You commented" over its words, each at its own time, with the user\'s initials as its mark', () => {
+    const root = view(entries({ comments, sends: [send('s1')] }));
+    const rows = Array.from(root.querySelectorAll('[data-type="todoComment"]'));
+    expect(rows.map(row => row.querySelector('.factory-wi-event__text')?.textContent)).toEqual(['You commented', 'You commented']);
+    expect(rows.map(row => row.querySelector('.factory-wi-event__body')?.textContent)).toEqual(['Line one\nline two', 'Check the CI secret too']);
+    expect(rows.map(row => row.querySelector('.factory-wi-event__avatar')?.textContent)).toEqual(['AM', 'AM']);
+    expect(rows[0].querySelector('b')).toBeNull();
+    /* The timeline is newest first: the send's comment, 4 min ago, then the to-do's. */
+    expect(Array.from(root.querySelectorAll('[data-type="comment"], [data-type="todoComment"]'), row => row.getAttribute('data-type')))
+      .toEqual(['comment', 'todoComment', 'todoComment']);
+  });
+
+  it("is one line in the panel's card, its heading and its time, with its words only in the view", () => {
+    const row = card(entries({ comments: [comments[1]] })).querySelector('[data-type="todoComment"]') as HTMLElement;
+    expect(row.querySelector('.factory-wi-event__text')?.textContent).toBe('You commented · 8 min ago');
+    expect(row.querySelector('.factory-wi-event__more')).toBeNull();
+  });
+
+  it('shows under the Comments chip with the comments sent from pages, and under no other but All', () => {
+    const rows = entries({ comments, sends: [send('s1')], events: [stopped(1, 'build', 5, 'window')] });
+    const shown = (filter: 'all' | 'comments' | 'agents') => {
+      const { container, unmount } = render(<ActivityView entries={rows} filter={filter} onFilter={vi.fn()} models={undefined}
+        onOpenFinding={vi.fn()} userInitials="AM" />);
+      const types = Array.from(container.querySelectorAll('.factory-wi-event'), row => row.getAttribute('data-type'));
+      unmount();
+      return types;
+    };
+    expect(shown('comments')).toEqual(['comment', 'todoComment', 'todoComment']);
+    expect(shown('agents')).not.toContain('todoComment');
+    expect(shown('all')).toContain('todoComment');
   });
 });
 

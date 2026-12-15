@@ -9,7 +9,6 @@
     "changesTitle": "로컬 변경 사항을 버릴까요?",
     "changesHelp": "Factory는 관리 중인 작업 트리의 사용을 종료하고 작업 파일을 retained-worktrees 복구 폴더에 보관합니다. 푸시하지 않은 커밋이 있어도 정리 과정에서 로컬 브랜치가 삭제될 수 있습니다. 원격 브랜치는 변경하지 않습니다.",
     "stopAgent": "{name} 중지",
-    "stopNowAgent": "지금 {name} 중지",
     "keep": "계속 실행",
     "closeAnyway": "그래도 닫기",
     "dropAnyway": "그래도 폐기",
@@ -18,11 +17,13 @@
     "reopen": "다시 열기",
     "undo": "실행 취소",
     "closed": "닫힘: {titles}",
+    "markedDone": "완료로 표시됨: {titles}",
     "stopUnavailable": "이 단계에서는 {name}을(를) 중지할 수 없어 계속 실행됩니다.",
     "dropped": "폐기됨: {titles}",
     "retry": "다시 시도",
     "changed": "검사 결과가 변경되었습니다. 다시 확인하세요.",
     "failure": "작업 항목을 업데이트할 수 없습니다. 현재 상태를 확인한 후 다시 시도하세요.",
+    "todoFailure": "할 일을 업데이트할 수 없습니다. 현재 상태를 확인한 후 다시 시도하세요.",
     "stopFailed": "{name} 에이전트를 중지할 수 없습니다. 에이전트를 열고 다시 시도하세요.",
     "closedRunning": "{count, plural, other {닫힘, 에이전트 #개가 아직 실행 중}}",
     "droppedRunning": "{count, plural, other {폐기됨, 에이전트 #개가 아직 실행 중}}",
@@ -81,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "{titles}에는 닫기를 사용할 수 없습니다.",
+    "cannotMarkDone": "{titles}에는 완료로 표시를 사용할 수 없습니다.",
     "cannotDrop": "{titles}에는 폐기를 사용할 수 없습니다.",
     "cannotCloseOrDrop": "{titles}에는 닫기 및 폐기를 사용할 수 없습니다.",
+    "cannotMarkDoneOrDrop": "{titles}에는 완료로 표시 및 폐기를 사용할 수 없습니다.",
+    "cannotRemind": "{titles}에는 나중에 알림을 사용할 수 없습니다.",
     "row": "{title} 선택",
     "all": "{total}개 중 {selected}개 선택됨",
     "count": "{count}개 선택됨",
@@ -92,6 +96,7 @@
     "remind": "나중에 알림 (Z)",
     "combine": "결합…",
     "close": "닫기 (E)",
+    "markDone": "완료로 표시 (E)",
     "drop": "폐기 (X)",
     "clear": "선택 해제",
     "apply": "적용",
@@ -149,6 +154,7 @@
     "inProgressFor": "진행 중 · {time}",
     "todo": "할 일",
     "done": "완료",
+    "markedDone": "완료 · 완료로 표시됨",
     "dropped": "폐기됨",
     "combined": "통합됨"
   },
@@ -517,6 +523,7 @@
       "commented": "{title}에 댓글을 달았습니다",
       "commentedOnDescription": "설명에 댓글을 달았습니다",
       "commentedOnPage": "페이지에 댓글을 달았습니다",
+      "youCommented": "댓글을 달았습니다",
       "created": "작업 항목을 만들었습니다",
       "createdBy": "{agent}이(가) 작업 항목을 만들었습니다",
       "ask": {
@@ -526,6 +533,7 @@
         "question": "{agent}이(가) 질문합니다",
         "permission": "{agent}이(가) 권한을 요청합니다",
         "reachesPeople": "{agent}이(가) 사람에게 연락하기 전에 확인합니다",
+        "draftPr": "{agent}이(가) {head}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
         "sessionClose": "{agent}이(가) 종료를 요청합니다",
         "other": "{agent}이(가) 요청합니다"
       }
@@ -579,6 +587,32 @@
       "pick": "프로젝트 설정에서 선택"
     }
   },
+  "todoPage": {
+    "markDone": "완료로 표시",
+    "markDoneWaits": "Cowork가 다시 연결되면 완료로 표시할 수 있습니다.",
+    "meta": "할 일 · {project} · 추가됨({day})",
+    "startWork": "작업 시작",
+    "more": "추가 작업",
+    "note": "메모",
+    "comments": "코멘트",
+    "commentsCount": "코멘트 {count}",
+    "addComment": "코멘트 추가",
+    "commentFailed": "코멘트를 추가하지 못했습니다. 입력한 텍스트는 그대로 있습니다.",
+    "commentsFailed": "코멘트를 불러오지 못했습니다.",
+    "hint": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모가 채워진 시작 상자가 열리고, 거기에서 작업 종류를 고릅니다.",
+    "loadError": "이 할 일을 불러오지 못했습니다.",
+    "missing": "이 할 일은 받은 편지함에 없습니다.",
+    "stale": "다시 연결하는 중… 마지막으로 불러온 할 일을 표시합니다",
+    "staleAsOf": "다시 연결하는 중… {time} 기준",
+    "source": {
+      "key": "C로 가져옴, {day}",
+      "from": "{source}에서 가져옴, {day}",
+      "fromLine": "{source}의 {line}번째 줄에서 가져옴, {day}",
+      "chat": "{source}의 채팅에서 가져옴, {day}",
+      "aPage": "라이브러리 페이지",
+      "anAgent": "에이전트"
+    }
+  },
   "filters": {
     "kind": {
       "label": "종류"
@@ -612,5 +646,74 @@
   "calendar": {
     "previousMonth": "이전 달",
     "nextMonth": "다음 달"
+  },
+  "newLine": {
+    "label": "새 항목",
+    "ask": {
+      "permission": {
+        "command": "{agent}이(가) {target} 실행을 요청합니다",
+        "file_write": "{agent}이(가) {target} 편집을 요청합니다",
+        "network": "{agent}이(가) {target} 연결을 요청합니다",
+        "tool": "{agent}이(가) {target} 사용을 요청합니다"
+      },
+      "question": "{agent}이(가) 질문이 있습니다",
+      "plan_review": "{agent}의 계획이 준비되었습니다",
+      "next_agent": "{agent}이(가) 완료했습니다. 다음은 {other_agent}입니다.",
+      "next_agent_final": "{agent}이(가) 완료했습니다",
+      "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
+      "sign_off": "{agent}이(가) 승인을 요청합니다",
+      "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
+      "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다"
+    },
+    "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
+    "waiting": "{agent}이(가) 기다리고 있습니다",
+    "report": {
+      "findings": "새 발견: {summary}",
+      "plan": "새 계획: {summary}",
+      "answer": "새 답변: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} 열림",
+      "merged": "PR #{number} 병합됨",
+      "closed": "PR #{number} 닫힘"
+    },
+    "ci": {
+      "failing": "CI 실패: {checks}",
+      "passing_again": "CI가 다시 통과합니다"
+    },
+    "part": {
+      "done": "파트 {part} 완료",
+      "failed": "파트 {part} 실패"
+    },
+    "failed": "{agent}이(가) 실패했습니다",
+    "interrupted": "{agent}이(가) 중단되었습니다",
+    "resume_needed": "{agent}을(를) 재개할 수 있습니다. 탭을 여세요",
+    "mail": {
+      "stopped": "{agent}: 재개될 때까지 {count, plural, other {메시지 #개 보류 중}}",
+      "loop_stopped": "{agent}와(과) {other_agent}이(가) 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다",
+      "permission_class": "{agent}: {count, plural, other {메시지 #개 보류 중}} · 규칙이 깨우기를 차단했습니다"
+    },
+    "notes_answered": "{agent}이(가) 메모에 답했습니다",
+    "reminder_due": "알림 시간이 되었습니다",
+    "unnamed": {
+      "permission": "{agent}이(가) 권한을 요청합니다",
+      "reachesPeople": "{agent}이(가) 다른 사람에게 연락하도록 요청합니다",
+      "findings": "새 발견",
+      "plan": "새 계획",
+      "answer": "새 답변",
+      "ciFailing": "CI 실패",
+      "trustPending": "에이전트의 터미널에서 신뢰 확인에 답하세요",
+      "loopStopped": "{agent}와(과) 다른 에이전트가 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다"
+    }
+  },
+  "reminder": {
+    "today": "오늘 {time}",
+    "tomorrow": "내일 {time}",
+    "chip": "나중에 알림 · {time}",
+    "clear": "알림 지우기",
+    "failed": "알림을 설정하지 못했습니다. 다시 시도하세요.",
+    "clearFailed": "알림을 지우지 못했습니다. 다시 시도하세요.",
+    "closed": "알림을 설정하지 못했습니다. {count, plural, other {{titles}은(는) 닫혀 있습니다}}.",
+    "outOfRange": "알림을 설정하지 못했습니다. 지금부터 1년 이내의 시간을 선택하세요."
   }
 }

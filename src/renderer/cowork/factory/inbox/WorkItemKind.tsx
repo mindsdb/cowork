@@ -20,7 +20,8 @@ import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import { Icon } from '../../components/ui/Icon';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
-import { patchWorkItem, WorkItemPatchError, type WorkItem } from '../workItems';
+import { patchWorkItem, retryable, WorkItemPatchError, type WorkItem } from '../workItems';
+import { isOpenWorkItem } from './inboxModel';
 
 export interface WorkItemKindProps {
   item: WorkItem;
@@ -31,13 +32,6 @@ export interface WorkItemKindProps {
    refused for another reason a resend gets again, or failed in a way a later
    try can fix, with the kind Retry sends. */
 type KindFailure = { reason: 'fixed' } | { reason: 'refused' } | { reason: 'unanswered'; kind: WorkKind };
-
-/* A pick a later try can fix: one that never got the sidecar's answer, or
-   that the sidecar failed to answer. Any other answer, such as a 404 for a
-   work item combined into another, comes again on a resend. */
-function retryable(error: unknown): boolean {
-  return !(error instanceof WorkItemPatchError) || error.status >= 500;
-}
 
 export function WorkItemKind({ item, project }: WorkItemKindProps) {
   const { t } = useTranslation('factoryInbox');
@@ -77,8 +71,7 @@ export function WorkItemKind({ item, project }: WorkItemKindProps) {
   const kind = item.work_kind;
   const started = item.state !== 'draft';
   const label = kind ? t('workKinds.' + kind) : null;
-  const open = item.state === 'draft' || item.state === 'in_progress';
-  const changeable = open && (!kind || item.work_kind_fixed === false);
+  const changeable = isOpenWorkItem(item) && (!kind || item.work_kind_fixed === false);
   useLayoutEffect(() => {
     if (changeable || !changeHadFocus.current) return;
     changeHadFocus.current = false;

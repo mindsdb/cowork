@@ -9,7 +9,6 @@
     "changesTitle": "ローカルの変更を破棄しますか？",
     "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。未プッシュのコミットがある場合でも、クリーンアップによりローカルブランチが削除されることがあります。リモートブランチは変更されません。",
     "stopAgent": "{name} を停止",
-    "stopNowAgent": "{name} を今すぐ停止",
     "keep": "実行を継続",
     "closeAnyway": "そのまま閉じる",
     "dropAnyway": "そのまま破棄",
@@ -18,11 +17,13 @@
     "reopen": "再度開く",
     "undo": "元に戻す",
     "closed": "閉じました：{titles}",
+    "markedDone": "完了にしました：{titles}",
     "stopUnavailable": "この段階では {name} を停止できないため、実行を継続します。",
     "dropped": "破棄しました：{titles}",
     "retry": "再試行",
     "changed": "確認結果が変わりました。もう一度確認してください。",
     "failure": "作業項目を更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
+    "todoFailure": "ToDoを更新できませんでした。現在の状態を確認してから、もう一度お試しください。",
     "stopFailed": "{name} を停止できませんでした。エージェントを開いて、もう一度お試しください。",
     "closedRunning": "{count, plural, other {終了済み、# 件のエージェントが実行中}}",
     "droppedRunning": "{count, plural, other {破棄済み、# 件のエージェントが実行中}}",
@@ -81,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "{titles} は閉じることができません。",
+    "cannotMarkDone": "{titles} は完了にできません。",
     "cannotDrop": "{titles} は破棄できません。",
     "cannotCloseOrDrop": "{titles} は閉じることも破棄することもできません。",
+    "cannotMarkDoneOrDrop": "{titles} は完了にすることも破棄することもできません。",
+    "cannotRemind": "{titles} は後で通知できません。",
     "row": "{title}を選択",
     "all": "{total}件中{selected}件を選択中",
     "count": "{count}件を選択中",
@@ -92,6 +96,7 @@
     "remind": "後で通知(Z)",
     "combine": "統合…",
     "close": "閉じる(E)",
+    "markDone": "完了にする(E)",
     "drop": "破棄(X)",
     "clear": "選択を解除",
     "apply": "適用",
@@ -149,6 +154,7 @@
     "inProgressFor": "進行中 · {time}",
     "todo": "ToDo",
     "done": "完了",
+    "markedDone": "完了 · 完了にしました",
     "dropped": "破棄",
     "combined": "統合"
   },
@@ -517,6 +523,7 @@
       "commented": "あなたが {title} にコメントしました",
       "commentedOnDescription": "あなたが説明にコメントしました",
       "commentedOnPage": "あなたがページにコメントしました",
+      "youCommented": "あなたがコメントしました",
       "created": "あなたが作業項目を作成しました",
       "createdBy": "{agent} が作業項目を作成しました",
       "ask": {
@@ -526,6 +533,7 @@
         "question": "{agent} が質問しています",
         "permission": "{agent} が許可を求めています",
         "reachesPeople": "{agent} が人に連絡する前に確認しています",
+        "draftPr": "{agent} が {head} をプッシュし、{repo} に下書き PR を作成することを求めています",
         "sessionClose": "{agent} が終了を求めています",
         "other": "{agent} が確認しています"
       }
@@ -579,6 +587,32 @@
       "pick": "プロジェクト設定で選択"
     }
   },
+  "todoPage": {
+    "markDone": "完了にする",
+    "markDoneWaits": "Cowork が再接続されると完了にできます。",
+    "meta": "ToDo · {project} · 追加（{day}）",
+    "startWork": "作業開始",
+    "more": "その他の操作",
+    "note": "メモ",
+    "comments": "コメント",
+    "commentsCount": "コメント {count}",
+    "addComment": "コメントを追加",
+    "commentFailed": "コメントを追加できませんでした。入力したテキストは残っています。",
+    "commentsFailed": "コメントを読み込めませんでした。",
+    "hint": "ToDoはエージェントを実行しません。作業開始を押すと、このメモが入力された状態でスタートボックスが開き、そこで作業の種類を選びます。",
+    "loadError": "このToDoを読み込めませんでした。",
+    "missing": "このToDoは受信トレイにありません。",
+    "stale": "再接続中… 最後に読み込んだToDoを表示しています",
+    "staleAsOf": "再接続中… {time}時点",
+    "source": {
+      "key": "C で取得、{day}",
+      "from": "{source} から取得、{day}",
+      "fromLine": "{source} の {line} 行目から取得、{day}",
+      "chat": "{source} のチャットから取得、{day}",
+      "aPage": "ライブラリのページ",
+      "anAgent": "エージェント"
+    }
+  },
   "filters": {
     "kind": {
       "label": "種類"
@@ -612,5 +646,74 @@
   "calendar": {
     "previousMonth": "前の月",
     "nextMonth": "次の月"
+  },
+  "newLine": {
+    "label": "新着",
+    "ask": {
+      "permission": {
+        "command": "{agent} が {target} の実行を求めています",
+        "file_write": "{agent} が {target} の編集を求めています",
+        "network": "{agent} が {target} への接続を求めています",
+        "tool": "{agent} が {target} の使用を求めています"
+      },
+      "question": "{agent} から質問があります",
+      "plan_review": "{agent} の計画ができました",
+      "next_agent": "{agent} が完了しました。次は {other_agent} です。",
+      "next_agent_final": "{agent} が完了しました",
+      "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
+      "sign_off": "{agent} があなたの承認を求めています",
+      "reaches_people": "{agent} が次の操作を求めています: {target}",
+      "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています"
+    },
+    "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "waiting": "{agent} があなたを待っています",
+    "report": {
+      "findings": "新しい調査結果: {summary}",
+      "plan": "新しい計画: {summary}",
+      "answer": "新しい回答: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} が作成されました",
+      "merged": "PR #{number} がマージされました",
+      "closed": "PR #{number} がクローズされました"
+    },
+    "ci": {
+      "failing": "CI が失敗しています: {checks}",
+      "passing_again": "CI が再び成功しています"
+    },
+    "part": {
+      "done": "パート {part} が完了しました",
+      "failed": "パート {part} が失敗しました"
+    },
+    "failed": "{agent} が失敗しました",
+    "interrupted": "{agent} が中断されました",
+    "resume_needed": "{agent} を再開できます。タブを開いてください",
+    "mail": {
+      "stopped": "{agent}: 再開まで {count, plural, other {# 件のメッセージを保留中}}",
+      "loop_stopped": "{agent} と {other_agent} が {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました",
+      "permission_class": "{agent}: {count, plural, other {# 件のメッセージを保留中}} · ルールにより起動がブロックされました"
+    },
+    "notes_answered": "{agent} がメモに回答しました",
+    "reminder_due": "リマインダーの時刻になりました",
+    "unnamed": {
+      "permission": "{agent} が許可を求めています",
+      "reachesPeople": "{agent} が他の人への連絡を求めています",
+      "findings": "新しい調査結果",
+      "plan": "新しい計画",
+      "answer": "新しい回答",
+      "ciFailing": "CI が失敗しています",
+      "trustPending": "エージェントのターミナルで信頼の確認に答えてください",
+      "loopStopped": "{agent} と別のエージェントが {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました"
+    }
+  },
+  "reminder": {
+    "today": "今日 {time}",
+    "tomorrow": "明日 {time}",
+    "chip": "後で通知 · {time}",
+    "clear": "リマインダーを解除",
+    "failed": "リマインダーを設定できませんでした。もう一度お試しください。",
+    "clearFailed": "リマインダーを解除できませんでした。もう一度お試しください。",
+    "closed": "リマインダーを設定できませんでした。{count, plural, other {{titles} は閉じられています}}。",
+    "outOfRange": "リマインダーを設定できませんでした。今から 1 年以内の時刻を選んでください。"
   }
 }

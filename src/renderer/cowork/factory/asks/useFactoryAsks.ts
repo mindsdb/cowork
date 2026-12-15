@@ -338,13 +338,16 @@ interface FactoryAsksOptions {
  * again with no stream of its own. `live` is true while the view follows an
  * open stream and has read the store since it opened, the state an answer
  * needs. `workItemChanges` counts the frames that name each work item, a
- * tray send's included, but not a model request's telemetry (WorkItemChanges). */
+ * tray send's and a comment's included, but not a model request's telemetry
+ * (WorkItemChanges). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  /* Counts the event stream's opens: each is a new connection, perhaps to a sidecar that restarted. */
+  const [streamOpens, setStreamOpens] = useState(0);
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
@@ -561,6 +564,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (stream !== source) return;
         openedStream = source;
         filesChanged = true;
+        setStreamOpens(opens => opens + 1);
         void read();
       };
       source.onerror = () => { if (!signal.aborted && stream === source) reconnect(); };
@@ -587,11 +591,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (workItem) workItemChanges.count(workItem, frame.kind);
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A tray send or a text send record changes no Inbox row, and the
-          // views that show them follow them themselves. A settled request
-          // changes only costs, so it reads only while a view shows them, and
-          // at most once per INBOX_USAGE_READ_MS.
-          if (frame.kind === 'tray_send.changed' || frame.kind === 'send_record.changed') return;
+          /* A text send record and a to-do's comment change no Inbox row,
+             and their views follow them themselves. A tray send changes one
+             only once answered: it marks its work item New (`new_line` in
+             cowork-server's cowork/factory/inbox_new.py). A settled request
+             changes only costs, so it reads only while a view shows them,
+             and at most once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
+          if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);
@@ -984,7 +991,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, []);
   return {
-    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage, live, epoch: snapshot?.epoch,
-    workItemChanges,
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage, live,
+    epoch: snapshot?.epoch, workItemChanges,
   };
 }

@@ -9,7 +9,6 @@
     "changesTitle": "Lokale Änderungen verwerfen?",
     "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Bei der Bereinigung kann der lokale Branch auch dann gelöscht werden, wenn er noch nicht gepushte Commits enthält. Remote-Branches werden nie geändert.",
     "stopAgent": "{name} stoppen",
-    "stopNowAgent": "{name} jetzt stoppen",
     "keep": "Weiterlaufen lassen",
     "closeAnyway": "Trotzdem schließen",
     "dropAnyway": "Trotzdem verwerfen",
@@ -18,11 +17,13 @@
     "reopen": "Wieder öffnen",
     "undo": "Rückgängig",
     "closed": "Geschlossen: {titles}",
+    "markedDone": "Als erledigt markiert: {titles}",
     "stopUnavailable": "{name} kann in dieser Phase nicht gestoppt werden und läuft weiter.",
     "dropped": "Verworfen: {titles}",
     "retry": "Erneut versuchen",
     "changed": "Die Prüfergebnisse haben sich geändert. Prüfen Sie sie erneut.",
     "failure": "Das Arbeitselement konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
+    "todoFailure": "Das To-do konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
     "stopFailed": "{name} konnte nicht gestoppt werden. Öffnen Sie den Agenten und versuchen Sie es erneut.",
     "closedRunning": "{count, plural, one {Geschlossen, # Agent läuft noch} other {Geschlossen, # Agenten laufen noch}}",
     "droppedRunning": "{count, plural, one {Verworfen, # Agent läuft noch} other {Verworfen, # Agenten laufen noch}}",
@@ -81,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "„Schließen“ ist für {titles} nicht verfügbar.",
+    "cannotMarkDone": "„Als erledigt markieren“ ist für {titles} nicht verfügbar.",
     "cannotDrop": "„Verwerfen“ ist für {titles} nicht verfügbar.",
     "cannotCloseOrDrop": "„Schließen“ und „Verwerfen“ sind für {titles} nicht verfügbar.",
+    "cannotMarkDoneOrDrop": "„Als erledigt markieren“ und „Verwerfen“ sind für {titles} nicht verfügbar.",
+    "cannotRemind": "„Später erinnern“ ist für {titles} nicht verfügbar.",
     "row": "{title} auswählen",
     "all": "{selected} von {total} ausgewählt",
     "count": "{count} ausgewählt",
@@ -92,6 +96,7 @@
     "remind": "Später erinnern (Z)",
     "combine": "Zusammenführen…",
     "close": "Schließen (E)",
+    "markDone": "Als erledigt markieren (E)",
     "drop": "Verwerfen (X)",
     "clear": "Auswahl aufheben",
     "apply": "Anwenden",
@@ -149,6 +154,7 @@
     "inProgressFor": "In Bearbeitung · {time}",
     "todo": "To-do",
     "done": "Erledigt",
+    "markedDone": "Erledigt · als erledigt markiert",
     "dropped": "Verworfen",
     "combined": "Zusammengelegt"
   },
@@ -517,6 +523,7 @@
       "commented": "Sie haben {title} kommentiert",
       "commentedOnDescription": "Sie haben die Beschreibung kommentiert",
       "commentedOnPage": "Sie haben eine Seite kommentiert",
+      "youCommented": "Sie haben kommentiert",
       "created": "Sie haben das Arbeitselement erstellt",
       "createdBy": "{agent} hat das Arbeitselement erstellt",
       "ask": {
@@ -526,6 +533,7 @@
         "question": "{agent} stellt Ihnen eine Frage",
         "permission": "{agent} bittet um Ihre Erlaubnis",
         "reachesPeople": "{agent} fragt, bevor er Personen kontaktiert",
+        "draftPr": "{agent} möchte {head} pushen und auf {repo} einen PR-Entwurf öffnen",
         "sessionClose": "{agent} bittet darum, zu enden",
         "other": "{agent} fragt Sie"
       }
@@ -579,6 +587,32 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     }
   },
+  "todoPage": {
+    "markDone": "Als erledigt markieren",
+    "markDoneWaits": "Als erledigt markieren ist möglich, sobald Cowork wieder verbunden ist.",
+    "meta": "To-do · {project} · hinzugefügt {day}",
+    "startWork": "Arbeit starten",
+    "more": "Weitere Aktionen",
+    "note": "Notiz",
+    "comments": "Kommentare",
+    "commentsCount": "Kommentare {count}",
+    "addComment": "Kommentar hinzufügen",
+    "commentFailed": "Der Kommentar konnte nicht hinzugefügt werden. Ihr Text ist noch da.",
+    "commentsFailed": "Die Kommentare konnten nicht geladen werden.",
+    "hint": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz, und dort wählen Sie die Art der Arbeit.",
+    "loadError": "Dieses To-do konnte nicht geladen werden.",
+    "missing": "Dieses To-do ist nicht im Posteingang.",
+    "stale": "Verbindung wird wiederhergestellt… Das To-do wird wie zuletzt geladen angezeigt",
+    "staleAsOf": "Verbindung wird wiederhergestellt… Stand {time}",
+    "source": {
+      "key": "Mit C erfasst, {day}",
+      "from": "Erfasst aus {source}, {day}",
+      "fromLine": "Erfasst aus {source}, Zeile {line}, {day}",
+      "chat": "Erfasst aus dem Chat von {source}, {day}",
+      "aPage": "einer Bibliotheksseite",
+      "anAgent": "einem Agenten"
+    }
+  },
   "filters": {
     "kind": {
       "label": "Art"
@@ -612,5 +646,74 @@
   "calendar": {
     "previousMonth": "Vorheriger Monat",
     "nextMonth": "Nächster Monat"
+  },
+  "newLine": {
+    "label": "Neu",
+    "ask": {
+      "permission": {
+        "command": "{agent} möchte {target} ausführen",
+        "file_write": "{agent} möchte {target} bearbeiten",
+        "network": "{agent} möchte {target} erreichen",
+        "tool": "{agent} möchte {target} verwenden"
+      },
+      "question": "{agent} hat eine Frage an dich",
+      "plan_review": "Der Plan von {agent} ist fertig",
+      "next_agent": "{agent} ist fertig. Als Nächstes kommt {other_agent}.",
+      "next_agent_final": "{agent} ist fertig",
+      "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
+      "sign_off": "{agent} bittet um deine Freigabe",
+      "reaches_people": "{agent} möchte: {target}",
+      "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen"
+    },
+    "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
+    "waiting": "{agent} wartet auf dich",
+    "report": {
+      "findings": "Neuer Befund: {summary}",
+      "plan": "Neuer Plan: {summary}",
+      "answer": "Neue Antwort: {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} geöffnet",
+      "merged": "PR #{number} gemergt",
+      "closed": "PR #{number} geschlossen"
+    },
+    "ci": {
+      "failing": "CI schlägt fehl: {checks}",
+      "passing_again": "CI läuft wieder durch"
+    },
+    "part": {
+      "done": "Teil {part} fertig",
+      "failed": "Teil {part} fehlgeschlagen"
+    },
+    "failed": "{agent} ist fehlgeschlagen",
+    "interrupted": "{agent} wurde unterbrochen",
+    "resume_needed": "{agent} kann fortfahren, öffne seinen Tab",
+    "mail": {
+      "stopped": "{agent}: {count, plural, one {# Nachricht wird bis zur Fortsetzung zurückgehalten} other {# Nachrichten werden bis zur Fortsetzung zurückgehalten}}",
+      "loop_stopped": "{agent} und {other_agent} haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt",
+      "permission_class": "{agent}: {count, plural, one {# Nachricht zurückgehalten} other {# Nachrichten zurückgehalten}} · eine Regel hat das Wecken blockiert"
+    },
+    "notes_answered": "{agent} hat auf deine Notizen geantwortet",
+    "reminder_due": "Deine Erinnerung ist fällig",
+    "unnamed": {
+      "permission": "{agent} bittet um eine Berechtigung",
+      "reachesPeople": "{agent} möchte andere Personen kontaktieren",
+      "findings": "Neuer Befund",
+      "plan": "Neuer Plan",
+      "answer": "Neue Antwort",
+      "ciFailing": "CI schlägt fehl",
+      "trustPending": "Beantworte die Vertrauensabfrage im Terminal des Agenten",
+      "loopStopped": "{agent} und ein anderer Agent haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt"
+    }
+  },
+  "reminder": {
+    "today": "Heute, {time}",
+    "tomorrow": "Morgen, {time}",
+    "chip": "Zur Erinnerung vorgemerkt · {time}",
+    "clear": "Erinnerung entfernen",
+    "failed": "Die Erinnerung konnte nicht gesetzt werden. Versuche es erneut.",
+    "clearFailed": "Die Erinnerung konnte nicht entfernt werden. Versuche es erneut.",
+    "closed": "Die Erinnerung konnte nicht gesetzt werden: {count, plural, one {{titles} ist geschlossen} other {{titles} sind geschlossen}}.",
+    "outOfRange": "Die Erinnerung konnte nicht gesetzt werden: Wähle eine Zeit zwischen jetzt und einem Jahr ab heute."
   }
 }

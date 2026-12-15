@@ -200,7 +200,9 @@
       "invalidInput": "Vérifiez la description et les paramètres des dépôts du projet, puis réessayez.",
       "existingItem": "Cette demande correspond déjà à un élément de travail. Ouvrez-le depuis la boîte de réception.",
       "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour démarrer sans elle.",
-      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau."
+      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau.",
+      "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé.",
+      "todoGone": "Cet élément à faire n’existe plus."
     },
     "prFixRefusals": {
       "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
@@ -209,6 +211,19 @@
       "pr_not_open": "Cette PR est fermée. Corriger ma PR fonctionne sur une PR ouverte.",
       "pr_head_in_fork": "La branche de cette PR est dans un fork. Corriger ma PR ne pousse que vers une branche du dépôt de {project}.",
       "pr_not_yours": "Cette PR appartient à quelqu’un d’autre : utilisez Revue de PR."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "La note de cet élément à faire ne peut pas être enregistrée : le fichier de la page est un lien symbolique.",
+      "page_file_unreadable": "La note de cet élément à faire ne peut pas être enregistrée : Cowork ne peut pas lire le fichier de la page.",
+      "page_file_not_text": "La note de cet élément à faire ne peut pas être enregistrée : le fichier de la page n’est pas un texte UTF-8 valide.",
+      "page_file_too_large": "La note de cet élément à faire ne peut pas être enregistrée : le fichier de la page est trop volumineux.",
+      "invalid_argument": "La note de cet élément à faire ne peut pas être enregistrée : la bibliothèque a refusé le texte."
+    },
+    "todo": {
+      "starts": "Démarre l’élément à faire : {title}",
+      "drop": "Démarrer sans cet élément à faire",
+      "open": "L’ouvrir",
+      "noteUnreadable": "Impossible de lire la note de cet élément à faire. Réessayez."
     },
     "editInSkills": "Modifier dans Compétences",
     "forThisProject": "pour ce projet",
@@ -334,6 +349,11 @@
       "memory_change": "Modification de la mémoire",
       "session_close": "Terminer l’agent"
     },
+    "draftPr": {
+      "question": "Pousser {head} et ouvrir une PR brouillon sur {repo} vers {base} ?",
+      "mergesAfter": "Fusionnée après {prs}",
+      "agentLine": "{agent} a terminé ses tâches et les tests passent. Rien n’atteint GitHub tant que vous ne l’autorisez pas."
+    },
     "states": {
       "open": "Ouverte",
       "sent": "Envoyée",
@@ -346,6 +366,7 @@
       "restarted": "Cowork a redémarré",
       "expired": "Expirée",
       "terminal": "Répondez dans son terminal",
+      "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
       "denied": "Refusé par vous",
       "remembered": "Règle approuvée par vous",
       "timeUp": "Délai écoulé",
@@ -360,6 +381,7 @@
       "engineWithdrew": "Le moteur a retiré la demande",
       "engineFailed": "Cowork n’a pas pu lancer l’approbation",
       "questionCanceled": "Le moteur a annulé la question",
+      "superseded": "Remplacée par une demande plus récente",
       "planRevised": "Le plan a été révisé",
       "conversationChanged": "La conversation a changé",
       "notStarted": "Non démarré",
@@ -378,6 +400,10 @@
       "toolOn": "Utiliser {tool} sur {values} ?"
     },
     "stillAsksInTerminal": "Claude Code demande toujours une réponse dans son terminal.",
+    "codexOutsideSandbox": "Codex pourrait l’exécuter hors de son bac à sable.",
+    "codexTabQuestion": "Codex pose une question dans son terminal",
+    "earlierAskFirst": "Répondez d’abord à la demande précédente de {agent}.",
+    "earlierAskFirstUnknown": "Répondez d’abord à la demande précédente de l’agent.",
     "reconnecting": "Reconnexion à Cowork…",
     "expiry": {
       "model_told": "À l’expiration du délai, l’agent est informé de l’absence de réponse.",
@@ -712,7 +738,61 @@
     "resumeSkillUnavailableYours": "Reprise impossible : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis reprenez l’agent.",
     "resumeSkillUnavailableTeam": "Reprise impossible : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
     "resumeSkillUnavailableManaged": "Reprise impossible : {skill}, l’une des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue, ou le dossier des compétences gérées ne peut pas être lu. Demandez à votre administrateur de corriger le problème, ou désactivez la compétence pour vous dans la bibliothèque de compétences, puis reprenez l’agent.",
-    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent."
+    "resumeTeamSourcesUnreadable": "Reprise impossible : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis reprenez l’agent.",
+    "chatView": {
+      "loading": "Chargement de la discussion de cet agent…",
+      "loadFailed": "Impossible de charger la discussion de cet agent.",
+      "empty": "Aucun prompt pour l’instant. Ce que vous tapez dans le terminal s’affiche ici.",
+      "trustQuestion": "Si Claude Code demande si vous approuvez ce dossier, la question s’affiche dans le terminal.",
+      "reconnecting": "Reconnexion… cette discussion à jour à {time}",
+      "degraded": {
+        "agentView": "vue du chat indisponible : suivi depuis la vue des agents de Claude Code",
+        "telemetry": "vue du chat indisponible : suivi par la télémétrie"
+      },
+      "lines": {
+        "wrapUp": "Arrêter a demandé à {agent} d’écrire sa note",
+        "unseenPrompt": "Un tour que Cowork a vu sans son prompt",
+        "mail": "Un e-mail a ouvert ce tour",
+        "peerMessage": "Le message d’un autre agent a ouvert ce tour",
+        "taskNotification": "Une notification de tâche a ouvert ce tour",
+        "resume": "La reprise de la session a ouvert ce tour"
+      },
+      "tray": "Depuis le panier de la Bibliothèque",
+      "subagent": "sous-agent",
+      "searchIn": "{pattern} dans {path}",
+      "terminalReply": "les réponses s’affichent dans le terminal",
+      "compacted": "Contexte compacté",
+      "newConversation": "Nouvelle conversation",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Réponse de {agent}",
+      "notes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
+        "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
+        "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal.",
+        "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal."
+      },
+      "composer": {
+        "placeholder": "Message à {agent}",
+        "nextResume": "{agent} appliquera ceci à sa prochaine reprise.",
+        "picksFailed": "Impossible d’enregistrer les choix de {agent}. Réessayez.",
+        "picksLocked": "Cowork ne peut pas modifier le modèle ni l’effort de {agent}.",
+        "picksHeld": "{agent} garde son modèle et son effort tant qu’il s’exécute.",
+        "picksEffortRequired": "Choisissez un effort pour utiliser Ultracode.",
+        "picksNotFound": "Impossible d’enregistrer les choix de {agent} : Cowork ne trouve pas cet agent dans ce compte.",
+        "picksRefused": "Impossible d’enregistrer les choix de {agent} : Claude Code n’accepte pas ce modèle ou cet effort.",
+        "draftUnread": "Impossible de charger votre texte non envoyé pour {agent}. Cowork ne conservera pas ce que vous tapez ici après un redémarrage."
+      }
+    }
   },
   "quitDialog": {
     "title": "Quitter Cowork ?",
@@ -941,6 +1021,8 @@
     "retry": "Réessayer",
     "reconnecting": "Reconnexion… vos notes à jour à {time}",
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
+    "makeTodo": "Créer un élément à faire",
+    "makeTodoLabel": "Créer un élément à faire à partir de la note {number}",
     "remove": "Retirer",
     "removeLabel": "Retirer la note {number}",
     "held": {
@@ -1028,7 +1110,13 @@
         "answered": "Répondu",
         "resolved": "Résolu",
         "queued": "En file",
-        "queuedWhy": "En file : {reason}"
+        "queuedWhy": "En file : {reason}",
+        "queuedReasons": {
+          "needs_you": "attend votre réponse dans {agent}",
+          "no_input_state": "attend que {agent} puisse recevoir du texte",
+          "stopped": "attend la reprise de {agent}",
+          "writer_paused": "attend tant que Factory met {agent} en pause"
+        }
       },
       "notDelivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Vos notes sont de retour dans le panier.",
       "resolve": "Résoudre",
@@ -1049,7 +1137,8 @@
     "toolbar": {
       "label": "Sélection",
       "highlight": "Surligner",
-      "note": "Note"
+      "note": "Note",
+      "todo": "À faire"
     }
   },
   "sendQueue": {
@@ -1510,6 +1599,57 @@
       "save": "Enregistré",
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
+    }
+  },
+  "capture": {
+    "title": "Capturer un élément à faire",
+    "titleField": "Titre de l’élément à faire",
+    "placeholder": "Que faut-il faire ?",
+    "escHint": "Échap conserve votre saisie pour la prochaine fois",
+    "startWork": "Démarrer le travail",
+    "add": "Ajouter",
+    "priority": "Priorité",
+    "due": "Échéance",
+    "dueOn": "Échéance {day}",
+    "project": "Projet",
+    "projectIs": "Projet : {project}",
+    "noProject": "Aucun projet",
+    "source": {
+      "chat": "Depuis le chat de {agent}",
+      "pages": {
+        "findings": "Depuis le constat {title}",
+        "plans": "Depuis le plan {title}",
+        "answers": "Depuis la réponse {title}",
+        "projectNotes": "Depuis la note du projet {title}",
+        "sources": "Depuis la source {title}",
+        "other": "Depuis la page {title}"
+      },
+      "onWorkItem": "{source} · sur {workItem}"
+    },
+    "errors": {
+      "failed": "Impossible d’ajouter l’élément à faire. Votre texte est conservé, vous pouvez donc réessayer avec Ajouter.",
+      "originPageUnknown": "La page d’où vient ce texte n’existe plus, donc l’élément à faire garde le texte sans son lien. Ajoutez-le de nouveau pour l’enregistrer.",
+      "signIn": "Connectez-vous à Cowork, puis ajoutez de nouveau l’élément à faire.",
+      "reopen": "Rouvrez Capturer un élément à faire dans la fenêtre Cowork et réessayez.",
+      "invalid": "Cowork ne peut pas ajouter cet élément à faire tel qu’il est écrit. Vérifiez-le, puis ajoutez-le de nouveau.",
+      "invalidField": "Cowork ne peut pas ajouter cet élément à faire tel qu’il est écrit. Vérifiez ce champ : {field}. Ajoutez-le ensuite de nouveau."
+    },
+    "fields": {
+      "title": "titre",
+      "project_id": "projet",
+      "note": "note",
+      "quote": "texte cité",
+      "origin": "source",
+      "priority": "priorité",
+      "due": "date d’échéance",
+      "ticket_refs": "ticket"
+    },
+    "toast": {
+      "added": "Élément à faire ajouté : {title}",
+      "open": "Ouvrir",
+      "undo": "Annuler",
+      "undoRefused": "Cet élément à faire a changé depuis que vous l’avez ajouté, donc il reste.",
+      "undoFailed": "Impossible d’annuler. L’élément à faire est toujours dans la boîte de réception."
     }
   },
   "sendRecord": {

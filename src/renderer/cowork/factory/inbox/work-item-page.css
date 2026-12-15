@@ -509,6 +509,12 @@
   color: var(--ink);
   font-weight: 500;
 }
+/* A draft PR's branch, as code at the page's code size; a long one wraps
+   anywhere in the side panel's card rather than overflow it. */
+.factory-wi-event__text code {
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
+}
 .factory-wi-event__ago {
   color: var(--ink-3);
 }
@@ -534,6 +540,16 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+/* A to-do comment's words, kept as the user wrote them, as the to-do's page
+   shows them (.factory-todo-comment__body). */
+.factory-wi-event__body {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .factory-wi-event__quote {
   overflow: hidden;

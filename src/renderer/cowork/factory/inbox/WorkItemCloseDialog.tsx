@@ -4,10 +4,11 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { closeCheckAskLine } from '../asks/askHeading';
 import type { LifecycleOperation } from './workItemLifecycleJournal';
 import type { CloseCheck, CheckedAgent } from './workItemLifecycle';
 
-export type StopChoice = 'stop' | 'now' | 'keep';
+export type StopChoice = 'stop' | 'keep';
 export function initialChoice(agent: CheckedAgent): StopChoice {
   return agent.stop_capability === 'graceful' && agent.launch_seq !== null ? 'stop' : 'keep';
 }
@@ -65,21 +66,20 @@ export function WorkItemCloseDialog({ state, busy, live, titleOf, choose, cancel
               {branches.map(row => <li key={JSON.stringify([row.repo, row.branch])}>{row.repo} · {t('lifecycle.unpushed', { branch: row.branch })}</li>)}
             </ul> : <>
               {(asks.length > 0 || agents.length > 0) && <ul className="m-0 grid list-disc gap-1 ps-5">
-                {asks.map(ask => <li key={ask.ask_id}>{ask.summary || ask.ask_id}</li>)}
+                {asks.map(ask => <li key={ask.ask_id}>{closeCheckAskLine(ask, t) || ask.ask_id}</li>)}
                 {agents.map(agent => <li key={agent.session_id}>{t('lifecycle.running', { name: agent.name })}</li>)}
               </ul>}
               {agents.map(agent => {
                 if (agent.stop_capability === null || agent.launch_seq === null) return <p key={agent.session_id} className="m-0 text-ink-3">
                   {t('lifecycle.stopUnavailable', { name: agent.name })}
                 </p>;
-                const stop = agent.stop_capability === 'now' ? 'now' : 'stop';
                 const choice = choices[agent.session_id] ?? initialChoice(agent);
                 return <RadioGroup key={agent.session_id} name={agent.session_id} aria-label={t('lifecycle.running', { name: agent.name })}
-                  value={choice} onValueChange={value => choose(agent.session_id, value === 'keep' ? 'keep' : stop)} disabled={busy}
+                  value={choice} onValueChange={value => choose(agent.session_id, value === 'keep' ? 'keep' : 'stop')} disabled={busy}
                   className="grid gap-1.5 rounded-lg border border-solid border-line bg-bg px-3 py-2.5 text-[13px]">
-                  <Radio value={stop} size="sm" className="flex items-start gap-2">
-                    <span>{t(stop === 'now' ? 'lifecycle.stopNowAgent' : 'lifecycle.stopAgent', { name: agent.name })}
-                      {stop === 'stop' && <small className="block text-[12px] text-ink-3">{t('lifecycle.stopHelp')}</small>}</span>
+                  <Radio value="stop" size="sm" className="flex items-start gap-2">
+                    <span>{t('lifecycle.stopAgent', { name: agent.name })}
+                      <small className="block text-[12px] text-ink-3">{t('lifecycle.stopHelp')}</small></span>
                   </Radio>
                   <Radio value="keep" size="sm" className="flex items-start gap-2">
                     <span>{t('lifecycle.keep')}<small className="block text-[12px] text-ink-3">{t('lifecycle.keepHelp')}</small></span>

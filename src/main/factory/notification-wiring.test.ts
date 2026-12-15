@@ -4,6 +4,7 @@ import type { BrowserWindow } from 'electron';
 import type { NotificationAuthorization } from './notification-authorization';
 import { registerFactoryNotifications } from './notification-wiring';
 import { IPC } from '../../shared/ipc-channels';
+import type { FactoryNotificationSnapshot } from '../../shared/factory-notifications';
 
 const test = vi.hoisted(() => ({
   store: 'first' as string | null,
@@ -11,6 +12,8 @@ const test = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
+  dropDone: vi.fn(),
+  stream: undefined as { onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void } | undefined,
 }));
 vi.mock('electron', () => ({
   app: {
@@ -28,15 +31,28 @@ vi.mock('../server-process', () => ({
 }));
 vi.mock('../server-auth', () => ({ authHeader: () => ({}) }));
 vi.mock('./worktrees', () => ({ factoryRunEnabled: () => true }));
-vi.mock('./launch-wiring', () => ({ launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }) }));
-vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: () => ({ refresh() {}, stop() {} }) }));
+vi.mock('./launch-wiring', () => ({
+  launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }),
+  dropDoneFactoryChatDrafts: test.dropDone,
+}));
+vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
+  test.stream = options;
+  return { refresh() {}, stop() {} };
+} }));
 vi.mock('./ask-notifier', () => ({ FactoryAskNotifier: class {
   constructor(options: FactoryAskNotifierOptions) { test.options = options; }
   permissionRestored() { test.permissionRestored(); }
+  onSnapshot() {}
 } }));
 vi.mock('./sender-frame', () => ({ fromMainWindowTopFrame: () => true }));
 
-beforeEach(() => { test.store = 'first'; test.handlers.clear(); test.appEvents.clear(); test.permissionRestored.mockClear(); });
+beforeEach(() => {
+  test.store = 'first';
+  test.handlers.clear();
+  test.appEvents.clear();
+  test.permissionRestored.mockClear();
+  test.dropDone.mockClear();
+});
 
 const unknown = async () => 'unknown' as const;
 
@@ -176,4 +192,14 @@ it('shows no notice while no store is active, and shows it once one is', async (
   expect(status({}, 'en')).toMatchObject({ unavailable: false });
   test.store = 'first';
   expect(status({}, 'en')).toMatchObject({ unavailable: true });
+});
+
+it("hands each snapshot's agents to the Chat drafts' Done drop, for the store the snapshot came from", () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  const sessions = [{ session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', name: 'build-1', state: 'done' }];
+  test.stream!.onSnapshot({ epoch: 1, as_of_seq: 4, open_asks: [], sessions, work_items: [] }, 4);
+  expect(test.dropDone).toHaveBeenCalledExactlyOnceWith('first', sessions);
+  test.store = null;
+  test.stream!.onSnapshot({ epoch: 1, as_of_seq: 5, open_asks: [], sessions, work_items: [] }, 5);
+  expect(test.dropDone).toHaveBeenCalledOnce();
 });
