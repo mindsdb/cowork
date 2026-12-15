@@ -114,6 +114,11 @@ import { getDocsEnabled } from '../lib/docsEnabled';
 import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
 import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
+import {
+  isPendingFileAttachment,
+  isReferenceOnlyAttachment,
+  resolveComposerAttachmentsForSend,
+} from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -173,7 +178,7 @@ import { shouldKeepAwake } from './lib/scheduleKeepAwake';
 import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchProjectsStrict, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
-         allocateConversationId, uploadAttachments, openBrowserAt,
+         allocateConversationId, openBrowserAt,
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources,
@@ -336,20 +341,6 @@ function describeConnectFormState(state) {
     '[connect form state — Anton-only context, do not echo back]',
     ...lines,
   ].join('\n');
-}
-
-function isPendingFileAttachment(a) {
-  return !!(a && a.pendingFile instanceof File);
-}
-
-// Google-Drive-picked files aren't uploaded bytes — the agent reads them
-// directly via the connector's persisted `_picked_files` grant (see
-// cowork-server's harness integration_guidance), independent of any one
-// message. The chip is a visual confirmation only, so it must never be
-// resolved to an upload or sent as a real attachment id. Notion pages work the
-// same way: the agent reads them with its notion-fetch tool.
-function isReferenceOnlyAttachment(a) {
-  return !!(a && (a.source === 'gdrive' || a.source === 'notion'));
 }
 
 // Activation gate (ENG-736): fire from the chat send/reply terminal handlers,
@@ -554,32 +545,6 @@ export async function resolvePendingAnswer({ steps, conversationId, text, submit
   // later: release and send it, rather than silently swallowing the text.
   if (status) return { action: 'send', release: true, questionId: pending.question_id };
   return { action: 'consumed' };
-}
-
-async function resolveComposerAttachmentsForSend(projectName, sessionId, attachments) {
-  const list = Array.isArray(attachments) ? attachments : [];
-  const pending = list.filter(isPendingFileAttachment);
-  const reference = list.filter(isReferenceOnlyAttachment);
-  const rest = list.filter((a) => !isPendingFileAttachment(a) && !isReferenceOnlyAttachment(a));
-  if (pending.length) {
-    if (!projectName || !sessionId) {
-      throw new Error(tApp('attachments.needSavedConversation'));
-    }
-    if (String(sessionId).startsWith('tmp-')) {
-      throw new Error(tApp('attachments.waitForStart'));
-    }
-  }
-  let uploaded = [];
-  if (pending.length) {
-    const files = pending.map((p) => p.pendingFile);
-    uploaded = await uploadAttachments(files, { projectName, sessionId });
-  }
-  // `reference` chips ride along for display (so the sent message's chat
-  // history still shows which Drive files were relevant) but are excluded
-  // from attachmentIds — there is no backend attachment record for them.
-  const resolved = [...rest, ...uploaded];
-  const merged = [...resolved, ...reference];
-  return { merged, attachmentIds: resolved.map((x) => x.id), reference };
 }
 
 // Google-Drive-picked files carry no real attachment id (see
@@ -4588,6 +4553,8 @@ function AppCore() {
     if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
     const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
+    // The composer numbers the images among these (lib/imageRefs).
+    return list;
   };
 
   // Mutes for a chat that does not exist yet (Home, Projects).
