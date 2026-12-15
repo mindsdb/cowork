@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listVersions, listWorkItemPages, readVersion, type PageSummary, type PageVersion } from '../library/pages';
-import { DESCRIPTION_VERSIONS, useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { DESCRIPTION_VERSIONS, descriptionChanges, useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 
 vi.mock('../library/pages', () => ({ listWorkItemPages: vi.fn(), listVersions: vi.fn(), readVersion: vi.fn() }));
 
@@ -35,6 +35,32 @@ describe('the findings read', () => {
     rerender({ fileRead: 2 });
     await waitFor(() => expect(result.current.value.map(row => row.page_id)).toEqual(['b', 'a']));
     expect(vi.mocked(listWorkItemPages).mock.calls.map(([project, item]) => [project, item])).toEqual([['p1', ITEM], ['p1', ITEM]]);
+  });
+
+  /* An agent started to update one of the work item's pages saves under its
+     own work item, so only the page's id ties its save to this list. The
+     Inbox counts each page's saves (LibraryWrites). */
+  it("lists the pages again for a version saved to a page it shows, and not for a page it doesn't show", async () => {
+    const shown = [page('c'), page('a')];
+    vi.mocked(listWorkItemPages).mockResolvedValueOnce([page('a')]).mockResolvedValue(shown);
+    const writes = (entries: [string, number][]): ReadonlyMap<string, number> => new Map(entries);
+    const { result, rerender } = renderHook(({ written }) => useWorkItemPages('p1', ITEM, 1, written), { initialProps: { written: writes([]) } });
+    await waitFor(() => expect(result.current.value.map(row => row.page_id)).toEqual(['a']));
+    /* Saves to pages the list doesn't show read nothing: b, another work item's, and c, before the list shows it. */
+    rerender({ written: writes([['b', 1], ['c', 1]]) });
+    await act(async () => {});
+    expect(listWorkItemPages).toHaveBeenCalledTimes(1);
+    /* A save to a, which the list shows, lists the pages again, and the list now shows c. */
+    rerender({ written: writes([['b', 1], ['c', 1], ['a', 1]]) });
+    await waitFor(() => expect(result.current.value.map(row => row.page_id)).toEqual(['c', 'a']));
+    expect(listWorkItemPages).toHaveBeenCalledTimes(2);
+    /* c's earlier save brings no read now that the list shows c, nor does another save to b. */
+    rerender({ written: writes([['b', 2], ['c', 1], ['a', 1]]) });
+    await act(async () => {});
+    expect(listWorkItemPages).toHaveBeenCalledTimes(2);
+    /* A later save to c does. */
+    rerender({ written: writes([['b', 2], ['c', 2], ['a', 1]]) });
+    await waitFor(() => expect(listWorkItemPages).toHaveBeenCalledTimes(3));
   });
 
   it('keeps the last pages when a read fails, says it failed only with none, and reads again on retry', async () => {
@@ -76,8 +102,9 @@ describe('the description read', () => {
     expect(many.result.current.value[0].version.version).toBe(DESCRIPTION_VERSIONS + 2);
   });
 
-  /* The Inbox moves `fileRead` after an agent's append (`report.written`),
-     so the list read again holds the append's version with its actor. */
+  /* The work item's page moves the count it passes as `fileRead` after an
+     agent's append to its note (workItemFileRead), so the list read again
+     holds the append's version with its actor. */
   it("reads the versions again when the Inbox reports a Library change, so an agent's append shows with its writer and no reload", async () => {
     const appended: PageVersion = {
       ...version(3, 'session'), actor: { kind: 'session', id: 'coordinator-1' },
@@ -107,6 +134,36 @@ describe('the description read', () => {
     await waitFor(() => expect(listVersions).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(result.current.value).toHaveLength(2));
     expect(readVersion).toHaveBeenCalledTimes(reads);
+  });
+
+  /* An open page reads the description again after each append, so the
+     bodies it keeps stay those the description shows, however long the
+     page stays open. */
+  it('keeps only the bodies of the versions it shows and of the version before each', async () => {
+    const saved = new Map<string, string>();
+    const signal = new AbortController().signal;
+    const kept = (pageId: string) => [...saved.keys()].filter(key => key.startsWith(pageId + '\n')).map(key => Number(key.split('\n')[1]))
+      .sort((a, b) => a - b);
+    const through = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
+    vi.mocked(listVersions).mockResolvedValueOnce([version(3, 'session'), version(2, 'user'), version(1, 'session')]);
+    await descriptionChanges('note', signal, saved);
+    /* The user's version 2 is the one before version 3, whose blocks it reads. */
+    expect(kept('note')).toEqual([1, 2, 3]);
+    expect(saved.size).toBe(3);
+
+    /* Agents append until the newest DESCRIPTION_VERSIONS run from version 3:
+       version 2 stays as the one before it, and version 1 goes. */
+    const newest = DESCRIPTION_VERSIONS + 2;
+    vi.mocked(listVersions).mockResolvedValueOnce(through(1, newest).map(n => version(n, 'session')).reverse());
+    const changes = await descriptionChanges('note', signal, saved);
+    expect(changes.map(change => change.version.version)).toEqual(through(3, newest).reverse());
+    expect(kept('note')).toEqual(through(2, newest));
+    expect(saved.size).toBe(newest - 1);
+
+    /* A read of another work item's note keeps none of this one's. */
+    vi.mocked(listVersions).mockResolvedValueOnce([{ ...version(1, 'session'), page_id: 'other' }]);
+    await descriptionChanges('other', signal, saved);
+    expect([...saved.keys()]).toEqual(['other\n1']);
   });
 
   it('says it failed when it has nothing to show, and reads again on retry', async () => {

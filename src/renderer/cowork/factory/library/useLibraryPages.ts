@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BASE } from '../../api';
 import { REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
+import { parseReportWritten } from '../asks/types';
 import {
   LibraryHttpError,
   listPagesWithTrash,
   moveToTrash,
-  PAGE_ACTOR_KINDS,
   readCursor,
   restoreFromTrash,
   type FactoryCursor,
-  type PageActorKind,
   type PageList,
   type PageSummary,
   type WrittenVersion,
@@ -27,33 +26,6 @@ export type Placement = 'listed' | 'trashed';
 interface HeldMove {
   to: Placement;
   after: number | null;
-}
-
-function isVersion(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 1;
-}
-
-function isActorKind(value: unknown): value is PageActorKind {
-  return PAGE_ACTOR_KINDS.some(kind => kind === value);
-}
-
-/* The page and version a `report.written` frame's data names, or null when it
-   names none, as an event saved before events carried versions doesn't. A
-   missing `concurrent_actor`, as an older sidecar sends, or one this window
-   doesn't know, reads as null, so the page says only that two saves raced. */
-function writtenVersion(data: unknown): { pageId: string; written: WrittenVersion } | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const {
-    page_id: pageId, version, concurrent_with: raced, concurrent_actor: actor, actor_name: actorName,
-  } = data as Record<string, unknown>;
-  if (typeof pageId !== 'string' || !isVersion(version) || !(raced == null || isVersion(raced))) return null;
-  return {
-    pageId,
-    written: {
-      version, concurrent_with: raced ?? null, concurrent_actor: isActorKind(actor) ? actor : null,
-      actor_name: typeof actorName === 'string' && actorName ? actorName : null,
-    },
-  };
 }
 
 /* The page a `tray_send.changed` frame's data names, or null. */
@@ -164,10 +136,16 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
             if (frame.seq <= after.as_of_seq) return;
             after.as_of_seq = frame.seq;
             if (frame.project_id !== id && (!linkedProject.current || frame.project_id !== linkedProject.current)) return;
-            const saved = frame.kind === REPORT_WRITTEN_KIND ? writtenVersion(frame.data) : null;
-            if (saved) {
-              setWritten(rows => (rows[saved.pageId]?.version ?? 0) >= saved.written.version
-                ? rows : { ...rows, [saved.pageId]: saved.written });
+            /* The version a save made, which the page it names shows. A
+               frame whose fields don't match ReportWritten names none, and
+               one stored before events carried versions names no version.
+               Either still reads the list again, as its kind says a page
+               changed. */
+            const saved = parseReportWritten(frame);
+            if (saved?.version != null) {
+              const { page_id: pageId, version, concurrent_with, concurrent_actor, actor_name } = saved;
+              const written: WrittenVersion = { version, concurrent_with, concurrent_actor, actor_name };
+              setWritten(rows => (rows[pageId]?.version ?? 0) >= version ? rows : { ...rows, [pageId]: written });
             }
             if (frame.kind === REPORT_WRITTEN_KIND || frame.kind === 'work_item.changed' || frame.kind === 'library.watcher_stopped') {
               void refresh(after.epoch);

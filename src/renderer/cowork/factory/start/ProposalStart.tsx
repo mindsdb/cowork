@@ -45,7 +45,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, startOff, models, modelMeta, details }: StartCatalog & {
+  recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -72,6 +72,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** Keeps Start off for a reason the caller shows, such as a work item
    * page's stale line while the Inbox's stream is down. */
   startOff?: boolean;
+  /** What the card draws right under its Start box, such as a hand-off's
+   * folded summary (HostedStartComposer). */
+  underStart?: ReactNode;
   /** The card in Details: the checks go in the Before tab and the action row
    * at the popup's foot (HostedStartComposer). */
   details?: StartDetails;
@@ -337,7 +340,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
-      details={details}
+      underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
         {autoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}

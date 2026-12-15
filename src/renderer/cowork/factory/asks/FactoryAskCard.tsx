@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -437,6 +438,24 @@ function overLimit(text: string, max: number): boolean {
    hand-off's one line. */
 function AskText({ text }: { text: string }) {
   return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />;
+}
+
+/* A hand-off's summary on a card that proposes its next agent, under the
+   card's Start box: a Hand-off disclosure, closed until the user opens it,
+   which opens the summary as Markdown, without the line the card's question
+   says, in the box a sign-off card's text scrolls in (.factory-ask__summary).
+   Start stays above it, so opening it never moves Start. */
+function HandoffFold({ text }: { text: string }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  const textId = useId();
+  return <div className="factory-ask__fold">
+    <button type="button" className="factory-ask__fold-toggle" aria-expanded={open} aria-controls={open ? textId : undefined}
+      onClick={() => setOpen(shown => !shown)}>
+      <ChevronDown aria-hidden="true" size={13} className="factory-ask__fold-chevron" />{t('asks.details.handoff')}
+    </button>
+    {open && <div id={textId} className="factory-ask__summary factory-ask-details__text"><AskText text={text} /></div>}
+  </div>;
 }
 
 /* The input added to a Claude Code plan as Approve plan and Keep planning
@@ -1030,7 +1049,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
     </article>;
   }
-  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written ? <p>{t('handoff.noReport')}</p> : null;
+  /* Start work writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
+  const startDraftShown = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim());
+  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written && !startDraftShown ? <p>{t('handoff.noReport')}</p> : null;
   const planParts = planShown && ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>
     <strong>{part.label}</strong><p>{part.behavior}</p>
     <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
@@ -1089,7 +1110,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {!proposalShown && launchNote}
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
-              ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow} />}
+              ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
+              underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} />} />}
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}

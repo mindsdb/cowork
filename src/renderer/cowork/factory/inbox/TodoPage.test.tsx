@@ -215,6 +215,29 @@ describe("a to-do's page", () => {
     expect(noteReads()).toBe(2);
   });
 
+  /* The Inbox counts each `report.written` by the work item and the page it
+     names (libraryWrites). The to-do reads its note again for its own. */
+  it("reads its note again for a version saved to its note, and not for another work item's", async () => {
+    const note = originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' });
+    const state = sidecar({ pages: [note] });
+    const todo = withTodo({ notes_page_id: 'note1' });
+    const noteReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/library/pages/note1')).length;
+    const other = workItemUuid(22);
+    const writes = (items: [string, number][], pages: [string, number][]) => ({ workItems: new Map(items), pages: new Map(pages) });
+    const view = render(<Page state={todo} load={{ fileRead: 1, libraryWrites: writes([], []) }} />);
+    expect(await within(page()).findByText('Login fails.')).toBeVisible();
+    expect(noteReads()).toBe(1);
+
+    /* The coordinator appends to the note of another work item, then to this one's. */
+    state.pages = [{ ...note, head_version: 2, version: 2, body_markdown: 'Login fails.\n\nIt fails on the second sign-in.' }];
+    view.rerender(<Page state={todo} load={{ fileRead: 1, libraryWrites: writes([[other, 1]], [['note2', 1]]) }} />);
+    await act(async () => {});
+    expect(noteReads()).toBe(1);
+    view.rerender(<Page state={todo} load={{ fileRead: 1, libraryWrites: writes([[other, 1]], [['note2', 1], ['note1', 1]]) }} />);
+    expect(await within(page()).findByText(/It fails on the second sign-in\.$/)).toBeVisible();
+    expect(noteReads()).toBe(2);
+  });
+
   it("opens the month calendar from its Due pill, as the work item page's Due does, and saves a pick at once", async () => {
     sidecar();
     render(<Page state={withTodo()} />);

@@ -256,8 +256,9 @@ describe("a row's Details", () => {
 
 /* The Inbox list draws a hand-off as a card. One that proposes its next
    agent asks its summary's one line alone, so a summary of any length leaves
-   the Start box right under the question. The row's Details holds the whole
-   summary (a row's Details, above). */
+   the Start box right under the question. A Hand-off fold under the Start
+   box holds the whole summary, as the row's Details does (a row's Details,
+   above). */
 describe("a next-agent hand-off's card", () => {
   const card = (fields: Partial<FactoryAsk>) => {
     render(<FactoryAskCards asks={[handoff(fields)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
@@ -280,6 +281,67 @@ describe("a next-agent hand-off's card", () => {
     const start = await within(article).findByRole('button', { name: /^Start/ });
     expect(question.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const words of rest) expect(article).not.toHaveTextContent(words);
+  });
+
+  const fold = (article: HTMLElement, expanded: boolean) => within(article).getByRole('button', { name: 'Hand-off', expanded });
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('folds the summary under Start, closed until the user opens it', async () => {
+    const article = card({});
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    const toggle = fold(article, false);
+    expect(follows(start, toggle)).toBe(true);
+    expect(toggle).not.toHaveAttribute('aria-controls');
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+    expect(article).not.toHaveTextContent('What changed');
+  });
+
+  it('opens the summary as Markdown in the box a sign-off card scrolls its text in, under Start', async () => {
+    const article = card({});
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    await userEvent.click(fold(article, false));
+    const toggle = fold(article, true);
+    const box = article.querySelector<HTMLElement>('.factory-ask__summary')!;
+    expect(box).toHaveClass('factory-ask-details__text');
+    expect(toggle).toHaveAttribute('aria-controls', box.id);
+    expect(follows(start, box)).toBe(true);
+    /* The summary as Markdown. Its TLDR line, which names it last, stays in it, as on a sign-off's card. */
+    const text = within(box);
+    expect(text.getByRole('heading', { name: 'What changed' })).toBeVisible();
+    expect(text.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Parser keeps line breaks', 'Tests pass']);
+    expect(text.getByText('Parser').tagName).toBe('STRONG');
+    expect(text.getAllByText('line breaks').map(node => node.tagName)).toEqual(['CODE', 'STRONG']);
+    expect(box).toHaveTextContent(/TLDR; The parser keeps line breaks in summary\.$/);
+    expect(box).not.toHaveTextContent('**');
+    /* Start stays in the card, still enabled, and the fold closes again. */
+    expect(within(article).getByRole('button', { name: /^Start/ })).toBe(start);
+    await userEvent.click(toggle);
+    expect(fold(article, false)).toBe(toggle);
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+  });
+
+  /* As a sign-off's card does under its question, the card says the line once. */
+  it('leaves the line the question says out of the summary it opens', async () => {
+    const article = card({ summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+      proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } });
+    await within(article).findByRole('button', { name: /^Start/ });
+    await userEvent.click(fold(article, false));
+    const box = article.querySelector<HTMLElement>('.factory-ask__summary')!;
+    const question = article.querySelector<HTMLElement>('h3[id$="-summary"]')!;
+    expect(question).toHaveTextContent(/^Add retry to the sync job$/);
+    expect(within(article).getAllByText('Add retry to the sync job')).toEqual([question]);
+    expect(box.querySelector('.markdown-content')!.firstElementChild).toHaveTextContent(/^The sync job fails on the first 503\.$/);
+    expect(within(box).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Acceptance']);
+    expect(box).not.toHaveTextContent('#');
+  });
+
+  it.each([
+    ['a one-line summary', 'The parser keeps line breaks.'],
+    ['a one-line summary with a line end', 'The parser keeps line breaks.\n'],
+  ])('draws no fold for %s', async (_what, summary) => {
+    const article = card({ summary });
+    await within(article).findByRole('button', { name: /^Start/ });
+    expect(within(article).queryByRole('button', { name: 'Hand-off' })).toBeNull();
   });
 });
 

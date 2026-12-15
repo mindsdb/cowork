@@ -135,8 +135,14 @@ export interface AskHeadings {
      its summary, and on a summary whose one line holds no words, which
      stays the question. Null too on an ask that carries a proposal: its
      card asks the one line alone, so its Start box stays right under the
-     question, and its row's Details holds the whole summary. */
+     question, and `handoffFold` holds the same text. */
   handoffText: string | null;
+  /* What the card of a hand-off that proposes its next agent folds under
+     its Start box, closed until the user opens it, when its question is the
+     summary's one line: the summary without the line the question says
+     (textUnderOneLine), as `handoffText` holds it on a card with no
+     proposal. Null on every other ask, so a one-line summary has no fold. */
+  handoffFold: string | null;
 }
 
 /* What a card reads of its agent's row: its kind, which names a request to
@@ -224,12 +230,14 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
       : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary);
   /* A hand-off that asks its summary, in more lines than one, asks its one line. */
   const named = Boolean(handoff) && question === summary && wordLines(summary).length > 1 && oneLineText(summary) !== '';
-  const under = named && !ask.proposal ? textUnderOneLine(summary) : '';
+  const under = named ? textUnderOneLine(summary) : '';
+  const shownUnder = under.trim() ? under : null;
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
     question: named ? oneLine(summary) : question,
-    handoffText: under.trim() ? under : null,
+    handoffText: ask.proposal ? null : shownUnder,
+    handoffFold: ask.proposal ? shownUnder : null,
   };
 }
 
