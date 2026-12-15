@@ -39,6 +39,7 @@ import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
+import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick } from '../../../../shared/factory-contract';
@@ -533,6 +534,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
+  /* A next-agent ask's Not now, and an ended card's Start and Rerun, carry
+     the memory pressure the window read, the same reading a proposal's Start
+     sends (HostedStartComposer), so the usage summary counts every answer at
+     the level the ask showed. */
+  const memory = useFactoryMemorySample(open && ask.kind === 'next_agent' && !tabOnly && !ask.secret);
+  const memoryLevel = memory?.level ?? null;
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
@@ -683,7 +690,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
        sidecar refuses that Start as well, the item has left In progress, and
        Not now closes the card again. */
     actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
-      onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
+      onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
     const describedBy = queued ? queuedLineId : outsideSandbox ? sandboxLineId : undefined;
     actions.primary = {
@@ -747,15 +754,15 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         onClick: () => close([id]) };
     } else if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
-        onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
+        onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (approvablePlan(ask, handoff)) {
       actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'ended') {
       if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
-        onClick: () => void send({ decision: 'start', opened_seq: openedSeq }) };
+        onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
       actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
-        onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq }) };
+        onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (handoff.kind === 'sign_off') {
       const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
       actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing,
@@ -1007,7 +1014,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
     {part.repository_ids.length > 0 && <p>{part.repository_ids.join(', ')}</p>}
   </li>)}</ol> : null;
-  const notNow = next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq }) : undefined;
+  const notNow = next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) : undefined;
   const startReady = canAnswer && (!route || answerableNow(route));
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
@@ -1226,7 +1233,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       {planParts}
       {noReport}
     </div>;
-    const rowKind = errorMessage !== null ? t('asks.rows.error') : headings.next ?? kind;
+    /* The row's kind column reads a sign-off as Sign-off, as History's does
+       and the boards draw it. */
+    const rowKind = errorMessage !== null ? t('asks.rows.error')
+      : headings.next ?? (ask.kind === 'sign_off' ? t('history.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;

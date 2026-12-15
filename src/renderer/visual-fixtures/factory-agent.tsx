@@ -42,7 +42,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    ?case=sign-off-waiting and ?case=signed-off Review's page on the sync job
    at 4:41 PM while its sign-off waits, and after you signed it off at
    4:43 PM with its next turn not started (R14-AgentTerm-k3-Waiting and
-   -SignedOff, drawn dark at the page's 1,100 px), and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   -SignedOff, drawn dark at the page's 1,100 px), ?case=signed-off&ask=page-question
+   the signed-off page with an open question on the review report as its
+   row over Continue, and ?theme=dark the dark pass, in the Normal look the boards draw. The
    factory-parts browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
@@ -359,7 +361,8 @@ if (chatCase || statesCase) {
 }
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
-const workItemReadRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/(events|comments)$/;
+const workItemEventsRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/events$/;
+const continueRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/continue$/;
 const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -369,12 +372,15 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const read = statesCase && events ? statesRead(decodeURIComponent(events[1])) : null;
   if (read) return read;
-  const workItemRead = signOffCase ? workItemReadRoute.exec(url.pathname) : null;
-  if (workItemRead) {
-    return workItemRead[1] === 'events' ? Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false })
-      : Response.json({ comments: [] });
+  /* The sign-off cases read the work item's events and, once Review is
+     signed off, its continue route, which finds the line due. */
+  if (signOffCase && workItemEventsRoute.test(url.pathname)) {
+    return Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false });
   }
-  if (signOffCase && url.pathname.endsWith('/factory/tray/sends')) return Response.json({ sends: [] });
+  if (signOffCase && continueRoute.test(url.pathname)) {
+    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id })
+      : Response.json({ due: signOffCase === 'signed', ask_id: signOffCase === 'signed' ? SIGN_OFF_ASK.ask_id : null });
+  }
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -526,35 +532,50 @@ function PlanPicksCards() {
 
 /* Review's page on the sync job at its Sign-off step, the third of five
    agents: waiting on your sign-off since 4:39 PM, or signed off at 4:43 PM
-   and idle at its prompt. */
-const tue = (hours: number, minutes: number) => new Date(2026, 11, 1, hours, minutes).toISOString();
+   and idle at its prompt. The times fall on the day the fixture opens, so
+   the page words them as times, as the boards draw them. */
+const today = (hours: number, minutes: number) => {
+  const at = new Date();
+  at.setHours(hours, minutes, 0, 0);
+  return at.toISOString();
+};
 const SYNC_JOB = workItem(12, { title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'review', agent_step: 'sign_off',
   branch: 'feat/add-retry-sync-job', session_ids: ['plan', 'build', fixtureAgent.sessionId, 'answer', 'backoff'] });
 const SIGN_OFF_ASK = ask('review-sign-off', {
   kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Review', work_item_id: SYNC_JOB.id,
-  handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
-  summary: 'Review pushed 2 fixes to PR #812. Sign it off, or send it back with a note.', opened_at: tue(16, 39), opened_seq: 21, storeEpoch: 1,
+  handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox', 'tab'],
+  summary: 'Review pushed 2 fixes to PR #812. Sign it off, or send it back with a note.', opened_at: today(16, 39), opened_seq: 21, storeEpoch: 1,
 });
+/* A question on Review's report, which holds no agent, so Review stays idle
+   and Continue shows under its row. */
+const PAGE_QUESTION = signOffCase === 'signed' && params.get('ask') === 'page-question' ? ask('review-report-question', {
+  kind: 'question', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Review', work_item_id: SYNC_JOB.id,
+  summary: 'Keep the 30 s cap on the backoff?', page_id: 'review-report', page_title: 'Review report', line: 14, item_key: 'q1',
+  questions: [{ text: 'Keep the 30 s cap on the backoff?', options: [], multi_select: false, is_other: true }],
+  opened_at: today(16, 44), opened_seq: 23, storeEpoch: 1,
+}) : null;
+const SIGN_OFF_ASKS = signOffCase === 'waiting' ? [SIGN_OFF_ASK] : PAGE_QUESTION ? [PAGE_QUESTION] : [];
 const signOffEvent = (seq: number, kind: string, at: string, data: Record<string, unknown>) => ({
   seq, kind, at, session_id: fixtureAgent.sessionId, work_item_id: SYNC_JOB.id, harness: 'claude_code', source: 'sidecar', data,
 });
 const SIGN_OFF_EVENTS = [
-  signOffEvent(21, 'ask.opened', tue(16, 39), { ask_id: 'review-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'review' } }),
-  ...(signOffCase === 'signed' ? [signOffEvent(22, 'ask.answered', tue(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off' })] : []),
+  signOffEvent(21, 'ask.opened', today(16, 39), { ask_id: 'review-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'review' } }),
+  ...(signOffCase === 'signed'
+    ? [signOffEvent(22, 'ask.answered', today(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off', continue_line: true })] : []),
 ];
 const signOffPage = signOffCase ? snapshot({
   work_items: [SYNC_JOB],
   sessions: [
-    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: tue(9, 14) }),
-    agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: tue(9, 52) }),
-    agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: tue(15, 31),
+    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: today(9, 14) }),
+    agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: today(9, 52) }),
+    agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: today(15, 31),
       ...(signOffCase === 'waiting'
-        ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(16, 39) }
-        : { group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(16, 43) }) }),
-    agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: tue(15, 57) }),
-    agent('backoff', SYNC_JOB.id, { harness: 'anton', name: 'Ask about the backoff cap', launched_at: tue(16, 38) }),
+        ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: today(16, 39) }
+        : { group: 'idle', state: 'idle', line_code: 'idle', state_since: today(16, 43) }) }),
+    agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: today(15, 57) }),
+    agent('backoff', SYNC_JOB.id, { harness: 'anton', name: 'Ask about the backoff cap', launched_at: today(16, 38) }),
   ],
-  open_asks: signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [],
+  open_asks: SIGN_OFF_ASKS,
 }) : null;
 
 /* Build's or Review's page, with its own plan waiting above the Terminal. */
@@ -625,7 +646,7 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
       inbox={{ load: { snapshot: planPage ?? signOffPage, loading: false, stale: false, failed: false, live: (planPage ?? signOffPage) !== null,
         syncedAt: null, retry() {} },
-        latest: [], asks: planPage ? planCards : signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [], answer: async () => undefined }}
+        latest: [], asks: planPage ? planCards : SIGN_OFF_ASKS, answer: async () => undefined }}
       onBack={() => {}} onOutcome={() => {}} />
   </main>
 );

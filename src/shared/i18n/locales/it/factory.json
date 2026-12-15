@@ -714,6 +714,7 @@
       "waits": "L’esportazione attende che Cowork si riconnetta.",
       "failed": "Impossibile esportare il riepilogo di utilizzo. Riprova.",
       "missing": "Questo servizio Cowork non può ancora esportare un riepilogo di utilizzo.",
+      "signedOut": "Accedi per esportare un riepilogo di utilizzo.",
       "unavailable": "Questa app non può salvare file. Esporta da Cowork sul tuo computer."
     },
     "states": {
@@ -726,9 +727,7 @@
   },
   "agent": {
     "position": "Agente {position} di {total}",
-    "waitingOnYou": "In attesa di te",
     "signOffStep": {
-      "name": "Approvazione",
       "open": "Approvazione, in attesa di te. Apri l’approvazione.",
       "signedOff": "Approvato {time}"
     },
@@ -737,7 +736,10 @@
       "head": "Hai approvato ({time}) e {agent} non ha ancora iniziato il turno successivo.",
       "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
       "button": "Continua",
-      "failed": "Continua non ha raggiunto {agent}. Riprova."
+      "failed": "Continua non ha raggiunto {agent}. Riprova.",
+      "notDue": "{agent} è già andato avanti dopo la tua approvazione, quindi Continua non ha nulla da inviare.",
+      "onItsWay": "La riga di approvazione sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
+      "queued": "La riga di approvazione attende nella coda di {agent}, sotto il suo Terminale."
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",

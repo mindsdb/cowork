@@ -15,6 +15,7 @@ import type { SkillLayersLoad, SkillLayersOptions } from '../skills/useSkillLaye
 import { FactoryStartBox } from './FactoryStartBox';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
 import type { ResolvedStartPrefill } from './firstStart';
+import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), launch: vi.fn(),
@@ -76,7 +77,7 @@ async function fill(text: string, kind: string) {
   fireEvent.change(screen.getByRole('textbox', { name: /describe the work/i }), { target: { value: text } });
   await userEvent.click(screen.getByRole('combobox', { name: /^Kind/ }));
   await userEvent.click(screen.getByRole('option', { name: new RegExp(kind, 'i') }));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
 }
 
 beforeEach(() => {

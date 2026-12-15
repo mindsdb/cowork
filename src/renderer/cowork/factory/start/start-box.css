@@ -1,7 +1,6 @@
 /* The Start box, as the canvas draws it (Main and C-StartBox): the description
    sits in Cowork's composer frame with the project and the kind under it as
-   unfilled pills, a foot holds the agent's picks and Start, and the agents line
-   names the kind's agents as chips. */
+   unfilled pills, and a foot holds the agent's picks and Start. */
 
 .factory-start__text {
   display: block;
@@ -122,16 +121,8 @@
 }
 
 .factory-start__picks--wrap .factory-start__go,
-.factory-start__foot .factory-start__go,
-.factory-start__foot .factory-start__go-tip {
+.factory-start__foot .factory-start__go {
   margin-left: auto;
-}
-
-/* The wrapper that carries Start's tooltip, so a turned-off Start still
-   shows it. */
-.factory-start__go-tip {
-  display: inline-flex;
-  flex: none;
 }
 
 /* "Build runs on" leads a hand-off's picks, and takes a line of its own in a

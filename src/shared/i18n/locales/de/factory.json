@@ -714,6 +714,7 @@
       "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
       "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
       "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "signedOut": "Melden Sie sich an, um eine Nutzungsübersicht zu exportieren.",
       "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
     },
     "states": {
@@ -726,18 +727,19 @@
   },
   "agent": {
     "position": "Agent {position} von {total}",
-    "waitingOnYou": "Wartet auf Sie",
     "signOffStep": {
-      "name": "Freigabe",
       "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
       "signedOff": "Freigegeben {time}"
     },
     "continue": {
-      "label": "{agent} fortsetzen",
+      "label": "Mit {agent} fortfahren",
       "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
-      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut."
+      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut.",
+      "notDue": "{agent} hat nach Ihrer Freigabe bereits weitergemacht, daher hat Fortfahren nichts zu senden.",
+      "onItsWay": "Die Freigabezeile ist unterwegs zu {agent}. Wenn {agent} nicht bald beginnt, versuchen Sie es erneut.",
+      "queued": "Die Freigabezeile wartet in der Warteschlange von {agent}, unter seinem Terminal."
     },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",

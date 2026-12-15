@@ -15,15 +15,19 @@ import { PageGlyph } from '../parts/glyphs';
 import { dateTitle, dayLabel, type Translate } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
-import type { OpenFinding } from './WorkItemAgents';
+import { otherPane, pageAgent } from './workItemView';
 
-/* The agent that wrote the page, named as its row in the agents list names
-   it, or by the page's own writer once the agent left the list. */
-function writerName(t: Translate, page: PageSummary, agents: readonly InboxAgent[]): string | null {
-  const agent = agents.find(candidate => candidate.session_id === page.writer_session_id);
-  if (agent) return agentTitle(t, agent);
-  if (page.writer_flow_agent) return agentTitle(t, { flow_agent: page.writer_flow_agent, name: page.writer_name || page.writer_flow_agent });
-  return page.writer_name || null;
+/* How a page opens from the work item's page: in this pane, or with ⌘ or
+   Ctrl in the other one. */
+export type OpenFinding = (page: PageSummary, otherPane: boolean) => void;
+
+/* The agent that wrote the page, named as the Activity line names it
+   (pageAgent): as its row in the agents list names it, or by the name and
+   flow agent the page recorded once the agent left the list, else by the
+   page's writer alone. */
+function writerName(t: Translate, page: PageSummary, agents: ReadonlyMap<string, InboxAgent>): string | null {
+  const agent = pageAgent(page, agents);
+  return agent ? agentTitle(t, agent) : page.writer_name || null;
 }
 
 export interface WorkItemFindingsProps {
@@ -37,16 +41,18 @@ export function WorkItemFindings({ pages, agents, onOpenFinding }: WorkItemFindi
   const now = useNow();
   if (pages.length === 0) return null;
   const locale = i18n.language;
-  return <PanelCard title={t('workItemPage.cards.findings')} count={pages.length}>
+  const bySession = new Map(agents.map(agent => [agent.session_id, agent]));
+  return <PanelCard title={t('workItemPage.cards.findings')} count={pages.length}
+    countLabel={t('workItemPage.findings.count', { count: pages.length })}>
     <ul className="factory-wi-findings" aria-label={t('workItemPage.findings.list')}>
       {pages.map(page => {
-        const writer = writerName(t, page, agents);
+        const writer = writerName(t, page, bySession);
         const date = dayLabel(page.updated_at, now, locale);
         const label = writer ? t('workItemPage.findings.rowBy', { title: page.title, agent: writer, date })
           : t('workItemPage.findings.row', { title: page.title, date });
         return <li key={page.page_id}>
           <button type="button" className="factory-wi-findings__row" aria-label={label}
-            onClick={event => onOpenFinding(page, event.metaKey || event.ctrlKey)}>
+            onClick={event => onOpenFinding(page, otherPane(event))}>
             <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />
             <span className="factory-wi-findings__title">{page.title}</span>
             <span className="factory-wi-findings__meta">

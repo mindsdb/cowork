@@ -350,19 +350,56 @@ describe("a work item's history", () => {
     }
   });
 
-  it('waits for Retry, and reads nothing on its own, when a failed read has nothing to show', async () => {
+  /* A reader with no Retry, as the agent's page, still gets the history
+     once the sidecar answers. */
+  it('reads the whole history again on its own after a failed first read, and says it failed until one lands', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const { result } = mount();
       await act(async () => {});
       answer(0, null, 500);
       await act(async () => {});
-      expect(result.current.failed).toBe(true);
-      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(result.current).toMatchObject({ failed: true, loaded: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(HISTORY_RETRY_MS - 1); });
       expect(pending).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(pending.map(read => read.url.searchParams.get('after'))).toEqual(['0']);
+      answer(0, null, 500);
+      await act(async () => {});
+      expect(result.current).toMatchObject({ failed: true, loaded: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * HISTORY_RETRY_MS); });
+      expect(pending.map(read => read.url.searchParams.get('after'))).toEqual(['0']);
+      answer(0, page([event(3)], 9));
+      await act(async () => {});
+      expect(result.current).toMatchObject({ failed: false, loaded: true });
+      expect(result.current.events.map(row => row.seq)).toEqual([3]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('reads the events alone for a reader that needs no sends or comments, on mount, a frame, a live stream again and Retry', async () => {
+    const { result, rerender } = renderHook(({ change, live }: { change: WorkItemFrameCounts; live: boolean }) =>
+      useWorkItemHistory(ITEM, 1, live, change, { eventsOnly: true }), { initialProps: { change: UNCHANGED, live: true } });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, page([event(3)], 9));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    rerender({ change: { events: 1, sends: 1, chat: 0, comments: 1 }, live: true });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].url.searchParams.get('after')).toBe('9');
+    answer(0, page([event(10)], 10));
+    await waitFor(() => expect(result.current.events.map(row => row.seq)).toEqual([3, 10]));
+    rerender({ change: { events: 1, sends: 1, chat: 0, comments: 1 }, live: false });
+    rerender({ change: { events: 1, sends: 1, chat: 0, comments: 1 }, live: true });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, page([event(3), event(10)], 10));
+    act(() => result.current.retry());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    answer(0, page([event(3), event(10)], 10));
+    await act(async () => {});
+    expect(listWorkItemSends).not.toHaveBeenCalled();
+    expect(workItemComments).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ sends: [], comments: [], failed: false, commentsFailure: null });
   });
 
   it('says nothing failed when a later read fails after an empty history loaded', async () => {

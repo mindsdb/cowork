@@ -714,6 +714,7 @@
       "waits": "导出会等到 Cowork 重新连接。",
       "failed": "无法导出用量摘要。请重试。",
       "missing": "此 Cowork 服务暂时无法导出用量摘要。",
+      "signedOut": "请登录后导出用量摘要。",
       "unavailable": "此应用无法保存文件。请在电脑上的 Cowork 中导出。"
     },
     "states": {
@@ -726,10 +727,8 @@
   },
   "agent": {
     "position": "第 {position} 个智能体，共 {total} 个",
-    "waitingOnYou": "等待你的答复",
     "signOffStep": {
-      "name": "签核",
-      "open": "签核，等待你的答复。打开签核。",
+      "open": "签核，等待你处理。打开签核。",
       "signedOff": "已签核 {time}"
     },
     "continue": {
@@ -737,7 +736,10 @@
       "head": "你在 {time} 签核了，{agent} 还没有开始下一轮。",
       "line": "继续会向 {agent} 发送签核时发送的那一行，让它开始下一轮。",
       "button": "继续",
-      "failed": "继续没有送达 {agent}。请重试。"
+      "failed": "继续没有送达 {agent}。请重试。",
+      "notDue": "{agent} 在你签核后已经继续了，所以继续没有可发送的内容。",
+      "onItsWay": "签核那一行正在送往 {agent}。如果 {agent} 没有很快开始，请重试。",
+      "queued": "签核那一行正在 {agent} 的队列中等待，队列在其终端下方。"
     },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",

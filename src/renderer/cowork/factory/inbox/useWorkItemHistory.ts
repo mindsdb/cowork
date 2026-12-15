@@ -8,15 +8,17 @@
  * again after a drop, and when the store's epoch changes; it reads only the
  * events after the last read when a frame of a kind the events route serves
  * names the work item, the sends again when a tray send of the work item
- * changes, and the comments again when a comment is added to it.
+ * changes, and the comments again when a comment is added to it. A reader
+ * that needs the events alone, as an agent's page does (eventsOnly), reads
+ * no sends and no comments.
  * A read for another work item or another epoch never lands. A failed read
  * keeps what the last one got, and says it failed only when it has nothing
- * to show; with something to show, it reads again on its own after a wait
- * that doubles up to HISTORY_RETRY_MAX_MS, since no Retry shows and no
- * frame may come. A failed comments read says so apart from the others
- * (commentsFailure), with whether a later try can fix it, as the to-do
- * page's comments do; it also reads again on its own after the same wait
- * unless the sidecar refused it for good (retryable).
+ * to show. Either way it reads again on its own after a wait that doubles
+ * up to HISTORY_RETRY_MAX_MS, since a reader such as the agent's page
+ * offers no Retry, and no frame may come. A failed comments read says so
+ * apart from the others (commentsFailure), with whether a later try can fix
+ * it, as the to-do page's comments do; it also reads again on its own after
+ * the same wait unless the sidecar refused it for good (retryable).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -124,10 +126,12 @@ type ReadKind = 'full' | 'after' | 'sends' | 'comments';
 /* Every read a mount, a stream that turns live again, and Retry ask for. */
 const EVERY_READ: readonly ReadKind[] = ['full', 'sends', 'comments'];
 
+/* The reads an events-only reader runs. */
+const EVENT_READS: ReadonlySet<ReadKind> = new Set<ReadKind>(['full', 'after']);
+
 const NONE: readonly never[] = [];
 
-/* The first wait before a failed read that has something to show reads
-   again, and the longest. */
+/* The first wait before a failed read reads again, and the longest. */
 export const HISTORY_RETRY_MS = 2_000;
 export const HISTORY_RETRY_MAX_MS = 30_000;
 
@@ -139,12 +143,18 @@ function appendEvents(events: readonly WorkItemEvent[] | null, added: readonly W
   return fresh.length ? [...events, ...fresh].sort((a, b) => a.seq - b.seq) : events;
 }
 
+/* What a reader of the history reads: with `eventsOnly`, the events alone. */
+export interface WorkItemHistoryReads {
+  eventsOnly?: boolean;
+}
+
 /**
  * The history of `workItemId` in the store on `epoch`. `live` is the Inbox
  * stream's (InboxLoad.live), and `change` the frames that named the work
  * item (useWorkItemFrameCounts). Nothing reads before the page knows the epoch.
  */
-export function useWorkItemHistory(workItemId: string, epoch: number | undefined, live: boolean, change: WorkItemFrameCounts): WorkItemHistory {
+export function useWorkItemHistory(workItemId: string, epoch: number | undefined, live: boolean, change: WorkItemFrameCounts,
+  { eventsOnly = false }: WorkItemHistoryReads = {}): WorkItemHistory {
   const [state, setState] = useState<HistoryState>({ key: '', ...EMPTY });
   const request = useRef<((kinds: readonly ReadKind[]) => void) | null>(null);
   const key = epoch === undefined ? '' : JSON.stringify([workItemId, epoch]);
@@ -158,14 +168,12 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
     const wanted = new Set<ReadKind>();
     /* The store's newest seq at the last complete events read; null before one. */
     let cursor: number | null = null;
-    let sendsRead = false;
     let running = false;
     let retryDelay = HISTORY_RETRY_MS;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const retrying = new Set<ReadKind>();
 
-    /* A failed read whose kind has landed before reads again later, as
-       nothing on the page offers Retry for it. */
+    /* A failed read reads again later, as no frame may come to ask for it. */
     function retryLater(kind: ReadKind) {
       retrying.add(kind);
       if (retryTimer !== undefined) return;
@@ -199,7 +207,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       } catch {
         if (signal.aborted) return;
         land(() => ({ eventsFailed: true }));
-        if (cursor !== null) retryLater(after === 0 ? 'full' : 'after');
+        retryLater(after === 0 ? 'full' : 'after');
       }
     }
 
@@ -208,19 +216,17 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       try {
         const sends = await listWorkItemSends(workItemId, signal);
         if (signal.aborted) return;
-        sendsRead = true;
         retryDelay = HISTORY_RETRY_MS;
         land(() => ({ sends, sendsFailed: false }));
       } catch {
         if (signal.aborted) return;
         land(() => ({ sendsFailed: true }));
-        if (sendsRead) retryLater('sends');
+        retryLater('sends');
       }
     }
 
-    /* A failed comments read that a later try can fix reads again on its
-       own whether or not one landed before, as the page's Retry for it shows
-       only while none has. */
+    /* A failed comments read reads again on its own only when a later try
+       can fix it. */
     async function readComments() {
       wanted.delete('comments');
       try {
@@ -254,7 +260,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
     }
 
     request.current = kinds => {
-      for (const kind of kinds) wanted.add(kind);
+      for (const kind of kinds) if (!eventsOnly || EVENT_READS.has(kind)) wanted.add(kind);
       void run();
     };
     request.current(EVERY_READ);
@@ -263,7 +269,7 @@ export function useWorkItemHistory(workItemId: string, epoch: number | undefined
       clearTimeout(retryTimer);
       request.current = null;
     };
-  }, [workItemId, epoch]);
+  }, [workItemId, epoch, eventsOnly]);
 
   /* The stream came back after a drop: frames may have gone by unheard. */
   const wasLive = useRef(live);

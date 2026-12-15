@@ -200,7 +200,7 @@ describe("a row's Details", () => {
     expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
     await waitFor(() => expect(notNow).toBeEnabled());
     await userEvent.click(notNow);
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7, memory_level: null });
     expect(details.getByRole('tab', { name: 'Hand-off' })).toBeVisible();
   });
 
@@ -253,7 +253,7 @@ describe("a kept Start's failure on its row", () => {
     view.rerender(kept({ ...anton, state: 'answered', decision: 'start' }));
     expect(await row().findByText(text)).toBeVisible();
     expect(row().queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
-    expect(row().getByRole('button', { name: /^Details / })).toBeVisible();
+    expect(row().getByRole('button', { name: 'Details Error ' + text })).toBeVisible();
   });
 
   /* A reload empties the refusals the window kept: the row of the ask the
@@ -272,7 +272,7 @@ describe("a kept Start's failure on its row", () => {
     const row = () => within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="handoff"]')!);
     expect(await row().findByText(text)).toBeVisible();
     expect(row().queryByRole('button', { name: 'Retry' })).toBeNull();
-    expect(row().getByRole('button', { name: /^Details / })).toBeVisible();
+    expect(row().getByRole('button', { name: 'Details Error ' + text })).toBeVisible();
   });
 });
 

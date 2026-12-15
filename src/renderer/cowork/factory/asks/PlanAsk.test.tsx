@@ -444,7 +444,7 @@ describe("a Claude Code agent's own plan as its row", () => {
     render(<><div data-testid="overview">{rows([plan])}</div><div data-testid="activity">{rows([plan])}</div></>);
     const overview = within(screen.getByTestId('overview'));
     const activity = within(screen.getByTestId('activity'));
-    await userEvent.click(overview.getByRole('button', { name: /^Details / }));
+    await userEvent.click(overview.getByRole('button', { name: 'Details Plan Build’s plan is ready' }));
     const details = within(await screen.findByRole('dialog'));
     await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
     await closeDetails();
