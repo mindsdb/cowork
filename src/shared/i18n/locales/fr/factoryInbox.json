@@ -136,8 +136,8 @@
     "many": "{count} mises à jour · les afficher"
   },
   "row": {
-    "took": "Terminé · durée : {took, number} h",
-    "tookWithEstimate": "Terminé · durée : {took, number} h, estimation : {estimate, number} h",
+    "took": "Terminé · durée : {took}",
+    "tookWithEstimate": "Terminé · durée : {took}, estimation : {estimate}",
     "waitsOnYou": "Vous attend",
     "waiting": "en attente depuis {time}",
     "running": "en cours depuis {time}",
@@ -162,7 +162,8 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "moins de {count, number} h",
     "days": "{count} j",
     "hoursMinutes": "{hours} h {minutes} min"
   },

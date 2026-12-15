@@ -180065,70 +180065,70 @@
   },
   "factoryInbox:row.took": {
     "de": {
-      "from": "b88642784e21",
-      "text": "db6080329d6b"
+      "from": "c3a2e9db611d",
+      "text": "b06bef0cee26"
     },
     "es": {
-      "from": "b88642784e21",
-      "text": "d92f5875cb73"
+      "from": "c3a2e9db611d",
+      "text": "4abc8832e0d2"
     },
     "fr": {
-      "from": "b88642784e21",
-      "text": "424ecfa199e0"
+      "from": "c3a2e9db611d",
+      "text": "61688f8ac0bb"
     },
     "it": {
-      "from": "b88642784e21",
-      "text": "592ab7967436"
+      "from": "c3a2e9db611d",
+      "text": "558b9f9a6a74"
     },
     "ja": {
-      "from": "b88642784e21",
-      "text": "0ad93f391eb7"
+      "from": "c3a2e9db611d",
+      "text": "8177722369ed"
     },
     "ko": {
-      "from": "b88642784e21",
-      "text": "d6a5048b56c8"
+      "from": "c3a2e9db611d",
+      "text": "78ccc012794e"
     },
     "pt-BR": {
-      "from": "b88642784e21",
-      "text": "5a1c5139631f"
+      "from": "c3a2e9db611d",
+      "text": "43ce0f3b151f"
     },
     "zh-CN": {
-      "from": "b88642784e21",
-      "text": "7453b4af818d"
+      "from": "c3a2e9db611d",
+      "text": "93e7e308ec60"
     }
   },
   "factoryInbox:row.tookWithEstimate": {
     "de": {
-      "from": "c6d5e79ee8a2",
-      "text": "23007da97614"
+      "from": "04fb9a5cde14",
+      "text": "4dcd8ef62e21"
     },
     "es": {
-      "from": "c6d5e79ee8a2",
-      "text": "8f3d5f8b6756"
+      "from": "04fb9a5cde14",
+      "text": "c3b4ffdb6a96"
     },
     "fr": {
-      "from": "c6d5e79ee8a2",
-      "text": "2337e6d8697a"
+      "from": "04fb9a5cde14",
+      "text": "798be32fb1b3"
     },
     "it": {
-      "from": "c6d5e79ee8a2",
-      "text": "46280c029cb5"
+      "from": "04fb9a5cde14",
+      "text": "2355663962f2"
     },
     "ja": {
-      "from": "c6d5e79ee8a2",
-      "text": "e39b5b36b6b9"
+      "from": "04fb9a5cde14",
+      "text": "652bf98ca322"
     },
     "ko": {
-      "from": "c6d5e79ee8a2",
-      "text": "91490d258813"
+      "from": "04fb9a5cde14",
+      "text": "89dd73b175df"
     },
     "pt-BR": {
-      "from": "c6d5e79ee8a2",
-      "text": "58a8bd3efa0e"
+      "from": "04fb9a5cde14",
+      "text": "e529a2698998"
     },
     "zh-CN": {
-      "from": "c6d5e79ee8a2",
-      "text": "3381ac458ecb"
+      "from": "04fb9a5cde14",
+      "text": "4ab4344e284f"
     }
   },
   "factoryInbox:row.waiting": {
@@ -184621,36 +184621,36 @@
   },
   "factoryInbox:time.hours": {
     "de": {
-      "from": "b7fc36473164",
-      "text": "91c0b6edfbee"
+      "from": "8cef3cecf32b",
+      "text": "48e11c92e353"
     },
     "es": {
-      "from": "b7fc36473164",
-      "text": "b7fc36473164"
+      "from": "8cef3cecf32b",
+      "text": "8cef3cecf32b"
     },
     "fr": {
-      "from": "b7fc36473164",
-      "text": "b7fc36473164"
+      "from": "8cef3cecf32b",
+      "text": "8cef3cecf32b"
     },
     "it": {
-      "from": "b7fc36473164",
-      "text": "b7fc36473164"
+      "from": "8cef3cecf32b",
+      "text": "8cef3cecf32b"
     },
     "ja": {
-      "from": "b7fc36473164",
-      "text": "694308c11a03"
+      "from": "8cef3cecf32b",
+      "text": "0b88bced8c86"
     },
     "ko": {
-      "from": "b7fc36473164",
-      "text": "c7dbb398fe35"
+      "from": "8cef3cecf32b",
+      "text": "1211e4c6ef4a"
     },
     "pt-BR": {
-      "from": "b7fc36473164",
-      "text": "b7fc36473164"
+      "from": "8cef3cecf32b",
+      "text": "8cef3cecf32b"
     },
     "zh-CN": {
-      "from": "b7fc36473164",
-      "text": "1789166f275b"
+      "from": "8cef3cecf32b",
+      "text": "9ef96d5ccc21"
     }
   },
   "factoryInbox:time.hoursMinutes": {
@@ -184685,6 +184685,40 @@
     "zh-CN": {
       "from": "cf8484035b7f",
       "text": "22f0a0daabfe"
+    }
+  },
+  "factoryInbox:time.lessThanHours": {
+    "de": {
+      "from": "f2a540cb4227",
+      "text": "a1cbca86f253"
+    },
+    "es": {
+      "from": "f2a540cb4227",
+      "text": "7d2960e3d2a8"
+    },
+    "fr": {
+      "from": "f2a540cb4227",
+      "text": "35ddcbefb8c9"
+    },
+    "it": {
+      "from": "f2a540cb4227",
+      "text": "b2c52d76a2de"
+    },
+    "ja": {
+      "from": "f2a540cb4227",
+      "text": "8f4f200d1cd1"
+    },
+    "ko": {
+      "from": "f2a540cb4227",
+      "text": "f4ba344047e9"
+    },
+    "pt-BR": {
+      "from": "f2a540cb4227",
+      "text": "7d2960e3d2a8"
+    },
+    "zh-CN": {
+      "from": "f2a540cb4227",
+      "text": "9510a70ad352"
     }
   },
   "factoryInbox:time.minutes": {

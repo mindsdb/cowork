@@ -441,8 +441,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   text-overflow: ellipsis;
 }
 @container factory-ask-rows (max-width: 639px) {
-  .factory-ask-row:has(> .factory-ask-row__description) { flex-wrap: wrap; row-gap: 2px; }
-  .factory-ask-row:has(> .factory-ask-row__description) .factory-ask-row__text { flex-basis: 0; }
+  .factory-ask-row[data-factory-ask-kind="plan_review"] { flex-wrap: wrap; row-gap: 2px; }
+  .factory-ask-row[data-factory-ask-kind="plan_review"] .factory-ask-row__text { flex-basis: 0; }
   .factory-ask-row__description { order: 1; flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
 }
 .factory-ask-row__text code {

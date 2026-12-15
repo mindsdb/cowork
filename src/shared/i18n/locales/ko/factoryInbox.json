@@ -136,8 +136,8 @@
     "many": "업데이트 {count}개 · 표시"
   },
   "row": {
-    "took": "완료 · 소요 시간 {took, number}시간",
-    "tookWithEstimate": "완료 · 소요 시간 {took, number}시간, 예상 시간 {estimate, number}시간",
+    "took": "완료 · 소요 시간 {took}",
+    "tookWithEstimate": "완료 · 소요 시간 {took}, 예상 시간 {estimate}",
     "waitsOnYou": "내 응답 대기 중",
     "waiting": "{time} 대기 중",
     "running": "{time} 실행 중",
@@ -162,7 +162,8 @@
   },
   "time": {
     "minutes": "{count}분",
-    "hours": "{count}시간",
+    "hours": "{count, number}시간",
+    "lessThanHours": "{count, number}시간 미만",
     "days": "{count}일",
     "hoursMinutes": "{hours}시간 {minutes}분"
   },

@@ -63,13 +63,22 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
   overdue: CircleAlert, today: CalendarGlyph, thisWeek: CalendarGlyph, none: CalendarX,
 };
 
+/* The ICU number format shows up to three decimal places. Keep a positive
+   duration below half the smallest displayed unit distinguishable from zero. */
+function measuredHours(t: Translate, hours: number): string {
+  const smallestDisplayedHour = 0.001;
+  if (hours > 0 && hours < smallestDisplayedHour / 2) {
+    return t('time.lessThanHours', { count: smallestDisplayedHour });
+  }
+  return t('time.hours', { count: hours });
+}
+
 /* The time column shows a closed work item's working hours and first estimate
    when available. Older items use their finish date or last update. */
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
-  /* A reminded work item shows on All alone, and says why it left Open. */
-  if (entry.remindedUntil) return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
+  if (entry.remindedUntil && entry.standing !== 'done') return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
     case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
     case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
@@ -79,9 +88,10 @@ function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
       const { item_type, took_hours, first_estimate_high_hours } = entry.item;
       const finish = day(entry.item.finished_at ?? entry.item.updated_at);
       if (item_type === 'todo' || took_hours == null) return <PartTime kind="done" value={finish} />;
+      const took = measuredHours(t, took_hours);
       const label = first_estimate_high_hours == null
-        ? t('row.took', { took: took_hours })
-        : t('row.tookWithEstimate', { took: took_hours, estimate: first_estimate_high_hours });
+        ? t('row.took', { took })
+        : t('row.tookWithEstimate', { took, estimate: measuredHours(t, first_estimate_high_hours) });
       return <span className="factory-time factory-work-took" title={label + ' · ' + finish}>
         <Icon of={Check} size={12} className="factory-time__icon" /><span>{label}</span>
       </span>;

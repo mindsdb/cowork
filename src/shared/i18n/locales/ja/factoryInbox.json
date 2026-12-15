@@ -136,8 +136,8 @@
     "many": "{count}件の更新 · 表示"
   },
   "row": {
-    "took": "完了 · 所要時間 {took, number} 時間",
-    "tookWithEstimate": "完了 · 所要時間 {took, number} 時間、見積もり {estimate, number} 時間",
+    "took": "完了 · 所要時間 {took}",
+    "tookWithEstimate": "完了 · 所要時間 {took}、見積もり {estimate}",
     "waitsOnYou": "あなたの対応待ち",
     "waiting": "{time}待ち",
     "running": "{time}実行中",
@@ -162,7 +162,8 @@
   },
   "time": {
     "minutes": "{count}分",
-    "hours": "{count}時間",
+    "hours": "{count, number}時間",
+    "lessThanHours": "{count, number}時間未満",
     "days": "{count}日",
     "hoursMinutes": "{hours}時間{minutes}分"
   },

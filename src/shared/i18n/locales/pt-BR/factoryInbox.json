@@ -136,8 +136,8 @@
     "many": "{count} atualizações · mostrar"
   },
   "row": {
-    "took": "Concluído · levou {took, number} h",
-    "tookWithEstimate": "Concluído · levou {took, number} h, estimativa de {estimate, number} h",
+    "took": "Concluído · levou {took}",
+    "tookWithEstimate": "Concluído · levou {took}, estimativa de {estimate}",
     "waitsOnYou": "Aguarda você",
     "waiting": "aguardando há {time}",
     "running": "em execução há {time}",
@@ -162,7 +162,8 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "menos de {count, number} h",
     "days": "{count} d",
     "hoursMinutes": "{hours} h {minutes} min"
   },

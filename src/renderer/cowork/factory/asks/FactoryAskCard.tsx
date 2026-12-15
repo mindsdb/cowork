@@ -1229,7 +1229,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
         kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
-        data={cardIdentity} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
+        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}

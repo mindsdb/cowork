@@ -478,6 +478,7 @@ function PlanCards() {
     {frame('13 · Coordinator panel: its own question in full', 360, [questionAsk({ work_item_id: null })], coordinatorPanel)}
     {frame('14 · Build plan with estimate', 556, [planAsk({ estimate_text: '2 to 3 h' })], { layout: 'cards' })}
     {frame('15 · Split Build plan with estimate', 556, [splitPlan()], { layout: 'cards' })}
+    {frame('16 · Narrowest: plan without an estimate', 300, [planAsk()])}
   </main>;
 }
 

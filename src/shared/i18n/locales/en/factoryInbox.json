@@ -136,8 +136,8 @@
     "many": "{count} updates · show them"
   },
   "row": {
-    "took": "Done · took {took, number} h",
-    "tookWithEstimate": "Done · took {took, number} h, estimate {estimate, number} h",
+    "took": "Done · took {took}",
+    "tookWithEstimate": "Done · took {took}, estimate {estimate}",
     "waitsOnYou": "Waits on you",
     "waiting": "waiting {time}",
     "running": "running {time}",
@@ -162,7 +162,8 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "less than {count, number} h",
     "days": "{count} d",
     "hoursMinutes": "{hours} h {minutes} min"
   },

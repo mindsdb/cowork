@@ -1,1 +1,1 @@
-Plan asks carry the estimate wording in `estimate_text`. A work item carries `took_hours` at Close and the upper bound of its first estimate in `first_estimate_high_hours`.
+Plan asks carry `estimate_text`, and Close exposes `took_hours` and the first upper bound in `first_estimate_high_hours` when available. Review and PR Review report `findings` counts at handoff, including zeros.

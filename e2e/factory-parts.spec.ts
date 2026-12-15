@@ -462,12 +462,27 @@ test.describe("a Claude Code agent's own plan and question", () => {
     for (const label of labels) expect.soft(label).toEqual(labels[0]);
   });
 
+  test('both plan controls fit a 300px row with or without an estimate', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
+      const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const bounds = await box(row);
+      for (const name of [/^Approve plan/, 'Details']) {
+        const button = row.getByRole('button', { name });
+        await expect(button).toBeVisible();
+        const { x, width } = await box(button);
+        expect(x).toBeGreaterThanOrEqual(bounds.x);
+        expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+    }
+  });
+
   test('the plan cards and rows have no accessibility violations', async ({ page }) => {
     await planCard(page, LONG_PLAN);
     const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
       .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
       .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
-    expect(plans).toHaveLength(11);
+    expect(plans).toHaveLength(12);
     for (const state of ['14 · Build plan with estimate', '15 · Split Build plan with estimate']) {
       const selector = `[data-state="${state}"]`;
       expect(plans).toContain(selector);
