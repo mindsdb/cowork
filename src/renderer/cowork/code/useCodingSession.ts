@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 import {
   codingApi,
@@ -93,7 +93,9 @@ export function useCodingSession(sessionId: string | null, active = true) {
   const requestedReviewId = useRef<string | null>(null);
   const reviewInFlight = useRef<Promise<void> | null>(null);
   const activeSessionId = useRef(sessionId);
-  activeSessionId.current = sessionId;
+  useInsertionEffect(() => {
+    activeSessionId.current = sessionId;
+  });
 
   const applySession = useCallback((value: CodingSession) => {
     setSession((current) => sameSessionPayload(current, value) ? current : value);
