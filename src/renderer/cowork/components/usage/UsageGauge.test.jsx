@@ -557,6 +557,27 @@ describe('A model outside the plan, Add funds, and comparisons', () => {
     expect(screen.queryByText(/Ask an admin/)).toBeNull();
   });
 
+  it.each([
+    ['outside the plan', {}, opus],
+    ['on pay as you go', { freeTokens: { limit: 0, remaining: 0 }, plan: null }, {}],
+  ])('reads a $0.00 balance as empty even when its flag says it can pay, %s', async (_, over, ctx) => {
+    renderRail({ ...freeRead(), ...over, balance: { usd: 0, canConsume: true, alert: '' } }, ctx);
+    expect(screen.getByRole('button', { name: /^Usage:/ })).toHaveAccessibleName(/Balance empty/);
+    await open();
+    expect(await screen.findByRole('button', { name: 'Add funds' })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't check the balance")).toBeNull();
+    expect(screen.getByText('$0.00')).toHaveClass('text-danger');
+  });
+
+  it('names the unpaid model and claims no payment in a mixed comparison while the balance is unknown', async () => {
+    renderRail({ ...freeRead({ weekUsed: 60 }), balance: null, walletCanConsume: null }, compare(AIR, OPUS));
+    await open();
+    expect(await panelTitle()).toHaveTextContent('Your Free allowance and balance');
+    expect(screen.getByText("Claude Opus 5.5 isn't in the free allowance")).toBeInTheDocument();
+    expect(screen.queryByText(/the balance pays for it|can't run/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
   it('keeps a used-up limit red, and the $ badge neutral, while the balance is unknown', () => {
     const usage = { ...freeRead({ weekUsed: 100 }), balance: null, walletCanConsume: null };
     renderRail(usage, compare(AIR, OPUS));

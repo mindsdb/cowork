@@ -84,8 +84,13 @@ function limitToneOf(fractionLeft, { carried }) {
   return 'ok';
 }
 
+/* Empty by auth's flags, or by a figure of zero whose flags have not caught up. */
+function readsEmpty(balance) {
+  return isBalanceEmpty(balance) || (balance?.usd != null && Number(balance.usd) <= 0);
+}
+
 function balanceToneOf(usage) {
-  if (isBalanceEmpty(usage.balance) || !walletCanPay(usage)) return 'danger';
+  if (readsEmpty(usage.balance) || !walletCanPay(usage)) return 'danger';
   if (usage.balance && !balanceCarriesNextTask(usage.balance, usage.autoTopUp)) return 'warn';
   return 'ok';
 }
@@ -115,7 +120,7 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const balanceUseOff = paid && plan.useBalanceBeyondPlan === false;
   const canPay = !balanceUseOff && walletCanPay(usage);
   // A read that says nothing about the wallet is not an empty one.
-  const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage);
+  const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage) || (!canPay && readsEmpty(usage.balance));
   // A comparison can run one model on both sides: it is still one model.
   const picks = models?.length ? models.filter((p, i) => models.findIndex((q) => q.id === p.id) === i) : [{ id: pickedModelId(model), coveredByTier }];
   const paidModels = noAllowance ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
@@ -183,7 +188,7 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     limitTone,
     showTime: !!time,
     time,
-    balance: usage.balance ? { usd: Number(usage.balance.usd) || 0, empty: isBalanceEmpty(usage.balance) } : null,
+    balance: usage.balance ? { usd: Number(usage.balance.usd) || 0, empty: readsEmpty(usage.balance) } : null,
   };
 }
 
