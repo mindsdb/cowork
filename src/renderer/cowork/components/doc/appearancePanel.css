@@ -42,7 +42,7 @@
 .doc-appearance__divider { margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
 .doc-appearance__controls { display: flex; flex-direction: column; gap: 14px; }
 .doc-appearance__control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.doc-appearance__colours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.doc-appearance__colours { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .doc-appearance__label { font-size: var(--text-xs); color: var(--ink-3); }
 .doc-appearance__colour { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .doc-appearance__swatch {
