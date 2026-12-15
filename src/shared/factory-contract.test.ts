@@ -29,7 +29,8 @@ import { claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
-  isHookPlan, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk,
+  ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
+  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk,
 } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
@@ -718,6 +719,31 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     for (const permission of permissions) expect(parseAskPermission(permission)).toEqual(permission);
     for (const folder of folders) expect(parseAskAgentFolder(folder)).toEqual(folder);
     expect(() => parseAskPermission({ engine_mode: 'unknown_mode', skips_asks: false })).toThrow(MalformedBody);
+  }, 30_000);
+
+  /* Anton's write approval on a next-agent ask, with whether it holds every
+     write as the sidecar decides it (AntonWriteApproval.holds_every_write),
+     and the reasons the card names for an ask that Auto's unused go
+     reopened, which are the sidecar's NotStartedReason values. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton write approval and the reasons a reopened card names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, typing',
+      'from cowork.factory.auto_mode import NOT_STARTED_REASONS',
+      'from cowork.factory.permission_contracts import AntonWriteApproval, UncheckedMode',
+      'modes = list(typing.get_args(UncheckedMode))',
+      'approvals = [AntonWriteApproval(on=on, unchecked=mode) for on in (True, False) for mode in [*modes, None]]',
+      'print(json.dumps([modes, [[a.model_dump(mode="json"), a.holds_every_write] for a in approvals], list(NOT_STARTED_REASONS)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [modes, approvals, notStarted] = JSON.parse(output) as [string[], [unknown, boolean][], string[]];
+    expect([...modes].sort()).toEqual([...ANTON_UNCHECKED_MODES].sort());
+    for (const [approval, holds] of approvals) {
+      expect(parseAntonWriteApproval(approval)).toEqual(approval);
+      expect(antonApprovalGap(parseAntonWriteApproval(approval)) === null).toBe(holds);
+    }
+    const named = ASK_REOPEN_REASONS.filter(reason => !(LAUNCH_FAILED_REASONS as readonly string[]).includes(reason)
+      && reason !== 'mindshub_cost_records_pending');
+    expect(named).toEqual(['permission_changed', 'own_login_changed']);
+    expect(notStarted).toEqual(expect.arrayContaining(named));
   }, 30_000);
 
   /* A draft PR ask's push and PR, and the answers its card sends. The
@@ -4249,6 +4275,14 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
   const gap = compareFactoryApiMarkers(sidecarMarkers);
   expect(gap, `the sidecar lacks [${gap.sidecarLacks.join(', ')}] and the desktop lacks [${gap.desktopLacks.join(', ')}]; `
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
+});
+
+/* The suggested picks and Auto marker says the same on each side, byte for
+   byte, so a change to its text on one side shows here. */
+it.skipIf(!markerSidecar)("holds the suggested picks and Auto marker's text byte for byte as the paired sidecar", () => {
+  const name = 'suggested-picks-and-auto.md';
+  const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
+  expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);
 });
 
 /* Capture's bodies, a to-do's comments, their limits, routes and refusal

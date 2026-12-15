@@ -2,7 +2,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { publishedBody, readDraftPr } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks,
+  agentProposal, antonApprovalGap, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAntonWriteApproval, parseAskProposal,
+  parseAutoAnswer, parseDraftPr, parsePlanPicks,
   RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
@@ -175,6 +176,45 @@ describe("a next-agent ask's proposal", () => {
 
 /* A coordinator's proposal of a later agent starts through its work item's
    open hand-off to the same agent, which names that agent in its proposal. */
+/* Anton's write approval on a next-agent ask, as cowork-server's
+   AntonWriteApproval dumps it. Auto starts an Anton writer only while it
+   holds every write: on, with every write it can't check carded too. */
+describe("a next-agent ask's Anton write approval", () => {
+  it.each([
+    ['on, carding every write', { on: true, unchecked: 'all' }, null],
+    ['off', { on: false, unchecked: 'all' }, 'off'],
+    ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unchecked'],
+    ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unchecked'],
+    ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unchecked'],
+  ] as const)('reads an approval that is %s, and says what keeps Auto from an Anton writer', (_label, value, gap) => {
+    expect(parseAntonWriteApproval(value)).toEqual(value);
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe(gap);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an unchecked mode this build does not know', { on: true, unchecked: 'some' }],
+    ['an on that is not a boolean', { on: 'yes', unchecked: 'all' }],
+    ['a list', [true, 'all']],
+  ])('reads an approval that is %s as one that can’t be read', (_label, value) => {
+    expect(parseAntonWriteApproval(value)).toBeNull();
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe('unread');
+  });
+
+  it("is read from the snapshot's ask, and left out where the ask carries none or one this build can't read", () => {
+    const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks });
+    const [held, unknown, none] = snapshotOf(
+      ask('held', { kind: 'next_agent', anton_write_approval: { on: true, unchecked: 'all' } }),
+      { ...ask('unknown', { kind: 'next_agent' }), anton_write_approval: { on: true, unchecked: 'some' } },
+      ask('none', { kind: 'next_agent' }),
+    ).open_asks;
+    expect(held.anton_write_approval).toEqual({ on: true, unchecked: 'all' });
+    expect(unknown).not.toHaveProperty('anton_write_approval');
+    expect(none).not.toHaveProperty('anton_write_approval');
+  });
+});
+
 describe("a coordinator's later-agent proposal's route", () => {
   const coordinator = {
     ask_id: 'ask-proposal', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: '00000013-0000-4000-8000-000000000013', opened_seq: 5,

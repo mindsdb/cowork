@@ -6,7 +6,7 @@ import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { useOpenBackendSettings, useOpenFactoryProjectSettings, useOpenFactorySkillsLibrary } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type RefusedSkill } from '../../../../shared/factory-contract';
+import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type GoRefusal, type RefusedSkill } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -243,6 +243,15 @@ function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Transl
   return t(`launch.failed.${reason}`, { cli });
 }
 
+/* Auto's two refusals of a go, which name Claude by default and Anton for
+   an Anton go: an Anton writer whose write approval doesn't card every
+   write, and Anton on the person's own provider key (auto_needs_click and
+   auto_may_start in cowork-server's cowork/factory/go_records.py). */
+const ANTON_AUTO_REFUSALS: Partial<Record<GoRefusal, string>> = {
+  go_auto_skips_asks: 'launch.refusals.goAutoSkipsAsksAnton',
+  go_auto_own_login: 'launch.refusals.goAutoOwnLoginAnton',
+};
+
 /* A go the sidecar refused for a skill it couldn't bundle, which the
    refusal's headers named: the skill, and where the user fixes or turns it
    off, by the layer it comes from. */
@@ -362,8 +371,8 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   if (refusal.code === 'branch_refused') return null;
   let text: string;
   if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
-  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
-    ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed' ? t('startBox.proposalChanged')
+    : t((harness === 'anton' && ANTON_AUTO_REFUSALS[refusal.go]) || `launch.refusals.${refusal.go}`, { agent });
   else if (refusal.code === 'start_answer_refused') text = t('startBox.proposalChanged');
   else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);

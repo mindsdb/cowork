@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
   type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
@@ -785,12 +785,16 @@ function ask(value: unknown): FactoryAsk {
      claims it. */
   /* Auto's answer and a plan's rows read as absent when this build can't
      read them, so the ask waits on the user and shows no rows. */
-  const { plan_picks: planPicks, auto, ...rest } = row;
+  const { plan_picks: planPicks, auto, anton_write_approval: approval, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
+  /* A write approval this build can't read is left out, as the sidecar
+     leaves out one it can't read. */
+  const writeApproval = parseAntonWriteApproval(approval);
   return {
     ...(rest as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
+    ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
     ...(autoAnswer && { auto: autoAnswer }),
     ...(draftPr && { draft_pr: draftPr }),

@@ -8,7 +8,7 @@ import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
-import { hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
+import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
@@ -21,7 +21,7 @@ import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
 import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
-import { CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
+import { AntonWriteApprovalLine, CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { skillLines } from '../skills/skillLayerLabels';
@@ -157,6 +157,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
   const permissionAsk = routed ? route : ask;
   const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
+  /* Auto starts an Anton agent that writes code only while Anton's write
+     approval holds every write (auto_answer in cowork-server's
+     cowork/factory/auto_mode.py), so its card says why Auto won't. */
+  const antonGap = startable && permissionAsk && shownHarness === 'anton' && writesCode(proposal.flow_agent)
+    ? antonApprovalGap(permissionAsk.anton_write_approval ?? null) : null;
   const hostedPermissionChanged = ask?.launch_failure_reason === 'permission_changed' && ask.proposal?.launch_mode === 'mindshub';
   const agent = writer('writers.' + proposal.flow_agent);
   /* The picks an open hand-off's agent suggested, from its proposal's
@@ -363,6 +368,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {/* Keyed by harness, so a switch drops the other line's open copies and
             copy state. A saved go shows the pick it recorded, which holds
             ask_first only when it was on. */}
+        {shown && antonGap && <AntonWriteApprovalLine gap={antonGap} />}
         {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
           flowAgent={proposal.flow_agent} agent={agent} askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
           disabled={Boolean(approved || held || launching)} />}

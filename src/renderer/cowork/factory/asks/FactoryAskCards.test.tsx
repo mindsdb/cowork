@@ -122,6 +122,20 @@ describe('Factory ask cards', () => {
       "didn't start: the Code Project's permission mode changed after this card showed it.");
   });
 
+  /* Auto recorded the go, and before it launched, its harness came to run on
+     the person's own sign-in or provider key, where Auto starts nothing. */
+  it('says the harness now runs on the person’s own sign-in or key on a go of Auto’s the sidecar reopened', () => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'own_login_changed' }]));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "didn't start: its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself.");
+  });
+
+  /* The sidecar reopens an ask for other reasons too, whose card names none. */
+  it.each(['mode_changed', 'repositories_changed'])('names no reason for an ask the sidecar reopened for %s', (reason) => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: reason as never }]));
+    expect(screen.queryByText(/didn't start:/)).toBeNull();
+  });
+
   it('shares one ask across views, keeps focus, and reserves permission shortcuts for the active card', async () => {
     const view = render(<input aria-label="Draft" />);
     const draft = screen.getByRole('textbox');

@@ -28,13 +28,16 @@ export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
- * stays paired with the launch failures desktop main posts), or an unused
+ * stays paired with the launch failures desktop main posts), an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
- * the ask showed it. The sidecar sends the reason as free text and reopens
- * an ask for other reasons too, which the card doesn't name, Anton's
- * refusals of an unused go among them (ANTON_REOPEN_REASONS): the card shows
- * the launch's own refusal for those. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
+ * the ask showed it, or an unused go Auto recorded whose harness came to run
+ * on the person's own sign-in or provider key (`own_login_changed`, one of
+ * cowork-server's NotStartedReason in cowork/factory/auto_mode.py). The
+ * sidecar sends the reason as free text and reopens an ask for other reasons
+ * too, which the card doesn't name, Anton's refusals of an unused go among
+ * them (ANTON_REOPEN_REASONS): the card shows the launch's own refusal for
+ * those. */
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
@@ -218,6 +221,11 @@ export interface FactoryAsk {
   /** Whether the project's hosted Claude settings skip Inbox asks. An unreadable
    * setting is absent or null, so Auto needs an explicit false to proceed. */
   claude_mindshub_skips_asks?: boolean | null;
+  /** A next-agent ask's Anton write approval: how Anton holds an Anton
+   * agent's writes for a card the person approves, whatever harness the
+   * proposal names. Absent or null on a next-agent ask means the setting
+   * can't be read; absent on every other ask. */
+  anton_write_approval?: AntonWriteApproval | null;
   /** A next-agent ask's folder: where its agent would work first on Claude
    * Code, whose Claude settings apply to it, whatever harness the proposal
    * names. null for any other ask, and where the sidecar can't name the
@@ -451,6 +459,43 @@ export function parseAskPermission(value: unknown): AskPermission | null {
   const row = record(value);
   if (typeof row.skips_asks !== 'boolean') throw new MalformedBody();
   return { engine_mode: oneOf(ENGINE_PERMISSION_MODES, row.engine_mode), skips_asks: row.skips_asks };
+}
+
+/** How Anton's write approval holds an Anton agent's writes for a card the
+ * person approves: `on` is ANTON_WRITE_APPROVAL, and `unchecked` is
+ * ANTON_WRITE_APPROVAL_UNCHECKED, which says which writes whose code the
+ * check can't read wait on a card, or null for an Anton without that
+ * setting. Mirrored in cowork-server's cowork/factory/permission_contracts.py
+ * as AntonWriteApproval. */
+export const ANTON_UNCHECKED_MODES = ['all', 'own', 'off'] as const;
+export type AntonUncheckedMode = typeof ANTON_UNCHECKED_MODES[number];
+export interface AntonWriteApproval {
+  readonly on: boolean;
+  readonly unchecked: AntonUncheckedMode | null;
+}
+
+/** A next-agent ask's Anton write approval, or null where the ask carries
+ * none or one this build can't read, which the card reads as a setting that
+ * can't be read. */
+export function parseAntonWriteApproval(value: unknown): AntonWriteApproval | null {
+  const row = fields(value);
+  if (!row || typeof row.on !== 'boolean') return null;
+  if (row.unchecked === null || row.unchecked === undefined) return { on: row.on, unchecked: null };
+  const unchecked = ANTON_UNCHECKED_MODES.find(mode => mode === row.unchecked);
+  return unchecked === undefined ? null : { on: row.on, unchecked };
+}
+
+/** Why Auto won't start an Anton agent that writes code, as the sidecar
+ * decides it (`AntonWriteApproval.holds_every_write` in cowork-server):
+ * `off`, the write approval is off; `unchecked`, some writes whose code the
+ * check can't read run with no card (`own`, `off`, or an Anton without the
+ * setting); `unread`, the setting can't be read. Null while the approval
+ * holds every write. */
+export type AntonApprovalGap = 'off' | 'unchecked' | 'unread';
+export function antonApprovalGap(approval: AntonWriteApproval | null): AntonApprovalGap | null {
+  if (approval === null) return 'unread';
+  if (!approval.on) return 'off';
+  return approval.unchecked === 'all' ? null : 'unchecked';
 }
 
 /** A repository a work item's opening selected, and the base branch the go

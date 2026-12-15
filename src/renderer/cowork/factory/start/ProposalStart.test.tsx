@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, ClaudeAskProposal, FactoryAsk } from '../asks/types';
+import type { AntonWriteApproval, AskProposal, ClaudeAskProposal, FactoryAsk } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import { readFirstStart } from './firstStart';
@@ -14,6 +14,7 @@ const host = vi.hoisted(() => ({
     held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
   } })),
   mindshubNotices: vi.fn(async () => []), supportsEngine: vi.fn(), supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), launch: vi.fn(),
+  checkBranch: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -798,6 +799,59 @@ describe("a hand-off's suggested picks on the card", () => {
     render(cards(proposed('start_work', { ...coordinator, start_line: 'Fix the flaky login test.', effort: 'high', suggestion })));
     expect(screen.queryByText(/suggests these picks/)).toBeNull();
     expect(screen.queryByText('Suggested')).toBeNull();
+  });
+});
+
+/* Auto starts an Anton agent that writes code only while Anton's write
+   approval holds every write, so that agent's card says why Auto won't, in
+   one warning row, as the Codex · MindsHub line warns. An agent that writes
+   no code needs no write approval. */
+describe("an Anton hand-off's line on Anton's write approval", () => {
+  const line = 'Start on work item 00000012.';
+  const antonHandoff = (flowAgent: AskProposal['flow_agent'], approval?: AntonWriteApproval): FactoryAsk => ({
+    ...proposed(flowAgent), ask_id: 'gate-12', session_id: 'start-12', agent_name: 'Start work', opened_seq: 41, summary: 'Start work is done.',
+    answerable_in: ['inbox', 'tab'], handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...proposal, flow_agent: flowAgent, harness: 'anton', launch_mode: null, start_line: line,
+      start_line_heads: { claude_code: line, codex_engine: line, codex_tab: line, anton: line } },
+    ...(approval && { anton_write_approval: approval }),
+  });
+  const OFF = 'Anton’s write approval (ANTON_WRITE_APPROVAL) is off, so this agent’s writes run with no card in the Inbox, and Auto won’t start it.';
+  const UNCHECKED = 'Anton’s write approval lets some writes it can’t check run with no card (ANTON_WRITE_APPROVAL_UNCHECKED isn’t all), '
+    + 'so Auto won’t start this agent.';
+  const UNREAD = 'Cowork can’t read Anton’s write approval, so Auto won’t start this agent.';
+  const HOLDS: AntonWriteApproval = { on: true, unchecked: 'all' };
+  const warnings = () => [...document.querySelectorAll('[data-factory-permission] [data-level="warning"]')].map(row => row.textContent);
+
+  /* A writer's card checks its branch name; an unanswered check leaves Start on. */
+  beforeEach(() => {
+    host.supportsEngine.mockReturnValue(true);
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'unavailable' });
+  });
+
+  /* The settings the line names show as code. */
+  it.each([
+    ['Build', 'is off', 'build', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['Review', 'is off', 'review', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['Build', 'leaves its own unchecked writes uncarded', 'build', { on: true, unchecked: 'own' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
+    ['Debug', 'leaves every unchecked write uncarded', 'debug', { on: true, unchecked: 'off' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
+    ['Build', "can't be read", 'build', undefined, UNREAD, []],
+    ['Review', "can't be read", 'review', undefined, UNREAD, []],
+  ] as const)("says on %s's card why Auto won't start it while the write approval %s", async (_agent, _state, flowAgent, approval, text, code) => {
+    render(cards(antonHandoff(flowAgent, approval)));
+    await waitFor(() => expect(warnings()).toEqual([text]));
+    expect([...document.querySelectorAll('[data-factory-permission] code')].map(element => element.textContent)).toEqual(code);
+  });
+
+  it.each([
+    ["Build's card while the write approval holds every write", 'build', HOLDS],
+    ["Review's card while the write approval holds every write", 'review', HOLDS],
+    ["Answer's card, which writes no code, with the write approval off", 'answer', { on: false, unchecked: 'off' }],
+    ["PR review's card, which writes no code, while it can't be read", 'pr_review', undefined],
+  ] as const)('shows no line on %s', async (_case, flowAgent, approval) => {
+    render(cards(antonHandoff(flowAgent, approval)));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(warnings()).toEqual([]);
+    expect(screen.queryByText(/Auto won’t start/)).toBeNull();
   });
 });
 
