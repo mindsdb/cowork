@@ -10,6 +10,10 @@
  * - Thorough is the kind's row's effort, or the highest level the model takes
  *   below it, with the row's Ultracode.
  *
+ * With no depth, the row's effort maps onto the pick's model as Thorough
+ * maps it, so a suggested model that can't take the row's effort runs at the
+ * nearest level below it, never at its own default.
+ *
  * The sidecar records the start's `recommended` with the same mapping, so a
  * start on the picks the box opened on reads as the suggestion taken.
  */
@@ -59,14 +63,15 @@ export function depthEffort(depth: SuggestionDepth, levels: readonly string[], r
 }
 
 /* The picks a start opens on: the kind's row with the suggested model and
-   the depth's effort and Ultracode in their places. The model applies only
-   on the harness whose menu it came from. `levelsFor` answers the levels the
-   effort menu offers for a pick. */
+   the depth's effort and Ultracode in their places, or with no depth the
+   row's effort as Thorough maps it onto the pick's model. The model applies
+   only on the harness whose menu it came from. `levelsFor` answers the
+   levels the effort menu offers for a pick. */
 export function suggestedPick(row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'>,
   levelsFor: (pick: FactoryStartPick) => readonly string[]): FactoryStartPick {
   const onMenu = (row.harness ?? 'claude_code') === SUGGESTION_HARNESS;
   const pick = suggestion.model !== null && onMenu ? { ...row, model: suggestion.model } : row;
-  return suggestion.depth ? { ...pick, ...depthEffort(suggestion.depth, levelsFor(pick), row) } : pick;
+  return { ...pick, ...depthEffort(suggestion.depth ?? 'thorough', levelsFor(pick), row) };
 }
 
 /* Which of a start's picks still hold the suggestion, for their "Suggested"

@@ -3,14 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactorySkillPreview, WorkItemSuggestion, WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
 import type { ResolvedStartPrefill } from '../start/firstStart';
 import type { StartCatalog } from '../start/StartPicks';
 
 const host = vi.hoisted(() => ({
-  supportsHostedClaude: () => true, supportsEngine: () => false, readMemory: async () => null,
+  supportsHostedClaude: () => true, supportsEngine: vi.fn(() => false), readMemory: async () => null,
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(), projectChecks: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
   heldSetup: vi.fn(async () => null), launch: vi.fn(), onOpened: vi.fn(() => () => {}), agents: async () => [],
-  readPermission: vi.fn(async () => null), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
+  readPermission: vi.fn<() => Promise<ClaudePermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 /* The Project's repositories, which the card's Start reads first. */
@@ -99,6 +100,8 @@ beforeEach(() => {
   previewKinds = [];
   host.preflight.mockReset().mockResolvedValue([]);
   host.projectChecks.mockReset().mockResolvedValue([]);
+  host.readPermission.mockReset().mockResolvedValue(null);
+  host.supportsEngine.mockReset().mockReturnValue(false);
   fetchProject.mockReset().mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '/work/auth' }] });
   vi.mocked(authFetch).mockReset().mockImplementation(async input => {
     const url = new URL(String(input));
@@ -171,17 +174,100 @@ describe('Start work’s card on a prepared work item', () => {
     expect(patchWorkItem).not.toHaveBeenCalled();
   });
 
-  it('shows and sends only an effort the suggested model takes, as every Start does', async () => {
-    /* Sonnet 5.5 stops at High here, so the Debug row's Xhigh can't go with the suggested model. */
-    const meta = { modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] }, 'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high'] } } };
-    show('debug', suggestion({ model: 'claude-sonnet-5-5', depth: null }), undefined, meta);
-    await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5Suggested$/));
-    expect(effort()).toHaveTextContent(/^Effort$/);
+  /* Opus stops at Xhigh and Sonnet at High here, so neither takes the row's effort. */
+  it.each([
+    ['Opus over the Small fix row at Max', 'small_fix', 'claude-opus-5-5', /^Opus 5\.5Suggested$/, /^Xhigh$/, 'xhigh'],
+    ['Sonnet over the Debug row at Xhigh', 'debug', 'claude-sonnet-5-5', /^Sonnet 5\.5Suggested$/, /^High$/, 'high'],
+  ] as const)('shows and sends the nearest lower level for %s, never the model’s default, with no tag on it', async (_label, kind, suggested, modelText, effortText, sent) => {
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, picked) => picked === 'small_fix' ? row('claude-sonnet-5-5', 'max') : ROWS[picked ?? 'none']);
+    const meta = { modelEfforts: {
+      'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] }, 'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high'] },
+    } };
+    show(kind, suggestion({ work_kind: null, model: suggested, depth: null }), undefined, meta);
+    await waitFor(() => expect(model()).toHaveTextContent(modelText));
+    expect(effort()).toHaveTextContent(effortText);
+    expect(tagged(effort())).toBe(false);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
     expect(answer).toHaveBeenCalledWith('start-1', { decision: 'start', opened_seq: 12, memory_level: null,
-      pick: { model: 'claude-sonnet-5-5', effort: null, ultracode: false, ask_first: true } }, checked);
+      pick: { model: suggested, effort: sent, ultracode: false, ask_first: true } }, checked);
+  });
+
+  describe('the user’s own permission setting', () => {
+    const reading = (fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading => ({
+      harness: 'claude_code', defaultMode: 'default', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
+      sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
+      configDirFromEnv: false, ...fields,
+    });
+    const permissionLine = () => card().querySelector('[data-factory-permission]');
+    const askInInbox = () => within(card()).getByRole('button', { name: 'Ask in the Inbox for this agent' });
+
+    it('draws nothing while the setting neither warns nor stops Start, and asks first as the Start box does', async () => {
+      host.readPermission.mockResolvedValue(reading());
+      show('small_fix', null);
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await act(async () => { await Promise.resolve(); });
+      expect(permissionLine()).toBeNull();
+      expect(card().querySelector('.factory-wi-prepared__notes')).toBeEmptyDOMElement();
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).toEqual(expect.objectContaining({ ask_first: true }));
+    });
+
+    it('shows the warning that the Inbox gets no asks, leaves Start on, and sends the ask-first pick the user sets on it', async () => {
+      host.readPermission.mockResolvedValue(reading({ defaultMode: 'bypassPermissions' }));
+      show('small_fix', null);
+      expect(await within(card()).findByText(/^This agent runs without Claude Code’s asks, so the Inbox gets none from it/)).toBeVisible();
+      expect(permissionLine()).toHaveTextContent('Permissions: bypassPermissions, from your Claude Code settings.');
+      expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(askInInbox());
+      expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+    });
+
+    it('keeps Start off while a settings file reads as unknown, and turns it on once the file reads again', async () => {
+      host.readPermission.mockResolvedValue(reading({ defaultMode: null, source: 'builtin', unreadable: { scope: 'user', problem: 'not_json' } }));
+      show('small_fix', null);
+      expect(await within(card()).findByText(/^Permissions: unknown, since/)).toBeVisible();
+      await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
+      expect(startButton()).toBeDisabled();
+      await userEvent.click(startButton());
+      expect(answer).not.toHaveBeenCalled();
+      host.readPermission.mockResolvedValue(reading());
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      expect(permissionLine()).toBeNull();
+    });
+
+    it('sends the Code Project’s mode the ask carries with a Codex engine pick', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'kind_of_work_table',
+        prefill: { harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' } });
+      show('small_fix', null, [firstStart('small_fix', { permission: { engine_mode: 'workspace', skips_asks: false } })]);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).toEqual(expect.objectContaining({ harness: 'codex_engine', engine_permission_mode: 'workspace' }));
+      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+    });
+
+    it.each([
+      ['says Auto can’t start it while the project’s settings may skip Inbox asks', undefined, true],
+      ['says nothing once Cowork confirmed the settings allow Inbox asks', false, false],
+    ] as const)('on a Claude · MindsHub pick, %s', async (_label, skips, noted) => {
+      vi.mocked(readStartPrefill).mockResolvedValue({ ...ROWS.small_fix, prefill: { ...ROWS.small_fix.prefill, launch_mode: 'mindshub' } });
+      show('small_fix', null, [firstStart('small_fix', { claude_mindshub_skips_asks: skips })]);
+      await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+      const note = within(card()).queryByText('Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.');
+      if (noted) expect(note).toBeVisible();
+      else expect(note).toBeNull();
+    });
   });
 
   it('keeps Start off and says so while a repository of the project needs a clone', async () => {

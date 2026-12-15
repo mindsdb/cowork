@@ -14,16 +14,22 @@
  * agent's skill preview, for the kind the card shows. Under the picks, the
  * card shows each blocker as the next-agent card does (HostedStartNotes),
  * and Start stays off while one blocks; a warning turns Start into Start
- * anyway. The go goes through the Inbox's answer, the next-agent Start every
- * card uses, with the checks it showed. A kind other than the work item's is
- * set first, which reopens the ask on that kind, and the go goes to the
- * reopened ask.
+ * anyway. The user's own permission setting shows there, as the next-agent
+ * card words it (PermissionLine), only while it warns that the Inbox gets no
+ * asks from the agent or names a settings file that keeps Start off; a
+ * "Claude · MindsHub" pick also says when Auto can't start it. With nothing
+ * to warn of, the card sends "Ask in the Inbox for this agent" as the Start
+ * box does: on for Claude Code, off for Codex. The go goes through the
+ * Inbox's answer, the next-agent Start every card uses, with the checks it
+ * showed. A kind other than the work item's is set first, which reopens the
+ * ask on that kind, and the go goes to the reopened ask.
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
   WORK_KINDS, type FactoryStartPick, type MemoryLevel, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
+import { settingsStopStart } from '../../../../shared/factory-permission';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -31,8 +37,11 @@ import Select from '../../components/ui/Select';
 import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence } from '../asks/types';
 import { suggestedPick, suggestionHolds } from '../start/coordinatorSuggestion';
-import { startBoxPick } from '../start/firstStart';
+import { menuPick } from '../start/firstStart';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
+import {
+  needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
+} from '../start/PermissionLine';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
@@ -108,15 +117,28 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     pick = own.effort && userPick ? { ...suggested, effort: userPick.effort, ultracode: userPick.ultracode } : suggested;
     if (userPick && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')) pick = userPick;
   }
+  /* The user's own permission setting for the picked harness, which the
+     card shows only while it warns or stops Start. */
+  const harness = pick?.harness ?? 'claude_code';
+  const { askFirst, keepAskFirst, forgetAskFirst } = useAskFirst(harness);
+  const { view: permission } = usePermissionView(pick && permissionTarget(ask, harness, pick.launch_mode, item.project_id), ask.agent_folder);
+  /* A settings file the reading names as unknown stops the launch after the
+     branch and worktree exist, so Start stays off until it reads again. */
+  const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
+  const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop);
+  const autoClick = pick !== null && needsAutoClick(pick, ask);
+  /* "Ask in the Inbox for this agent" goes as the user set it only while
+     its line shows; otherwise it goes as the Start box sends it. */
+  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code', ask.permission);
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
      Start stays off. */
   const start = useHostedStart({
     projectId: item.project_id, flowAgent: 'start_work', workKind: kind, repositories: ask.proposal?.repositories,
-    agentFolder: ask.agent_folder ?? null, pick: pick ?? DEFAULT_START_PICK, modelMeta, ready: live && pick !== null,
-    failureMessage: t('workItemPage.startCard.failed'), onStart: go,
+    agentFolder: ask.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
+    startOff: settingsStop, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
   });
-  const shownPick = pick && start.shownPick;
+  const shownPick = goPick && start.shownPick;
   const holds = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
   const kindTagged = suggestedKind !== null && kind === suggestedKind;
   const suggests = kindTagged || Boolean(holds?.model) || Boolean(holds?.effort);
@@ -140,7 +162,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
       }
       target = await reopened;
     }
-    const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: startBoxPick(chosen), memory_level: memory };
+    const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: chosen, memory_level: memory };
     /* The trailing argument goes only when set, as the next-agent card sends it. */
     const result = await (codexCheckouts ? onAnswer(target.ask_id, body, shownChecks, undefined, undefined, codexCheckouts)
       : onAnswer(target.ask_id, body, shownChecks));
@@ -172,8 +194,11 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
 
   function changePick(next: FactoryStartPick) {
     if (!shownPick) return;
+    /* A switch of harness or launch mode drops the ask-first click, so each
+       shows its own default again, as on the next-agent card. */
+    if ((next.harness ?? 'claude_code') !== harness || next.launch_mode !== shownPick.launch_mode) forgetAskFirst();
     setOwn(current => ({
-      ...current, pick: next,
+      ...current, pick: menuPick(next),
       model: current.model || next.model !== shownPick.model,
       effort: current.effort || next.effort !== shownPick.effort || next.ultracode !== shownPick.ultracode,
     }));
@@ -201,11 +226,16 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
           ...CARD_KINDS.map(entry => ({ value: entry, label: factory('startBox.kindLabels.' + entry) }))]} />
       {kindTagged && <span id={kindTagId} hidden>{factory('startBox.suggested')}</span>}
       <span className="factory-wi-prepared__label factory-wi-prepared__runs-on">{factory('startBox.runsOn')}</span>
-      {shownPick && <StartPicks agent={agent} pick={startBoxPick(shownPick)} onChange={changePick} supported={claude}
+      {shownPick && <StartPicks agent={agent} pick={shownPick} onChange={changePick} supported={claude}
         engineSupported={engine} disabled={start.busy} flexibleUltracode={start.flexibleUltracode} models={models} modelMeta={modelMeta}
         coordinatorTags={holds ?? undefined} />}
     </div>
-    {/* Empty, and so drawn as nothing, while nothing blocks Start. */}
-    <div className="factory-wi-prepared__notes"><HostedStartNotes start={start} agent={agent} /></div>
+    {/* Empty, and so drawn as nothing, while nothing warns or blocks Start. */}
+    <div className="factory-wi-prepared__notes">
+      {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
+      {permission && permissionShown && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
+        flowAgent="start_work" agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
+      <HostedStartNotes start={start} agent={agent} />
+    </div>
   </section>;
 }

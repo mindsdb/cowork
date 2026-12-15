@@ -33,8 +33,17 @@ describe('suggestedPick', () => {
       .toEqual({ ...SMALL_FIX, model: 'claude-haiku-5', effort: 'medium' });
   });
 
-  it('leaves the row’s effort and Ultracode alone with no depth', () => {
+  it('keeps the row’s effort and Ultracode with no depth on a model that takes them', () => {
     expect(suggestedPick(DEBUG, { model: 'claude-sonnet-5-5', depth: null }, levels)).toEqual({ ...DEBUG, model: 'claude-sonnet-5-5' });
+  });
+
+  /* Haiku takes Medium and High: the Debug row's Xhigh goes to High, as Thorough maps it, and never to the model's default. */
+  it('maps the row’s effort onto a suggested model that can’t take it, with no depth, as Thorough does', () => {
+    const suggestion = { model: 'claude-haiku-5', depth: null };
+    const pick = suggestedPick(DEBUG, suggestion, levels);
+    expect(pick).toEqual({ ...DEBUG, model: 'claude-haiku-5', effort: 'high' });
+    /* The depth wasn't suggested, so the effort carries no tag. */
+    expect(suggestionHolds(pick, DEBUG, suggestion, levels)).toEqual({ model: true, effort: false });
   });
 
   /* The suggested model comes from Claude Code's menu, so a row on another
