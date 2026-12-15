@@ -576,6 +576,42 @@
         "overlaps_project_folder": "{folder} é, contém ou está dentro da pasta de um projeto ou da pasta de árvores de trabalho do Cowork. Os agentes trabalham ali nas próprias árvores de trabalho. Escolha outra pasta.",
         "unsupported_characters": "{folder} tem um caractere que o Cowork não consegue passar aos agentes: * ? [ ] ou \". Renomeie a pasta ou escolha outra."
       }
+    },
+    "teamSources": {
+      "title": "Fontes da equipe",
+      "loading": "Carregando fontes da equipe…",
+      "none": "Ainda não há fontes da equipe.",
+      "revision": "Revisão {revision}",
+      "unversioned": "Sem versão",
+      "showChanges": "Mostrar alterações",
+      "apply": "Aplicar",
+      "applying": "Aplicando…",
+      "appliesEverywhere": "Atualiza todos os projetos que usam {source}",
+      "checkFailed": "Não foi possível verificar atualizações: {reason}",
+      "applyFailed": "Não foi possível aplicar a atualização: {reason}",
+      "changesLoading": "Carregando as alterações…",
+      "changesFailed": "Não foi possível carregar as alterações.",
+      "changesIn": "Alterações em {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Nenhum arquivo mudou entre essas revisões.",
+      "truncated": "Esta atualização é longa demais para ser mostrada por inteiro, então as alterações param aqui.",
+      "refusals": {
+        "skill_source_not_found": "O Cowork não encontra mais esta fonte. Feche as configurações do projeto e abra-as de novo.",
+        "skill_source_unavailable": "A cópia desta fonte neste computador sumiu. Reconecte-a na biblioteca de habilidades do modo Código.",
+        "team_sources_unreadable": "O Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código."
+      },
+      "skillInProject": "{skill} em {project}",
+      "add": "Adicionar uma fonte",
+      "addTitle": "Adicionar uma fonte",
+      "addLead": "Um repositório Git, ou uma pasta Git neste computador, com as habilidades da sua equipe. Depois, cada projeto pode ativar as habilidades dela.",
+      "repository": "URL do Git ou pasta",
+      "chooseFolder": "Escolher pasta…",
+      "name": "Nome",
+      "nameHelp": "As habilidades desta fonte mostram este nome no rótulo. Deixe em branco para usar o nome do repositório.",
+      "branch": "Branch",
+      "addAction": "Adicionar fonte",
+      "adding": "Adicionando…",
+      "addFailed": "Não foi possível adicionar a fonte."
     }
   },
   "health": {
@@ -1432,7 +1468,6 @@
     "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Iniciar trabalho usando os mesmos menus da caixa de início e o modo em que um novo item de trabalho começa.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
-    "addSkill": "+ Adicionar um tipo: crie a habilidade em Habilidades",
     "kind": "Tipo",
     "skill": "Habilidade",
     "startPicks": "Ambiente, modelo e esforço de Iniciar trabalho",
@@ -1614,6 +1649,25 @@
       "edit": "Editado e salvo",
       "drop": "Descartado"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integrada",
+      "managed": "Gerenciada",
+      "yours": "Sua",
+      "yoursReplacesBuiltIn": "Sua · substitui a integrada",
+      "team": "Equipe · {source}",
+      "teamReplacesBuiltIn": "Equipe · {source} · substitui a integrada",
+      "unavailable": "{layer, select, managed {Gerenciada · não pode ser lida} yours {Sua · não pode ser lida} team {Equipe · {source} · não pode ser lida} other {Integrada · não pode ser lida}}"
+    },
+    "library": {
+      "yoursInProjects": "Sua · {projects}",
+      "replacedByYours": "Substituída pela sua",
+      "replacedByManaged": "Substituída pela da sua organização",
+      "openYours": "Abrir a sua"
+    },
+    "startLine": "{layer, select, yours {{agent} executa sua habilidade {skill} (substitui a integrada).} team {{agent} executa a habilidade {skill} da equipe (substitui a integrada).} other {{agent} executa a habilidade {skill} da sua organização (substitui a integrada).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "Registrar um afazer",

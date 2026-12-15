@@ -12,7 +12,6 @@ import type {
   ProjectResourceState,
   RepositoryCloneRequest,
   RepositoryCloneStop,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 

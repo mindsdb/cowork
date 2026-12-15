@@ -576,6 +576,42 @@
         "overlaps_project_folder": "{folder} es, contiene o está dentro de la carpeta de un proyecto o de la carpeta de árboles de trabajo de Cowork. Los agentes trabajan ahí en sus propios árboles de trabajo. Elige otra carpeta.",
         "unsupported_characters": "{folder} tiene un carácter que Cowork no puede pasar a sus agentes: * ? [ ] o \". Cambia el nombre de la carpeta o elige otra."
       }
+    },
+    "teamSources": {
+      "title": "Fuentes del equipo",
+      "loading": "Cargando fuentes del equipo…",
+      "none": "Todavía no hay fuentes del equipo.",
+      "revision": "Revisión {revision}",
+      "unversioned": "Sin versión",
+      "showChanges": "Mostrar cambios",
+      "apply": "Aplicar",
+      "applying": "Aplicando…",
+      "appliesEverywhere": "Actualiza todos los proyectos que usan {source}",
+      "checkFailed": "No se pudieron buscar actualizaciones: {reason}",
+      "applyFailed": "No se pudo aplicar la actualización: {reason}",
+      "changesLoading": "Cargando los cambios…",
+      "changesFailed": "No se pudieron cargar los cambios.",
+      "changesIn": "Cambios en {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Ningún archivo cambió entre estas revisiones.",
+      "truncated": "Esta actualización es demasiado larga para mostrarla completa, así que los cambios terminan aquí.",
+      "refusals": {
+        "skill_source_not_found": "Cowork ya no encuentra esta fuente. Cierra la configuración del proyecto y vuelve a abrirla.",
+        "skill_source_unavailable": "La copia de esta fuente en esta computadora ya no está. Vuelve a conectarla en la biblioteca de habilidades del modo Código.",
+        "team_sources_unreadable": "Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código."
+      },
+      "skillInProject": "{skill} en {project}",
+      "add": "Agregar una fuente",
+      "addTitle": "Agregar una fuente",
+      "addLead": "Un repositorio Git, o una carpeta Git en esta computadora, con las habilidades de tu equipo. Después, cada proyecto puede activar sus habilidades.",
+      "repository": "URL de Git o carpeta",
+      "chooseFolder": "Elegir carpeta…",
+      "name": "Nombre",
+      "nameHelp": "Las habilidades de esta fuente muestran este nombre en su etiqueta. Déjalo vacío para usar el nombre del repositorio.",
+      "branch": "Rama",
+      "addAction": "Agregar fuente",
+      "adding": "Agregando…",
+      "addFailed": "No se pudo agregar la fuente."
     }
   },
   "health": {
@@ -1432,7 +1468,6 @@
     "intro": "Cada tipo es una habilidad. Su fila define las opciones de Iniciar trabajo con los mismos menús que el cuadro de inicio, y el modo en que comienza un nuevo elemento de trabajo.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
-    "addSkill": "+ Añadir un tipo: crea su habilidad en Habilidades",
     "kind": "Tipo",
     "skill": "Habilidad",
     "startPicks": "Entorno, modelo y esfuerzo de Iniciar trabajo",
@@ -1614,6 +1649,25 @@
       "edit": "Editado y guardado",
       "drop": "Descartado"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integrada",
+      "managed": "Administrada",
+      "yours": "Tuya",
+      "yoursReplacesBuiltIn": "Tuya · reemplaza la integrada",
+      "team": "Equipo · {source}",
+      "teamReplacesBuiltIn": "Equipo · {source} · reemplaza la integrada",
+      "unavailable": "{layer, select, managed {Administrada · no se puede leer} yours {Tuya · no se puede leer} team {Equipo · {source} · no se puede leer} other {Integrada · no se puede leer}}"
+    },
+    "library": {
+      "yoursInProjects": "Tuya · {projects}",
+      "replacedByYours": "Reemplazada por la tuya",
+      "replacedByManaged": "Reemplazada por la de tu organización",
+      "openYours": "Abrir la tuya"
+    },
+    "startLine": "{layer, select, yours {{agent} ejecuta tu habilidad {skill} (reemplaza la integrada).} team {{agent} ejecuta la habilidad {skill} del equipo (reemplaza la integrada).} other {{agent} ejecuta la habilidad {skill} de tu organización (reemplaza la integrada).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "Capturar un pendiente",

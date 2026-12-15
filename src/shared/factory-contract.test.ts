@@ -283,9 +283,19 @@ import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
+  FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_SOURCE_UPDATE_PATH, SKILL_LAYER_STATES, SKILL_LAYERS, SKILL_LAYERS_MARKER, SKILL_SOURCE_UPDATE_REFUSALS,
+  TEAM_SOURCES_UNREADABLE, skillSourceUpdatePath,
+  type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
+  type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal,
 } from './factory-contract';
+import {
+  AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
+  KIND_SKILLS as SKILL_KIND_SKILLS_FIXTURE, LAYERS as SKILL_LAYERS_FIXTURE, MANAGED as SKILL_MANAGED_FIXTURE,
+  TEAM as SKILL_TEAM_FIXTURE, TEAM_UNAVAILABLE as SKILL_TEAM_UNAVAILABLE_FIXTURE, YOURS as SKILL_YOURS_FIXTURE,
+  YOURS_UNAVAILABLE as SKILL_YOURS_UNAVAILABLE_FIXTURE,
+} from '../renderer/cowork/factory/skills/skillLayerFixtures';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
@@ -311,7 +321,7 @@ import type { WorkItem } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
-import { compareFactoryApiMarkers } from '../renderer/cowork/factory/factoryVersion';
+import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
 
 /* A direct run that synced the checkout's .venv to the lock would put the
@@ -1288,6 +1298,85 @@ describe('the factory launch contract with the sidecar', () => {
       '    [layer for layer in get_args(SkillLayer) if layer != "built_in"]]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([[ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER], [...REFUSED_SKILL_LAYERS]]);
+  }, 30_000);
+
+  it("pins the skill layer reads' routes, layers, states, refusals and answers", () => {
+    expect(FACTORY_SKILL_LAYERS_PATH).toBe('/api/v1/factory/skill-layers');
+    expect(SKILL_LAYERS_MARKER).toBe('skill-layers');
+    expect(FACTORY_API_MARKERS).toContain(SKILL_LAYERS_MARKER);
+    expect(FACTORY_SKILL_SOURCE_UPDATE_PATH).toBe('/api/v1/factory/skill-sources/{source_id}/update');
+    expect(skillSourceUpdatePath('src/1 a')).toBe(FACTORY_SKILL_SOURCE_UPDATE_PATH.replace('{source_id}', 'src%2F1%20a'));
+    expect(SKILL_LAYERS).toEqual(['managed', 'yours', 'team', 'built_in']);
+    expect(SKILL_LAYERS.filter(layer => layer !== 'built_in')).toEqual([...REFUSED_SKILL_LAYERS]);
+    expect(SKILL_LAYER_STATES).toEqual(['resolved', 'unavailable']);
+    expect(SKILL_SOURCE_UPDATE_REFUSALS).toEqual(['skill_source_not_found', 'skill_source_unavailable', 'team_sources_unreadable']);
+    expect(TEAM_SOURCES_UNREADABLE).toBe('team_sources_unreadable');
+    expectTypeOf<SkillLayerState['state']>().toEqualTypeOf<(typeof SKILL_LAYER_STATES)[number]>();
+    expectTypeOf<SkillLayerState['layer']>().toEqualTypeOf<SkillLayer>();
+    expectTypeOf<Extract<SkillLayerWinner, { layer: 'team' }>>().toEqualTypeOf<{
+      readonly state: 'resolved'; readonly version: string | null; readonly replaced: readonly SkillLayer[];
+    } & { readonly layer: 'team'; readonly source_id: string; readonly source_name: string }>();
+    expectTypeOf<Exclude<SkillLayerWinner, { layer: 'team' }>['layer']>().toEqualTypeOf<'managed' | 'yours' | 'built_in'>();
+    expectTypeOf<Exclude<SkillLayerWinner, { layer: 'team' }>['source_id' | 'source_name']>().toEqualTypeOf<null>();
+    expectTypeOf<Extract<SkillLayerUnavailable, { layer: 'team' }>['source_name']>().toEqualTypeOf<string>();
+    expectTypeOf<Exclude<SkillLayerUnavailable, { layer: 'team' }>['source_name']>().toEqualTypeOf<null>();
+    expectTypeOf<SkillLayerAnswer>().toEqualTypeOf<{
+      readonly project_id: string | null; readonly project_name: string | null; readonly error: 'team_sources_unreadable' | null;
+      readonly skills: Readonly<Record<string, SkillLayerState>>;
+    }>();
+    expectTypeOf<FactorySkillLayers>().toEqualTypeOf<{
+      readonly kinds: Readonly<Record<WorkKind, string>>; readonly agents: Readonly<Record<FlowAgent, string>>;
+      readonly default: SkillLayerAnswer; readonly projects: readonly SkillLayerAnswer[];
+    }>();
+    expectTypeOf<SkillSourceUpdate>().toEqualTypeOf<{
+      readonly source_id: string; readonly name: string; readonly applied_revision: string; readonly available_revision: string;
+      readonly patch: string; readonly truncated: boolean;
+    }>();
+    expectTypeOf<SkillSourceUpdateRefusal>().toEqualTypeOf<(typeof SKILL_SOURCE_UPDATE_REFUSALS)[number]>();
+  });
+
+  /* The skill layer reads' bodies as the sidecar's own models take them: an
+     answer for every Project that holds each state (a team winner, your own
+     and a managed one, the built-in, a team and an own skill that can't be
+     read, and a Project whose team sources can't be read), with the slug maps
+     and slugs as the sidecar names them, and an update. Each model names the
+     same fields, and the routes and layers read the same. */
+  it.skipIf(!sidecar)("matches the paired sidecar's skill layer reads, layers, slugs and models", () => {
+    const layers = {
+      ...SKILL_LAYERS_FIXTURE,
+      default: {
+        ...SKILL_LAYERS_FIXTURE.default,
+        skills: { ...SKILL_LAYERS_FIXTURE.default.skills, 'find-and-fix': SKILL_YOURS_UNAVAILABLE_FIXTURE },
+      },
+    } satisfies FactorySkillLayers;
+    const states = [SKILL_BUILT_IN_FIXTURE, SKILL_YOURS_FIXTURE, SKILL_TEAM_FIXTURE, SKILL_MANAGED_FIXTURE,
+      SKILL_TEAM_UNAVAILABLE_FIXTURE, SKILL_YOURS_UNAVAILABLE_FIXTURE] satisfies SkillLayerState[];
+    const update = {
+      source_id: 'src_3f9a1c2e', name: 'factory-skills', applied_revision: '9f1c2ab4d7e0', available_revision: '0b7d6e5f4a3c',
+      patch: '--- a/SKILL.md\n+++ b/SKILL.md\n', truncated: true,
+    } satisfies SkillSourceUpdate;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import skill_layer_contract as c',
+      'from cowork.factory.starter_skills import AGENT_SKILLS, FACTORY_SKILL_SLUGS, KIND_SKILLS',
+      'layers, states, update = json.load(sys.stdin)',
+      'assert c.FactorySkillLayers.model_validate(layers).model_dump(mode="json") == layers',
+      'assert c.SkillSourceUpdate.model_validate(update).model_dump(mode="json") == update',
+      'assert set(layers) == set(c.FactorySkillLayers.model_fields)',
+      'for answer in [layers["default"], *layers["projects"]]:',
+      '    assert set(answer) == set(c.SkillLayerAnswer.model_fields), answer',
+      'models = {"resolved": c.SkillLayerWinner, "unavailable": c.SkillLayerUnavailable}',
+      'for state in states:',
+      '    assert set(state) == set(models[state["state"]].model_fields), state',
+      'assert set(update) == set(c.SkillSourceUpdate.model_fields)',
+      'print(json.dumps([c.FACTORY_SKILL_LAYERS_PATH, c.FACTORY_SKILL_SOURCE_UPDATE_PATH, list(get_args(c.SkillLayer)),',
+      '    KIND_SKILLS, AGENT_SKILLS, sorted(FACTORY_SKILL_SLUGS)]))',
+    ].join('\n')], { input: JSON.stringify([layers, states, update]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_SOURCE_UPDATE_PATH, [...SKILL_LAYERS], SKILL_KIND_SKILLS_FIXTURE, SKILL_AGENT_SKILLS_FIXTURE,
+      [...SKILL_SLUGS_FIXTURE],
+    ]);
   }, 30_000);
 
   /* Save's bodies, each validated by the sidecar model that takes it, with

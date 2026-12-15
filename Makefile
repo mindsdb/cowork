@@ -123,6 +123,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/views/settings/SettingsView.standards.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
 	  src/renderer/cowork/views/SkillsView.adapt.test.jsx src/renderer/cowork/api.skillAdapt.test.js \
+	  src/renderer/cowork/views/SkillsView.layers.test.jsx src/renderer/cowork/views/skillRowLayer.test.ts \
 	  src/renderer/cowork/lib/skillAdaptContract.test.ts src/renderer/cowork/lib/skillsStore.adapt.test.jsx \
 	  src/renderer/cowork/components/SkillCard.permissions.test.jsx src/renderer/cowork/code/DiffPatchView.test.tsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
@@ -152,7 +153,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py tests/test_skill_adaptation.py \
 	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
 	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
-	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/test_coding_codex_models.py \
+	  tests/test_factory_skill_layers.py tests/factory/test_team_skill_layer.py tests/factory/test_skill_layer_routes.py \
+	  tests/test_coding_codex_models.py \
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
 	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \

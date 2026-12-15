@@ -16,12 +16,13 @@ import { execFile } from 'child_process';
 import { basename } from 'path';
 
 import type { PtyHostForeground } from '../shared/user-terminal';
+import type { PtyHostRequest } from './factory/launcher';
 import { createPtyHostScreen, type PtyHostWrite } from './factory/pty-host-screen';
 import { receiptWhenDrained } from './factory/pty-write-drain';
 
 type ParentPort = {
-  on(event: 'message', listener: (e: { data: any }) => void): void;
-  postMessage(message: any): void;
+  on(event: 'message', listener: (e: { data: PtyHostRequest | undefined }) => void): void;
+  postMessage(message: unknown): void;
 };
 
 const parentPort: ParentPort = (process as unknown as { parentPort: ParentPort }).parentPort;
@@ -56,10 +57,10 @@ let killed = false;
 let exited = false;
 
 function reportError(err: unknown, where: string) {
-  const e = err as any;
+  const e = err as { readonly message?: string; readonly stack?: string } | null | undefined;
   parentPort.postMessage({
     type: 'error',
-    reason: e?.message || String(e),
+    reason: e?.message || String(err),
     where,
     stack: e?.stack || null,
   });
@@ -157,7 +158,7 @@ parentPort.on('message', async (e) => {
         if (killed) return;
         await screen.start(msg.screen, msg.cols, msg.rows);
         if (killed) return;
-        proc = pty.spawn(msg.cliPath, msg.args, {
+        proc = pty.spawn(msg.cliPath, [...msg.args], {
           name: 'xterm-256color',
           cols: msg.cols,
           rows: msg.rows,

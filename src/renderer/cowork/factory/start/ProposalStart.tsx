@@ -22,9 +22,11 @@ import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
 import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
-import { PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
+import { CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
+import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillLayers } from '../skills/useSkillLayers';
 
 export interface ProposalRecovery {
   record: LaunchOpening;
@@ -168,6 +170,13 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const workKind = approved?.work_kind ?? proposal.work_kind ?? null;
   const takesBranch = makesBranch(proposal.flow_agent, workKind);
   const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, workKind, shown && startable);
+  /* A hand-off's skill lines: one for each of the agent's skills, the work
+     item's kind's and then its own, that isn't the built-in in the ask's
+     Project. None on a harness the skills don't reach, such as a Codex tab,
+     and none until the read answers. */
+  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
+  const agentSkills = later && skillLayers.load.status === 'ready'
+    ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one
      reads the settings again. */
   const [settingsRefusals, setSettingsRefusals] = useState(0);
@@ -366,6 +375,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
           {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
         </div>}
+        {agentSkills.length > 0 && <ul className="factory-launch-checks">
+          {agentSkills.map(line => <CheckRow key={line.skill} icon="info">{line.text}</CheckRow>)}
+        </ul>}
       </>}
       models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'

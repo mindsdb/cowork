@@ -348,8 +348,8 @@ async function withRepairedTranscript(plan: RelaunchPlan, launch: PreparedRelaun
 function forgetCopies(repaired: string, sessionIds: readonly string[], which: string): void {
   try {
     forgetRepairedTranscripts(repaired, sessionIds);
-  } catch (err: any) {
-    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', `[coding-terminal] could not remove the repaired copies ${which}`, err?.message || err);
+  } catch (err) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', `[coding-terminal] could not remove the repaired copies ${which}`, (err as Error | null)?.message || err);
   }
 }
 
@@ -825,15 +825,15 @@ async function forgetSessions(taskId: string, projectPath: string): Promise<void
   const repaired = repairedDir();
   try {
     forgetRepairedFolder(repaired, taskWorktreePath(projectPath, taskId));
-  } catch (err: any) {
-    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', "[coding-terminal] could not remove the repaired copies in a deleted task's folder", err?.message || err);
+  } catch (err) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', "[coding-terminal] could not remove the repaired copies in a deleted task's folder", (err as Error | null)?.message || err);
   }
   try {
     const file = sessionsFile();
     forgetRepairedTranscripts(repaired, readSessionIds(file)[taskId] ?? []);
     await forgetSessionId(file, taskId);
-  } catch (err: any) {
-    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_session_ids_not_forgotten', "[coding-terminal] could not forget a deleted task's session ids", err?.message || err);
+  } catch (err) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_session_ids_not_forgotten', "[coding-terminal] could not forget a deleted task's session ids", (err as Error | null)?.message || err);
   }
 }
 

@@ -179,6 +179,7 @@
       "ownSharedHint": "{label}。オン／オフを切り替えると、共有先の全員に反映されます。"
     },
     "updatedAge": "{age}に更新",
+    "replacedRowName": "{name}、{line}",
     "sharedBy": "{email}が共有",
     "sharedByPrefix": "{email}が共有。",
     "upload": {

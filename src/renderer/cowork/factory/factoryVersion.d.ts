@@ -42,5 +42,8 @@ export function compareFactoryApiMarkers(sidecarMarkers: readonly string[], desk
 /** Whether the sidecar serves what the integer Factory API `version` added: any marker sidecar does. */
 export function servesFactoryApiVersion(result: FactoryVersionResult | null | undefined, version: number): boolean;
 
+/** Whether the sidecar lists `marker` among its contract markers; an older, integer sidecar lists none. */
+export function servesFactoryApiMarker(result: FactoryVersionResult | null | undefined, marker: string): boolean;
+
 /** Read the route once, bounded by `timeoutMs`. It never rejects. */
 export function fetchFactoryVersion(options?: { timeoutMs?: number }): Promise<FactoryVersionResult>;

@@ -14,6 +14,9 @@ vi.mock('./api', async importOriginal => ({
   listDefaultPicks: vi.fn(), saveDefaultPick: vi.fn(), removeDefaultPick: vi.fn(),
 }));
 vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: ['gpt-sol-6-1'] }) } }));
+/* Without the skill layer read the Skill column keeps its plain slugs; FactoryKindsPane.test.tsx covers the read. */
+vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactorySkill: () => () => {} }));
 
 const projects = [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }];
 const models = [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }];
@@ -58,8 +61,8 @@ it('keeps all twelve kinds after removing a user row and offers only its shipped
   await user.click(await screen.findByRole('menuitem', { name: /Reset to the shipped picks/ }));
   expect(await refactor.findByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
   await user.click(screen.getByRole('button', { name: 'Edit in Skills' }));
-  await user.click(screen.getByRole('button', { name: /Add a kind/ }));
-  expect(kindsProps.onOpenSkills).toHaveBeenCalledTimes(2);
+  expect(kindsProps.onOpenSkills).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: /Add a kind/ })).toBeNull();
   expect(host.launch).not.toHaveBeenCalled();
 });
 

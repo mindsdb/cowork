@@ -576,6 +576,42 @@
         "overlaps_project_folder": "{folder} est, contient ou se trouve dans le dossier d’un projet ou le dossier des arbres de travail de Cowork. Les agents y travaillent dans leurs propres arbres de travail. Choisissez un autre dossier.",
         "unsupported_characters": "{folder} contient un caractère que Cowork ne peut pas transmettre à ses agents : * ? [ ] ou \". Renommez le dossier, ou choisissez-en un autre."
       }
+    },
+    "teamSources": {
+      "title": "Sources d’équipe",
+      "loading": "Chargement des sources d’équipe…",
+      "none": "Aucune source d’équipe pour l’instant.",
+      "revision": "Révision {revision}",
+      "unversioned": "Sans version",
+      "showChanges": "Afficher les modifications",
+      "apply": "Appliquer",
+      "applying": "Application…",
+      "appliesEverywhere": "Met à jour chaque projet qui utilise {source}",
+      "checkFailed": "Impossible de rechercher des mises à jour : {reason}",
+      "applyFailed": "Impossible d’appliquer la mise à jour : {reason}",
+      "changesLoading": "Chargement des modifications…",
+      "changesFailed": "Impossible de charger les modifications.",
+      "changesIn": "Modifications dans {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Aucun fichier n’a changé entre ces révisions.",
+      "truncated": "Cette mise à jour est trop longue pour être affichée en entier, donc les modifications s’arrêtent ici.",
+      "refusals": {
+        "skill_source_not_found": "Cowork ne trouve plus cette source. Fermez les paramètres du projet, puis rouvrez-les.",
+        "skill_source_unavailable": "La copie de cette source sur cet ordinateur a disparu. Reconnectez-la dans la bibliothèque de compétences du mode Code.",
+        "team_sources_unreadable": "Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code."
+      },
+      "skillInProject": "{skill} dans {project}",
+      "add": "Ajouter une source",
+      "addTitle": "Ajouter une source",
+      "addLead": "Un dépôt Git, ou un dossier Git sur cet ordinateur, qui contient les compétences de votre équipe. Chaque projet peut ensuite activer ses compétences.",
+      "repository": "URL Git ou dossier",
+      "chooseFolder": "Choisir un dossier…",
+      "name": "Nom",
+      "nameHelp": "Les compétences de cette source affichent ce nom dans leur libellé. Laissez vide pour utiliser le nom du dépôt.",
+      "branch": "Branche",
+      "addAction": "Ajouter la source",
+      "adding": "Ajout…",
+      "addFailed": "Impossible d’ajouter la source."
     }
   },
   "health": {
@@ -1432,7 +1468,6 @@
     "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Démarrer le travail » avec les mêmes menus que la zone de démarrage, ainsi que le mode initial des nouveaux éléments de travail.",
     "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
-    "addSkill": "+ Ajouter un type : créer sa compétence dans Compétences",
     "kind": "Type",
     "skill": "Compétence",
     "startPicks": "Programme de l’agent, modèle et effort pour « Démarrer le travail »",
@@ -1614,6 +1649,25 @@
       "edit": "Modifié et enregistré",
       "drop": "Abandonné"
     }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Intégrée",
+      "managed": "Gérée",
+      "yours": "La vôtre",
+      "yoursReplacesBuiltIn": "La vôtre · remplace la version intégrée",
+      "team": "Équipe · {source}",
+      "teamReplacesBuiltIn": "Équipe · {source} · remplace la version intégrée",
+      "unavailable": "{layer, select, managed {Gérée · ne peut pas être lue} yours {La vôtre · ne peut pas être lue} team {Équipe · {source} · ne peut pas être lue} other {Intégrée · ne peut pas être lue}}"
+    },
+    "library": {
+      "yoursInProjects": "La vôtre · {projects}",
+      "replacedByYours": "Remplacée par la vôtre",
+      "replacedByManaged": "Remplacée par celle de votre organisation",
+      "openYours": "Ouvrir la vôtre"
+    },
+    "startLine": "{layer, select, yours {{agent} exécute votre compétence {skill} (remplace la version intégrée).} team {{agent} exécute la compétence {skill} de l’équipe (remplace la version intégrée).} other {{agent} exécute la compétence {skill} de votre organisation (remplace la version intégrée).}}",
+    "readerSource": "{skill} · {label}"
   },
   "capture": {
     "title": "Capturer un élément à faire",

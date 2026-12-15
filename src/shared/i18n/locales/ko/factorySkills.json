@@ -13,5 +13,9 @@
     "retry": "다시 시도",
     "adaptNote": "기본 제공 스킬입니다. 맞춤 설정하면 같은 이름으로 내 버전을 만들 수 있습니다.",
     "adapt": "맞춤 설정"
+  },
+  "skillLayers": {
+    "teamReadOnly": "여기서는 읽기 전용입니다. 팀이 {source} 저장소에서 편집합니다.",
+    "teamLoadFailed": "{source}에서 {skill}을(를) 읽지 못했습니다."
   }
 }
