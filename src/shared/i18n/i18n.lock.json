@@ -184891,6 +184891,40 @@
       "text": "98a0780646a1"
     }
   },
+  "settingsTools:channelBindings.lockedRoute": {
+    "de": {
+      "from": "50ce72de43d2",
+      "text": "5bfdfc505b75"
+    },
+    "es": {
+      "from": "50ce72de43d2",
+      "text": "10bdf526282c"
+    },
+    "fr": {
+      "from": "50ce72de43d2",
+      "text": "faded15f146f"
+    },
+    "it": {
+      "from": "50ce72de43d2",
+      "text": "1776cc000a62"
+    },
+    "ja": {
+      "from": "50ce72de43d2",
+      "text": "63c00c8f08ac"
+    },
+    "ko": {
+      "from": "50ce72de43d2",
+      "text": "040abc8f20cb"
+    },
+    "pt-BR": {
+      "from": "50ce72de43d2",
+      "text": "0fb6bdf5831c"
+    },
+    "zh-CN": {
+      "from": "50ce72de43d2",
+      "text": "d7cbdb6b12a1"
+    }
+  },
   "settingsTools:channelBindings.patternPlaceholder": {
     "de": {
       "from": "1fd38d5cbd2a",

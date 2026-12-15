@@ -189,7 +189,8 @@
     "patternPlaceholder": "padrão regex",
     "instructionsPlaceholder": "persona / tom para este chat",
     "save": "Salvar",
-    "removeRoute": "Remover rota"
+    "removeRoute": "Remover rota",
+    "lockedRoute": "Somente quem adicionou esta rota ou um administrador da organização pode alterá-la."
   },
   "decisionModel": {
     "title": "Modelo de decisão",

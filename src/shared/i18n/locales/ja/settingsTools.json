@@ -189,7 +189,8 @@
     "patternPlaceholder": "パターン",
     "instructionsPlaceholder": "このチャットでのペルソナ/口調",
     "save": "保存",
-    "removeRoute": "ルートを削除"
+    "removeRoute": "ルートを削除",
+    "lockedRoute": "このルートを変更できるのは、追加した本人または組織の管理者だけです。"
   },
   "decisionModel": {
     "title": "判定モデル",

@@ -189,7 +189,8 @@
     "patternPlaceholder": "패턴",
     "instructionsPlaceholder": "이 채팅의 페르소나/어조",
     "save": "저장",
-    "removeRoute": "라우트 제거"
+    "removeRoute": "라우트 제거",
+    "lockedRoute": "이 라우트는 추가한 사람이나 조직 관리자만 변경할 수 있습니다."
   },
   "decisionModel": {
     "title": "결정 모델",

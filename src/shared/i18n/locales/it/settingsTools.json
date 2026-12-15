@@ -189,7 +189,8 @@
     "patternPlaceholder": "pattern",
     "instructionsPlaceholder": "personalità / tono per questa chat",
     "save": "Salva",
-    "removeRoute": "Rimuovi instradamento"
+    "removeRoute": "Rimuovi instradamento",
+    "lockedRoute": "Solo chi ha aggiunto questo instradamento o un amministratore dell'organizzazione può modificarlo."
   },
   "decisionModel": {
     "title": "Modello di decisione",
