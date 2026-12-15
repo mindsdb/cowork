@@ -45,19 +45,19 @@ interface SignInClient {
 /** The app's sign-in screen: one button for sign-in, one link for sign-up. */
 export function ShellSignIn({ auth, failed = false, android = false }: { auth: SignInClient; failed?: boolean; android?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(failed ? 'Sign-in did not finish. Please try again.' : null);
+  const [error, setError] = useState<string | null>(() => {
+    if (failed) return 'Sign-in did not finish. Please try again.';
+    if (!android) return null;
+    try {
+      return localStorage.getItem(ANDROID_SIGN_IN_PENDING) ? INTERRUPTED_SIGN_IN : null;
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
-    if (!android) return;
-    try {
-      if (localStorage.getItem(ANDROID_SIGN_IN_PENDING)) {
-        setError(INTERRUPTED_SIGN_IN);
-        markAndroidSignIn(false);
-      }
-    } catch {
-      // The recovery hint is optional.
-    }
-  }, [android]);
+    if (error === INTERRUPTED_SIGN_IN) markAndroidSignIn(false);
+  }, [error]);
 
   // After a failed init the Keycloak client may be unusable (no endpoints
   // loaded), so "Try again" starts the page over; the callback is already
