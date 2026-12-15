@@ -199,5 +199,3 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     </div>
   );
 }
-
-export default ArtifactInlinePreview;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { ChevronLeft, ChevronRight, Columns2, Folder, MoreHorizontal, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
-import StatusDot from '../../components/collection/StatusDot';
+import { StatusDot } from '../../components/collection/StatusDot';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Kbd from '../../components/ui/Kbd';
 import { useToastManager } from '../../components/ui/Toast';

@@ -152,7 +152,7 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
       {/* MemoryView renders its own header. For the legacy kinds we
           keep the plain header here. */}
       {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
-      {status && <Alert variant="danger" role="status" aria-live="polite" style={{ margin: '16px 28px 0', fontSize: 12.5 }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
       {listingError && <Alert variant="danger" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>
         {t('load.retry', { ns: 'factoryInbox' })}
       </Button>}>{listingError}</Alert>}

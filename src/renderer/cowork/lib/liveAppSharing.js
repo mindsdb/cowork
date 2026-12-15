@@ -61,16 +61,12 @@ const tr = (key, vars) => i18n.t(`messages.liveAppSharing.${key}`, { ns: 'projec
  * @typedef {{ email: string }} ReceivedFrom
  */
 
-export const SHARE_LIVE_APP_LABEL = 'Let others duplicate…';
 export const shareLiveAppLabel = () => tr('shareLabel');
 export const SHARE_WITH_ONE = 'one';
 export const SHARE_WITH_EVERYONE = 'everyone';
-export const SHARE_WITH_EVERYONE_LABEL = 'Everyone on this stack';
 export const shareWithEveryoneLabel = () => tr('everyoneLabel');
-export const SHARED_WITH_YOU_LABEL = 'Apps you can duplicate';
 export const sharedWithYouLabel = () => tr('sharedWithYouLabel');
 // Live Artifacts spans every project, so a copy made there goes to General.
-export const COPY_GOES_TO_GENERAL = 'Your copy goes to your General project.';
 export const copyGoesToGeneral = () => tr('copyGoesToGeneral');
 
 /**

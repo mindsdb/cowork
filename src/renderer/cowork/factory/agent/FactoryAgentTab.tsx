@@ -5,7 +5,7 @@ import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
-import StatusDot from '../../components/collection/StatusDot';
+import { StatusDot } from '../../components/collection/StatusDot';
 import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';

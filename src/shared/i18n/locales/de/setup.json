@@ -30,63 +30,6 @@
     "privacyHeading": "DATENSCHUTZERKLÄRUNG",
     "back": "← ZURÜCK"
   },
-  "terms": {
-    "title": "LIZENZVEREINBARUNG",
-    "subtitle": "jedes Abenteuer beginnt mit einer Schriftrolle",
-    "spriteTitle": "Lizenz-Schriftrolle",
-    "intro": "Bevor es losgeht, lesen und akzeptieren Sie bitte unsere Richtlinien.",
-    "readTerms": "→ NUTZUNGSBEDINGUNGEN LESEN",
-    "readPrivacy": "→ DATENSCHUTZERKLÄRUNG LESEN",
-    "consentAriaLabel": "Ich habe die Nutzungsbedingungen und die Datenschutzerklärung von MindsDB gelesen und stimme ihnen zu",
-    "consentBefore": "Ich habe die folgenden Dokumente von MindsDB gelesen und stimme ihnen zu:",
-    "consentAnd": "und",
-    "consentAfter": "Mir ist bewusst, dass ich mit dem Aktivieren dieses Kästchens meine Zustimmung erteile, an diese Bedingungen gebunden zu sein.",
-    "accept": "AKZEPTIEREN & WEITER ▶",
-    "nextInstall": "Als Nächstes installieren wir die Systemkomponenten, die {product} benötigt.",
-    "takesAMinute": "Dauert etwa eine Minute."
-  },
-  "theme": {
-    "title": "WÄHLEN SIE IHRE ANZEIGE",
-    "subtitle": "Bildschirm wählen · jederzeit änderbar",
-    "groupAriaLabel": "Anzeige-Design auswählen",
-    "presets": {
-      "midnight": {
-        "name": "MITTERNACHT",
-        "sub": "STANDARD · DUNKEL",
-        "desc": "Der Standard-Look auf nachtblauen Flächen mit neoncyanfarbenem Akzent."
-      },
-      "daylight": {
-        "name": "TAGESLICHT",
-        "sub": "STANDARD · HELL",
-        "desc": "Der Standard-Look auf klaren weißen Flächen mit petrolfarbenem Akzent."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · HELL",
-        "desc": "Olivgrünes Papier, dunkelgrüne Tinte, Monospace-Schrift. Handheld-Nostalgie für helle Räume."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · DUNKEL",
-        "desc": "Phosphor-Cyan auf tiefem Marineblau, CRT-Scanlines, kräftige Monospace-Schrift. Der Spielhallen-Klassiker."
-      }
-    },
-    "custom": {
-      "name": "EIGENES ERSTELLEN",
-      "sub": "BENUTZERDEFINIERT",
-      "desc": "Gestalten Sie Ihr eigenes Design in der App: Akzent, Hintergrund, Ecken, Schrift und Scanlines. Einstellungen → Darstellung → Stil → Benutzerdefiniert."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — eigenes Design in der App gestalten",
-    "pick": "⏎ DRÜCKEN, UM {name} ZU WÄHLEN",
-    "customPrompt": "IN DER APP GESTALTEN – WÄHLEN SIE ZUERST EINE VORLAGE",
-    "back": "← zurück"
-  },
-  "launch": {
-    "tagline": "EINE APP. JEDER AGENT.",
-    "nowPlaying": "jetzt im Spiel:",
-    "nowLoading": "WIRD GELADEN…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.",

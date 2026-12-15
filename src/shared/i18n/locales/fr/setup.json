@@ -30,63 +30,6 @@
     "privacyHeading": "POLITIQUE DE CONFIDENTIALITÉ",
     "back": "← RETOUR"
   },
-  "terms": {
-    "title": "CONTRAT DE LICENCE",
-    "subtitle": "toute quête commence par un parchemin",
-    "spriteTitle": "Parchemin de licence",
-    "intro": "Avant de commencer, veuillez lire et accepter nos conditions.",
-    "readTerms": "→ LIRE LES CONDITIONS D’UTILISATION",
-    "readPrivacy": "→ LIRE LA POLITIQUE DE CONFIDENTIALITÉ",
-    "consentAriaLabel": "J’ai lu et j’accepte les Conditions d’utilisation et la Politique de confidentialité de MindsDB",
-    "consentBefore": "J’ai lu et j’accepte les documents suivants de MindsDB :",
-    "consentAnd": "et",
-    "consentAfter": "Je comprends qu’en cochant cette case, je consens à être lié(e) par ces conditions.",
-    "accept": "ACCEPTER ET CONTINUER ▶",
-    "nextInstall": "Nous allons maintenant installer les dépendances système nécessaires à {product}.",
-    "takesAMinute": "Cela prend environ une minute."
-  },
-  "theme": {
-    "title": "CHOISISSEZ VOTRE AFFICHAGE",
-    "subtitle": "choisissez votre écran · modifiable à tout moment",
-    "groupAriaLabel": "Choisissez le thème d’affichage",
-    "presets": {
-      "midnight": {
-        "name": "MINUIT",
-        "sub": "STANDARD · SOMBRE",
-        "desc": "L’apparence standard sur fond bleu nuit, avec une touche cyan néon."
-      },
-      "daylight": {
-        "name": "PLEIN JOUR",
-        "sub": "STANDARD · CLAIR",
-        "desc": "L’apparence standard sur fond blanc épuré, avec une touche bleu canard."
-      },
-      "gameboy": {
-        "name": "GAME BOY",
-        "sub": "8-BIT · CLAIR",
-        "desc": "Papier olive et encre vert foncé, police à chasse fixe. La nostalgie des consoles portables, pour les pièces lumineuses."
-      },
-      "arcade": {
-        "name": "ARCADE",
-        "sub": "8-BIT · SOMBRE",
-        "desc": "Cyan phosphorescent sur bleu marine, lignes de balayage CRT, police à chasse fixe bien épaisse. Le classique des salles d’arcade."
-      }
-    },
-    "custom": {
-      "name": "CRÉEZ LE VÔTRE",
-      "sub": "PERSONNALISÉ",
-      "desc": "Créez votre propre thème dans l’application : couleur d’accent, arrière-plan, coins, police et lignes de balayage. Paramètres → Apparence → Style → Personnalisé."
-    },
-    "cardAriaLabel": "{name} — {sub}",
-    "customAriaLabel": "{name} — créez votre propre thème dans l’application",
-    "pick": "APPUYEZ SUR ⏎ POUR CHOISIR {name}",
-    "customPrompt": "À CRÉER DANS L’APPLICATION — CHOISISSEZ UN THÈME POUR COMMENCER",
-    "back": "← retour"
-  },
-  "launch": {
-    "tagline": "UNE APP. TOUS LES AGENTS.",
-    "nowPlaying": "en cours de partie :",
-    "nowLoading": "CHARGEMENT…"
-  },
   "onboarding": {
     "errors": {
       "saveFailed": "Impossible d’enregistrer vos paramètres. Veuillez réessayer.",

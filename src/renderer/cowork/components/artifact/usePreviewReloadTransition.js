@@ -98,5 +98,3 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
 
   return { phase, reload };
 }
-
-export default usePreviewReloadTransition;

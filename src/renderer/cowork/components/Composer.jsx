@@ -203,6 +203,7 @@ export default function Composer({
   /** Leaves out the usage bar above the box, for a surface that does not
       spend the Cowork chat's usage (Factory's coordinator panel). */
   hideUsage = false,
+  hideProjectPicker = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -1777,7 +1778,7 @@ export default function Composer({
                 {metaTrailing}
               </span>
             </>
-          ) : (
+          ) : hideProjectPicker ? null : (
             <>
               {/* Wrap the pill in its own relative anchor so the
                   menu (position: absolute) measures against the pill,
