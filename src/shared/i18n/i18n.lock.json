@@ -129403,6 +129403,40 @@
       "text": "836771cbf467"
     }
   },
+  "factory:health.export.heading": {
+    "de": {
+      "from": "6064d4dfd29b",
+      "text": "4221cfc06f07"
+    },
+    "es": {
+      "from": "6064d4dfd29b",
+      "text": "d6789f4122c7"
+    },
+    "fr": {
+      "from": "6064d4dfd29b",
+      "text": "fcd3a27a4a37"
+    },
+    "it": {
+      "from": "6064d4dfd29b",
+      "text": "4f9158bc1779"
+    },
+    "ja": {
+      "from": "6064d4dfd29b",
+      "text": "59175d8baf3d"
+    },
+    "ko": {
+      "from": "6064d4dfd29b",
+      "text": "47705ebfe3e0"
+    },
+    "pt-BR": {
+      "from": "6064d4dfd29b",
+      "text": "1bb119a799e7"
+    },
+    "zh-CN": {
+      "from": "6064d4dfd29b",
+      "text": "24ef67e98723"
+    }
+  },
   "factory:health.export.line": {
     "de": {
       "from": "b733c6abc2c5",

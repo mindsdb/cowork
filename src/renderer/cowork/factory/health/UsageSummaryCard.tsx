@@ -63,10 +63,15 @@ export function UsageSummaryCard({ connected, versions }: { connected: boolean; 
 
   return (
     <section aria-labelledby={titleId} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-      <h3 id={titleId} className="font-body text-base font-semibold text-ink mb-0.5 mt-3.5">{t('health.export.title')}</h3>
-      <div className="flex items-center justify-between gap-3.5 py-2.5">
-        <p className="font-body text-[13px] text-ink-3 m-0">{t('health.export.line')}</p>
-        <Button onClick={exportFile} disabled={!connected || state === 'exporting'}>{t('health.export.button')}</Button>
+      <h3 id={titleId} className="font-body text-base font-semibold text-ink mb-0.5 mt-3.5">{t('health.export.heading')}</h3>
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] items-center py-[13px] font-body">
+        <div className="min-w-0">
+          <h4 className="m-0 text-[13.5px] font-semibold text-ink">{t('health.export.title')}</h4>
+          <p className="m-0 mt-0.5 text-[12.5px] text-ink-3">{t('health.export.line')}</p>
+        </div>
+        <div className="flex justify-end">
+          <Button onClick={exportFile} disabled={!connected || state === 'exporting'}>{t('health.export.button')}</Button>
+        </div>
       </div>
       {note ? (
         <p

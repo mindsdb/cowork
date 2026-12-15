@@ -707,6 +707,7 @@
       }
     },
     "export": {
+      "heading": "Riepilogo di utilizzo",
       "title": "Esporta un riepilogo di utilizzo",
       "line": "Un .zip dei tuoi record di Factory per ogni giorno finora: tempo, costo, richieste e risposte. Nessuna trascrizione e nessun codice.",
       "button": "Esporta…",

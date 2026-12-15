@@ -707,6 +707,7 @@
       }
     },
     "export": {
+      "heading": "Nutzungsübersicht",
       "title": "Nutzungsübersicht exportieren",
       "line": "Eine .zip-Datei Ihrer Factory-Aufzeichnungen für jeden bisherigen Tag: Zeit, Kosten, Rückfragen und Antworten. Keine Transkripte und kein Code.",
       "button": "Exportieren…",

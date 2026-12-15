@@ -42,6 +42,7 @@ describe('the usage summary file', () => {
 describe('UsageSummaryCard', () => {
   it('shows the heading, the line and the button', () => {
     render(<UsageSummaryCard connected versions={VERSIONS} />);
+    expect(screen.getByRole('region', { name: 'Usage summary' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Export a usage summary' })).toBeInTheDocument();
     expect(screen.getByText(/A \.zip of your Factory records for every day so far/)).toBeInTheDocument();
     expect(button()).toBeEnabled();

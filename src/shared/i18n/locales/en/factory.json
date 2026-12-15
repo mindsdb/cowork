@@ -707,6 +707,7 @@
       }
     },
     "export": {
+      "heading": "Usage summary",
       "title": "Export a usage summary",
       "line": "A .zip of your Factory records for every day so far: time, cost, asks and answers. No transcripts and no code.",
       "button": "Export…",

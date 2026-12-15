@@ -707,6 +707,7 @@
       }
     },
     "export": {
+      "heading": "Resumen de uso",
       "title": "Exportar un resumen de uso",
       "line": "Un .zip con tus registros de Factory de cada día hasta ahora: tiempo, costo, preguntas y respuestas. Sin transcripciones ni código.",
       "button": "Exportar…",

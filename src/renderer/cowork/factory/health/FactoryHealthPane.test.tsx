@@ -463,7 +463,7 @@ describe('the read-only rule', () => {
     render(<FactoryHealthPane connected />);
     await screen.findByRole('region', { name: 'Coverage' });
     await waitFor(() => expect(cliVersions).toHaveBeenCalled());
-    await userEvent.click(within(screen.getByRole('region', { name: 'Export a usage summary' })).getByRole('button', { name: 'Export…' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Usage summary' })).getByRole('button', { name: 'Export…' }));
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
 
     const exports = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/usage-summary'));
