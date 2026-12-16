@@ -144,6 +144,7 @@ import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
+import { factorySourceProject, useFactoryProject } from './factory/factoryProject';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -4425,24 +4426,30 @@ function AppCore() {
     routerRef.current.navigate('/artifacts', { state: { openArtifact: { path: artifact.path, artifact } } });
     if (route === 'artifacts') reloadArtifacts();
   };
-  // The project of the place the user came to Factory from: the open work
-  // item's, else the Code task's or the Cowork task's, else Cowork's project.
-  const factorySourceProjectId = () => {
+  // Whether a coordinator's page can show this project: Cowork runs it.
+  const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
+  // The project Factory's views open on (factorySourceProject): the open
+  // work item's or agent's, else the route's own, else the user's last pick
+  // in Factory, else the Code task's, the Cowork task's or Cowork's project.
+  const factoryPickedProjectId = useFactoryProject(codeSkillScopeKey);
+  const factoryOnScreenProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspacePanes.route?.kind === 'agent') {
-      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
-      const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
-      const project = session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id;
-      if (project) return project;
-    }
-    if (workspacePanes.route?.projectId && workspacePanes.route.kind !== 'library' && workspacePanes.route.kind !== 'start') return workspacePanes.route.projectId;
-    if (leftForFactory === 'code') {
-      return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
-    }
-    if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
-    return selectedProject?.id;
+    if (workspacePanes.route?.kind !== 'agent') return null;
+    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
+    const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
+    return session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id ?? null;
   };
+  const factorySourceProjectId = () => factorySourceProject({
+    onScreen: factoryOnScreenProjectId(),
+    route: workspacePanes.route?.kind !== 'library' && workspacePanes.route?.kind !== 'start' ? workspacePanes.route?.projectId : null,
+    picked: factoryPickedProjectId,
+    cowork: () => {
+      if (leftForFactory === 'code') return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
+      if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
+      return selectedProject?.id;
+    },
+  }, canRunProjectId);
   // The project on screen, where New terminal opens (projectOnScreen).
   const factoryProjectIdOnScreen = effectiveWorkspaceMode === 'factory' ? factorySourceProjectId() ?? null : null;
   const codeSessionOnScreen = effectiveWorkspaceMode === 'code' && !codeNewTask && !codeManagementRoute
@@ -4483,8 +4490,6 @@ function AppCore() {
     if (view === 'inbox') factoryInbox.showList();
     else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
-  // Whether a coordinator's page can show this project: Cowork runs it.
-  const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
   // Factory's Coordinator row opens the coordinator's page of the project
   // the user came from, or of the default project when Cowork can't run that one.
   const sourceProjectId = factorySourceProjectId();

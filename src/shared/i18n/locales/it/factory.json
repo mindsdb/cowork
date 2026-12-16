@@ -1850,7 +1850,8 @@
       "harness": "Harness",
       "effort": "Impegno",
       "openFor": "Aperto da"
-    }
+    },
+    "pickProject": "Scegli un progetto per vederne il coordinatore."
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",

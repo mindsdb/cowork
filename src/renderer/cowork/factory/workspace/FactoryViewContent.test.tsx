@@ -21,11 +21,17 @@ function ReadsSnapshot() {
   return null;
 }
 vi.mock('../agent/FactoryAgentTab', () => ({ FactoryAgentTab: () => <ReadsSnapshot /> }));
-const coordinatorPage = vi.hoisted(() => vi.fn<(props: { onOpenMemories?: () => void }) => null>(() => null));
+type CoordinatorProps = { onOpenMemories?: () => void; onPickProject: (projectId: string) => void; projects: unknown[] };
+const coordinatorPage = vi.hoisted(() => vi.fn<(props: CoordinatorProps) => null>(() => null));
+const noProjectPage = vi.hoisted(() => vi.fn<(props: CoordinatorProps) => null>(() => null));
 vi.mock('../coordinator/CoordinatorPage', () => ({
-  CoordinatorPage: (props: { onOpenMemories?: () => void }) => {
+  CoordinatorPage: (props: CoordinatorProps) => {
     viewSnapshot(useInboxSnapshot());
     return coordinatorPage(props);
+  },
+  CoordinatorNoProject: (props: CoordinatorProps) => {
+    viewSnapshot(useInboxSnapshot());
+    return noProjectPage(props);
   },
 }));
 /* The Inbox draws only where a test reads its page. */
@@ -88,10 +94,47 @@ it('hands the coordinator its way to Memories, which its rule cards open', () =>
   const props = {
     route: { kind: 'coordinator', projectId: 'p1' }, context: { viewKey: 'coordinator', visible: true, active: true, back: vi.fn(), open: vi.fn() },
     inbox: { latest: [], load: { snapshot: null } }, keysActive: true, storeKey: 'one', serverOnline: true,
-    projectName: () => undefined, onOpenMemories, onOutcome: vi.fn(),
+    projectName: () => undefined, onOpenMemories, onOutcome: vi.fn(), startProps: { projects: [] },
   } as unknown as ComponentProps<typeof FactoryViewContent>;
   render(<FactoryViewContent {...props} />);
   expect(coordinatorPage.mock.calls[0][0].onOpenMemories).toBe(onOpenMemories);
+});
+
+describe("the coordinator's page and its project", () => {
+  const projects = [{ id: 'p1', name: 'general' }, { id: 'p2', name: 'auth' }];
+  const coordinatorView = (route: { kind: 'coordinator'; projectId?: string }, canOpenCoordinator?: (id: string) => boolean) => {
+    const open = vi.fn();
+    const props = {
+      route, context: { viewKey: 'coordinator', visible: true, active: true, back: vi.fn(), open },
+      inbox: { latest: [], load: { snapshot: null } }, keysActive: true, storeKey: 'one', serverOnline: true,
+      projectName: () => undefined, onOutcome: vi.fn(), startProps: { projects }, canOpenCoordinator,
+    } as unknown as ComponentProps<typeof FactoryViewContent>;
+    const view = render(<FactoryViewContent {...props} />);
+    return { ...view, open };
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    coordinatorPage.mockClear();
+    noProjectPage.mockClear();
+  });
+
+  it.each([
+    ['names no project', { kind: 'coordinator' as const }, undefined],
+    ['names a project Cowork cannot run', { kind: 'coordinator' as const, projectId: 'gone' }, (id: string) => id !== 'gone'],
+  ])('asks for a project when the route %s, never drawing a blank pane', (_, route, canOpen) => {
+    coordinatorView(route, canOpen);
+    expect(coordinatorPage).not.toHaveBeenCalled();
+    expect(noProjectPage.mock.calls[0][0].projects).toBe(projects);
+  });
+
+  it("offers Cowork's runnable projects in the switcher, and a pick opens that coordinator and becomes Factory's project", () => {
+    const { open } = coordinatorView({ kind: 'coordinator', projectId: 'p1' }, () => true);
+    const page = coordinatorPage.mock.calls[0][0];
+    expect(page.projects).toBe(projects);
+    page.onPickProject('p2');
+    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: 'p2' });
+    expect(localStorage.getItem('factory.project.one')).toBe('p2');
+  });
 });
 
 describe("a work item's or a to-do's page with no item to show", () => {

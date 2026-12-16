@@ -1850,7 +1850,8 @@
       "harness": "运行环境",
       "effort": "投入程度",
       "openFor": "已开启"
-    }
+    },
+    "pickProject": "选择一个项目以查看其协调者。"
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",

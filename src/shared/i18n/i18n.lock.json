@@ -131953,6 +131953,40 @@
       "text": "5c8a88435442"
     }
   },
+  "factory:coordinatorPage.pickProject": {
+    "de": {
+      "from": "6ba6d4bcd289",
+      "text": "212d9e2ba30e"
+    },
+    "es": {
+      "from": "6ba6d4bcd289",
+      "text": "8cd4db4aa625"
+    },
+    "fr": {
+      "from": "6ba6d4bcd289",
+      "text": "edaadab88aa0"
+    },
+    "it": {
+      "from": "6ba6d4bcd289",
+      "text": "0694e58db6fd"
+    },
+    "ja": {
+      "from": "6ba6d4bcd289",
+      "text": "85aa294f08d1"
+    },
+    "ko": {
+      "from": "6ba6d4bcd289",
+      "text": "875a3f4c105a"
+    },
+    "pt-BR": {
+      "from": "6ba6d4bcd289",
+      "text": "5276e5a96992"
+    },
+    "zh-CN": {
+      "from": "6ba6d4bcd289",
+      "text": "918425537f0a"
+    }
+  },
   "factory:coordinatorPage.properties.effort": {
     "de": {
       "from": "4387e5d3966f",

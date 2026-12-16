@@ -1850,7 +1850,8 @@
       "harness": "ハーネス",
       "effort": "エフォート",
       "openFor": "開いている時間"
-    }
+    },
+    "pickProject": "プロジェクトを選ぶと、そのコーディネーターが表示されます。"
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",

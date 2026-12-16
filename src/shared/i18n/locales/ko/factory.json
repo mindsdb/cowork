@@ -1850,7 +1850,8 @@
       "harness": "하네스",
       "effort": "노력 수준",
       "openFor": "열린 시간"
-    }
+    },
+    "pickProject": "프로젝트를 선택하면 해당 코디네이터가 표시됩니다."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub를 시작할 수 없습니다",
