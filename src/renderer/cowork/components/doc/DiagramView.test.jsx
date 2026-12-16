@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 const draw = vi.hoisted(() => ({ drawMermaid: vi.fn() }));
 vi.mock('../markdown/drawMermaid', async (importOriginal) => ({ ...(await importOriginal()), drawMermaid: draw.drawMermaid }));
 
-import DiagramView from './DiagramView';
+import DiagramView, { DocThemeContext } from './DiagramView';
 
 const svg = (name) => `<svg viewBox="0 0 40 20"><text>${name}</text></svg>`;
 const picture = () => decodeURIComponent(screen.getByRole('img', { name: 'Diagram' }).getAttribute('src'));
@@ -58,6 +58,21 @@ describe('DiagramView', () => {
     render(<DiagramView source="themed" />);
     await calls[0].resolve();
     await act(async () => { document.body.dataset.theme = 'dark'; });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].opts.theme.dark).toBe(true);
+  });
+
+  it('draws again when the doc\'s saved theme changes, and only then', async () => {
+    const at = (theme, scheme) => (
+      <div data-scheme={scheme}>
+        <DocThemeContext.Provider value={theme}><DiagramView source="doc theme" /></DocThemeContext.Provider>
+      </div>
+    );
+    const { rerender } = render(at({ background: '#ffffff' }, 'light'));
+    rerender(at({ background: '#ffffff' }, 'light')); // a save returns an equal theme in a new object
+    expect(calls).toHaveLength(1);
+    await calls[0].resolve();
+    rerender(at({ background: '#101010' }, 'dark'));
     expect(calls).toHaveLength(2);
     expect(calls[1].opts.theme.dark).toBe(true);
   });

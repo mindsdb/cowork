@@ -637,4 +637,23 @@ test.describe('a Mermaid diagram', () => {
     }
     await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
   });
+
+  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+    (t) => (window as unknown as Themes).setDocTheme(t), theme,
+  );
+
+  test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
+    await open(page);
+    const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
+    expect(await source()).not.toContain('rgb(30, 31, 34)');
+    await setDocTheme(page, { name: 'Custom', font: 'inter', text: '#ffcc00', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(source).toContain('rgb(30, 31, 34)'); // a box is filled with the page's background
+    expect(await source()).toContain('rgb(255, 204, 0)');
+    expect(await source()).not.toContain('color(srgb');
+    await expect(picture(page, 'er')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('doc-theme.png'), fullPage: true });
+    await setDocTheme(page, null);
+    await expect.poll(source).not.toContain('rgb(30, 31, 34)');
+  });
 });

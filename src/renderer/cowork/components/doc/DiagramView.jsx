@@ -3,11 +3,18 @@
 // The SVG shows through an <img>: no script, handler or link in it works, and
 // it fetches nothing. An image cannot use the app's bundled fonts, so the
 // text is drawn in the system's, which is also what Mermaid measures with.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { drawMermaid, svgImage } from '../markdown/drawMermaid';
 import { useThemeVersion } from '../markdown/MessageChart';
 import { readChartTheme, validateMermaidSource } from '../markdown/utils';
 import { useTranslation } from '../../../lib/i18n';
+
+/**
+ * The doc's saved theme. A diagram reads its colours from the page but cannot
+ * see them change; a theme being tried out in the colour picker does not come
+ * here, or every diagram would draw again on each step of a drag.
+ */
+export const DocThemeContext = createContext(null);
 
 const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
@@ -39,6 +46,8 @@ export default function DiagramView({ source }) {
   const { t } = useTranslation('docs');
   const box = useRef(null);
   const themeVersion = useThemeVersion();
+  // As text: every save brings an equal theme in a new object.
+  const docTheme = JSON.stringify(useContext(DocThemeContext));
   // What was drawn last, kept while a new source or theme is being drawn:
   // { picture } or { failed, reason }.
   const [drawn, setDrawn] = useState(null);
@@ -62,7 +71,7 @@ export default function DiagramView({ source }) {
       if (!stop.signal.aborted) setDrawn({ failed: true, reason: reasonOf(error) });
     });
     return () => stop.abort();
-  }, [source, themeVersion, refused]);
+  }, [source, themeVersion, docTheme, refused]);
 
   let content;
   if (refused) content = <DiagramError message={refused} source={source} />;

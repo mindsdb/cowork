@@ -4,10 +4,13 @@
 // "Copy as Markdown" on window.docCopies; a stand-in for the server answers it.
 // "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
 // keeping each request on window.docAsks; window.agentWrite(id, text) stands in
-// for the agent's write landing on a block.
+// for the agent's write landing on a block; window.setDocTheme(theme) gives the
+// page a theme, as DocPane draws it.
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
+import { DocThemeContext } from '../../src/renderer/cowork/components/doc/DiagramView';
+import { themedProps } from '../../src/renderer/cowork/components/doc/docThemeStyle';
 import { applyLocal, settleOps } from '../../src/renderer/cowork/components/doc/docModel';
 import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
@@ -23,6 +26,7 @@ declare global {
     docCopies: { tab: string; blocks: unknown[]; wrote: boolean }[];
     docAsks: { blockIds: string[]; request: string }[];
     agentWrite: (id: string, text: string) => void;
+    setDocTheme: (theme: Record<string, unknown> | null) => void;
   }
 }
 window.docOps = [];
@@ -104,6 +108,7 @@ if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dar
 
 function Live() {
   const [doc, setDoc] = useState<typeof start>(start);
+  const [theme, setTheme] = useState<Record<string, unknown> | null>(null);
   const locked = useLockedBlocks(initial.id);
   // The newest copy, as useDoc holds it ahead of the render.
   const now = useRef(doc);
@@ -120,6 +125,7 @@ function Live() {
     lockBlocks(initial.id, ask.blockIds);
   };
   useEffect(() => {
+    window.setDocTheme = setTheme;
     window.agentWrite = (id, text) => {
       now.current = applyLocal(now.current, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || now.current;
       setDoc(now.current);
@@ -128,9 +134,13 @@ function Live() {
   }, []);
   return (
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
-      <div className="doc-scroll">
-        <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
-          locked={locked} />
+      <div className="doc-themed" {...themedProps(theme)}>
+        <div className="doc-scroll">
+          <DocThemeContext.Provider value={theme}>
+            <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
+              locked={locked} />
+          </DocThemeContext.Provider>
+        </div>
       </div>
     </div>
   );
