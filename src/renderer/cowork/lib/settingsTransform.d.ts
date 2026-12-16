@@ -23,3 +23,5 @@ export function recommendedModelOptions(
 ): ProviderModel[];
 
 export function providerValueToType(value: string | null | undefined): string;
+
+export function displayModelLabel(id: string | null | undefined, modelLabels?: Record<string, string> | null): string;

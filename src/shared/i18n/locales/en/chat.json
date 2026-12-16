@@ -22,7 +22,10 @@
       "copyResponse": "Copy response",
       "agentFallback": "Agent",
       "submittedData": "Submitted data",
-      "plan": "Plan"
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
       "spendCeiling": "Stopped early: this task reached its token budget.",

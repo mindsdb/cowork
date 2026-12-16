@@ -22,7 +22,10 @@
       "copyResponse": "Copiar resposta",
       "agentFallback": "Agente",
       "submittedData": "Dados enviados",
-      "plan": "Plano"
+      "plan": "Plano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} encaminhou esta resposta para {model}",
+      "servedModelAlso": "Também usado: {models}"
     },
     "incomplete": {
       "spendCeiling": "Parou antes: esta tarefa atingiu seu orçamento de tokens.",

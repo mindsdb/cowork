@@ -45729,6 +45729,108 @@
       "text": "0f6b1949b093"
     }
   },
+  "chat:chatView.turn.servedModel": {
+    "de": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "es": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "fr": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "it": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "ja": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "ko": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "pt-BR": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    },
+    "zh-CN": {
+      "from": "431e6a0a4075",
+      "text": "431e6a0a4075"
+    }
+  },
+  "chat:chatView.turn.servedModelAlso": {
+    "de": {
+      "from": "9ff659da5ba2",
+      "text": "a973a1139229"
+    },
+    "es": {
+      "from": "9ff659da5ba2",
+      "text": "28d20b6c8a3a"
+    },
+    "fr": {
+      "from": "9ff659da5ba2",
+      "text": "975f3d47ccf6"
+    },
+    "it": {
+      "from": "9ff659da5ba2",
+      "text": "4b2af42db40e"
+    },
+    "ja": {
+      "from": "9ff659da5ba2",
+      "text": "5c965c74b928"
+    },
+    "ko": {
+      "from": "9ff659da5ba2",
+      "text": "d29fe87f1cab"
+    },
+    "pt-BR": {
+      "from": "9ff659da5ba2",
+      "text": "6f19934c928d"
+    },
+    "zh-CN": {
+      "from": "9ff659da5ba2",
+      "text": "308fc153fa68"
+    }
+  },
+  "chat:chatView.turn.servedModelTooltip": {
+    "de": {
+      "from": "86f91e406475",
+      "text": "666f2a5ceb9e"
+    },
+    "es": {
+      "from": "86f91e406475",
+      "text": "bf45c1c958ea"
+    },
+    "fr": {
+      "from": "86f91e406475",
+      "text": "cb92a487c7c3"
+    },
+    "it": {
+      "from": "86f91e406475",
+      "text": "0bf989ce3d36"
+    },
+    "ja": {
+      "from": "86f91e406475",
+      "text": "0c9d0b406531"
+    },
+    "ko": {
+      "from": "86f91e406475",
+      "text": "6c20e6ad3130"
+    },
+    "pt-BR": {
+      "from": "86f91e406475",
+      "text": "a8ae65d3b988"
+    },
+    "zh-CN": {
+      "from": "86f91e406475",
+      "text": "264a2398847d"
+    }
+  },
   "chat:chatView.turn.submittedData": {
     "de": {
       "from": "503121c23ee5",
