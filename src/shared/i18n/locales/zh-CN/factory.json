@@ -127,8 +127,8 @@
   },
   "startBox": {
     "linearSetup": {
-      "noAccount": "尚未连接 Linear。请在“{apps}”中连接 Linear，然后在此项目的“{connections}”中选择帐户并输入团队标识。",
-      "noSelection": "要读取此工单，请在此项目的“{connections}”中选择 Linear 帐户并输入团队标识。",
+      "noAccount": "尚未连接 Linear。请在“{apps}”中连接 Linear，然后在此项目的“{connections}”中选择账户并输入 Linear 团队标识符。",
+      "noSelection": "要读取此工单，请在此项目的“{connections}”中选择 Linear 账户并输入 Linear 团队标识符。",
       "connect": "连接 Linear",
       "select": "打开项目连接"
     },
@@ -466,6 +466,7 @@
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
       "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
+      "linearTerminal": "请在智能体的终端中放行这次调用；在你于此处批准之前，不会有任何内容发送到 Linear。",
       "denied": "你已拒绝",
       "create_ticket": "你已批准此工单",
       "create_sub_issues": "你已批准这些子议题",
@@ -1343,7 +1344,8 @@
       "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面上，在“评论和笔记”中的“已发送”里，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
       "removed_by_user": "已从队列中移除。你的笔记已回到托盘。",
       "restarted": "发送前 Cowork 已重启。",
-      "switched_accounts": "发送前 Cowork 已切换账户。"
+      "switched_accounts": "发送前 Cowork 已切换账户。",
+      "checkout_unavailable": "未发送：{agent} 保存的工作文件夹不可用。请把笔记发送给协调员。"
     },
     "screen": {
       "menuOrDialog": "未发送：Cowork 在 {agent} 的标签页中看到了菜单或对话框。请关闭它，反复按 Ctrl+U 直到输入为空，然后重新发送你的笔记。如果什么也没有显示，说明 Cowork 还读不懂这个标签页。",

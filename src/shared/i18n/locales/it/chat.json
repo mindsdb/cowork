@@ -22,6 +22,8 @@
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
       "submittedData": "Dati inviati",
+      "deckCopyPptx": "Crea una copia PowerPoint modificabile di questa presentazione.",
+      "deckCopyGoogleSlides": "Crea una copia di questa presentazione in Presentazioni Google.",
       "plan": "Piano"
     },
     "incomplete": {

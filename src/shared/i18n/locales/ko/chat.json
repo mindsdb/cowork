@@ -22,6 +22,8 @@
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
       "submittedData": "보낸 데이터",
+      "deckCopyPptx": "이 프레젠테이션의 편집 가능한 PowerPoint 사본을 만들어 주세요.",
+      "deckCopyGoogleSlides": "이 프레젠테이션의 Google 프레젠테이션 사본을 만들어 주세요.",
       "plan": "계획"
     },
     "incomplete": {

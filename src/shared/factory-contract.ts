@@ -510,6 +510,20 @@ export interface AgentLatestPage {
   readonly title: string;
 }
 
+/* The Sign off that counts for a work item's current Plan, as the
+   next-agent route reads it: the Plan's own, or the one an earlier Plan's
+   draft left it when Plan runs again. Mirrors StartSignOff in
+   cowork-server's cowork/factory/schemas.py, which the snapshot's work item
+   carries as `start_sign_off`. */
+export interface StartSignOff {
+  /* The current Plan's session, which the Sign off counts for. */
+  readonly session_id: string;
+  /* Build waits for the signed draft's Linear ticket: the Sign off left it
+     due and the work item can still take it. The route refuses Build as
+     `linear_ticket_due` while this is true. */
+  readonly linear_ticket_due: boolean;
+}
+
 /* The coordinator works for its whole Cowork project, on no work item, and
    every other agent works on one. The sidecar's GoCheckAnswer and its
    worktree PrepareRequest refuse any other pairing. */

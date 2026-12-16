@@ -40,6 +40,7 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
@@ -338,6 +339,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   onOpenSkills?: () => void;
   onOpenConnectors?: () => void;
   onOpenProjectConnections?: (project: ProjectChoice) => void;
+  /** The accounts in Connect Apps and Data, or null until they are read. The Linear notice checks a ticket's project against them. */
+  connectors?: ConnectorConnection[] | null;
   /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
   onOpenCoordinator?: (projectId: string) => void;
   /** Opens a work item's page, from the line that says the to-do this box
@@ -439,7 +442,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
-  onOpenConnectors, onOpenProjectConnections,
+  onOpenConnectors, onOpenProjectConnections, connectors = null,
   standalone = false, pageUpdate = null, focusRequest = null, projectsLoaded = true,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -1059,7 +1062,7 @@ function StartDraftForm({
           wholeTextSelected.current = false;
         }} />
       {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
-        <LinearConnectionNotice key={project.id} projectId={project.id}
+        <LinearConnectionNotice key={project.id} projectId={project.id} inventory={connectors}
           onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
     </HostedStartComposer>
     {branchRefused && branch.active && project

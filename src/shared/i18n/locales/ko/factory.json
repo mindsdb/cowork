@@ -530,6 +530,7 @@
       "expired": "만료됨",
       "terminal": "에이전트의 터미널에서 답변",
       "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+      "linearTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 승인하기 전에는 Linear에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
       "create_ticket": "내가 티켓을 승인함",
       "create_sub_issues": "내가 하위 이슈를 승인함",
@@ -1407,7 +1408,8 @@
       "open_sends_limit": "보내지 않음: {agent}에 열린 보낸 항목이 너무 많습니다. 보낸 페이지의 댓글과 메모에 있는 보냄에서 몇 개에 해결 또는 트레이로 되돌리기를 누른 뒤 메모를 다시 보내세요.",
       "removed_by_user": "대기열에서 제거했습니다. 메모가 트레이로 돌아왔습니다.",
       "restarted": "보내기 전에 Cowork가 다시 시작되었습니다.",
-      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다."
+      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다.",
+      "checkout_unavailable": "보내지 않음: {agent}의 저장된 작업 폴더를 사용할 수 없습니다. 메모를 코디네이터에게 보내세요."
     },
     "screen": {
       "menuOrDialog": "보내지 않음: Cowork가 {agent} 탭에서 메뉴나 대화 상자를 보았습니다. 닫고 입력이 빌 때까지 Ctrl+U를 누른 뒤 메모를 다시 보내세요. 아무것도 없다면 Cowork가 아직 이 탭을 읽을 수 없습니다.",
