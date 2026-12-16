@@ -2538,8 +2538,8 @@ export interface TraySendRequest {
   readonly notes: readonly TraySendNote[];
   /** Main generates the transport attempt after validating the renderer's reply. */
   readonly thread_reply?: TrayThreadReply & { readonly handoff_attempt?: string };
-  /* Null when the screen can't tell: no mirror, a screen with no positive
-     sign of its turn, or a Codex tab. */
+  /* Null when the screen can't tell: no mirror, or a screen with no
+     positive sign of its turn. */
   readonly screen: TrayScreenRead | null;
 }
 
