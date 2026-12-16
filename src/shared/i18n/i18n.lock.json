@@ -200429,6 +200429,108 @@
       "text": "ba40014ff496"
     }
   },
+  "factoryInbox:workItemPage.startCard.kindChanged": {
+    "de": {
+      "from": "723e42ac11b8",
+      "text": "7f9cc397a072"
+    },
+    "es": {
+      "from": "723e42ac11b8",
+      "text": "cb08287f307c"
+    },
+    "fr": {
+      "from": "723e42ac11b8",
+      "text": "8eb18f2d50cb"
+    },
+    "it": {
+      "from": "723e42ac11b8",
+      "text": "670ce2ac6633"
+    },
+    "ja": {
+      "from": "723e42ac11b8",
+      "text": "2f7465f39019"
+    },
+    "ko": {
+      "from": "723e42ac11b8",
+      "text": "a2ac70ad8377"
+    },
+    "pt-BR": {
+      "from": "723e42ac11b8",
+      "text": "5583b57869fe"
+    },
+    "zh-CN": {
+      "from": "723e42ac11b8",
+      "text": "38ff0d2272c2"
+    }
+  },
+  "factoryInbox:workItemPage.startCard.kindCleared": {
+    "de": {
+      "from": "39be18da2fa5",
+      "text": "c60d84cfd845"
+    },
+    "es": {
+      "from": "39be18da2fa5",
+      "text": "541cf561ef4a"
+    },
+    "fr": {
+      "from": "39be18da2fa5",
+      "text": "4c2e493d0bda"
+    },
+    "it": {
+      "from": "39be18da2fa5",
+      "text": "b658fb2d8f08"
+    },
+    "ja": {
+      "from": "39be18da2fa5",
+      "text": "6ec6495775f6"
+    },
+    "ko": {
+      "from": "39be18da2fa5",
+      "text": "0721f9ea95f5"
+    },
+    "pt-BR": {
+      "from": "39be18da2fa5",
+      "text": "9c727abab2d1"
+    },
+    "zh-CN": {
+      "from": "39be18da2fa5",
+      "text": "5d5ddc3ec2f5"
+    }
+  },
+  "factoryInbox:workItemPage.startCard.noReopen": {
+    "de": {
+      "from": "2ad9e3aa3106",
+      "text": "b5a0d3910d51"
+    },
+    "es": {
+      "from": "2ad9e3aa3106",
+      "text": "ad7483934440"
+    },
+    "fr": {
+      "from": "2ad9e3aa3106",
+      "text": "53f36e3d38e2"
+    },
+    "it": {
+      "from": "2ad9e3aa3106",
+      "text": "f413fd1c2cae"
+    },
+    "ja": {
+      "from": "2ad9e3aa3106",
+      "text": "8e16dfbe1764"
+    },
+    "ko": {
+      "from": "2ad9e3aa3106",
+      "text": "ccc05aeccb30"
+    },
+    "pt-BR": {
+      "from": "2ad9e3aa3106",
+      "text": "f4b1867996a0"
+    },
+    "zh-CN": {
+      "from": "2ad9e3aa3106",
+      "text": "732986a30bab"
+    }
+  },
   "factoryInbox:workItemPage.startCard.start": {
     "de": {
       "from": "6a7da0d23cfc",

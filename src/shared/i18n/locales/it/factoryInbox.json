@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Tipo",
       "start": "Avvia lavoro",
-      "failed": "Impossibile avviare Pianificazione. Riprova."
+      "failed": "Impossibile avviare Pianificazione. Riprova.",
+      "kindChanged": "Il tipo di lavoro è cambiato in {kind}, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
+      "kindCleared": "Il tipo di lavoro è stato rimosso, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
+      "noReopen": "La scheda non si è riaperta sul nuovo tipo di lavoro, quindi non è partito nulla. Riprova."
     }
   },
   "todoPage": {
