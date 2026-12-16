@@ -196,9 +196,10 @@ describe("a to-do's page", () => {
     expect((await screen.findByText('S', { selector: 'kbd' })).parentElement).toHaveTextContent(/^Start workS$/);
   });
 
-  /* The Inbox moves `fileRead` when a session saves a version of a Library
-     page, as an append to the to-do's note does (useFactoryAsks). */
-  it('reads its note again when the Inbox reports a Library change, so an append to it shows with no reload', async () => {
+  /* The Inbox moves `fileRead` after a read that follows a change with no
+     event, such as an edit of the note's file outside Cowork (useFactoryAsks).
+     No agent appends to a to-do's note: the sidecar refuses the append. */
+  it("reads its note again when the Inbox reports a Library change, so an edit of the note's file outside Cowork shows with no reload", async () => {
     const note = originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' });
     const state = sidecar({ pages: [note] });
     const todo = withTodo({ notes_page_id: 'note1' });
@@ -215,8 +216,11 @@ describe("a to-do's page", () => {
     expect(noteReads()).toBe(2);
   });
 
-  /* The Inbox counts each `report.written` by the work item and the page it
-     names (libraryWrites). The to-do reads its note again for its own. */
+  /* The to-do's page reads its note on the count a work item's page reads
+     its description on (workItemFileRead), which moves with each
+     `report.written` that names the note's page (libraryWrites). The sidecar
+     refuses an agent's append to a to-do, so no such event names a to-do's
+     note today: this pins only that the to-do follows the shared count. */
   it("reads its note again for a version saved to its note, and not for another work item's", async () => {
     const note = originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' });
     const state = sidecar({ pages: [note] });
@@ -228,7 +232,7 @@ describe("a to-do's page", () => {
     expect(await within(page()).findByText('Login fails.')).toBeVisible();
     expect(noteReads()).toBe(1);
 
-    /* The coordinator appends to the note of another work item, then to this one's. */
+    /* A version saved to another work item's note, then one saved to this note. */
     state.pages = [{ ...note, head_version: 2, version: 2, body_markdown: 'Login fails.\n\nIt fails on the second sign-in.' }];
     view.rerender(<Page state={todo} load={{ fileRead: 1, libraryWrites: writes([[other, 1]], [['note2', 1]]) }} />);
     await act(async () => {});

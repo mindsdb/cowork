@@ -469,7 +469,7 @@
       "page_file_too_large": "El archivo de la descripción de este elemento de trabajo supera los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno.",
       "invalid_argument": "Con el borrador añadido, la descripción de este elemento de trabajo superaría los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno, o devuelve el borrador para recibir uno más corto.",
       "page_file_unreadable": "Cowork no puede leer el archivo de la descripción de este elemento de trabajo, así que Dar el visto bueno no puede añadirle el borrador. Corrige los permisos del archivo o reemplázalo y vuelve a dar el visto bueno.",
-      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador."
+      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador. Copia el borrador y empieza con él un nuevo elemento de trabajo."
     },
     "anton": {
       "asks": "Anton pregunta: {question}",

@@ -42,6 +42,11 @@ export interface MarkdownContentProps {
   softBreaks?: boolean;
   codeOverflowCue?: boolean;
   neutralizeLoopback?: boolean;
+  /* The words the page would hide show as text: raw HTML, link reference definitions, footnotes and images as
+     written, link targets and titles, code fence labels, every table cell, and no math, so dollar signs and a formula's words show. */
+  asWritten?: boolean;
+  /* Levels to move every heading down, to h6 at most. */
+  headingShift?: number;
   figureSources?: MarkdownFigure[] | null;
   onOpenFigureStep?: ((stepId: string) => void) | null;
   onViewFigureFile?: ((source: MarkdownFigureSource) => void) | null;
@@ -55,6 +60,8 @@ export interface MarkdownContentProps {
   readerPageId?: string;
   /* Opens a `library:` link in the reader; without it such a link is inert. */
   onLibraryLink?: ((href: string, otherPane?: boolean) => void) | null;
+  /* With `reader`, a label by line number, drawn in bold as a paragraph of its own before the block on that line. */
+  lineLabels?: ReadonlyMap<number, string> | null;
 }
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;

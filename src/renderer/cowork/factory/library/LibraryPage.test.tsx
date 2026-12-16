@@ -346,7 +346,7 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
 it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
   const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
   vi.mocked(authFetch).mockImplementation(async () => json(note));
-  const labels = [{ line: '- Keep the timeout.', label: 'Build, 12 min ago:' }];
+  const labels = [{ line: '- Keep the timeout.', occurrence: 0, place: 'line' as const, label: 'Build, 12 min ago:' }];
   const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
   const label = await screen.findByText('Build, 12 min ago:');
   expect(label.tagName).toBe('STRONG');
@@ -356,6 +356,23 @@ it("draws an agent's label in bold at the start of the block it added, and moves
   view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
   expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
   expect(screen.getByText('Keep the timeout.')).toBeVisible();
+});
+
+/* A code block under the person's paragraph has no place for a label in the
+   Markdown, so the reader draws the label as a paragraph of its own before it. */
+it("draws the label of a block with no place for one in its Markdown right before that block", async () => {
+  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n```\nretry()\n```' };
+  vi.mocked(authFetch).mockImplementation(async () => json(note));
+  const labels = [{ line: '```', occurrence: 0, place: 'block' as const, label: 'Build, 12 min ago:' }];
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
+  const label = await screen.findByText('Build, 12 min ago:');
+  expect(label.tagName).toBe('STRONG');
+  expect(label.closest('p')).toHaveTextContent(/^Build, 12 min ago:$/);
+  const paragraph = screen.getByText('Retry the sync job.');
+  const code = document.querySelector('.anton-code-block') as HTMLElement;
+  expect(code.getAttribute('data-line')).toBe('3');
+  expect(paragraph.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(label.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {

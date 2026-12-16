@@ -75,7 +75,10 @@
    ring its room at the box's edges. Its bottom margin takes nothing back,
    so the body's own gap between its blocks (.factory-ask__body) stands
    between the box's bottom edge and the next block, and a line the edge
-   cuts reads as cut. */
+   cuts reads as cut. Each edge that cuts the text fades, as the plan's box
+   does (ScrollBox), and the box's frame, which takes no width either,
+   draws its focus ring. */
+.factory-ask__summary-frame { min-width: 0; }
 .factory-ask__summary {
   position: relative;
   min-width: 0;
@@ -85,14 +88,22 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.factory-ask:has(.factory-ask__summary) > .code-decision-tray { max-height: none; overflow: visible; }
-/* A hand-off's summary on a card that proposes its next agent, folded
+/* Only the box under a sign-off's question drops the tray's cap: the fold's
+   box sits deeper, under the Start box, and the tray keeps its cap for it,
+   so an open fold never pushes the picks, the checks and Not now out of view. */
+.factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray { max-height: none; overflow: visible; }
+/* Details under a box that cuts its text, which opens the whole summary in
+   a popup. */
+.factory-ask__read-whole { justify-self: start; font-size: 12px; line-height: 1.45; }
+/* A hand-off's summary on a card that proposes its next agent, in a fold
    under the card's Start box, so Start stays above it (HandoffFold). The
    toggle reads as the card's quiet text, and its chevron points right while
    the fold is closed. Open, the text takes a sign-off's box above, which
-   scrolls on its own, and the tray drops its cap as it does for a sign-off.
-   Like the box, the fold takes no width from its words. */
+   scrolls on its own inside the tray. The fold starts open, so its box
+   takes the plan's 18rem cap as well, and the checks and Not now under it
+   stay near. Like the box, the fold takes no width from its words. */
 .factory-ask__fold { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__fold .factory-ask__summary { max-height: min(18rem, max(6rem, 48vh - 8rem)); }
 .factory-ask__fold-toggle {
   display: inline-flex;
   align-items: center;
@@ -209,6 +220,9 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font: inherit;
 }
 .factory-ask .code-decision-tray p { margin: 0; }
+/* A hand-off's paragraphs inside one list item or quote keep the gap that
+   Details gives them (.factory-ask-details__text p). */
+.factory-ask .factory-ask__summary :is(li, blockquote) p { margin: 0 0 6px; }
 .factory-ask__files { display: grid; gap: 8px; min-width: 0; }
 .factory-ask__files figure { min-width: 0; margin: 0; }
 .factory-ask__files figcaption { overflow-wrap: anywhere; }
@@ -425,17 +439,17 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
   font: 400 13px/1.45 var(--font-sans);
   overflow-wrap: anywhere;
 }
-/* Each edge of the plan with more of it past that edge fades (PlanBox). A
-   short box fades less, so most of it stays readable. */
-.factory-ask__plan.is-cut-end {
+/* Each edge of the plan or a hand-off's text with more of it past that edge
+   fades (ScrollBox). A short box fades less, so most of it stays readable. */
+:is(.factory-ask__plan, .factory-ask__summary).is-cut-end {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
 }
-.factory-ask__plan.is-cut-start {
+:is(.factory-ask__plan, .factory-ask__summary).is-cut-start {
   -webkit-mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
           mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
 }
-.factory-ask__plan.is-cut-start.is-cut-end {
+:is(.factory-ask__plan, .factory-ask__summary).is-cut-start.is-cut-end {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
           mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
 }
@@ -446,12 +460,13 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 .factory-ask__plan :is(h1, h2) { font-size: inherit; line-height: inherit; }
 /* The mask clips the box's own outline, so the frame around it draws the
    focus ring of a box the keyboard focused to scroll. */
-.factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible) {
+.factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible),
+.factory-ask__summary-frame:has(> .factory-ask__summary:focus-visible) {
   border-radius: var(--r);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.factory-ask__plan:focus-visible { outline: none; }
+:is(.factory-ask__plan, .factory-ask__summary):focus-visible { outline: none; }
 .factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 /* R7-PlanAsk: a Codex writer's plan says the build's effort as one
    read-only row, 30px tall, in the card's text color. */

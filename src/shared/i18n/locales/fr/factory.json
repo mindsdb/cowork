@@ -469,7 +469,7 @@
       "page_file_too_large": "Le fichier de la description de cet élément de travail dépasse {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description, puis validez à nouveau.",
       "invalid_argument": "Avec le brouillon, la description de cet élément de travail dépasserait {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description et validez à nouveau, ou renvoyez le brouillon pour en obtenir une version plus courte.",
       "page_file_unreadable": "Cowork ne peut pas lire le fichier de la description de cet élément de travail : Valider ne peut donc pas y ajouter le brouillon. Corrigez les autorisations du fichier ou remplacez-le, puis validez à nouveau.",
-      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon."
+      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon. Copiez le brouillon, puis commencez un nouvel élément de travail avec celui-ci."
     },
     "anton": {
       "asks": "Anton demande : {question}",

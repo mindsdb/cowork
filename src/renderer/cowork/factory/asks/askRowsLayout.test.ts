@@ -6,8 +6,9 @@
    its own box and keeps its buttons on the bottom edge of the box that
    scrolls it. A hand-off's text on its card keeps the card's width and
    scrolls in its own box, so the card's buttons stay in view with no fill,
-   with the card's own gap under the box, and a next-agent card's fold of it
-   takes no width from its words. */
+   with the card's own gap under the box and a fade at each edge that cuts
+   it, and a next-agent card's fold of it takes no width from its words and
+   leaves the tray its cap. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -164,6 +165,10 @@ describe('a draft PR card above the rows', () => {
   });
 });
 
+/* The tray of a card whose sign-off box sits right in its body, under the
+   question, and not a fold's box, which sits under the Start box. */
+const SIGN_OFF_TRAY = '.factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray';
+
 describe("a hand-off's text on its card", () => {
   /* The text is a grid item of the card's body, and a grid item is never
      narrower than its longest code line or address unless its least width
@@ -186,7 +191,7 @@ describe("a hand-off's text on its card", () => {
     /* The margin takes the padding back at the top and the sides, so the text keeps its place and a focus ring its room. */
     expect([text.get('margin'), text.get('padding')]).toEqual(['-2px -4px 0', '2px 4px']);
     /* Only that box scrolls: the tray drops the Code tray's cap, which would scroll the buttons away. */
-    const tray = declarations(asks, '.factory-ask:has(.factory-ask__summary) > .code-decision-tray');
+    const tray = declarations(asks, SIGN_OFF_TRAY);
     expect(tray.get('max-height')).toBe('none');
     expect(tray.get('overflow')).toBe('visible');
     /* The buttons keep every Factory card's rule, in the flow with no fill, and no rule of this card's changes them. */
@@ -207,6 +212,35 @@ describe("a hand-off's text on its card", () => {
     expect(asks).not.toMatch(/(?:^|\n)\.factory-ask-details__text \{[^}]*margin/);
     /* The next block starts at its own top: the rest takes no margin. */
     expect(declarations(asks, '.factory-ask__rest').has('margin')).toBe(false);
+  });
+
+  /* The fold's box matches any rule that names the box, so a tray rule
+     that named the box anywhere in the card dropped the cap under an open
+     fold, and the picks, the checks and Not now went past the workspace's
+     edge. The fold's box sits under the Start box, deeper in the card. */
+  it("drops the tray's cap only for the box under a sign-off's question, not for an open fold's", () => {
+    expect(asks).not.toMatch(/\.factory-ask:has\(\.factory-ask__summary/);
+    expect(declarations(asks, SIGN_OFF_TRAY).get('max-height')).toBe('none');
+  });
+
+  /* An overlay scrollbar shows nothing until a scroll, so each edge with
+     more text past it fades, as the plan's does, and the frame draws the
+     ring of the box the keyboard focused to scroll. */
+  it('fades each edge that cuts the text, and draws the focus ring on its frame', () => {
+    for (const edge of ['is-cut-end', 'is-cut-start', 'is-cut-start.is-cut-end']) {
+      expect(declarations(asks, `:is(.factory-ask__plan, .factory-ask__summary).${edge}`).get('mask-image')).toMatch(/^linear-gradient\(/);
+    }
+    expect(declarations(asks, '.factory-ask__summary-frame').get('min-width')).toBe('0');
+    expect(declarations(asks, '.factory-ask__summary-frame:has(> .factory-ask__summary:focus-visible)').get('outline')).toBe('2px solid var(--accent)');
+    expect(declarations(asks, ':is(.factory-ask__plan, .factory-ask__summary):focus-visible').get('outline')).toBe('none');
+  });
+
+  /* Every Factory card's tray zeroes its paragraphs' margins, which left
+     two paragraphs of one list item touching on the card but not in Details. */
+  it("gives a list item's or a quote's paragraphs the gap Details gives them", () => {
+    expect(declarations(asks, '.factory-ask .factory-ask__summary :is(li, blockquote) p').get('margin'))
+      .toBe(declarations(asks, '.factory-ask-details__text p').get('margin'));
+    expect(declarations(asks, '.factory-ask .code-decision-tray p').get('margin')).toBe('0');
   });
 
   /* A card that proposes its next agent folds the summary under its Start
