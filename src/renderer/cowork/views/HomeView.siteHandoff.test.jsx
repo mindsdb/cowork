@@ -8,6 +8,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { captureConsoleHandoff, findSample } from '../lib/consoleHandoff';
+import { findArrival } from '../components/taskmodes/taskModes';
 import { captureSignupWelcome } from '../lib/signupWelcome';
 import { __resetDraftsForTests, setDraft } from '../lib/draftStore';
 import { reset as resetOnboarding } from '../components/onboarding/onboardingStore';
@@ -272,5 +273,74 @@ describe('HomeView website arrival behind the provider panel', () => {
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
     expect(trackComposerReady).toHaveBeenCalledTimes(1);
     expect(setEntryAttribution).toHaveBeenCalledWith('site', null, null, ARRIVAL);
+  });
+});
+
+describe('HomeView website arrival on an example', () => {
+  const REMOVE_REPORTS = { name: 'Remove Reports mode' };
+  const HINT = /ready to run/;
+  const { sample, heading } = findArrival('reports', 'automate');
+  const REPORT_LINK = '?from=site&usecase=reports&start=automate&campaign=c1';
+
+  it('places the example ready to run, opens the gallery on it, and sends nothing until Send', async () => {
+    arriveFromSite(REPORT_LINK);
+    const onSend = vi.fn(async () => true);
+    const showFor = vi.fn();
+    render(<Home onSend={onSend} showFor={showFor} />);
+
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+    expect(screen.getByRole('button', REMOVE_REPORTS)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: 'automate', sample }));
+    expect(trackComposerReady).toHaveBeenCalledWith('site', 'a-report-that-updates-itself', true, null, {
+      arrival: expect.objectContaining({ useCase: 'reports', start: 'automate', campaign: 'c1' }),
+    });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend.mock.calls[0][0]).toBe(sample.prompt);
+  });
+
+  it("keeps the person's own text and opens the example beside it", async () => {
+    setDraft('new', 'My own notes');
+    arriveFromSite(REPORT_LINK);
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} />);
+    await screen.findByRole('button', REMOVE_REPORTS);
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: 'automate', sample }));
+    expect(screen.getByRole('textbox')).toHaveValue('My own notes');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(setEntryAttribution).toHaveBeenCalledWith('site', null, null, expect.anything());
+  });
+
+  it('is ready to run even when the gallery has not loaded, or is not offered', async () => {
+    arriveFromSite(REPORT_LINK);
+    const first = render(<Home showFor={vi.fn()} available={false} />);
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+    first.unmount();
+
+    __resetDraftsForTests();
+    arriveFromSite(REPORT_LINK);
+    render(<Home showFor={vi.fn()} available={false} galleryOffered={false} />);
+    expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+  });
+
+  it('goes back to a normal Home once its use case leaves the box', async () => {
+    arriveFromSite(REPORT_LINK);
+    render(<Home showFor={vi.fn()} />);
+    await userEvent.setup().click(await screen.findByRole('button', REMOVE_REPORTS));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: heading })).not.toBeInTheDocument();
+  });
+
+  it('opens Reports with nothing placed for a start it does not have', async () => {
+    arriveFromSite('?from=site&usecase=reports&start=nope');
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} />);
+    await screen.findByRole('button', REMOVE_REPORTS);
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('reports', { start: null }));
+    expect(screen.getByRole('textbox')).toHaveValue('');
   });
 });

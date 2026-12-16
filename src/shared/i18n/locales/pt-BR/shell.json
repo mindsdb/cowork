@@ -461,6 +461,7 @@
       "bodyMobile": "Conecte seu próprio provedor em Configurações."
     },
     "handoffHint": "Edite este prompt e envie quando estiver pronto.",
+    "siteExampleHint": "Este exemplo está pronto para executar. Pressione Enviar: não é preciso arquivo nem conectar uma conta.",
     "signupWelcome": {
       "fromDesktop": "Sua conta está pronta. Comece aqui no navegador ou abra o app para desktop do {product} e entre por lá.",
       "dismiss": "Dispensar"
@@ -536,6 +537,7 @@
     "makeSomethingNew": "Crie algo novo",
     "howToStart": "Como você quer começar?",
     "seeFinished": "Veja um pronto",
+    "seeWorking": "Veja funcionando",
     "fromPrompt": "Ou comece com um prompt",
     "useCases": "Casos de uso",
     "backToUseCases": "Voltar aos casos de uso",

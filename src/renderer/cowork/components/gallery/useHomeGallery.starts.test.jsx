@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useHomeGallery } from './useHomeGallery';
 import { ALL_CATEGORIES } from './galleryFilter';
+import { findArrival } from '../taskmodes/taskModes';
 
 const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
 vi.mock('../../lib/analytics', async (importOriginal) => ({
@@ -190,5 +191,15 @@ describe('useHomeGallery starts', () => {
       ['slides', 'improve', { fromLink: true, where: 'home' }],
       ['slides', 'make', { fromLink: false, where: 'home' }],
     ]);
+  });
+
+  it('opens a link\'s example where the list has it, and the use case\'s list where it doesn\'t', async () => {
+    const { result } = await mounted();
+    const sample = result.current.manifest.entries[0].sample;
+    act(() => result.current.showFor('slides', { start: 'make', sample }));
+    expect(result.current.place).toMatchObject({ mode: 'slides', openId: 'turn-a-report-into-a-presentation' });
+    act(() => result.current.showFor('reports', { start: 'automate', sample: findArrival('reports', 'automate').sample }));
+    expect(result.current.place).toMatchObject({ mode: 'reports', openId: null });
+    expect(trackUseCaseStartPicked).toHaveBeenLastCalledWith('reports', 'automate', { fromLink: true, where: 'gallery' });
   });
 });

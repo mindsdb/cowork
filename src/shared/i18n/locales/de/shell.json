@@ -461,6 +461,7 @@
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
     "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
+    "siteExampleHint": "Dieses Beispiel ist startbereit. Klicken Sie auf „Senden“, ganz ohne Datei oder verbundenes Konto.",
     "signupWelcome": {
       "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",
       "dismiss": "Schließen"
@@ -536,6 +537,7 @@
     "makeSomethingNew": "Etwas Neues erstellen",
     "howToStart": "Wie möchten Sie beginnen?",
     "seeFinished": "Ein fertiges Beispiel ansehen",
+    "seeWorking": "In Aktion ansehen",
     "fromPrompt": "Oder mit einem Prompt beginnen",
     "useCases": "Anwendungsfälle",
     "backToUseCases": "Zurück zu den Anwendungsfällen",

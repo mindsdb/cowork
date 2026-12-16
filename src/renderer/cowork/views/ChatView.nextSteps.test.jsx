@@ -6,6 +6,7 @@ vi.mock('../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
+    getPlatform: () => 'web',
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
     openExternal: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
+import { TASK_MODES } from '../components/taskmodes/taskModes';
 
 const TABLE = 'Here are the grants.\n\n| Funder | Deadline |\n| --- | --- |\n| A | Dec 31 |';
 const taskWith = (messages, extra = {}) => ({ id: 'conv-a', title: 'Alpha', status: 'active', projectId: 'p1', messages, ...extra });
@@ -103,5 +105,24 @@ describe('next steps under an answer', () => {
   it('shows nothing where no message can be sent', () => {
     render(<ChatView task={taskWith(tableTurn)} />);
     expect(row()).toBeNull();
+  });
+
+  it('opens the schedule form on a refresh of the report, once for all the answers that change it', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const onScheduleFromChat = vi.fn();
+    render(<ChatView
+      task={taskWith([
+        { id: 'u1', role: 'user', content: prompt },
+        { id: 'a1', role: 'assistant', content: 'Done.', steps: [{ id: 's1', badge: 'Artifact', label: 'Euro', data: { id: 'x', title: 'Euro', slug: 'euro', type: 'html-app' } }] },
+      ])}
+      onSend={vi.fn()}
+      onScheduleFromChat={onScheduleFromChat}
+    />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
+    expect(onScheduleFromChat).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Euro', cadence: 'weekly', time: '08:00', days: [1], projectId: 'p1', answerKey: 'conv-a:report:euro',
+    }));
+    for (let i = 0; i < 2; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Make a report like this one about ');
   });
 });

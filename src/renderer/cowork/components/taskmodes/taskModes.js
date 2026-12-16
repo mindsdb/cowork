@@ -35,6 +35,13 @@
 // {start}. On a phone, where Home shows the starts, `phoneFallback` takes its
 // place.
 //
+// `arrivals` (optional) are what a website link's `start` opens instead, for a
+// use case shown through its examples: each names the sample placed in the
+// box, ready to run, and the heading over it. A mode with them lists its
+// finished examples in the order of its samples.
+// A sample with `refreshes: true` makes a report from public data that moves
+// on, so its result offers to keep it updated on a schedule.
+//
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
 // sample cards under a heading, the rest render plain rows. `chipNoun`
@@ -44,6 +51,24 @@
 
 import { HABIT_TRACKER_PROMPT } from '../onboarding/steps';
 import i18n from '../../../lib/i18n';
+
+// Shared by Reports and Visualization: one example, listed under both.
+const KPI_DASHBOARD = {
+  label: 'Track monthly KPIs across departments',
+  prompt: 'Build a KPI dashboard with monthly metrics for sales, marketing, product, and support, with trend charts. Use sample data I can replace.',
+};
+
+const REPORT_THAT_UPDATES = {
+  label: 'A report that updates itself',
+  prompt: "Build a one-page report on how the euro moved against the dollar, pound and yen over the last 12 months, from the European Central Bank's public rates. Lead with the main finding as the headline, then three large numbers with the change for each, then one chart comparing all three as % change since the start. Show when it was last updated.",
+  ownData: false,
+  refreshes: true,
+};
+
+const WHY_SALES_FELL = {
+  label: 'Find out why sales fell',
+  prompt: 'Create a realistic sample of 200 online store orders with a few problems in it, like duplicate orders and missing values. Check the data first and tell me what you fixed. Then find which region\'s sales fell most from one month to the next and why, and show the answer as a one-page report with a chart.',
+};
 
 export const TASK_MODES = [
   {
@@ -121,6 +146,35 @@ export const TASK_MODES = [
       {
         label: 'Turn a report into a presentation',
         prompt: 'Write a realistic sample four-page project report, then turn it into a 10-slide presentation for a 10-minute talk, with a consistent color theme, speaker notes, and a time per slide. Afterwards I\'ll attach my own document.',
+      },
+    ],
+  },
+  {
+    id: 'reports',
+    ownData: true,
+    pillLabel: 'Reports',
+    chipLabel: 'Reports',
+    summary: 'Answers, reports and dashboards you can share by link and keep up to date.',
+    icon: 'report',
+    placeholder: 'What do you want to report on?',
+    instruction: 'Create a report.',
+    samplesVariant: 'rows',
+    arrivals: {
+      automate: { sample: REPORT_THAT_UPDATES, heading: 'See a report that updates itself' },
+      analyze: { sample: WHY_SALES_FELL, heading: 'See what your data could tell you' },
+      dashboard: { sample: KPI_DASHBOARD, heading: 'See a dashboard built in a minute' },
+    },
+    samples: [
+      REPORT_THAT_UPDATES,
+      WHY_SALES_FELL,
+      KPI_DASHBOARD,
+      {
+        label: "Compare this month's sales with last month's",
+        prompt: 'Create realistic sample sales data for this month and last month, then build a one-page report comparing the two: total sales, orders and average order value with the change for each, the products and regions that moved most, and one chart. Lead with the main finding as the headline.',
+      },
+      {
+        label: 'Build a marketing dashboard with filters',
+        prompt: 'Build a marketing dashboard with spend, leads, cost per lead and conversion rate by channel over six months, with filters for channel and month that update every number and chart. Use sample data I can replace.',
       },
     ],
   },
@@ -275,10 +329,7 @@ export const TASK_MODES = [
         label: 'Generate customer churn analysis and insights',
         prompt: 'Create a customer churn analysis showing churn rates by cohort and retention trends, using sample data, and summarize the key takeaways.',
       },
-      {
-        label: 'Track monthly KPIs across departments',
-        prompt: 'Build a KPI dashboard with monthly metrics for sales, marketing, product, and support, with trend charts. Use sample data I can replace.',
-      },
+      KPI_DASHBOARD,
       {
         label: 'Analyze competitor landscape across market segments',
         prompt: 'Visualize a competitor landscape comparing five companies on market share, pricing, and growth, using bar and bubble charts with sample data.',
@@ -603,6 +654,12 @@ for (const mode of TASK_MODES) {
   }
 }
 
+for (const mode of TASK_MODES) {
+  for (const [id, arrival] of Object.entries(mode.arrivals ?? {})) {
+    translated(arrival, 'heading', `taskModes.${mode.id}.arrivals.${id}.heading`);
+  }
+}
+
 /** A start's fallback line in the current language, split around the name
     of the start it offers, so the caller can make that name a control. */
 export function fallbackLine(modeId, start) {
@@ -618,6 +675,13 @@ export function fallbackLine(modeId, start) {
 export function findStart(modeId, startId) {
   const mode = TASK_MODES.find((m) => m.id === modeId);
   return mode?.starts?.find((s) => s.id === startId) ?? null;
+}
+
+/** The example a website link's start opens for a use case, with its heading:
+    `{ sample, heading }`, or null where the start is not an example. */
+export function findArrival(modeId, startId) {
+  const arrivals = TASK_MODES.find((m) => m.id === modeId)?.arrivals;
+  return arrivals && Object.hasOwn(arrivals, String(startId)) ? arrivals[startId] : null;
 }
 
 /** A sample's label in the current language: built-in samples by their mode

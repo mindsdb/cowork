@@ -11,6 +11,7 @@ import {
   hasMarkdownTable,
   nextStepsFor,
   offersNextSteps,
+  refreshScheduleFor,
   resultKinds,
   scheduledPromptFor,
 } from './nextSteps';
@@ -247,5 +248,44 @@ describe('scheduledPromptFor', () => {
   it('is the message the answer replied to, without a replay timestamp', () => {
     expect(scheduledPromptFor({ content: '[2026-11-16 09:14] Find this week’s grants ' })).toBe('Find this week’s grants');
     expect(scheduledPromptFor(null)).toBe('');
+  });
+});
+
+describe('a report that can be kept updated', () => {
+  const REPORT_PROMPT = sampleOf('reports', 'A report that updates itself').prompt;
+  const made = answer({ steps: [{ badge: 'Artifact', label: 'Euro', data: { title: 'Euro  rates', slug: 'euro-rates' } }] });
+
+  it('offers to keep it updated or make another, not to swap in own data', () => {
+    expect(nextStepsFor({ firstUserText: REPORT_PROMPT, isFirstTurn: true, answer: made }).steps)
+      .toEqual([NEXT_STEP.KEEP_UPDATED, NEXT_STEP.ANOTHER_TOPIC]);
+  });
+
+  it('still offers it after a follow-up changed the report', () => {
+    expect(nextStepsFor({ firstUserText: REPORT_PROMPT, isFirstTurn: false, answer: made }).steps)
+      .toContain(NEXT_STEP.KEEP_UPDATED);
+  });
+
+  it('offers no refresh where there is no schedule form, or no report to name', () => {
+    const turn = { firstUserText: REPORT_PROMPT, isFirstTurn: true };
+    expect(nextStepsFor({ ...turn, answer: made }, { canSchedule: false }).steps).toEqual([NEXT_STEP.ANOTHER_TOPIC]);
+    expect(nextStepsFor({ ...turn, answer: answer() }).steps).toEqual([]);
+    expect(nextStepsFor({ ...turn, answer: answer({ artifact: { id: 'x', title: 'No slug' } }) }).steps).toEqual([]);
+  });
+
+  it('offers own data after the analysis and the dashboard, whose data is made up', () => {
+    for (const label of ['Find out why sales fell', 'Track monthly KPIs across departments']) {
+      expect(nextStepsFor({ firstUserText: sampleOf('reports', label).prompt, isFirstTurn: true, answer: made }).steps)
+        .toEqual([NEXT_STEP.OWN_DATA]);
+    }
+  });
+
+  it('starts the form on Mondays at 8:00 with a message that updates that same report', () => {
+    const { slug, form } = refreshScheduleFor({ firstUserText: REPORT_PROMPT, answer: made });
+    expect(slug).toBe('euro-rates');
+    expect(form).toMatchObject({ title: 'Euro rates', cadence: 'weekly', time: '08:00', days: [1] });
+    expect(form.prompt).toContain('"Euro rates" (slug: euro-rates)');
+    expect(form.prompt).toContain("don't create a new artifact");
+    expect(form.prompt).toContain(REPORT_PROMPT);
+    expect(refreshScheduleFor({ firstUserText: REPORT_PROMPT, answer: answer() })).toBeNull();
   });
 });

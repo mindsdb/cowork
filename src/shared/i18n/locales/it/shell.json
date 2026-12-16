@@ -461,6 +461,7 @@
       "bodyMobile": "Collega il tuo provider in Impostazioni."
     },
     "handoffHint": "Modifica questo prompt, poi invialo quando sei pronto.",
+    "siteExampleHint": "Questo esempio è pronto. Premi Invia: non servono file né account da collegare.",
     "signupWelcome": {
       "fromDesktop": "Il tuo account è pronto. Inizia qui nel browser, oppure apri l’app desktop di {product} e accedi lì.",
       "dismiss": "Chiudi"
@@ -536,6 +537,7 @@
     "makeSomethingNew": "Crea qualcosa di nuovo",
     "howToStart": "Come vuoi iniziare?",
     "seeFinished": "Guardane uno finito",
+    "seeWorking": "Guardalo in azione",
     "fromPrompt": "Oppure parti da un prompt",
     "useCases": "Casi d'uso",
     "backToUseCases": "Torna ai casi d'uso",

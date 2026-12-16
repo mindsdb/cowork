@@ -14,6 +14,7 @@ export const nameOfUseCase = (mode) => mode?.chipNoun || mode?.chipLabel || '';
 // examples even when no title says it.
 const MODE_WORDS = {
   slides: 'slides presentation deck powerpoint pptx',
+  reports: 'report dashboard kpi analysis analytics metrics',
   website: 'website page landing site web',
   apps: 'app tool tracker generator',
   spreadsheet: 'spreadsheet excel xlsx csv sheet table workbook',
@@ -53,6 +54,22 @@ export function orderedEntries(manifest) {
 }
 
 /**
+ * A use case's finished examples. An example belongs to the use case the
+ * console lists it under and to any other that shares its sample, and is
+ * handed over as that use case's own. A use case shown through its examples
+ * (`arrivals`) lists them in the order of its samples.
+ */
+export function finishedEntries(manifest, modeId) {
+  const mode = TASK_MODES.find((m) => m.id === modeId);
+  if (!mode || !manifest) return [];
+  const entries = orderedEntries(manifest)
+    .filter((entry) => entry.mode?.id === modeId || mode.samples.includes(entry.sample))
+    .map((entry) => (entry.mode?.id === modeId ? entry : { ...entry, mode }));
+  if (!mode.arrivals) return entries;
+  return entries.sort((a, b) => mode.samples.indexOf(a.sample) - mode.samples.indexOf(b.sample));
+}
+
+/**
  * A use case's sample prompts as gallery entries (ENG-5106), the ones New
  * task offered under its box: each fills the box with its prompt, as that
  * did. A sample the console already shows as a finished example is left out,
@@ -63,7 +80,7 @@ export function orderedEntries(manifest) {
 export function sampleEntries(modeId, manifest) {
   const mode = TASK_MODES.find((m) => m.id === modeId);
   if (!mode) return [];
-  const shown = new Set((manifest?.entries ?? []).filter((entry) => entry.mode?.id === modeId).map((entry) => entry.sample));
+  const shown = new Set(finishedEntries(manifest, modeId).map((entry) => entry.sample));
   return mode.samples.filter((sample) => !shown.has(sample)).map((sample) => ({
     id: `sample:${modeId}:${sampleId(sample.label)}`,
     mode,
@@ -87,20 +104,21 @@ export function sampleEntries(modeId, manifest) {
 
 /**
  * The use cases listed at the top of the column's first view: those with
- * ways to start (a mode's `starts`), in Home's order, so a use case that
- * gains starts is listed without more code. Only those, so the finished
+ * ways to start (a mode's `starts`), and those shown through their finished
+ * examples (`arrivals`) once the console has one, in Home's order, so a use
+ * case that gains either is listed without more code. Only those, so the finished
  * examples below stay in view. Each carries how many starts and finished
  * examples it has. A search keeps those whose name or plain words match it.
  */
 export function listUseCases(manifest, query = '') {
   return TASK_MODES
-    .filter((mode) => mode.starts?.length)
     .filter((mode) => matchesQuery({ title: nameOfUseCase(mode), badge: mode.pillLabel, mode }, query))
     .map((mode) => ({
       mode,
-      starts: mode.starts.length,
-      examples: (manifest?.entries ?? []).filter((entry) => entry.mode?.id === mode.id).length,
-    }));
+      starts: mode.starts?.length ?? 0,
+      examples: finishedEntries(manifest, mode.id).length,
+    }))
+    .filter((item) => item.starts || (item.mode.arrivals && item.examples));
 }
 
 /**
@@ -109,12 +127,12 @@ export function listUseCases(manifest, query = '') {
  * the categories to offer as tabs, and whether to show Start here (only on the
  * untouched All tab with no use case chosen). With a use case (`mode`), only
  * its finished examples and its sample prompts are listed. Without one, on
- * the All tab, the use cases that have ways to start come first (`useCases`).
+ * the All tab, the use cases come first (`useCases`).
  */
 export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES, mode = null } = {}) {
   const samples = mode ? sampleEntries(mode, manifest) : [];
   const pool = mode
-    ? [...orderedEntries(manifest).filter((entry) => entry.mode?.id === mode), ...samples]
+    ? [...finishedEntries(manifest, mode), ...samples]
     : orderedEntries(manifest);
   const matching = pool.filter((entry) => matchesQuery(entry, query));
   const categories = [...manifest.sections.map((section) => section.category)];

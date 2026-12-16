@@ -126,7 +126,8 @@ import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
-import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { getDraft } from '../lib/draftStore';
+import { NEXT_STEP, nextStepsFor, offersNextSteps, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -4763,16 +4764,26 @@ export default function ChatView({
                       answer: m,
                     }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
+                    const refresh = steps.includes(NEXT_STEP.KEEP_UPDATED)
+                      ? refreshScheduleFor({ firstUserText: visibleMessages[firstUserIdx]?.content, answer: m })
+                      : null;
+                    const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}
+                        scheduleKey={scheduleKey}
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}
+                        onCompose={(text) => {
+                          // A second click finds it already there.
+                          if (getDraft(task.id).includes(text.trim())) return;
+                          setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }));
+                        }}
                         onSchedule={() => onScheduleFromChat?.({
-                          prompt: scheduledPromptFor(userMessage),
+                          ...(refresh?.form ?? { prompt: scheduledPromptFor(userMessage) }),
                           projectId: task.projectId ?? null,
-                          answerKey,
+                          answerKey: scheduleKey,
                         })}
                       />
                     );

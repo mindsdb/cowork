@@ -21,6 +21,11 @@ const PICTURES = {
   'Research market opportunity for product launch': Rocket,
   "Draft this week's update from last week's": History,
   'Turn a report into a presentation': FileText,
+  // Reports
+  'A report that updates itself': CalendarClock,
+  'Find out why sales fell': TrendingUp,
+  "Compare this month's sales with last month's": ChartPie,
+  'Build a marketing dashboard with filters': Megaphone,
   // Website
   'Build an online store for a small business': Store,
   'Build a landing page for a product launch': Rocket,
