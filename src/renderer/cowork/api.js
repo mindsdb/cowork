@@ -411,6 +411,7 @@ function _hydrateAssistantEvents(messages) {
         ? { steps: state.steps, startedAt: rest.startedAt || state.startedAt || null, endedAt: rest.endedAt || state.endedAt || null }
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
+      ...(state.servedModels ? { servedModels: state.servedModels } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -1526,10 +1527,11 @@ export function fetchFactoryProjectConnections(projectId, signal) {
   return req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, { signal });
 }
 
-export async function updateFactoryProjectConnections(projectId, changes) {
+export async function updateFactoryProjectConnections(projectId, changes, { signal } = {}) {
   const settings = await req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, {
     method: 'PATCH',
     body: JSON.stringify(changes),
+    signal,
   });
   window.dispatchEvent(new Event('anton:projects-changed'));
   return settings;
@@ -2729,8 +2731,8 @@ export async function disconnectTeamsBot() {
   return req('/teams-connection', { method: 'DELETE' });
 }
 
-export async function fetchDatasources() {
-  const data = await req('/connectors/connections/');
+export async function fetchDatasources({ signal } = {}) {
+  const data = await req('/connectors/connections/', { signal });
   return { connections: Array.isArray(data) ? data : [] };
 }
 
@@ -2848,8 +2850,8 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
 // field still carrying the sentinel resolves server-side against
 // the prior record (the modify merge — see anton-core's
 // `resolve_modify_merge`). Empty string means "explicitly clear".
-export async function fetchSavedConnection(engine, name) {
-  return req(`/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}`);
+export async function fetchSavedConnection(engine, name, { signal } = {}) {
+  return req(`/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}`, { signal });
 }
 
 // Changes an MCP-based connection's read/write/none tool-access mode after

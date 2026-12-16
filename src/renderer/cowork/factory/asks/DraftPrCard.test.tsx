@@ -232,29 +232,54 @@ describe('a draft PR card', () => {
 });
 
 describe('an allowed draft PR that opened no PR', () => {
-  const REASON = 'The sidecar\u2019s own words.';
-  const CONTENTS = 'Not pushed: this project\u2019s GitHub connection can\u2019t push to mindsdb/cowork. Its account needs write access to the'
-    + ' repository, and its token needs Contents: Read and write, or the repo scope.';
-  const failed = (missing: DraftPrMissing | null) => draftPrAsk('draft', { state: 'answered', decision: 'allow_once',
-    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT }, { failure: { missing, reason: REASON } });
+  /* What the sidecar stores when it knows nothing the user can fix: one
+     sentence for the user, which can say that the push landed or that a PR
+     is open. */
+  const REASON = 'The push landed and mindsdb/cowork#7 is open, but Cowork couldn\u2019t link it to this work item.';
+  /* Each missing value's own sentence, which leaves the sidecar's reason out. */
+  const SENTENCES: Record<DraftPrMissing, string> = {
+    connection: 'No PR opened: mindsdb/cowork has no GitHub connection. Pick one in Project settings.',
+    sign_in: 'No PR opened: GitHub no longer accepts this project\u2019s GitHub connection. Reconnect GitHub in Connect Apps and Data.',
+    contents: 'Not pushed: this project\u2019s GitHub connection can\u2019t push to mindsdb/cowork. Its account needs write access to the'
+      + ' repository, and its token needs Contents: Read and write, or the repo scope.',
+    workflow: 'Not pushed: this project\u2019s GitHub connection can\u2019t change GitHub Actions workflow files in mindsdb/cowork. Its token'
+      + ' needs Workflows: Read and write, or the workflow scope.',
+    pull_requests: 'Pushed, but no PR opened: this project\u2019s GitHub connection can\u2019t open a PR on mindsdb/cowork. Its token needs'
+      + ' Pull requests: Read and write, or the repo scope.',
+    organization: 'No PR opened: the mindsdb organization on GitHub hasn\u2019t let this project\u2019s GitHub connection in. An owner of'
+      + ' mindsdb can approve it on GitHub. If mindsdb requires single sign-on, you can also authorize the connection\u2019s token for'
+      + ' mindsdb yourself.',
+  };
+  const failed = (missing: DraftPrMissing | null, reason = REASON) => draftPrAsk('draft', { state: 'answered', decision: 'allow_once',
+    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT }, { failure: { missing, reason } });
+  const historyRow = (shown: FactoryAsk) => render(<div role="list"><FactoryAskCard layout="history" ask={shown} onAnswer={onAnswer}
+    onOpenTerminal={onOpenTerminal} announce={false} /></div>);
+  const noteOf = () => screen.getByRole('listitem').querySelector('.factory-answer__note');
 
-  it('names the missing permission in place of the line that nothing reached GitHub yet', () => {
-    render(list([failed('contents')]));
-    expect(screen.getByRole('note')).toHaveTextContent(CONTENTS);
-    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+  it.each(DRAFT_PR_MISSING)('says what %s lacks in its History row, in its own sentence', missing => {
+    historyRow(failed(missing));
+    expect(noteOf()?.textContent).toBe(SENTENCES[missing]);
   });
 
-  it.each([...DRAFT_PR_MISSING.map(missing => [missing, REASON] as const), [null, ''] as const])(
-    'says what %s lacks in its History row', (missing, hidden) => {
-      render(<div role="list"><FactoryAskCard layout="history" ask={failed(missing)} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
-        announce={false} /></div>);
-      const note = screen.getByRole('listitem').querySelector('.factory-answer__note')!;
-      if (missing === null) expect(note).toHaveTextContent(`No PR opened: ${REASON}`);
-      else {
-        expect(note.textContent).not.toContain(hidden);
-        expect(note).toHaveTextContent(/^(No PR opened|Not pushed|Pushed, but no PR opened): .*\bmindsdb\b|^No PR opened: GitHub no longer accepts/);
-      }
-    });
+  it("shows the sidecar's sentence alone for any other failure, with no claim that no PR opened", () => {
+    historyRow(failed(null));
+    expect(noteOf()?.textContent).toBe(REASON);
+  });
+
+  it('keeps the line breaks of a long reason in the row, and shows it once in full in Details, in place of the agent line', async () => {
+    const reason = 'GitHub refused the push of jdoe/ENG-123-login-flake.\nremote: error: GH013: Repository rule violations found.'
+      + '\nremote: - Changes must be made through a pull request.';
+    historyRow(failed(null, reason));
+    const note = noteOf()!;
+    expect(note).toHaveClass('factory-answer__note--reason');
+    expect(note.textContent).toBe(reason);
+    await userEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: /^Details / }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('note')).toHaveClass('factory-ask__pr-failure');
+    expect(within(dialog).getByRole('note').textContent).toBe(reason);
+    expect(within(dialog).queryByText(AGENT_LINE)).toBeNull();
+    expect(dialog.querySelector('.factory-answer__note')).toBeNull();
+  });
 });
 
 describe('a draft PR ask in the History', () => {
@@ -263,8 +288,10 @@ describe('a draft PR ask in the History', () => {
   const row = () => render(<div role="list"><FactoryAskCard layout="history" ask={answered} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
     announce={false} /></div>);
 
-  it("asks the card's question, with the branch as code", () => {
+  it("asks the card's question, with the branch as code, and offers no Details while nothing failed", () => {
     row();
+    expect(within(screen.getByRole('listitem')).queryByRole('button', { name: /^Details / })).toBeNull();
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__note')).toBeNull();
     const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
     expect(question).toHaveTextContent(QUESTION);
     expect(question).toHaveAttribute('title', QUESTION);

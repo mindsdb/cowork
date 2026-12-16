@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Try it on a sample",
-    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. Nothing starts until you click Start.",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing starts until you click Start.",
     "cloning": "Cloning mindsdb/factory-sample into {folder}…",
     "ready": "The sample is in {folder}, and the Start box holds a small fix on its project. Click Start when you’re ready.",
+    "account": "Cowork added your GitHub account {account} to the sample project, so its agents and tasks reach GitHub with it. You can change the account in Project settings.",
     "failed": "Couldn’t set up the sample. No project was made.",
     "button": "Try it",
     "cloningButton": "Cloning",
@@ -441,12 +442,11 @@
       "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.",
       "failed": {
         "connection": "No PR opened: {repo} has no GitHub connection. Pick one in Project settings.",
-        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in Connect Apps and Data.",
+        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in {page}.",
         "contents": "Not pushed: this project’s GitHub connection can’t push to {repo}. Its account needs write access to the repository, and its token needs Contents: Read and write, or the repo scope.",
         "workflow": "Not pushed: this project’s GitHub connection can’t change GitHub Actions workflow files in {repo}. Its token needs Workflows: Read and write, or the workflow scope.",
         "pull_requests": "Pushed, but no PR opened: this project’s GitHub connection can’t open a PR on {repo}. Its token needs Pull requests: Read and write, or the repo scope.",
-        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub.",
-        "other": "No PR opened: {reason}"
+        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub. If {owner} requires single sign-on, you can also authorize the connection’s token for {owner} yourself."
       }
     },
     "states": {

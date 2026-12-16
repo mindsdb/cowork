@@ -409,9 +409,11 @@ export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow'
 export type DraftPrMissing = (typeof DRAFT_PR_MISSING)[number];
 
 /* Mirrored as DraftPrFailure in cowork-server's cowork/factory/ask_records.py.
-   Why an answered ask's Allow once opened no PR. `missing` is null for any
-   failure but a missing connection or permission, and then `reason`, in the
-   sidecar's words, is what the window shows. */
+   Why an answered ask's Allow once didn't finish: it pushed nothing, opened
+   no PR, or opened one Cowork couldn't link. `missing` is null for any
+   failure but a missing connection or permission. The window then shows
+   `reason` alone: a sentence the sidecar writes for the user, which can say
+   that the push landed or that a PR is open. */
 export interface DraftPrFailure {
   missing: DraftPrMissing | null;
   reason: string;
@@ -437,7 +439,7 @@ export interface DraftPr {
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
-  /* Set on an answered ask whose Allow once opened no PR. */
+  /* Set on an answered ask whose Allow once didn't finish. */
   failure?: DraftPrFailure;
 }
 
@@ -458,7 +460,7 @@ function readDraftPrFailure(value: unknown): DraftPrFailure | null {
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
    empty list, and leaves `published_body_tail` off when it is empty and
-   `failure` off until an allow opened no PR. */
+   `failure` off until an allow didn't finish. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;

@@ -428,13 +428,20 @@ function appArgs(apps: readonly CodexApp[], toolFields: Readonly<Record<string, 
   ];
 }
 
-/* Every ask reaches the user, so a reviewer agent the user's config names
-   (approvals_reviewer = "auto_review") never approves a git push, a gh
-   write, or a Linear, GitHub or ChatGPT app tool for them. For an app's tool,
-   Codex 0.175.0 takes the tool's reviewer, then its link's, then its app's,
-   then `apps._default`'s, before the session's, so each of those is pinned
-   too: each tool's pin sits in its app's tools table (appArgs()), which
-   replaces any earlier override of that table. */
+/* At launch every ask reaches the user, so a reviewer agent the user's
+   config names (approvals_reviewer = "auto_review") doesn't approve a git
+   push, a gh write, or a Linear, GitHub or ChatGPT app tool for them. For an
+   app's tool, Codex 0.175.0 takes the tool's reviewer, then its link's, then
+   its app's, then `apps._default`'s, before the session's, so each of those
+   is pinned too: each tool's pin sits in its app's tools table (appArgs()),
+   which replaces any earlier override of that table.
+   These pins are launch flags, so the user can still change who answers.
+   Picking "Approve for me" in Codex's /permissions, or a model that defaults
+   to it, sets the session's reviewer to the reviewer agent. From then on, an
+   ask that Cowork's hook holds unanswered for its 30 seconds
+   (CODEX_PERMISSION_HOLD_SECONDS in cowork-server's
+   cowork/factory/contract.py) goes to that agent, a git push included. That
+   is the user's own choice, and Cowork doesn't undo it. */
 const USER_REVIEWER = { approvals_reviewer: 'user' } as const;
 
 function reviewerArgs(apps: readonly CodexApp[]): string[] {

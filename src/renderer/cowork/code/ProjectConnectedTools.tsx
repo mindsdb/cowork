@@ -4,6 +4,7 @@ import Button from '../components/ui/Button';
 import { Checkbox } from '../components/ui/Checkbox';
 import { FieldSet } from '../components/ui/Field';
 import { useTranslation } from '../../lib/i18n';
+import { connectionUnavailable } from './developerTools';
 
 function accountLabel(connection: ConnectorConnection): string {
   return connection.display_name || connection.user_label || connection.label || connection.name;
@@ -37,7 +38,7 @@ export function ProjectConnectedTools({
         <div className="code-project-list">
           {developerAccounts.map((connection) => {
             const key = `${connection.engine}:${connection.name}`;
-            const unavailable = connection.status === 'needs_reconnect' || connection.status === 'missing';
+            const unavailable = connectionUnavailable(connection);
             const label = accountLabel(connection);
             return (
               <div key={key} className={`code-project-connection${unavailable ? ' is-unavailable' : ''}`}>

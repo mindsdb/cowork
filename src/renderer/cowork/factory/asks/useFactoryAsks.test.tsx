@@ -767,6 +767,26 @@ it("counts a report.written frame's page, and its work item for a page other tha
   expect(view.result.current.fileRead).toBe(opened);
 });
 
+/* A change the store reports with no event, such as an answered ask's
+   failure, comes as `factory-state-changed`. The snapshot read it brings
+   counts as a file read (`fileRead`), which a work item's History reads its
+   first page again on, once that read lands. */
+it('moves fileRead by one once the snapshot read after a factory-state-changed frame lands', async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('state-changed'));
+  await openStream();
+  await waitFor(() => expect(view.result.current.live).toBe(true));
+  const opened = view.result.current.fileRead;
+  let finishRead!: (value: Response) => void;
+  fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  const reads = fetch.mock.calls.length;
+  act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(reads + 1));
+  expect(view.result.current.fileRead).toBe(opened);
+  await act(async () => { finishRead(json(snapshot([open], 13))); });
+  expect(view.result.current.fileRead).toBe(opened + 1);
+});
+
 /* A snapshot read that fails after a `report.written` frame keeps the
    frame's page and work item for the retry's read, so the pages that show
    them still read their files again, once. */

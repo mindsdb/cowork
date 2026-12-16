@@ -940,6 +940,18 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-answer__chip--held { background: var(--warning-bg); color: var(--warning-text); }
 .factory-answer__chip--refused { background: var(--danger-bg); color: var(--danger-text); }
 .factory-answer__note { margin: 0; color: var(--ink-3); font-size: 12px; }
+/* Why an allowed draft PR didn't finish, which can hold Git's own lines: each
+   line keeps its break, a long word wraps, and the row shows four lines. Its
+   Details shows the rest. */
+.factory-answer__note--reason {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.factory-ask__pr-failure { overflow-wrap: anywhere; white-space: pre-line; }
 .factory-answer .btn { justify-self: end; }
 /* In a narrow pane the question takes a second line, beside Details, and the
    time, the kind and the answer keep the first. */

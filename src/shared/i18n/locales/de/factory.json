@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
-    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Nichts startet, bevor Sie auf Start klicken.",
+    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts startet, bevor Sie auf Start klicken.",
     "cloning": "mindsdb/factory-sample wird nach {folder} geklont…",
     "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf Start, wenn Sie bereit sind.",
+    "account": "Cowork hat Ihr GitHub-Konto {account} zum Beispielprojekt hinzugefügt, sodass dessen Agenten und Aufgaben damit auf GitHub zugreifen. Sie können das Konto in den Projekteinstellungen ändern.",
     "failed": "Das Beispiel konnte nicht eingerichtet werden. Es wurde kein Projekt angelegt.",
     "button": "Ausprobieren",
     "cloningButton": "Wird geklont",
@@ -441,12 +442,11 @@
       "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben.",
       "failed": {
         "connection": "Kein PR geöffnet: {repo} hat keine GitHub-Verbindung. Wählen Sie in den Projekteinstellungen eine aus.",
-        "sign_in": "Kein PR geöffnet: GitHub akzeptiert die GitHub-Verbindung dieses Projekts nicht mehr. Verbinden Sie GitHub unter „Apps und Daten verbinden“ erneut.",
-        "contents": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann nicht auf {repo} pushen. Ihr Konto braucht Schreibzugriff auf das Repository und ihr Token „Contents: Read and write“ oder den Scope „repo“.",
-        "workflow": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann in {repo} keine Workflow-Dateien von GitHub Actions ändern. Ihr Token braucht „Workflows: Read and write“ oder den Scope „workflow“.",
-        "pull_requests": "Gepusht, aber kein PR geöffnet: Die GitHub-Verbindung dieses Projekts kann auf {repo} keinen PR öffnen. Ihr Token braucht „Pull requests: Read and write“ oder den Scope „repo“.",
-        "organization": "Kein PR geöffnet: Die Organisation {owner} auf GitHub hat die GitHub-Verbindung dieses Projekts nicht zugelassen. Ein Owner von {owner} kann sie auf GitHub genehmigen.",
-        "other": "Kein PR geöffnet: {reason}"
+        "sign_in": "Kein PR geöffnet: GitHub akzeptiert die GitHub-Verbindung dieses Projekts nicht mehr. Verbinden Sie GitHub unter „{page}“ erneut.",
+        "contents": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann nicht auf {repo} pushen. Das zugehörige Konto braucht Schreibzugriff auf das Repository und das zugehörige Token „Contents: Read and write“ oder den Scope „repo“.",
+        "workflow": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann in {repo} keine Workflow-Dateien von GitHub Actions ändern. Das zugehörige Token braucht „Workflows: Read and write“ oder den Scope „workflow“.",
+        "pull_requests": "Gepusht, aber kein PR geöffnet: Die GitHub-Verbindung dieses Projekts kann auf {repo} keinen PR öffnen. Das zugehörige Token braucht „Pull requests: Read and write“ oder den Scope „repo“.",
+        "organization": "Kein PR geöffnet: Die Organisation {owner} auf GitHub hat die GitHub-Verbindung dieses Projekts nicht zugelassen. Ein Owner von {owner} kann sie auf GitHub genehmigen. Wenn {owner} Single Sign-On verlangt, können Sie das Token der Verbindung auch selbst für {owner} autorisieren."
       }
     },
     "states": {
