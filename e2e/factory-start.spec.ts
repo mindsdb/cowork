@@ -238,3 +238,33 @@ for (const state of ['none', 'running']) {
     expect((await box(frame.locator('.composer-icon').first())).y).toBeGreaterThanOrEqual(row.y + row.height);
   });
 }
+
+/* A coordinator restates every open item in its question, so the text can
+   run past any window. The answers are what the card is for: they stay in
+   view, whole, while the text scrolls in a box of its own. */
+for (const { width, height } of [{ width: 440, height: 900 }, { width: 360, height: 600 }]) {
+  test(`a long question in a ${width} by ${height}px coordinator chat scrolls in its own box, with its choices in view`, async ({ page }) => {
+    await page.setViewportSize({ width: width + 40, height });
+    await page.goto(`/coordinator-panel-fixture.html?style=normal&width=${width}&height=${height}&case=asks-long`);
+    const card = page.locator('[data-factory-ask="ask-c1"]');
+    const text = card.getByRole('region', { name: 'Question', exact: true });
+    await expect(card.getByRole('heading', { name: 'Add First-time contributor setup to the Context page?' })).toBeVisible();
+    await expect(text.getByRole('heading', { name: 'First-time contributor setup', exact: true })).toBeVisible();
+    await shot(`coordinator-question-${width}`, page.getByRole('region', { name: 'Coordinator', exact: true }));
+    expect(await text.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    await expect(card.getByRole('button', { name: /^Details/ })).toBeVisible();
+
+    /* Nothing runs past the card: a code line scrolls in its own block. */
+    const outer = await box(card);
+    expect(await card.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await box(text)).x + (await box(text)).width).toBeLessThanOrEqual(outer.x + outer.width);
+    for (const choice of ['Add it now', 'Change it first', 'Not now']) {
+      const button = card.getByRole('button', { name: choice });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const own = await box(button);
+      expect(own.x + own.width, choice).toBeLessThanOrEqual(outer.x + outer.width);
+    }
+    /* Raw HTML shows as typed. */
+    await expect(text).toContainText('<b>raw</b>');
+  });
+}

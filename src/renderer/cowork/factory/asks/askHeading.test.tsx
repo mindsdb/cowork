@@ -240,7 +240,6 @@ describe("a hand-off's question", () => {
     expect(ended.question).toBe('Build ended without a hand-off.');
     expect(ended.handoffText).toBeNull();
     const question = askHeadings(ask('question-2', { kind: 'question', source: 'mcp', summary: 'Which side?\nPick one.' }), factory);
-    expect(question.question).toBe('Which side?\nPick one.');
     expect(question.handoffText).toBeNull();
   });
 
@@ -255,5 +254,54 @@ describe("a hand-off's question", () => {
   it('names a row by its first line with a letter or a digit, past a rule or a lone TLDR label', () => {
     expect(words(askCardHeading(signOff('***\n\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
     expect(words(askCardHeading(signOff('TLDR;\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
+  });
+});
+
+/* ask_user's question is one text, which an agent may write over many lines
+   of Markdown. */
+describe("a question's heading and the text under it", () => {
+  const words = (node: ReactNode) => render(<p>{node}</p>).container.textContent;
+  const UNDER = '\n### First-time setup\n\n- **Outcome:** Run `make dev` once.';
+  const LONG = 'Add **this** initiative to `Context`?\n' + UNDER;
+  const asks = (summary: string, fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('question-3', {
+    kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary,
+    questions: [{ text: summary, options: [], multi_select: false, is_other: true }], ...fields,
+  });
+
+  it.each([
+    ['an ask_user question', asks(LONG)],
+    ['a Codex · MindsHub question', asks(LONG, { source: 'engine', harness: 'codex_engine' })],
+    ["a Claude Code agent's own question", claudeQuestion({ questions: [{ ...checks, text: LONG }] })],
+    ["a Library page's question", asks(LONG, { source: 'sidecar', page_id: 'pg_1' })],
+  ])('reads %s by its first line, as its Needs you row does, and holds the rest', (_label, question) => {
+    const headings = askHeadings(question, factory);
+    expect(words(headings.question)).toBe('Add this initiative to Context?');
+    expect(words(askCardHeading(question, undefined, factory))).toBe('Add this initiative to Context?');
+    expect(headings.questionText).toBe(UNDER);
+    expect(headings.handoffText).toBeNull();
+  });
+
+  it("names Anton over its question's first line", () => {
+    const anton = asks(LONG, { source: 'anton_stream', harness: 'anton', conversation_id: 'c1', question_id: 'q1' });
+    expect(askHeadings(anton, factory)).toMatchObject({
+      question: 'Anton asks: Add this initiative to Context?', anton: 'Anton asks: Add this initiative to Context?', questionText: UNDER,
+    });
+  });
+
+  it('leaves a one-line question, one with no words, and a count of several as they read', () => {
+    for (const text of ['Keep `line breaks` in **every** row?', 'One line.\n', 'TLDR;\n\n---']) {
+      expect(askHeadings(asks(text), factory)).toMatchObject({ question: text, questionText: null });
+    }
+    const several = claudeQuestion({ questions: [{ ...checks, text: LONG }, checks] });
+    expect(askHeadings(several, factory)).toMatchObject({ question: '2 questions', questionText: null });
+  });
+
+  it("gives an ask that is no question no question text", () => {
+    expect(askHeadings(ask('permission-1', { kind: 'permission', summary: LONG }), factory).questionText).toBeNull();
+  });
+
+  it("reads a Claude Code agent's own question by its first line in End agent's confirm", () => {
+    expect(words(closeCheckAskLine({ kind: 'question', summary: 'AskUserQuestion', question_texts: [LONG] }, agents)))
+      .toBe('Add this initiative to Context?');
   });
 });
