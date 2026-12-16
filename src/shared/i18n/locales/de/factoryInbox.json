@@ -331,7 +331,8 @@
       "idle": "{agent} inaktiv",
       "next": "{agent} als Nächstes"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Freigegeben"
   },
   "rules": {
     "itemRules": "{count, plural, one {# Regel} other {# Regeln}}",

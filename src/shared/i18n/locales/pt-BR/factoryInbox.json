@@ -331,7 +331,8 @@
       "idle": "{agent} inativo",
       "next": "{agent} a seguir"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Aprovado"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regra} other {# regras}}",

@@ -331,7 +331,8 @@
       "idle": "{agent}: 대기 중",
       "next": "{agent}: 다음"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "승인됨"
   },
   "rules": {
     "itemRules": "규칙 {count, plural, other {#}}개",

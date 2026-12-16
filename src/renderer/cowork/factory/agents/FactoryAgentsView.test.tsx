@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
@@ -701,9 +701,11 @@ describe("the Agents list's work item bars", () => {
     expect(notes.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
     expect(within(notes).getByText('In progress')).not.toHaveClass('factory-group-bar__status--attention');
 
-    /* The bar ends with a mark per step of the work item's kind and its current step in words, as its side bar row has them. */
+    /* The bar ends with a mark per step of the work item's kind and its current step in words, as its side bar row has
+       them, then the "+" in the rows' menu column. */
     const end = bar.querySelector<HTMLElement>('.factory-group-bar__end')!;
-    expect(bar.lastElementChild).toBe(end);
+    expect(end.nextElementSibling).toBe(bar.lastElementChild);
+    expect(within(bar.lastElementChild as HTMLElement).getByRole('button', { name: 'Start an agent on Fix the flaky login test' })).toBeVisible();
     expect(within(end).getByRole('img', { name: 'Plan done, Build waits on you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'waiting', 'next']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
@@ -1778,5 +1780,196 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     expect(row('a1')).toHaveTextContent('Wrote a page: Retry limits in our other jobs · Open');
     await userEvent.click(within(row('a1')).getByRole('button', { name: 'Open Retry limits in our other jobs' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
+  });
+});
+
+describe('the "+" on a work item\'s bar', () => {
+  /* The calls the "+" made, in order: the history reads and the next-agent
+     posts, with the agent each post named. */
+  let calls: string[];
+  /* The work item's history the events route answers with. */
+  let events: unknown[];
+  /* The next-agent route's answer: its status and body. */
+  let next: { status: number; body: unknown };
+
+  beforeEach(() => {
+    calls = [];
+    events = [];
+    next = { status: 201, body: { ask_id: 'start-ask' } };
+    launch.endAgent.mockImplementation(async (sessionId) => { calls.push('end ' + sessionId); return { ok: true }; });
+    const rest = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      const path = new URL(String(url), 'http://localhost').pathname;
+      if (/\/factory\/work-items\/[^/]+\/events$/.test(path)) {
+        calls.push('history');
+        return json({ items: events, as_of_seq: 40, epoch: 1, more: false });
+      }
+      if (/\/factory\/work-items\/[^/]+\/next-agent$/.test(path) && init?.method === 'POST') {
+        calls.push('post ' + (JSON.parse(String(init.body)) as { flow_agent: string }).flow_agent);
+        return json(next.body, next.status);
+      }
+      return rest(url, init);
+    });
+  });
+
+  const plus = (title: string) => screen.getByRole('button', { name: `Start an agent on ${title}` });
+  async function openMenu(title: string) {
+    await userEvent.click(plus(title));
+    return within(await screen.findByRole('menu'));
+  }
+  async function linked() {
+    render(<Window linked />);
+    await screen.findByRole('list', { name: LOGIN });
+    await openStream();
+  }
+  /* Build's Sign off, as the events route lists it. */
+  const signedOff = (sessionId: string) => [
+    { seq: 1, kind: 'ask.opened', at: minutesAgo(9), session_id: sessionId, work_item_id: workItemUuid(3), harness: 'claude_code', source: 'window',
+      data: { ask_id: 'so-1', kind: 'sign_off' } },
+    { seq: 2, kind: 'ask.answered', at: minutesAgo(8), session_id: sessionId, work_item_id: workItemUuid(3), harness: 'claude_code', source: 'window',
+      data: { ask_id: 'so-1', decision: 'sign_off' } },
+  ];
+
+  it("offers the next step, off until Build's sign-off, and Build again, and starts nothing else", async () => {
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    await waitFor(() => expect(calls).toEqual(['history']));
+    const items = menu.getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Start ReviewAfter Build’s sign-off', 'Run Build againReplaces Build’s row']);
+    expect(items[0]).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(items[0]);
+    expect(calls).toEqual(['history']);
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it("says the next step waits for Build's hand-off once Build is signed off but still runs", async () => {
+    events = signedOff('n1');
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    const start = await menu.findByRole('menuitem', { name: /^Start Review/ });
+    await waitFor(() => expect(start).toHaveTextContent('Start ReviewAfter Build’s hand-off'));
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it("posts the next step once Build is signed off and opens the work item's page at its Start ask, ending nothing", async () => {
+    events = signedOff('i2');
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'start-ask'));
+    expect(calls).toEqual(['history', 'post review']);
+    expect(launch.endAgent).not.toHaveBeenCalled();
+  });
+
+  it('runs one call at a time: every "+" turns off until the route answers', async () => {
+    events = signedOff('i2');
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    const rest = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/next-agent')) await answered;
+      return rest(url, init);
+    });
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(plus('Ship the release notes')).toHaveAttribute('aria-disabled', 'true'));
+    expect(plus('Fix the flaky login test')).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => { answer(); });
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'start-ask'));
+    await waitFor(() => expect(plus('Ship the release notes')).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(calls).toEqual(['history', 'post review']);
+  });
+
+  it('opens the Start ask already open for that agent', async () => {
+    events = signedOff('i2');
+    next = { status: 409, body: { error: 'ask_open', ask_id: 'open-ask' } };
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'open-ask'));
+  });
+
+  it("runs Build again behind End agent's confirm: Cancel ends and posts nothing, and the confirm ends Build and then posts", async () => {
+    await linked();
+    let menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toEqual(['history']);
+
+    menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    /* The body says what comes after the end, not End agent's "start a new
+       Build from its page". */
+    expect(dialog.getByText(/the work item's page opens at the new Build's Start/)).toBeInTheDocument();
+    expect(dialog.queryByText(/You can start a new Build from its page/)).toBeNull();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
+    await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'start-ask'));
+    expect(calls).toEqual(['history', 'history', 'end n1', 'post build']);
+  });
+
+  it('posts nothing when the end fails', async () => {
+    launch.endAgent.mockImplementation(async (sessionId) => { calls.push('end ' + sessionId); return { ok: false, reason: 'failed' }; });
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
+    await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
+    await waitFor(() => expect(calls).toEqual(['history', 'end n1']));
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it("runs an ended Build again with no confirm, and says why when the route refuses, in the work item page's words", async () => {
+    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'i2' ? { ...row, group: 'ended', state: 'done' } : row)) };
+    next = { status: 409, body: { error: 'redo_session_unavailable' } };
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Build can’t run again: its last session’s records were deleted.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls).toEqual(['history', 'post build']);
+    expect(launch.endAgent).not.toHaveBeenCalled();
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('offers no "+" on a finished work item, nor where the host shows no work item page', async () => {
+    state = { ...state, work_items: state.work_items.map(item => (item.id === workItemUuid(3) ? { ...item, state: 'done' as const } : item)) };
+    await linked();
+    expect(screen.queryByRole('button', { name: 'Start an agent on Ship the release notes' })).toBeNull();
+    expect(plus('Fix the flaky login test')).toBeVisible();
+    cleanup();
+    render(<Window />);
+    await screen.findByRole('list', { name: LOGIN });
+    expect(screen.queryByRole('button', { name: /^Start an agent on / })).toBeNull();
+  });
+});
+
+describe("All's quiet rows", () => {
+  it('draws an ended agent in All with its name and state in the muted ink, no chips, no Open Terminal and no Resume, and in full on Ended', async () => {
+    /* Its Terminal still opens, which its Ended row offers. */
+    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'e1' ? { ...row, watch_action_code: 'open_terminal' as const } : row)) };
+    await loaded();
+    expect(row('e1')).toBeNull();
+    await userEvent.click(pill(/^All\s*8$/));
+    const quiet = row('e1');
+    expect(quiet).toHaveClass('factory-agents__row--quiet');
+    expect(quiet.querySelector('.factory-row__chips')?.children ?? []).toHaveLength(0);
+    expect(within(quiet).queryByRole('button', { name: /Open Terminal|Resume/ })).toBeNull();
+    expect(within(quiet).getByRole('button', { name: 'More for Plan' })).toBeVisible();
+    expect(row('i2')).not.toHaveClass('factory-agents__row--quiet');
+    await userEvent.click(pill(/^Ended\s*1$/));
+    expect(row('e1')).not.toHaveClass('factory-agents__row--quiet');
+    expect(within(row('e1')).getByRole('button', { name: /Open Terminal/ })).toBeVisible();
   });
 });
