@@ -147,6 +147,31 @@ describe('finishedSummary', () => {
     expect(summary.state).toBe(FINISHED_STATE.ARTIFACT);
   });
 
+  describe('an artifact that was registered but never written', () => {
+    const card = (title, fileCount) => ({ badge: 'Artifact', label: title, data: { title, fileCount } });
+    const said = "The PNG wasn't created: Graphviz isn't available here.";
+
+    it.each([undefined, 'handback_stuck'])('shows the answer, not a file (stop reason: %s)', (incompleteReason) => {
+      const onStep = answer(said, { incompleteReason, steps: [card('Graphviz digraph', 0)] });
+      const onMessage = answer(said, { incompleteReason, artifact: { title: 'Graphviz digraph', fileCount: 0 } });
+      for (const reply of [onStep, onMessage]) {
+        expect(finishedSummary(loaded([user('Draw it'), reply])))
+          .toEqual({ state: FINISHED_STATE.ANSWER, artifactTitle: '', excerpt: said });
+      }
+    });
+
+    it('says the task did not finish when an internal stop left no answer either', () => {
+      const reply = answer('', { incompleteReason: 'handback_stuck', steps: [card('Graphviz digraph', 0)] });
+      expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.FAILED);
+    });
+
+    it('names the file that was made when another was not', () => {
+      const reply = answer('Made one of the two.', { steps: [card('Report', 1), card('Chart', 0)] });
+      expect(finishedSummary(loaded([user('Make both'), reply])))
+        .toMatchObject({ state: FINISHED_STATE.ARTIFACT, artifactTitle: 'Report' });
+    });
+  });
+
   it('says the task did not finish', () => {
     expect(finishedSummary(loaded([user('Build'), answer('Working'), { role: 'error', content: 'dropped' }])).state).toBe(FINISHED_STATE.FAILED);
     for (const reason of ['spend_ceiling', 'round_cap', 'time_limit', 'content_filter']) {
