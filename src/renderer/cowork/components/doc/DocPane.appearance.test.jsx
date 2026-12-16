@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 
 vi.mock('./docApi');
+const draw = vi.hoisted(() => ({ drawMermaid: vi.fn() }));
+vi.mock('../markdown/drawMermaid', async (importOriginal) => ({ ...(await importOriginal()), drawMermaid: draw.drawMermaid }));
 
 import DocPane from './DocPane';
 import * as api from './docApi';
@@ -119,6 +121,30 @@ describe('DocPane appearance', () => {
     expect(page()).not.toContainElement(panel);
     expect(document.querySelector('.doc-root')).not.toHaveAttribute('data-scheme');
     expect(within(panel).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('draws the doc\'s diagrams again in a chosen theme, not in a colour being tried out', async () => {
+    const withDiagram = (theme) => {
+      const d = doc({ rev: theme ? 3 : 2, theme });
+      d.tabs[0].blocks.push({ id: 'b_d', type: 'code', language: 'mermaid', code: 'flowchart LR\n  A --> B', v: 1 });
+      return d;
+    };
+    draw.drawMermaid.mockReset().mockResolvedValue('<svg viewBox="0 0 40 20"></svg>');
+    api.fetchDoc.mockResolvedValue({ doc: withDiagram(), capabilities: caps() });
+    api.postDocOps.mockImplementation(async (_p, _a, { ops }) => (
+      { doc: withDiagram(ops[0].theme), rev: 3, results: [], undo: [] }));
+    const user = userEvent.setup();
+    const panel = await openPanel(user);
+    await screen.findByRole('img', { name: 'Diagram' });
+    expect(draw.drawMermaid).toHaveBeenCalledTimes(1);
+    fireEvent.input(within(panel).getByLabelText('Background'), { target: { value: '#101010' } });
+    expect(page()).toHaveAttribute('data-scheme', 'dark');
+    expect(draw.drawMermaid).toHaveBeenCalledTimes(1);
+    await user.click(within(panel).getByRole('button', { name: 'Dark' }));
+    await waitFor(() => expect(draw.drawMermaid).toHaveBeenCalledTimes(2));
+    expect(draw.drawMermaid.mock.calls[1][1].theme.dark).toBe(true);
+    await waitFor(() => expect(api.postDocOps).toHaveBeenCalledTimes(1));
+    expect(draw.drawMermaid).toHaveBeenCalledTimes(2);
   });
 
   it('goes back to Default by removing the theme', async () => {
