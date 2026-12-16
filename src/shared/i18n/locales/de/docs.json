@@ -107,6 +107,7 @@
       "chart": "Diagramm",
       "metrics": "Kennzahlen",
       "code": "Code",
+      "diagram": "Schaubild",
       "image": "Bild",
       "divider": "Trennlinie",
       "pending": "Noch zu schreibender Abschnitt",
@@ -160,6 +161,7 @@
       "callout": "Hinweisbox",
       "table": "Tabelle",
       "chart": "Diagramm",
+      "mermaid": "Schaubild",
       "metrics": "Kennzahlen",
       "code": "Code",
       "divider": "Trennlinie",
@@ -226,6 +228,17 @@
     "tableOption": "Tabelle {number}: {columns}",
     "total": "Gesamt",
     "totalUnit": "Gesamt ({unit})"
+  },
+  "diagram": {
+    "label": "Schaubild",
+    "loading": "Schaubild wird gezeichnet…",
+    "failed": "Dieses Schaubild kann nicht gezeichnet werden.",
+    "failedReason": "Dieses Schaubild kann nicht gezeichnet werden: {reason}",
+    "view": {
+      "label": "Ansicht",
+      "diagram": "Schaubild",
+      "code": "Code"
+    }
   },
   "table": {
     "kind": {
