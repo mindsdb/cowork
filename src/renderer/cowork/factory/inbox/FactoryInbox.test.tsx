@@ -21,7 +21,7 @@ import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, fourGroups, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot } from './inboxModel';
 import { dateTitle, dayLabel } from './inboxLabels';
 import type { SideBarSelection } from './InboxSidebarSection';
@@ -633,6 +633,22 @@ describe('the side bar', () => {
     await waitFor(() => expect(requestTexts()).not.toContain('Which milestone comes first?'));
     expect(screen.queryByText('Which milestone comes first?')).toBeNull();
     expect(screen.queryByText(/Answered/)).toBeNull();
+  });
+
+  it("draws the coordinator's kept plan as a request row with what was cut off and the plan's icon", async () => {
+    const kept = keptAsk('kept-plan', {
+      original_kind: 'plan_review', shown: { shows: 'plan', plan: '1. Read the logs.', plan_truncated: false }, actions: ['ask_again', 'dismiss'],
+      answer_max_chars: null,
+    }, { session_id: 'coordinator-1', work_item_id: null, summary: 'Plan', opened_seq: 40 });
+    state = snapshot({ open_asks: [kept], sessions: [agent('coordinator-1', null, { flow_agent: 'coordinator' })] });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const row = await findRequestRow('The plan’s approval was cut off');
+    expect(row.querySelector('[data-factory-ask-kind]')?.getAttribute('data-factory-ask-kind')).toBe('kept_ask');
+    expect(within(row).getByText('Cut-off request')).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Coordinator · Compiler' }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'coordinator' }));
   });
 
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {

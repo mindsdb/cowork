@@ -31,7 +31,7 @@ import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptC
 import type { AskCardProps } from './FactoryAskCard';
 import { keptAnswerItems, keptAnswersValid, keptTypedChars } from './keptAnswers';
 import { PlanBox } from './PlanAsk';
-import { shortLine } from './askHeading';
+import { keptHeading, shortLine } from './askHeading';
 import { askProjectionKey, shownKind, takesTypedAnswer, type KeptAsk, type QuestionReply } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 
@@ -203,9 +203,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   }
 
   const shown = kept.shown;
-  const heading = shown.shows === 'questions'
-    ? (shown.questions.length === 1 ? shortLine(shown.questions[0].text) : t('asks.questionCount', { count: shown.questions.length }))
-    : t('asks.kept.heading.' + shown.shows);
+  const heading = keptHeading(shown, t);
   const headingId = groupId + '-summary';
   const roomLeft = answering && offer ? offer.maxChars - typed : null;
   const holdReason = sent && kept.send_hold && isOneOf(TRAY_HOLD_REASONS, kept.send_hold) ? kept.send_hold : null;

@@ -37,7 +37,7 @@ import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { AskRow, AskRowIcon } from '../asks/AskRow';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askIdentity } from '../asks/focusAsk';
-import { askProjectionKey, coordinatorAskTarget, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, coordinatorAskTarget, isPageQuestion, shownKind, type FactoryAsk } from '../asks/types';
 import { CoordinatorLifecycleRow } from '../coordinator/CoordinatorLifecycleRow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { PartTime, StateDot } from '../parts';
@@ -169,7 +169,7 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     body = <CoordinatorLifecycleRow ask={ask} current={current} readKey={readKey} agentName={coordinator} onOpenChat={openChat} onOpenPage={onOpenPage} />;
   } else {
     const heading = askCardHeading(ask, ask.session_id ? agentRow(ask.session_id) : undefined, (key, options) => t(key, { ns: 'factory', ...options }));
-    body = <AskRow tone="ask" icon={<AskRowIcon kind={ask.kind} tone="ask" pageQuestion={isPageQuestion(ask)} />}
+    body = <AskRow tone="ask" icon={<AskRowIcon kind={shownKind(ask)} tone="ask" pageQuestion={isPageQuestion(ask)} />}
       kind={t('asks.kinds.' + ask.kind, { ns: 'factory' })} text={heading} title={typeof heading === 'string' ? heading : ask.summary}
       data={{ ...askIdentity(ask), 'data-factory-ask-kind': ask.kind }} />;
   }
