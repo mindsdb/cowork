@@ -162,6 +162,24 @@ describe("a change to the user's own Codex, whose models a read lists", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('tells its surface while the change waits, and gives the pick to the surface as it is by then', async () => {
+    let answer!: (read: unknown) => void;
+    codexModels.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    const onSwitching = vi.fn<(waiting: boolean) => void>();
+    const before = vi.fn<(next: FactoryStartPick) => void>();
+    const after = vi.fn<(next: FactoryStartPick) => void>();
+    const shown = (onChange: typeof before) => <StartPicks agent="Build" pick={sol} onChange={onChange} onSwitching={onSwitching}
+      supported engineSupported disabled={false} flexibleUltracode={false} models={hub} modelMeta={meta} />;
+    const view = render(shown(before));
+    await choose(LABELS.codexOwn);
+    expect(onSwitching.mock.calls).toEqual([[true]]);
+    view.rerender(shown(after));
+    await act(async () => { answer({ kind: 'models', models: [{ id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['high'] }] }); });
+    expect(onSwitching.mock.calls).toEqual([[true], [false]]);
+    expect(before).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ harness: 'codex_tab', model: 'gpt-6.1-sol', effort: 'high' }));
+  });
+
   it('reads nothing on a pick with no model', async () => {
     await switched(pickOn('codexMindsHub', null, null), 'anton');
     expect(codexModels).not.toHaveBeenCalled();

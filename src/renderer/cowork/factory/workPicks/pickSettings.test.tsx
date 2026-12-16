@@ -7,7 +7,12 @@ import { FactoryDefaultsPane } from './FactoryDefaultsPane';
 import * as api from './api';
 
 const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), launch: vi.fn() }));
-vi.mock('../../../platform/host', async importOriginal => ({ ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host }));
+const codexModels = vi.hoisted(() => vi.fn());
+vi.mock('../../../platform/host', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../platform/host')>();
+  const absent = async () => ({ claude: { kind: 'not_installed' as const }, codex: { kind: 'not_installed' as const } });
+  return { ...actual, factoryLaunch: host, host: { ...actual.host, factoryHealth: { cliVersions: absent, codexModels } } };
+});
 vi.mock('./api', async importOriginal => ({
   ...await importOriginal<typeof import('./api')>(),
   listKindPicks: vi.fn(), saveKindPick: vi.fn(), removeKindPick: vi.fn(), resetKindPick: vi.fn(),
@@ -33,6 +38,7 @@ function kindRow(label: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  codexModels.mockResolvedValue({ kind: 'failed' });
   host.supportsHostedClaude.mockReturnValue(true);
   host.supportsEngine.mockReturnValue(true);
   vi.mocked(api.listKindPicks).mockResolvedValue([shipped]);
@@ -318,4 +324,20 @@ it('reopens personal defaults with the model from an outstanding save', async ()
   await user.click(reopened.getByRole('switch', { name: 'Ultracode' }));
   expect(api.saveDefaultPick).toHaveBeenLastCalledWith('claude_code',
     expect.objectContaining({ model: 'claude-sonnet-5-5', ultracode: true }));
+});
+
+it('holds the row while a switch to the user’s own Codex waits for its models', async () => {
+  let read!: (models: unknown) => void;
+  codexModels.mockReturnValue(new Promise(resolve => { read = resolve; }));
+  const user = userEvent.setup();
+  render(<FactoryKindsPane {...kindsProps} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const startsIn = () => kindRow('Refactor').getByRole('combobox', { name: 'Starts in' });
+  await user.click(kindRow('Refactor').getByRole('button', { name: /^Claude/ }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(startsIn()).toBeDisabled();
+  expect(api.saveKindPick).not.toHaveBeenCalled();
+  await act(async () => { read({ kind: 'models', models: [] }); });
+  await waitFor(() => expect(startsIn()).toBeEnabled());
+  expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, expect.objectContaining({ harness: 'codex_tab', mode: 'manual' }));
 });

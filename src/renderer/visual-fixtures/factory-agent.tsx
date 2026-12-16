@@ -502,8 +502,8 @@ function PlanCards() {
 
 /* A work item's asks in Auto, whose rows carry a tag, beside the same rows in
    Manual: at the width of the work item page's left half in a 1440px window,
-   and in the narrowest split pane. */
-const AUTO_ROW_WIDTHS = [520, 300];
+   in the narrowest split pane, and with room for every part. */
+const AUTO_ROW_WIDTHS = [520, 300, 900];
 const permissionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('permission-12', {
   kind: 'permission', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
   work_item_id: ITEM.id, summary: 'Bash', opened_at: opened(4), opened_seq: 7, storeEpoch: 1,
