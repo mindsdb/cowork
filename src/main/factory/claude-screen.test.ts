@@ -80,7 +80,7 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('measures both ways: no false clear, no false ready and no false hold in 202 states', async () => {
+  it('measures both ways: no false clear, no false ready and no false hold in 214 states', async () => {
     const replayed = (await REPLAYED).map((r) => ({
       label: r.label, truth: r.truth, clear: screenClear(r.screen, r.editorMode), ready: screenReadyForEnter(r.screen, r.editorMode),
     }));
@@ -89,7 +89,7 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     const falseHolds = replayed
       .filter((r) => (r.truth.clear && !r.clear) || (r.truth.ready && !r.ready))
       .map((r) => r.label);
-    expect(replayed).toHaveLength(202);
+    expect(replayed).toHaveLength(214);
     expect({ falseClears, falseReady, falseHolds }).toEqual({ falseClears: [], falseReady: [], falseHolds: [] });
   });
 
