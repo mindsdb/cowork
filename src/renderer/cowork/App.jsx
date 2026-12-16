@@ -4002,15 +4002,15 @@ function AppCore() {
   useEffect(() => {
     if (!factoryRestore.ready || resumedWorkspace.current) return;
     if (!localWorkspaceMode) {
-      // A fresh home, with no saved Factory window, opens on Factory.
-      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : factoryRestore.fresh ? 'factory' : 'cowork');
+      // A fresh home has no saved mode, so it opens on Cowork.
+      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : 'cowork');
       if ((mode === 'factory' && !factoryModeEnabled) || (mode === 'code' && !codeModeEnabled)) return;
       if (mode === 'factory') mountFactory();
       if (mode === 'code') setCodeWorkspaceMounted(true);
       applyWorkspaceMode(mode);
     }
     resumedWorkspace.current = true;
-  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, factoryRestore.fresh, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
+  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [startUpdate, setStartUpdate] = useState(null);
   // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
