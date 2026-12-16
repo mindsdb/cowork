@@ -23,7 +23,7 @@
     "missing": "Manca una competenza richiesta: {name}",
     "cycle": "Una competenza richiede se stessa",
     "missingBody": "{agent} richiede {name}, che manca nella libreria di questo progetto. Avvia resta disattivato.",
-    "cycleBody": "{chain}. Correggi una delle competenze nella libreria e avvia di nuovo.",
+    "cycleBody": "{chain}. Correggi una delle competenze nella libreria, poi riprova.",
     "openLibrary": "Apri la libreria delle competenze",
     "checkFailed": "Impossibile verificare le competenze per questo avvio",
     "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",

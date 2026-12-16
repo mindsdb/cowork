@@ -112,6 +112,20 @@ describe('the open sends read', () => {
     }
   });
 
+  it.each([
+    ['proposed', true], ['queued', false],
+  ] as const)('reads a %s row with a reopen only while it is proposed (%s)', async (state, reads) => {
+    const reopen = { ask_id: 'ask_1', opened_seq: 3, go: 'open' } as const;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ sends: [send('s1', state, { reopen })] }))));
+    try {
+      const listed = listOpenTraySends(new AbortController().signal);
+      if (reads) expect((await listed)[0].reopen).toEqual(reopen);
+      else await expect(listed).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refuses a list with a state the contract doesn’t allow', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ sends: [{ ...send('s1', 'read'), state: 'working' }] }))));
     try {

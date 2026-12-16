@@ -46,7 +46,7 @@ const props = { asks: [], answer: vi.fn(), storeKey: 'owner', projectId: 'p1', w
 
 it('draws a saved first Start as its row when no frame stands in its place', async () => {
   render(<WorkItemStartAsks {...props} />);
-  expect(await screen.findByRole('group', { name: /^Start Start work\?/ })).toBeVisible();
+  expect(await screen.findByRole('group', { name: /^Start Plan\?/ })).toBeVisible();
 });
 
 it("draws no row in the frame's place, and the frame opens its picks, whose Start relaunches the approved go", async () => {
@@ -57,7 +57,7 @@ it("draws no row in the frame's place, and the frame opens its picks, whose Star
   render(<SavedStartFrameContext.Provider value={frame}><WorkItemStartAsks {...props} onStarted={onStarted} /></SavedStartFrameContext.Provider>);
   /* The saved Start mounts once its read lands: its Details wait in their holder, with no row beside them. */
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
-  expect(screen.queryByRole('group', { name: /^Start Start work\?/ })).toBeNull();
+  expect(screen.queryByRole('group', { name: /^Start Plan\?/ })).toBeNull();
   expect(frame.open('start-1', 9)).toBe(false);
   let opened = false;
   act(() => { opened = frame.open('start-1', 10); });

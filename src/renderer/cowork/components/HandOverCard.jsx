@@ -42,10 +42,15 @@ export default function HandOverCard({ step, conversationId, onAnswered, ended =
      ended: a token the click checks after each wait, so a click that outlived
      its card or its hand-over does nothing more. */
   const waitRef = useRef(null);
-  useEffect(() => {
-    // A new hand-over, or one that ended, takes clicks again.
+  // A new hand-over, or one that ended, takes clicks again.
+  const handOver = `${q.question_id}:${ended}:${sessionId}`;
+  const [shownHandOver, setShownHandOver] = useState(handOver);
+  if (shownHandOver !== handOver) {
+    setShownHandOver(handOver);
     setBusy(false);
     setProblem('');
+  }
+  useEffect(() => {
     /* A hand-back this card still waits on ends with it (the card goes, or
        its hand-over ends or changes), so a later hand-over never gets this
        Done. */

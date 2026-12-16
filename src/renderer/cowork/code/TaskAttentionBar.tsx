@@ -25,18 +25,25 @@ export function TaskAttentionBar({ sessions, selectedId, active, scopeKey, onSel
   });
   const attention = sessions.filter(session => session.id !== selectedId && taskAttention(session));
 
-  useEffect(() => {
-    generation.current += 1;
-    previous.current.clear();
+  const [shownScopeKey, setShownScopeKey] = useState(scopeKey);
+  if (shownScopeKey !== scopeKey) {
+    setShownScopeKey(scopeKey);
     setNotifications(false);
     setPermissionError('');
-    return () => { generation.current += 1; notices.current.forEach(notice => notice.close()); notices.current.clear(); };
+  }
+  useEffect(() => {
+    // The map itself is never replaced, so cleanup closes the notices raised since.
+    const raised = notices.current;
+    generation.current += 1;
+    previous.current.clear();
+    return () => { generation.current += 1; raised.forEach(notice => notice.close()); raised.clear(); };
   }, [scopeKey]);
 
   useEffect(() => {
     if (!notifications) return;
     let alive = true;
     let checking = false;
+    const raised = notices.current;
     const check = async () => {
       // Visible tasks already have inline decisions and an attention list.
       if (checking || (active && isAppVisible())) return;
@@ -47,9 +54,9 @@ export function TaskAttentionBar({ sessions, selectedId, active, scopeKey, onSel
         for (const session of page.items) {
           const message = newAttention(previous.current.get(session.id), session);
           if (!message) continue;
-          notices.current.get(session.id)?.close();
+          raised.get(session.id)?.close();
           const notice = new Notification('MindsHub Code', { body: message, tag: `code-task-${session.id}` });
-          notices.current.set(session.id, notice);
+          raised.set(session.id, notice);
           notice.onclick = () => { if (alive) { window.focus(); selectRef.current(session.id); } notice.close(); };
         }
         previous.current = new Map(page.items.map(session => [session.id, session]));
@@ -57,7 +64,7 @@ export function TaskAttentionBar({ sessions, selectedId, active, scopeKey, onSel
       finally { checking = false; }
     };
     const timer = window.setInterval(() => void check(), 5000);
-    return () => { alive = false; window.clearInterval(timer); notices.current.forEach(notice => notice.close()); notices.current.clear(); };
+    return () => { alive = false; window.clearInterval(timer); raised.forEach(notice => notice.close()); raised.clear(); };
   }, [active, notifications, scopeKey]);
 
   useEffect(() => {

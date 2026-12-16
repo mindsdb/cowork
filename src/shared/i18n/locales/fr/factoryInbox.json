@@ -226,7 +226,7 @@
     "capturedFrom": "Capturé depuis"
   },
   "agents": {
-    "start_work": "Démarrer le travail",
+    "start_work": "Planification",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "Brouillon",
     "ticket_draft": "Brouillon du ticket",
-    "sign_off": "Ta validation",
+    "sign_off": "Validation",
     "create_ticket": "Créer le ticket",
-    "plan": "Plan",
+    "plan": "Plan de réalisation",
     "code": "Code",
     "fix_plan": "Plan de corrections",
     "push_fixes": "Pousser les corrections",
@@ -272,7 +272,7 @@
     "general": "Général"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "pickedByStartWork": "{kind}, choisi par « Planification »",
     "change": "Modifier",
     "named": "Type : {kind}",
     "fixed": "Le type de travail ne peut plus être modifié."
@@ -300,7 +300,7 @@
     "stopped": "Arrêté",
     "interrupted": "Interrompu",
     "failed": "Échec",
-    "done": "Terminé"
+    "done": "Clôturé"
   },
   "partStates": {
     "proposed": "Proposée",
@@ -447,7 +447,6 @@
     "standing": {
       "todo": "À faire"
     },
-    "groupDone": "Terminé",
     "cards": {
       "description": "Description",
       "findings": "Constats",
@@ -545,7 +544,6 @@
       "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
       "line": "Démarrez {next} quand vous êtes prêt.",
       "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
-      "lineAgainStartWork": "Redémarrez quand vous êtes prêt.",
       "button": "Démarrer {agent}",
       "failed": "Impossible de démarrer {agent}.",
       "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",

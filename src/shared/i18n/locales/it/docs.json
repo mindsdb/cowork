@@ -213,10 +213,16 @@
       "area": "Area",
       "donut": "Anello"
     },
+    "view": {
+      "label": "Vista",
+      "chart": "Grafico",
+      "data": "Dati"
+    },
+    "labelColumn": "Etichetta",
     "inUnit": "In {unit}",
     "followsTable": "Si aggiorna con la sua tabella",
     "showTable": "Mostra la sua tabella",
-    "makeTable": "Trasforma i dati in una tabella",
+    "editsTable": "Le modifiche fatte qui cambiano la tabella di questo documento.",
     "tableGone": "La tabella di questo grafico non è più in questa scheda.",
     "noColumn": "La sua tabella non ha la colonna «{column}».",
     "noNumbers": "Ancora nessun numero da rappresentare.",

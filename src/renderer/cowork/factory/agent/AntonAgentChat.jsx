@@ -13,6 +13,9 @@ import { StartPicks } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
+import {
+  composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
+} from '../library/trayReopenDrafts';
 
 function streamingMessage(state) {
   return { role: '_streaming', content: answerBody(state), _roundText: roundText(state),
@@ -24,6 +27,7 @@ function streamingMessage(state) {
  * turn, including across a lost launch receipt. Opening the tab only observes it. */
 export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, onOpenWorkItem, flowAgent, name, projectedQuestionIds, models = [], modelMeta }) {
   const { t } = useTranslation('factory');
+  const { t: library } = useTranslation('factoryLibrary');
   const [task, setTask] = useState(null);
   const [pick, setPick] = useState(null);
   const [phase, setPhase] = useState('loading');
@@ -38,6 +42,12 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
   const writing = writesCode(flowAgent);
   const authority = useWorktreeAuthority(active && writing && !ended ? sessionId : null);
   const maySend = !ended && (!writing || (authority.call?.kind === 'ok' && authority.call.value.authorized));
+  /* A Proposed tray send whose Reopen opened this Chat put its notes in the
+     composer, which shows for them while the agent is ended. Their Send
+     reopens the agent (trayReopenDrafts.ts), which takes the branch back
+     itself, and an edit makes them a normal draft. */
+  const reopenDraft = useTrayReopenDraft(sessionId);
+  const sendsReopen = value => Boolean(reopenDraft && !attachments.length && holdsReopenDraft(reopenDraft, value));
 
   useEffect(() => {
     if (!active) return;
@@ -238,7 +248,20 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
       setLoadingEarlier(false);
     }
   }
+  /* A Send of the bound notes that didn't reach the agent throws its words,
+     which the composer shows, and keeps the text. */
+  async function sendReopen(bound) {
+    const failure = reopenSendFailure(await sendTrayReopenDraft(bound));
+    if (failure) throw new Error(library('traySent.' + failure, { agent: name }));
+  }
   async function send(text, options) {
+    /* Files attached to the bound notes make them a normal draft, since
+       the reopen carries the send's notes alone. */
+    const bound = trayReopenDraft(sessionId);
+    if (bound && holdsReopenDraft(bound, text)) {
+      if (!attachments.length) return sendReopen(bound);
+      unbindTrayReopenDraft(sessionId, bound.sendId);
+    }
     if (!maySend || !actions.current) throw new Error(t('startBox.answerFailed'));
     await actions.current.send(text, selected, attachments, task.projectName, options?.output);
     if (attachments.length) {
@@ -260,12 +283,14 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
-    {task && !ended && <div className="mx-4 mb-3 [--composer-max-width:100%]">
+    {task && (!ended || reopenDraft) && <div className="mx-4 mb-3 [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
+        prefill={reopenDraft && { text: reopenDraft.text, bump: reopenDraft.serial }}
+        onValueChange={value => composerTextChanged(sessionId, value)}
         attachments={attachments} onAttachFiles={files => setAttachments(current => [...current, ...localFileAttachments(files)])}
         onRemoveAttachment={id => setAttachments(current => current.filter(file => file.id !== id))}
         placeholder={t('chatView.composer.replyPlaceholder', { ns: 'chat' })}
-        canSend={value => Boolean(value.trim() || attachments.length) && maySend && phase === 'idle'} streaming={phase === 'streaming'}
+        canSend={value => Boolean(value.trim() || attachments.length) && (maySend || sendsReopen(value)) && phase === 'idle'} streaming={phase === 'streaming'}
         onStop={() => actions.current?.stop()}
         onSend={(text, _attachments, options) => send(text, options)}
         modelControl={<StartPicks fixedHarness pick={selected} onChange={setPick} supported={false} engineSupported

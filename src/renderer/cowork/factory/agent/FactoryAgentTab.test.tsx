@@ -215,9 +215,9 @@ beforeEach(() => {
 });
 
 const TRUST_BAND = 'Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. '
-  + 'Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.';
-/* A trust step opened in place of a resume owes no start line: its Start again resumes the conversation. */
-const RESUME_BAND = TRUST_BAND.replace('Codex opened with no start line.', 'Start again resumes its conversation.');
+  + 'Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Codex opened with no start line.';
+/* A trust step opened in place of a resume owes no start line: its button reads Resume and resumes the conversation. */
+const RESUME_BAND = TRUST_BAND.replace('then click Start. Codex opened with no start line.', 'then click Resume. Resume continues its conversation.');
 
 describe('the agent lines', () => {
   it('name the version, model, effort, ultracode and permission mode', () => {
@@ -301,8 +301,8 @@ describe('an agent in the workspace', () => {
   });
 
   it.each([
-    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
-    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+    ['fix_plan', 'Plan approval Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan approval Review’s plan is ready', 'Approve plan'],
   ])("shows Review's own plan as its row above Terminal, named by the step Review is at (%s)", async (step, name, approve) => {
     const plan = ask('plan', { kind: 'plan_review', source: 'hook', harness: 'claude_code', opened_seq: 8, session_id: AGENT.sessionId,
       work_item_id: AGENT.workItemId, summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', storeEpoch: 1 });
@@ -321,7 +321,7 @@ describe('an agent in the workspace', () => {
     const inbox = { ...inboxWith(snapshot({ work_items: [{ ...item, flow_step: 'review', agent_step: 'fix_plan',
       session_ids: [AGENT.sessionId, 'newer-review'] }], sessions: [{ ...agentRow, flow_agent: 'review' }, newer] })), asks: [plan] };
     render(<FactoryAgentTab {...props} inbox={inbox} receipt={{ ...AGENT, flowAgent: 'review' }} section="terminal" />);
-    const row = await screen.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    const row = await screen.findByRole('group', { name: 'Plan approval Review’s plan is ready' });
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
   });
 
@@ -392,7 +392,7 @@ describe('an agent in the workspace', () => {
       <FactoryAgentTab {...props} receipt={AGENT} section="terminal" />
     </SendQueueStoreProvider>);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+    expect(alert).toHaveTextContent('Build has your approval of the plan, but Cowork didn’t type your input into its Terminal. '
       + 'Cowork restarted before it typed your input. Type it in Build’s Terminal yourself.');
     expect(screen.getByRole('tabpanel')).toContainElement(alert);
     expect(screen.getAllByRole('textbox', { name: 'Your input' }).map(box => (box as HTMLTextAreaElement).value))
@@ -485,11 +485,11 @@ describe('an agent in the workspace', () => {
     expect(screen.getByTestId('chat')).toHaveAttribute('data-active', 'true');
   });
 
-  it.each(['general', 'small_fix'] as const)('shows only the Start work steps for %s', async kind => {
+  it.each(['general', 'small_fix'] as const)('shows only Plan’s steps for %s', async kind => {
     const inbox = inboxWith(snapshot({ work_items: [workItem(12, { work_kind: kind, flow_step: 'start_work' })],
       sessions: [{ ...agentRow, flow_agent: 'start_work' }] }));
     render(<FactoryAgentTab {...props} inbox={inbox} />);
-    expect(screen.getByText('Your sign-off')).toBeVisible();
+    expect(screen.getByText('Sign-off')).toBeVisible();
     if (kind === 'general') expect(screen.queryByText('Create the ticket')).toBeNull();
     else expect(screen.getByText('Create the ticket')).toBeVisible();
   });
@@ -509,23 +509,23 @@ describe('an agent in the workspace', () => {
     const newer = agent('newer-build', item.id);
     const both = inboxWith(snapshot({ work_items: [{ ...item, session_ids: [AGENT.sessionId, 'newer-build'] }], sessions: [agentRow, newer] }));
     render(<FactoryAgentTab {...props} inbox={both} receipt={AGENT} />);
-    expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
+    expect(screen.getByText('Build plan').closest('li')).not.toHaveAttribute('aria-current');
   });
 
   it("lists no Picks step, and shows a stored picks step as the agent's first step", async () => {
     launch.agents.mockResolvedValue([AGENT]);
     const stored = inboxWith(snapshot({ work_items: [{ ...item, agent_step: 'picks' }], sessions: [agentRow] }));
     render(<FactoryAgentTab {...props} inbox={stored} receipt={AGENT} />);
-    const row = screen.getByText('Plan').closest('ol') as HTMLElement;
-    expect(within(row).getAllByRole('listitem').map(step => step.textContent)).toEqual(['Plan', 'Code', 'Your sign-off']);
-    expect(screen.getByText('Plan').closest('li')).toHaveAttribute('aria-current', 'step');
+    const row = screen.getByText('Build plan').closest('ol') as HTMLElement;
+    expect(within(row).getAllByRole('listitem').map(step => step.textContent)).toEqual(['Build plan', 'Code', 'Sign-off']);
+    expect(screen.getByText('Build plan').closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
   it('opens on Terminal when sent there, shows its work-item position and steps, and replays its terminal', async () => {
     launch.agents.mockResolvedValue([AGENT]);
     const view = render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Plan').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('Build plan').closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText('Agent 2 of 3')).toBeVisible();
     expect(screen.getByText('Manual')).toBeVisible();
     expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
@@ -547,9 +547,9 @@ describe('an agent in the workspace', () => {
     launch.agents.mockResolvedValue([startWork]);
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} receipt={startWork} />);
     await userEvent.click(screen.getByRole('button', { name: 'End agent' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'End Start work?' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'End Plan?' }));
     expect(dialog.getByText(
-      'The work item keeps going. You can start a new Start work from its page. To stop it and resume it later, use Stop instead.',
+      'The work item keeps going. You can start a new Plan from its page. To stop it and resume it later, use Stop instead.',
     )).toBeVisible();
     expect(await dialog.findByText('start-work-12 is mid-turn.')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
@@ -1485,18 +1485,18 @@ describe("the Terminal's lines", () => {
     expect(screen.getByText('codex · /Users/me/.cowork/worktrees/wt_1')).toBeVisible();
     expect(screen.queryByText(/^Worktree /)).toBeNull();
     expect(band()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   });
 
   it("say that a trust step opened in place of a resume resumes the conversation, and never that it owes a start line", async () => {
     await shown({ ...CODEX, trustStep: true, resumesConversation: true });
     expect(band()).toBeNull();
     const trust = screen.getByRole('status', { name: RESUME_BAND });
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(within(trust).getByRole('button', { name: 'Resume' })).toBeEnabled();
     expect(screen.queryByText(/no start line/)).toBeNull();
   });
 
-  it('show the trust step first, with Start again, which starts the agent with its start line in the same tab', async () => {
+  it('show the trust step first, with Start, which starts the agent with its start line in the same tab', async () => {
     let answer!: (result: ResumeResult) => void;
     launch.startAgain.mockImplementationOnce(() => new Promise(done => { answer = done; }));
     await shown({ ...CODEX, trustStep: true });
@@ -1505,33 +1505,33 @@ describe("the Terminal's lines", () => {
     expect(trust.previousElementSibling).toBeNull();
     expect(trust.nextElementSibling).toHaveTextContent(/^Build’s own Codex/);
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
-    const startAgain = within(trust).getByRole('button', { name: 'Start again' });
+    const startAgain = within(trust).getByRole('button', { name: 'Start' });
     expect(startAgain).toHaveClass('btn', 'default');
     await userEvent.click(startAgain);
     expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    expect(within(trust).getByRole('button', { name: 'Start' })).toBeDisabled();
     await act(async () => answer({ ok: true }));
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    expect(within(trust).getByRole('button', { name: 'Start' })).toBeDisabled();
     open({ ...CODEX, launchSeq: 4 });
     expect(band()).toBeNull();
     expect(screen.getByText('codex · /Users/me/.cowork/worktrees/wt_1')).toBeVisible();
   });
 
-  it('keep Start again off while its relaunch is pending, across the tab being hidden and shown again', async () => {
+  it('keep Start off while its relaunch is pending, across the tab being hidden and shown again', async () => {
     launch.startAgain.mockImplementationOnce(() => new Promise(() => {}));
     launch.agents.mockResolvedValue([{ ...CODEX, trustStep: true }]);
     const view = render(<FactoryAgentTab {...props} section="terminal" receipt={{ ...CODEX, trustStep: true }} />);
     await act(async () => {});
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     view.rerender(<FactoryAgentTab {...props} active={false} section="terminal" receipt={{ ...CODEX, trustStep: true }} />);
     /* The Terminal stays mounted while its tab is inactive (useKeptTerminal), and the workspace hides the
-       tab, so the band and its pending Start again are kept. */
+       tab, so the band and its pending Start are kept. */
     expect(band()).not.toBeNull();
     view.rerender(<FactoryAgentTab {...props} section="terminal" receipt={{ ...CODEX, trustStep: true }} />);
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(launch.startAgain).toHaveBeenCalledOnce();
   });
 
@@ -1551,72 +1551,72 @@ describe("the Terminal's lines", () => {
     expect(note).toMatch(/font:\s*400 12px\/1\.5 var\(--font-sans\);/);
   });
 
-  it("keep Start again and End agent after the trust step's process exits, and never offer Resume", async () => {
+  it("keep Start and End agent after the trust step's process exits, and never offer Resume", async () => {
     await shown({ ...CODEX, trustStep: true });
     exit(AGENT.sessionId, 0, false);
     expect(screen.getByText('Exited with code 0')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     exit(AGENT.sessionId, 137, true);
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   });
 
-  it('leave a short line when Start again is refused, and keep it on', async () => {
+  it('leave a short line when Start is refused, and keep it on', async () => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
     await shown({ ...CODEX, trustStep: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent again.');
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent.');
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it.each([
-    ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.'],
-    ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
+    ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then try again.'],
+    ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then try again.'],
     ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
     ['relaunch_unanswered_version_mismatch', 'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
-  ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
+  ] as const)('say why Start waits when main refuses it with %s, and keep it on', async (reason, line) => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
     await shown({ ...CODEX, trustStep: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     expect(screen.getByTestId('terminal')).toBeVisible();
   });
 
-  it("names both folders when a Library folder holds the tab's agent config folder at Start again, and keeps it on", async () => {
+  it("names both folders when a Library folder holds the tab's agent config folder at Start, and keeps it on", async () => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
     await shown({ ...CODEX, trustStep: true });
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(NOTES_OVERLAP_LINE);
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it('say to turn Codex’s hooks on, not to trust them, when Codex listed none of Cowork’s hooks', async () => {
     await shown({ ...CODEX, trustStep: true, hooksNotListed: true });
     const line = 'Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push '
-      + 'or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Codex opened with no start line.';
+      + 'or GitHub write. Turn hooks on in Codex’s config.toml, then click Start. Codex opened with no start line.';
     expect(screen.getByRole('status', { name: line })).toBeVisible();
     expect(band()).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it('promise no ask before a push or GitHub write in a folder Cowork wrote no rules into', async () => {
     await shown({ ...CODEX, trustStep: true, noWriteAsks: true });
     const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
-      + 'then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'then click Start. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
       + 'Codex opened with no start line.';
     expect(screen.getByRole('status', { name: line })).toBeVisible();
     expect(band()).toBeNull();
   });
 
-  it('promise no ask in a folder Cowork wrote no rules into, and say that Start again resumes, for a trust step opened in place of a resume', async () => {
+  it('promise no ask in a folder Cowork wrote no rules into, and offer Resume, for a trust step opened in place of a resume', async () => {
     await shown({ ...CODEX, trustStep: true, noWriteAsks: true, resumesConversation: true });
     const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
-      + 'then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
-      + 'Start again resumes its conversation.';
+      + 'then click Resume. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'Resume continues its conversation.';
     const trust = screen.getByRole('status', { name: line });
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(within(trust).getByRole('button', { name: 'Resume' })).toBeEnabled();
     expect(screen.queryByRole('status', { name: RESUME_BAND })).toBeNull();
     expect(band()).toBeNull();
     expect(screen.queryByText(/no start line/)).toBeNull();
@@ -1627,7 +1627,7 @@ describe("the Terminal's lines", () => {
     await shown({ ...CODEX, trustStep: true, running: false, exitCode: 137 }, ended);
     expect(screen.getByRole('status')).toHaveTextContent('Ended');
     expect(band()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 
@@ -1668,8 +1668,8 @@ describe("the Terminal's lines", () => {
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
   });
 
-  const GO = 'Your plan has the go. Go on to Code.\n\nKeep the old flag.';
-  const untypedGo = () => screen.queryByText('Cowork started Build again with the go on its plan, but didn’t type the go into its Terminal. '
+  const GO = 'Your plan is approved. Go on to Code.\n\nKeep the old flag.';
+  const untypedGo = () => screen.queryByText('Cowork started Build again with its plan approved, but didn’t type the approval into its Terminal. '
     + 'If Build still waits at its prompt, paste this line there.');
   const relaunched = (sessionId: string) => act(async () => {
     for (const listener of [...launch.relaunched]) listener(sessionId);
@@ -1721,16 +1721,16 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     await act(async () => {});
   }
 
-  it("offers Start again with the trust step's words, on the launch the row names, until main opens the new launch", async () => {
+  it("offers Start with the trust step's words, on the launch the row names, until main opens the new launch", async () => {
     launch.startAgain.mockImplementationOnce(() => new Promise(() => {}));
     await shown(stopped);
     const trust = band()!;
     expect(trust).toHaveTextContent(TRUST_BAND);
     expect(unavailable()).toBeNull();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
-    await userEvent.click(within(trust).getByRole('button', { name: 'Start again' }));
+    await userEvent.click(within(trust).getByRole('button', { name: 'Start' }));
     expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    expect(within(trust).getByRole('button', { name: 'Start' })).toBeDisabled();
     act(() => {
       for (const listener of launch.opened) listener({ ...AGENT, harness: 'codex_tab', launchSeq: 42 });
     });
@@ -1738,29 +1738,29 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     expect(screen.getByTestId('terminal')).toBeVisible();
   });
 
-  it('offers Start again after a Start again that failed to start, whose row is Failed with no trust step', async () => {
+  it('offers Start after a Start that failed to start, whose row is Failed with no trust step', async () => {
     launch.startAgain.mockResolvedValueOnce({ ok: true });
     await shown({ ...stopped, trust_step: false, state: 'failed' });
-    await userEvent.click(within(band()!).getByRole('button', { name: 'Start again' }));
+    await userEvent.click(within(band()!).getByRole('button', { name: 'Start' }));
     expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
   });
 
   /* A trust step desktop main opened in place of a restore's, Resume's or
      Reopen's `codex resume` owes no start line. Its exit leaves the row
-     Stopped with Resume's action, and Start again resumes the conversation
+     Stopped with Resume's action, and its trust step's Resume resumes the conversation
      on the row's launch. */
-  it('offers Start again that resumes the conversation after a trust step opened in place of a resume', async () => {
+  it('offers Resume, which resumes the conversation, after a trust step opened in place of a resume', async () => {
     launch.startAgain.mockImplementationOnce(() => new Promise(() => {}));
     await shown(inPlace);
     expect(band()).toBeNull();
     const trust = screen.getByRole('status', { name: RESUME_BAND });
     expect(trust).toHaveTextContent(RESUME_BAND);
     expect(unavailable()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Resume' })).toEqual([within(trust).getByRole('button', { name: 'Resume' })]);
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
-    await userEvent.click(within(trust).getByRole('button', { name: 'Start again' }));
+    await userEvent.click(within(trust).getByRole('button', { name: 'Resume' }));
     expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'resume' });
-    expect(within(trust).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    expect(within(trust).getByRole('button', { name: 'Resume' })).toBeDisabled();
     act(() => {
       for (const listener of launch.opened) listener({ ...AGENT, harness: 'codex_tab', launchSeq: 42 });
     });
@@ -1770,16 +1770,16 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
 
   it('sends the start line when a trust step row still owes it, though its action is Resume', async () => {
     await shown({ ...inPlace, owes_start_line: true });
-    await userEvent.click(within(band()!).getByRole('button', { name: 'Start again' }));
+    await userEvent.click(within(band()!).getByRole('button', { name: 'Start' }));
     expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 41, intent: 'start_again' });
   });
 
-  it('leaves a short line when main refuses Start again, and keeps it on', async () => {
+  it('leaves a short line when main refuses Start, and keeps it on', async () => {
     launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
     await shown(stopped);
-    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent again.');
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent.');
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it.each([
@@ -1794,10 +1794,10 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     ['an ended row', { ...stopped, state: 'done', group: 'ended' }],
     ['a row with no launch', { ...stopped, launch_seq: null }],
     ["Claude Code's row", { ...stopped, harness: 'claude_code' }],
-  ] as const)('offers no Start again for %s', async (_, row) => {
+  ] as const)('offers no Start for %s', async (_, row) => {
     await shown(row);
     expect(band()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(unavailable()).toBeVisible();
   });
 });
@@ -2160,7 +2160,7 @@ describe("an agent's sign-off on its page", () => {
     renderPage(antonReview, atSignOff, [{ ...gate, harness: 'anton' }], { section: 'messages' });
     await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
-    const card = await screen.findByRole('region', { name: 'Review · Your sign-off' });
+    const card = await screen.findByRole('region', { name: 'Review · Sign-off' });
     expect(card).toHaveTextContent('Check the fixes.');
     const chat = screen.getByTestId('anton-chat');
     expect(card.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -23,7 +23,7 @@
     "missing": "필수 스킬이 없습니다: {name}",
     "cycle": "스킬이 자기 자신을 요구합니다",
     "missingBody": "{agent}에 필요한 {name} 스킬이 이 프로젝트의 스킬 라이브러리에 없습니다. 시작할 수 없습니다.",
-    "cycleBody": "{chain}. 스킬 라이브러리에서 하나를 수정한 후 다시 시작하세요.",
+    "cycleBody": "{chain}. 스킬 라이브러리에서 하나를 수정한 후 다시 시도하세요.",
     "openLibrary": "스킬 라이브러리 열기",
     "checkFailed": "시작에 필요한 스킬을 확인할 수 없습니다",
     "skill_disabled": "{parent}: 이 프로젝트에서 {name} 스킬이 꺼져 있습니다.",

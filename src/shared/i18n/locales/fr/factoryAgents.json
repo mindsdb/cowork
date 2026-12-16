@@ -61,7 +61,7 @@
     "working": "Au travail",
     "idle": "Inactifs",
     "stopped": "Arrêtés",
-    "ended": "Terminés",
+    "ended": "Clôturés",
     "coordinator": "Coordinateur",
     "none": "Aucun élément de travail",
     "openWorkItem": "Ouvrir l’élément de travail {title}",
@@ -96,12 +96,12 @@
     "waiting": "En attente",
     "idle": "Inactif",
     "stopped": "Arrêté",
-    "ended": "Terminé",
+    "ended": "Clôturé",
     "failed": "Échec"
   },
   "line": {
     "codexMayRetry": "Échec de la requête au modèle, Codex peut réessayer",
-    "endedByUser": "Terminé",
+    "endedByUser": "Clôturé",
     "starting": "Démarrage…",
     "wrotePage": "A rédigé une page : {title}",
     "waitingOnTrust": "Répondez à la demande de confiance dans son terminal",
@@ -224,7 +224,7 @@
   "views": {
     "label": "Vues des agents",
     "open": "Ouverts",
-    "ended": "Terminés",
+    "ended": "Clôturés",
     "all": "Tous",
     "none": {
       "open": "Aucun agent ouvert.",

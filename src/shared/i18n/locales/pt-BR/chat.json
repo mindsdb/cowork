@@ -25,16 +25,12 @@
       "plan": "Plano"
     },
     "incomplete": {
-      "spendCeiling": "Parou antes: esta tarefa atingiu seu orçamento de tokens.",
-      "roundCap": "Parou antes: esta tarefa atingiu seu limite de etapas.",
-      "handbackBudget": "Parou antes: as continuações automáticas acabaram antes de a tarefa terminar.",
-      "handbackVerifierFailure": "Parou antes: o agente não conseguiu confirmar que a tarefa foi concluída.",
-      "handbackStuck": "Parou antes: o agente considerou a tarefa travada.",
-      "retryExhausted": "Parou antes: a tarefa continuou falhando.",
+      "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",
+      "roundCap": "Parou no limite de etapas desta tarefa. Responda “continue” para retomar de onde parou.",
+      "timeLimit": "Parou no limite de tempo desta tarefa. Responda “continue” para retomar de onde parou.",
       "questionUnanswered": "Parou antes: uma pergunta ficou sem resposta.",
-      "contentFilter": "Parou antes: o filtro de conteúdo do modelo bloqueou uma resposta.",
-      "userStopped": "Interrompida.",
-      "fallback": "Parou antes de terminar."
+      "contentFilter": "O filtro de segurança do modelo bloqueou parte desta resposta. Tente reformular o pedido.",
+      "userStopped": "Interrompida."
     },
     "figureFile": {
       "attachedFile": "Arquivo anexado",

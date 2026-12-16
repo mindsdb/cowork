@@ -137,7 +137,7 @@ describe('addEntries', () => {
     expect(again([startWork, doneBuild])).toEqual(expect.objectContaining({ ends: null }));
   });
 
-  it("offers only a run again on its flow's last step, and Answer after a general work item's Start work", () => {
+  it("offers only a run again on its flow's last step, and Answer after a general work item's Plan", () => {
     const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
     expect(addEntries(entry({ flow_step: 'review' }, [startWork, doneBuild, review]), []).map(item => [item.kind, item.agent]))
       .toEqual([['again', 'review']]);

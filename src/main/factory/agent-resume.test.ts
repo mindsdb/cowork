@@ -58,7 +58,8 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
       return new Response(null, { status });
     }
     if (suffix === 'confirm' && JSON.parse(String(init?.body)).revision !== preview.revision) return new Response(null, { status: 409 });
-    if (suffix === '' && id === agent.session_id && agent.state === 'done' && !url.searchParams.has('missing_transcript')) return new Response(null, { status: 409 });
+    if (suffix === '' && id === agent.session_id && agent.state === 'done'
+      && !url.searchParams.has('missing_transcript') && url.searchParams.get('reopen') !== 'true') return new Response(null, { status: 409 });
     return Response.json(preview);
   };
   const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
@@ -92,6 +93,22 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
+
+describe("the hosted reopen's resume preview", () => {
+  it("reads an Ended agent's conversation from its resume preview with reopen", async () => {
+    const ended = target('ended', { state: 'done' });
+    const h = harness(ended);
+    expect(await h.reopenTarget('ended')).toEqual(ended);
+    expect(h.events).toEqual(['GET ended/']);
+  });
+
+  it('reads nothing once the window lost its document', async () => {
+    const h = harness(target('ended', { state: 'done' }));
+    h.disconnect();
+    expect(await h.reopenTarget('ended')).toBeNull();
+    expect(h.events).toEqual([]);
+  });
+});
 
 describe('explicit resume from a note', () => {
   it('confirms Replace against the stopped coordinator then launches exactly one successor with the separate start line', async () => {
@@ -442,12 +459,12 @@ describe("a held plan's go typed after the start again", () => {
   it('waits for the launch the restart started, then types the line once under the turn lock', async () => {
     const h = harness();
     h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0, hook_ready: false });
-    const typing = h.typeWhenReady('worker', 13, 'Your plan has the go. Go on to Code.', 5_000);
+    const typing = h.typeWhenReady('worker', 13, 'Your plan is approved. Go on to Code.', 5_000);
     await vi.waitFor(() => expect(h.events.filter(event => event === 'GET worker/signal').length).toBeGreaterThan(0));
     expect(typeStopPrompt).not.toHaveBeenCalled();
     h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: true });
     await expect(typing).resolves.toBe(true);
-    expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter worker: Your plan has the go. Go on to Code.']);
+    expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter worker: Your plan is approved. Go on to Code.']);
   });
 
   it('types nothing into another launch, nor after the wait', async () => {

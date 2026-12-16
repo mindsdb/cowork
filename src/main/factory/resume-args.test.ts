@@ -244,7 +244,7 @@ describe('buildRelaunchArgs', () => {
     const planning = { permission_mode: 'plan', permission_pick: 'plan' } as const;
     for (const mode of ['default', 'acceptEdits'] as const) {
       const held = buildRelaunchArgs({
-        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan has the go. Go on to Code.', note: null } }), sessionFolder: FOLDER,
+        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan is approved. Go on to Code.', note: null } }), sessionFolder: FOLDER,
         transcriptMode: inTranscript('plan'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
       });
       if (!held.ok) throw new Error(held.refused);
@@ -313,6 +313,20 @@ describe('buildRelaunchArgs', () => {
     expect(tail(['/notes', '/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/notes', '--add-dir', '/prompts']);
     expect(tail(['/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/prompts']);
     expect(tail([])).toEqual(['--add-dir', '/w/other']);
+  });
+
+  it("ends a tray reopen's list with -- and the send's message, which claude's first turn reads", () => {
+    const base = { answer: answer(), sessionFolder: FOLDER, transcriptMode: inTranscript('default'), newHarnessSessionId: NEW_ID, coworkTools: 'flags' as const, extraFolders: [] };
+    const plain = buildRelaunchArgs(base);
+    const reopened = buildRelaunchArgs({ ...base, prompt: 'Notes on the intro (ts_1):\n> the intro' });
+    if (!plain.ok || !reopened.ok) throw new Error('refused');
+    expect(reopened.args).toEqual([...plain.args, '--', 'Notes on the intro (ts_1):\n> the intro']);
+  });
+
+  it.each(['', '  ', 'doctor', '--hard-fail', 'notes\0'])("refuses a tray reopen's message %j that the first launch's start line check refuses", (prompt) => {
+    expect(buildRelaunchArgs({
+      answer: answer(), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [], prompt,
+    })).toEqual({ ok: false, refused: 'start_line' });
   });
 
   it('refuses what the builders refuse', () => {

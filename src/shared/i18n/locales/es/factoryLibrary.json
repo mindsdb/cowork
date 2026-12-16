@@ -68,7 +68,7 @@
     "sources": "Fuente"
   },
   "writers": {
-    "start_work": "Iniciar trabajo",
+    "start_work": "Planificación",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",
@@ -350,9 +350,18 @@
     },
     "retry": "Reintentar",
     "askAgain": "Volver a preguntar",
+    "reopen": "Reabrir {agent}",
+    "reopening": "Reabriendo {agent}…",
+    "reopenOff": {
+      "transcript_missing": "Ya no está la transcripción de {agent}, así que no se puede reabrir. Envía tus notas al coordinador.",
+      "harness_missing": "El arnés de {agent} no está instalado en este portátil, así que no se puede reabrir. Envía tus notas al coordinador."
+    },
     "resolvedCount": "Resueltos ({count})",
     "retryFailed": "No se pudo enviar de nuevo. Inténtalo otra vez en un momento.",
-    "retryRefused": "Este envío no se puede repetir. Resuélvelo o devuelve sus notas a la bandeja."
+    "retryRefused": "Este envío no se puede repetir. Resuélvelo o devuelve sus notas a la bandeja.",
+    "reopenFailed": "No se pudo reabrir {agent}. Inténtalo otra vez en un momento.",
+    "reopenRefused": "Este envío no puede reabrir {agent}. Envíalo al coordinador, resuélvelo o devuelve sus notas a la bandeja.",
+    "reopenReturned": "{agent} no recibió tus notas. Volvieron a la bandeja de su página."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -372,7 +381,8 @@
     "needs_you": "Necesita tu ayuda. Tus notas esperan en su cola de envío hasta que respondas.",
     "resume": "Está detenido. Al enviar se reanuda con tus notas.",
     "resumeWithCoordinator": "Está detenido. El envío reanuda primero al coordinador y luego al autor.",
-    "endedRecipient": "Ha terminado. Para reabrirlo hace falta tu confirmación.",
+    "endedRecipient": "Ha terminado. Tus notas esperan tu aprobación para reabrirlo.",
+    "harnessMissing": "Su arnés no está instalado en este portátil.",
     "held": "Tus notas esperan hasta que pueda recibirlas.",
     "oversize": "El mensaje tiene {length} caracteres. El límite es {limit}.",
     "previewFailed": "No se pudo comprobar la longitud del mensaje.",
@@ -387,6 +397,7 @@
     "waitingAnswer": "Esperando tu respuesta en {agent}.",
     "unavailable": "Este autor no está disponible.",
     "replaceDraft": "¿Reemplazar el borrador de inicio sin enviar por esta respuesta?",
+    "replaceReopenDraft": "¿Reemplazar tu mensaje sin enviar a {agent} por estas notas?",
     "transfer": "Enviar al coordinador"
   }
 }

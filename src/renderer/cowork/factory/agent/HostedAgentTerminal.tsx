@@ -15,7 +15,7 @@ import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
-/* Start again's refusal line: the hook trust it waits for, or a plain no.
+/* The trust step's refusal line, after Start or Resume: the hook trust it waits for, or a plain no.
    A Library folder over the tab's agent config folders names both folders
    (libraryFolderOverlapText). */
 const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
@@ -51,7 +51,7 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
 }
 
 /* The trust line, by why Codex didn't run Cowork's hooks or what they can't
-   ask in this folder, and by what Start again does. */
+   ask in this folder, and by what its button does: Start or Resume. */
 const TRUST_LINES = {
   untrusted: { startLine: 'agent.trustHooks', resume: 'agent.trustHooksResume' },
   notListed: { startLine: 'agent.trustHooksNotListed', resume: 'agent.trustHooksNotListedResume' },
@@ -68,8 +68,9 @@ const TRUST_LINES = {
    Codex's hooks on, since Codex offers no trust to pick. `noWriteAsks`:
    Cowork wrote no rules into the agent's folder, so the line promises no
    ask before a git push or GitHub write. `resumes`: a trust step opened in
-   place of a resume, whose Start again resumes the conversation and owes no
-   start line. */
+   place of a resume, whose button reads Resume, resumes the conversation and
+   owes no start line; after a go's launch the button reads Start and sends
+   the start line. */
 export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = false, resumes = false }: {
   startAgain: Relaunch; hooksNotListed?: boolean; noWriteAsks?: boolean; resumes?: boolean;
 }) {
@@ -82,7 +83,7 @@ export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = fa
     <p id={line}>{t(TRUST_LINES[hooksNotListed ? 'notListed' : noWriteAsks ? 'noWriteAsks' : 'untrusted'][resumes ? 'resume' : 'startLine'])}</p>
     {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{refusal}</span>}
     <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
-      {t('agent.startAgain')}
+      {t(resumes ? 'agent.trustResume' : 'agent.trustStart')}
     </Button>
   </div>;
 }
@@ -112,7 +113,7 @@ function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
   </div>;
 }
 
-/* `startAgain`: the trust step's Start again, given while the agent's tab
+/* `startAgain`: the trust step's Start or Resume, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
 export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean }) {
