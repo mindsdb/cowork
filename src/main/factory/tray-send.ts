@@ -51,7 +51,7 @@ import { wellFormedText } from '../../shared/factory-send-queue';
 import {
   TRAY_SEND_REFUSALS,
   type AntonTrayHandoff, type AntonTrayReceipt, type TrayReopenSendIpcRequest, type TrayReopenSendOutcome, type TrayTransferIpcRequest,
-  type ScreenBlocker, type TrayRetryIpcRequest, type TrayRetryOutcome, type TraySendIpcRequest, type TraySendOutcome,
+  type InputHoldCause, type ScreenBlocker, type TrayRetryIpcRequest, type TrayRetryOutcome, type TraySendIpcRequest, type TraySendOutcome,
 } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launch-client';
@@ -138,7 +138,9 @@ import {
  *    which ends a pause of factory-m0's (SendContext.screenIdleClear): the
  *    screen reads the turn idle, or it can't tell, as after an interrupted
  *    turn under a footer with no "? for shortcuts", and the sidecar answered
- *    the writer idle. A prompt
+ *    the writer idle. With it goes how long before the prompt read step 4
+ *    took its input mark, so a recalled key old enough to show on that screen
+ *    holds nothing (SendContext.sinceMarkMs). A prompt
  *    that isn't clear holds the send with `input_not_clear`, whatever the user
  *    picked, and logs its cause with no text. A draft holds it with
  *    `unsent_text`, unless the user picked Send anyway.
@@ -460,6 +462,11 @@ export interface TrayReleaseTyping {
   /* The user's Send now: the written report carries send_now, and the
      agent list's busy read holds nothing (step 4). */
   readonly sendNow: boolean;
+  /* The user's Send now on an input_not_clear hold: a screen that shows the
+     box clear while the writer is idle answers for the key log's cause
+     (redirects.ts's SendContext.screenOverKeys) while the agent list reads
+     the writer idle. The written report carries no send_now. */
+  readonly screenOverKeys: boolean;
   /* The monotonic clock's reading as the release check was posted, at or
      before the sidecar's sending clock started for the send. */
   readonly postedAt: number;
@@ -485,6 +492,8 @@ export interface TextTyping {
   readonly sendAnyway: boolean;
   /* The user's Send now: the agent list's busy read holds nothing. */
   readonly sendNow: boolean;
+  /* As TrayReleaseTyping.screenOverKeys. */
+  readonly screenOverKeys: boolean;
   readonly target: SidecarTarget;
   readonly postedAt: number;
   /* As TrayReleaseTyping.cancelled. */
@@ -497,8 +506,8 @@ export interface TextTyping {
    the send queue writes the send record.
    - `typed`: Enter went in, just after `enteredAt`. `state` is `next_step`
      for a working writer.
-   - `held`: a check held it before Cowork's first key, with the reason and
-     the blocker the screen showed.
+   - `held`: a check held it before Cowork's first key, with the reason,
+     the blocker the screen showed and the key counter's cause.
    - `not_typed`: it typed nothing for a reason that isn't the writer's: the
      sidecar restarted, the answer named another harness, it waited past
      the sidecar's sending clock, or Cowork quits.
@@ -511,7 +520,7 @@ export interface TextTyping {
      may still sit in the input. */
 export type TextTypingResult =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly enteredAt: string }
-  | { readonly kind: 'held'; readonly reason: TrayHoldReason; readonly screen?: ScreenBlocker }
+  | { readonly kind: 'held'; readonly reason: TrayHoldReason; readonly screen?: ScreenBlocker; readonly cause?: InputHoldCause }
   | { readonly kind: 'not_typed' }
   | { readonly kind: 'tab_gone' }
   | { readonly kind: 'stopped'; readonly leftover: boolean };
@@ -1063,6 +1072,12 @@ function withScreenDetail(outcome: TraySendOutcome, verdict: ScreenVerdict | nul
   return screen ? { ...outcome, detail: 'screen', screen } : { ...outcome, detail: 'screen' };
 }
 
+/* The window's answer for a send the key counter held, queued with the
+   counter's cause. */
+function withCause(outcome: TraySendOutcome, cause: InputHoldCause): TraySendOutcome {
+  return outcome.kind === 'queued' && outcome.reason === 'input_not_clear' ? { ...outcome, cause } : outcome;
+}
+
 /* Why the agent list's read holds a send, or null when it doesn't: the
    writer waits on the user, or the list reads busy what the sidecar answered
    idle while the screen, read after the list, reads the turn working or
@@ -1190,6 +1205,8 @@ interface TypingJob {
   /* The user's Send now released it: the agent list's busy read holds
      nothing (step 4). */
   readonly sendNow: boolean;
+  /* As TrayReleaseTyping.screenOverKeys. */
+  readonly screenOverKeys: boolean;
   /* A new tray send's own typing, which waits behind any item the writer's
      queue holds by the time its turn comes, rather than one the queue
      released. */
@@ -1640,8 +1657,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const agentRead = checksScreen ? await deps.readAgent(job.sessionId, true) : null;
     if (restarted()) return notTyped(queued('not_delivered'));
     /* The mark comes before the screen read, so a key during the read stops
-       the typing before its first write. */
+       the typing before its first write, and a key before the mark had at
+       least the mark's age to show on that read (SendContext.sinceMarkMs). */
     const mark = terminal.inputMark();
+    const markedAt = deps.clock.now();
     const read = checksScreen ? await readScreenPastPromptHooks(terminal, editorMode) : null;
     if (restarted()) return notTyped(queued('not_delivered'));
     /* No await from here to typeMessage's first check of the mark. */
@@ -1666,11 +1685,18 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       editorMode,
       screenIdleClear: screen?.kind === 'clear' && idle,
       screenGated: screen !== null,
+      sinceMarkMs: deps.clock.now() - markedAt,
       recentPrompts: recentPromptsOf(job.recentPrompts),
+      /* Send now on the key log's hold, which the screen answers for only
+         while the agent list's fresh read shows the writer idle. */
+      screenOverKeys: job.screenOverKeys && agentRead?.status === 'idle',
     });
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);
-      return notTyped(queued('input_not_clear'));
+      /* The screen's blocker, when it shows one, goes with the counter's
+         cause, so the queue keeps Send now off under a menu. */
+      const held = withCause(await notTyped(queued('input_not_clear')), input.cause);
+      return screen?.kind === 'blocked' ? withScreenDetail(held, screen) : held;
     }
     if (input.kind === 'draft' && !job.sendAnyway) return notTyped(queued('unsent_text'));
     if (screen && !screenAllowsStart(screen, job.sendAnyway)) {
@@ -1837,15 +1863,15 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   function trayJob(
     answer: TraySendAnswer, target: SidecarTarget, pageId: string,
     how: {
-      readonly sendAnyway: boolean; readonly sendNow: boolean; readonly fresh: boolean; readonly cancelled: () => boolean;
-      readonly writing?: () => void;
+      readonly sendAnyway: boolean; readonly sendNow: boolean; readonly screenOverKeys: boolean; readonly fresh: boolean;
+      readonly cancelled: () => boolean; readonly writing?: () => void;
     },
   ): TypingJob {
-    const { sendAnyway, sendNow, fresh, cancelled, writing } = how;
+    const { sendAnyway, sendNow, screenOverKeys, fresh, cancelled, writing } = how;
     return {
       sessionId: answer.session_id, harness: answer.harness, writerState: answer.writer_state,
       askedSincePrompt: answer.asked_since_prompt, recentPrompts: answer.recent_prompts, parts: answer.parts,
-      sendAnyway, target, sendNow, fresh, cancelled, writing,
+      sendAnyway, target, sendNow, screenOverKeys, fresh, cancelled, writing,
       tray: { sendId: answer.send_id, pageId, sendNow },
       deliver: (delivery, keyed) => {
         const reported: TrayDelivery = sendNow && delivery.result === 'written' ? { ...delivery, send_now: true } : delivery;
@@ -1864,7 +1890,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       sessionId: typing.sessionId, harness: typing.harness, writerState: typing.writerState,
       askedSincePrompt: typing.askedSincePrompt, recentPrompts: typing.recentPrompts, parts: [{ kind: 'typed', text: typing.text }],
       sendAnyway: typing.sendAnyway, target: typing.target,
-      sendNow: typing.sendNow, fresh: false, cancelled: typing.cancelled, writing: typing.writing, tray: null,
+      sendNow: typing.sendNow, screenOverKeys: typing.screenOverKeys, fresh: false, cancelled: typing.cancelled, writing: typing.writing,
+      tray: null,
       deliver: async (delivery, keyed) => {
         report.delivery = delivery;
         report.keyed = keyed;
@@ -1876,7 +1903,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     }, typing.postedAt);
     const { delivery, keyed } = report;
     if (outcome.kind === 'typed' && outcome.state !== 'read' && delivery?.entered_at) return { kind: 'typed', state: outcome.state, enteredAt: delivery.entered_at };
-    if (outcome.kind === 'queued') return outcome.screen ? { kind: 'held', reason: outcome.reason, screen: outcome.screen } : { kind: 'held', reason: outcome.reason };
+    if (outcome.kind === 'queued') {
+      return { kind: 'held', reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }), ...(outcome.cause && { cause: outcome.cause }) };
+    }
     if (keyed) return { kind: 'stopped', leftover: outcome.kind === 'returned' && outcome.leftover === true };
     return delivery?.result === 'tab_gone' ? { kind: 'tab_gone' } : { kind: 'not_typed' };
   }
@@ -1913,7 +1942,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       if (outcome.kind === 'queued') await joinInTurn(joinOf(answer, request, outcome), fence);
       return outcome;
     }
-    const job = trayJob(answer, target, request.pageId, { sendAnyway: request.sendAnyway && request.confirmedSessionId === answer.session_id, sendNow: false, fresh: true, cancelled: () => false });
+    const job = trayJob(answer, target, request.pageId, {
+      sendAnyway: request.sendAnyway && request.confirmedSessionId === answer.session_id, sendNow: false, screenOverKeys: false, fresh: true,
+      cancelled: () => false,
+    });
     /* The send joins in its typing's own turn, so a send that waits behind
        this typing joins after it. */
     return typeInTurn({
@@ -2134,8 +2166,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       if (antonReceipts.get(receipt.sendId) === grant) antonReceipts.delete(receipt.sendId);
     },
     screen: (sessionId) => tabScreen(sessionId, false),
-    typeTray: ({ answer, target, pageId, sendAnyway, sendNow, postedAt, cancelled, writing }) =>
-      typeInTurn(trayJob(answer, target, pageId, { sendAnyway, sendNow, fresh: false, cancelled, writing }), postedAt),
+    typeTray: ({ answer, target, pageId, sendAnyway, sendNow, screenOverKeys, postedAt, cancelled, writing }) =>
+      typeInTurn(trayJob(answer, target, pageId, { sendAnyway, sendNow, screenOverKeys, fresh: false, cancelled, writing }), postedAt),
     typeText,
   };
 }
@@ -2155,5 +2187,6 @@ function joinOf(answer: TraySendAnswer, request: SendFor, outcome: Extract<TrayS
   return {
     sendId: answer.send_id, sessionId: answer.session_id, agentName: answer.agent_name, pageId: request.pageId,
     noteCount: request.noteCount, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
+    ...(outcome.cause && { cause: outcome.cause }),
   };
 }

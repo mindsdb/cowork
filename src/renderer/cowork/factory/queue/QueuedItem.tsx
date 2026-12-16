@@ -9,7 +9,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import type { SendHoldReason, SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker } from '../../../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker } from '../../../../shared/factory-tray';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
@@ -34,26 +34,28 @@ interface ReasonLineProps {
   watchCause: WatchCause | null;
   /* What desktop main's screen check saw when it held the item, if it did. */
   screen?: ScreenBlocker | null;
+  /* The key counter's cause, for an input_not_clear hold it gave. */
+  cause?: InputHoldCause | null;
   className?: string;
 }
 
 /* The line under a queued item that says why it waits (reasonLine). A watch
    line names the cause in the words the agent's Agents row shows, and a
    screen check's hold names what the check saw. */
-export function ReasonLine({ reason, agent, watchCause, screen = null, className }: ReasonLineProps) {
-  const words = useReasonWords(reason, agent, watchCause, screen);
+export function ReasonLine({ reason, agent, watchCause, screen = null, cause = null, className }: ReasonLineProps) {
+  const words = useReasonWords(reason, agent, watchCause, screen, cause);
   return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>{words}</p>;
 }
 
 /* The words of ReasonLine's line, or null with no reason, for a view that
    puts them in a line of its own. */
 export function useReasonWords(reason: SendHoldReason | null, agent: string, watchCause: WatchCause | null,
-  screen: ScreenBlocker | null = null): string | null {
+  screen: ScreenBlocker | null = null, holdCause: InputHoldCause | null = null): string | null {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
   if (!reason) return null;
   const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
-  return t(reasonLine(reason, watchCause, screen), { agent, cause });
+  return t(reasonLine(reason, watchCause, screen, holdCause), { agent, cause });
 }
 
 function noticeText(t: Translate, notice: QueueNotice, agent: string): string {
@@ -81,6 +83,8 @@ interface QueuedActionsProps {
   id: string;
   reason: SendHoldReason | null;
   screen?: ScreenBlocker;
+  /* The key counter's cause, for an input_not_clear hold it gave. */
+  cause?: InputHoldCause;
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
   onEdit?: () => void;
@@ -96,14 +100,14 @@ interface QueuedActionsProps {
    as Markdown, Edit and Remove. Send now that a dialog holds off says why
    in a line after the buttons, which the button names as its description,
    since a disabled button takes no focus or pointer. */
-export function QueuedActions({ id, reason, screen, markdown, onEdit, editButton, act }: QueuedActionsProps) {
+export function QueuedActions({ id, reason, screen, cause, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const offLine = useId();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
-  const offered = queueActions(reason);
-  const dialog = Boolean(offered.sendNow) && dialogHolds(reason, screen);
+  const offered = queueActions(reason, screen ?? null, cause ?? null);
+  const dialog = Boolean(offered.sendNow) && dialogHolds(reason, screen ?? null, cause ?? null);
   async function copy() {
     store.notice(id, null);
     const words = await markdown();

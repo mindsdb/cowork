@@ -5,8 +5,10 @@
  * each outcome.
  */
 import { TRAY_HOLD_REASONS, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
-import type { ScreenBlocker } from '../../../../shared/factory-tray';
-import type { SendHoldReason, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { InputHoldCause, ScreenBlocker } from '../../../../shared/factory-tray';
+import {
+  sendNowOverKeys, type SendHoldReason, type SendRefusal, type SendReturnCause, type SendTypeOutcome,
+} from '../../../../shared/factory-send-queue';
 import type { WatchCause } from '../inbox/inboxModel';
 
 /* Send now's state on an item: offered, offered but off, or not offered. */
@@ -22,9 +24,10 @@ export interface QueueActions {
 /* The actions each hold reason offers beside Edit and Remove, which every
    item offers. Send now types whatever the writer's state, except while a
    dialog shows, so it is off where the writer waits on the user's answer,
-   on Resume, or on Factory, and where its input holds a menu, a command or
-   a paste. Send anyway is offered for the user's own draft alone, and Copy
-   as Markdown wherever the input may not take Cowork's words. */
+   on Resume, or on Factory. On an input_not_clear item it is off unless
+   the key counter held the item for a cause a clear screen can answer for
+   (queueActions). Send anyway is offered for the user's own draft alone,
+   and Copy as Markdown wherever the input may not take Cowork's words. */
 const ACTIONS: Readonly<Record<SendHoldReason, QueueActions>> = {
   needs_you: { sendNow: 'off', sendAnyway: false, copy: false },
   no_input_state: { sendNow: 'on', sendAnyway: false, copy: false },
@@ -38,15 +41,24 @@ const ACTIONS: Readonly<Record<SendHoldReason, QueueActions>> = {
    none, offers Edit and Remove alone. */
 const NO_REASON: QueueActions = { sendNow: null, sendAnyway: false, copy: false };
 
-export function queueActions(reason: SendHoldReason | null): QueueActions {
+/* An input_not_clear item that Send now can type (sendNowOverKeys), which
+   desktop main types once the tab's screen shows the box clear while the
+   writer is idle. */
+const INPUT_NOT_CLEAR_SEND_NOW: QueueActions = { sendNow: 'on', sendAnyway: false, copy: true };
+
+/* The item's actions, by its hold reason, with what the screen check saw
+   and the key counter's cause for an input_not_clear item. */
+export function queueActions(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): QueueActions {
+  if (sendNowOverKeys(reason, screen, cause)) return INPUT_NOT_CLEAR_SEND_NOW;
   return reason ? ACTIONS[reason] : NO_REASON;
 }
 
 /* Whether Send now stays off for a dialog in the writer's tab: the writer
-   waits on the user's answer, or desktop main's screen check saw a dialog.
-   Its button then says why. */
-export function dialogHolds(reason: SendHoldReason | null, screen: ScreenBlocker | undefined): boolean {
-  return reason === 'needs_you' || screen === 'dialog';
+   waits on the user's answer, desktop main's screen check saw a dialog, or
+   the writer's hooks reported one that holds the item. Its button then says
+   why. */
+export function dialogHolds(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
+  return reason === 'needs_you' || screen === 'dialog' || (reason === 'input_not_clear' && cause === 'dialog');
 }
 
 export function isHoldReason(reason: TrayReason | null): reason is SendHoldReason {
@@ -62,6 +74,9 @@ export const REASON_LINES: Readonly<Record<SendHoldReason, string>> = {
   unsent_text: 'sendQueue.reasons.unsent_text',
   input_not_clear: 'sendQueue.reasons.input_not_clear',
 };
+
+/* The key of the line of an input_not_clear item that Send now can type. */
+export const INPUT_NOT_CLEAR_SEND_NOW_LINE = 'sendQueue.reasons.input_not_clear_send_now';
 
 /* The key of the line an input_not_clear item shows for what desktop main's
    screen check saw, with the agent's name, or null where the reason's own
@@ -94,9 +109,12 @@ export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
    other cause keeps Cowork from telling when the agent takes input until
    the user fixes it and restarts the agent, or presses Send now. An item
    desktop main's screen check held with input_not_clear takes the line of
-   what the check saw (SCREEN_LINES), when it has one. Every other item
-   takes its reason's own line. */
-export function reasonLine(reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null): string {
+   what the check saw (SCREEN_LINES), when it has one, and one that Send now
+   can type names Send now. Every other item takes its reason's own line. */
+export function reasonLine(
+  reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null, cause: InputHoldCause | null = null,
+): string {
+  if (sendNowOverKeys(reason, screen, cause)) return INPUT_NOT_CLEAR_SEND_NOW_LINE;
   if (reason === 'input_not_clear') return (screen && SCREEN_LINES[screen]) ?? REASON_LINES.input_not_clear;
   if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
   return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';

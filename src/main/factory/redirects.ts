@@ -266,7 +266,26 @@
  *   A Down that moved the trust dialog's selection reads as `recalled`, so
  *   they stand until a send's screen shows the box clear while the writer is
  *   idle (SendContext.screenIdleClear), as a pause's do, and keys after the
- *   start read from an empty line.
+ *   start read from an empty line. Only the hook relay's tap logs the start,
+ *   so with the cold hook command (hook-relay.ts's keepCold) the log holds
+ *   none, and the trust dialog's Down reads under the next rule.
+ * - A Down, Ctrl+N, Ctrl+R or Ctrl+_ (`recalled`) draws what it recalled in
+ *   the box. Once a send's screen shows the box clear while the writer is
+ *   idle (SendContext.screenIdleClear), such a key holds nothing when it came
+ *   at least KEY_ECHO_MS before the send's input mark, which comes before
+ *   that screen read (SendContext.sinceMarkMs). Each key reads on its own,
+ *   so a later key, and every other cause, still holds. Up and Ctrl+P never
+ *   read this way, since they may take a queued prompt back. A key while a
+ *   hook's dialog is open reads under the dialog's rule below. A counter with
+ *   no monotonic clock (RedirectCounterDeps.monotonicNow), or a send with no
+ *   mark, holds every such key.
+ * - The user's Send now on an input_not_clear hold
+ *   (SendContext.screenOverKeys) reads the prompt clear when the send's
+ *   screen shows the box clear while the writer is idle and no key came in
+ *   the tab within KEY_ECHO_MS before the send's input mark. An open paste,
+ *   a dialog, a `/` or `!` line and vim mode's keys still hold
+ *   (factory-send-queue.ts's SEND_NOW_HELD_CAUSES), as does a counter with
+ *   no monotonic clock or a send with no mark.
  * - A confirmed submit is an Enter whose run, the printable text and pastes
  *   typed just before it with Backspace, Ctrl+J and Ctrl+U applied, has the
  *   digest of one of the writer's recent prompts that reached the sidecar no
@@ -375,7 +394,8 @@
  * waits on the user, or reads busy what the sidecar answered idle, holds the
  * send. The only way back from not clear is a prompt the user submits in the
  * tab that the writer's hooks report, apart from the keys a closed dialog
- * took, which a screen check reads instead. An Esc whose screen couldn't be read,
+ * took and a recalled key old enough to show, which a screen check reads
+ * instead. An Esc whose screen couldn't be read,
  * as in a tab with no mirror, reads as `taken_back` in a turn that showed
  * something too. A pasted prompt reaches the prompt hook
  * wrapped, so its Enter never confirms. An AskUserQuestion's
@@ -394,8 +414,10 @@
 import { promptDigest } from '../../shared/claude-submit-text';
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  DIALOG_PROMPT_GRACE_SECONDS, TRAY_DRAIN_MARGIN_SECONDS, factoryRedirectsPath, type RedirectCounted, type RedirectSent,
+  DIALOG_PROMPT_GRACE_SECONDS, TRAY_DRAIN_MARGIN_SECONDS, factoryRedirectsPath, isOneOf, type RedirectCounted, type RedirectSent,
 } from '../../shared/factory-contract';
+import { SEND_NOW_HELD_CAUSES } from '../../shared/factory-send-queue';
+import type { InputHoldCause } from '../../shared/factory-tray';
 import { authHeader } from '../server-auth';
 import { getServerOrigin } from '../server-process';
 import { readTakeBackScreen, type ScreenSnapshot, type TakeBackScreen } from './claude-screen';
@@ -466,8 +488,22 @@ export interface SendContext {
      the writer idle (TraySendAnswer.writer_state), as after an interrupted
      turn under a footer with no idle sign. The clear box shows the keys a
      pause dropped are gone, so a pause of factory-m0's then holds
-     nothing. */
+     nothing, and so does a recalled key old enough to show there
+     (sinceMarkMs). */
   readonly screenIdleClear: boolean;
+  /* How long before this read the send took its input mark
+     (RedirectCounter.inputMark), in milliseconds on a clock that never steps
+     back, or null for a send that took none. The mark comes before the
+     screen read behind screenIdleClear, so a Down, Ctrl+R or Ctrl+_ at least
+     KEY_ECHO_MS before the mark had that long to draw what it recalled
+     before the screen was read. */
+  readonly sinceMarkMs: number | null;
+  /* The user's Send now on an input_not_clear hold: the screen read behind
+     screenIdleClear answers for the log's cause, except a cause
+     SEND_NOW_HELD_CAUSES names, once no key came in the tab within
+     KEY_ECHO_MS before the send's input mark (sinceMarkMs). Absent for
+     every other send. */
+  readonly screenOverKeys?: boolean;
   /* The caller reads the tab's screen for this send and types only where
      it reads clear (claude-screen.ts's `clear` verdict), as tray-send.ts's
      typeInto and agent-stop.ts's typeStopPrompt do. Keys that went to a
@@ -488,42 +524,10 @@ export interface PromptContext extends SendContext {
 }
 
 /* Why the prompt isn't clear for Cowork's typing, whatever the user picks.
-   The module header says which keys read as each. */
-export type NotClearCause =
-  /* A bracketed paste the user started hasn't ended. */
-  | 'paste_open'
-  /* A dialog the writer's hooks opened, or a key that went to one. */
-  | 'dialog'
-  /* A menu that may have taken a key. */
-  | 'menu'
-  /* Vim mode, with a key since the last clean point. */
-  | 'vim_keys'
-  /* Cowork's words in the line, or its Enter the pty may not have taken. */
-  | 'cowork_words'
-  /* A `/` or `!` line, or one whose first characters a menu or a view may
-     have taken before a `/` or `!`. */
-  | 'command'
-  /* Text the counter never saw: a history entry, a search match or an undo. */
-  | 'recalled'
-  /* An edit the counter can't follow. */
-  | 'edit'
-  /* A stop key Cowork pressed for the user. */
-  | 'esc'
-  /* Ctrl+C where the counter can't tell what it cleared. */
-  | 'interrupt'
-  /* Up while a submit may still wait in the queue, Esc that may have put a
-     turn's prompt back in the input, or Esc, Ctrl+C or Up after a submit no
-     recent prompt confirms. */
-  | 'taken_back'
-  /* A line Ctrl+S may have put aside, or put back. */
-  | 'stash'
-  /* The input log dropped its oldest events. */
-  | 'overflow'
-  /* factory-m0 froze the writer while another agent's Start took its
-     branch's folder (launcher.ts's withHolderStopped), and dropped the keys
-     it held for the folder's authority, and the screen doesn't yet show the
-     box clear while the writer is idle (SendContext.screenIdleClear). */
-  | 'paused';
+   The module header says which keys read as each. The window shows the
+   cause of a queued item's hold, so the causes and their meanings live in
+   src/shared/factory-tray.ts. */
+export type NotClearCause = InputHoldCause;
 
 export type PromptInput =
   | { readonly kind: 'clear' }
@@ -550,6 +554,11 @@ export interface RedirectCounterDeps {
   /* authHeader()'s shape: empty before a launch publishes credentials. */
   readonly headers: () => Record<string, string>;
   readonly now: () => Date;
+  /* Milliseconds on a clock that never steps back, which times each key the
+     counter can't follow against a send's input mark (SendContext.sinceMarkMs):
+     performance.now() in desktop main. A counter given none times no key, so
+     each recalled key holds. */
+  readonly monotonicNow?: () => number;
   /* How long one post may take before it counts as server_unreachable. */
   readonly timeoutMs: number;
 }
@@ -693,7 +702,8 @@ interface ToolMark {
 type WatchKey = 'up' | 'stop';
 
 /* One entry of a session's prompt log, in the pty's order. Times are in
-   milliseconds on main's clock. */
+   milliseconds on main's wall clock (RedirectCounterDeps.now), apart from a
+   dirty_key's monotonicAt. */
 type PromptEvent =
   /* Printable text the user typed outside a paste, joined while nothing else
      comes between, but never onto a lone SOLO_KEY. `chunk` is the chunk the
@@ -736,8 +746,10 @@ type PromptEvent =
   | { readonly kind: 'interrupt'; readonly at: number; readonly turn: Readonly<WriterTurn>; stopped: boolean }
   /* Ctrl+S. */
   | { readonly kind: 'stash' }
-  /* A key the counter can't follow. */
-  | { readonly kind: 'dirty_key'; readonly cause: NotClearCause }
+  /* A key the counter can't follow, and when its chunk came on the
+     counter's monotonic clock (RedirectCounterDeps.monotonicNow), or null
+     for a counter with none. */
+  | { readonly kind: 'dirty_key'; readonly cause: NotClearCause; readonly monotonicAt: number | null }
   /* Words Cowork typed, as keys or as one bracketed paste. */
   | { readonly kind: 'cowork_text'; readonly text: string; readonly pasted: boolean }
   /* Cowork's Enter. `typed` when Cowork's words came right before it, and
@@ -833,6 +845,9 @@ interface InputState {
   chunkStart: number;
   /* When the open chunk came, in milliseconds. */
   chunkAt: number;
+  /* When the open chunk came on the counter's monotonic clock, or null for
+     a counter with none. */
+  chunkMonotonicAt: number | null;
   log: PromptLog;
 }
 
@@ -877,6 +892,12 @@ interface Reading {
   /* The writer's launch set bypassPermissions, where Shift+Tab may open a
      dialog no hook reports. */
   readonly bypassLaunch: boolean;
+  /* A recalled key at or before this time, on the counter's monotonic
+     clock, came at least KEY_ECHO_MS before the send's input mark, so the
+     box the send's screen read shows clear while the writer is idle would
+     show what it recalled; -Infinity when the send shows no such screen, or
+     gives no mark or clock to time the key by. */
+  readonly echoedBy: number;
 }
 
 /* What Enter does to a line readPrompt follows. */
@@ -936,6 +957,13 @@ const SUBMIT_HOOK_WAIT_MS = 5_000;
 /* How long the window may hold the user's Enter while it attests the line:
    its attest's 1.5 s, and a margin for the IPC that brings the Enter. */
 const SUBMIT_HELD_MS = 1_700;
+/* How long before a send's input mark a recalled key must come for the
+   send's screen read, which follows the mark, to show what it recalled.
+   Claude Code 2.1.337 drew the prompt Up recalled from history 1.2 to 1.7 s
+   after the key in five of the six such recordings in claude-screens.json's
+   take_back_keys (`uphistory`), and not within the 2 s recorded in the
+   sixth. */
+export const KEY_ECHO_MS = 5_000;
 const NO_SCREEN: Promise<ScreenSnapshot | null> = Promise.resolve(null);
 /* The width the launcher starts each pty at (launcher.ts's INITIAL_COLS),
    until it sets another. */
@@ -1047,7 +1075,7 @@ function freshState(log: PromptLog): InputState {
     escape: 'none', introduced: false, stringIntroducer: '', csiBytes: '', paste: false, pasteText: '', runs: [],
     command: null, slash: false, soloFirst: false, soloPending: false, continues: false, historyDepth: 0,
     takenBack: false, submitted: false, loneEsc: false, removed: null, stashed: null, keys: 0, chunkStart: 0,
-    chunkAt: 0, log,
+    chunkAt: 0, chunkMonotonicAt: null, log,
   };
 }
 
@@ -1302,8 +1330,9 @@ function logEvent(log: PromptLog, event: PromptEvent): void {
   pushEvent(log, event);
 }
 
-function dirtyKey(cause: NotClearCause): PromptEvent {
-  return { kind: 'dirty_key', cause };
+/* A key the counter can't follow, in the open chunk. */
+function dirtyKey(state: InputState, cause: NotClearCause): PromptEvent {
+  return { kind: 'dirty_key', cause, monotonicAt: state.chunkMonotonicAt };
 }
 
 /* Esc, Ctrl+C or a stop key now: when it came and the writer's turn then. */
@@ -1407,10 +1436,10 @@ function logKey(state: InputState, ch: string): void {
     noteTakeBackKey(state, 'stop');
   }
   else if (ch === CTRL_S) logEvent(log, { kind: 'stash' });
-  else if (ch === TAB) logEvent(log, dirtyKey('menu'));
-  else if (ch === CTRL_R || ch === CTRL_UNDERSCORE) logEvent(log, dirtyKey('recalled'));
+  else if (ch === TAB) logEvent(log, dirtyKey(state, 'menu'));
+  else if (ch === CTRL_R || ch === CTRL_UNDERSCORE) logEvent(log, dirtyKey(state, 'recalled'));
   /* Ctrl+W, Ctrl+Y, Ctrl+Backspace and the other control keys. */
-  else if (isControl(ch.charCodeAt(0))) logEvent(log, dirtyKey('edit'));
+  else if (isControl(ch.charCodeAt(0))) logEvent(log, dirtyKey(state, 'edit'));
   else logText(log, ch);
 }
 
@@ -1422,10 +1451,10 @@ function logCursorKey(state: InputState, final: string): void {
   if (final === 'A') {
     logEvent(state.log, { kind: 'up', at: state.chunkAt });
     noteTakeBackKey(state, 'up');
-  } else if (final === 'B') logEvent(state.log, dirtyKey('recalled'));
+  } else if (final === 'B') logEvent(state.log, dirtyKey(state, 'recalled'));
   else if (CURSOR_FINALS.has(final)) logEvent(state.log, { kind: 'cursor' });
   else if (final === BACK_TAB_FINAL) logEvent(state.log, { kind: 'toggle', key: 'mode' });
-  else logEvent(state.log, dirtyKey('edit'));
+  else logEvent(state.log, dirtyKey(state, 'edit'));
 }
 
 /* Reads a key that ends with ENTER outside a paste: a new line after `\`, or a
@@ -1485,7 +1514,7 @@ function readAfterEsc(state: InputState, ch: string): void {
   if (state.paste) return;
   /* An Alt key: Alt+Backspace and Alt+Enter edit the line, any other adds
      no text. */
-  logEvent(state.log, dirtyKey('edit'));
+  logEvent(state.log, dirtyKey(state, 'edit'));
   if (ch === DELETE || ch === BACKSPACE) removeWord(state);
   else if (ch === ENTER) addNewLine(state);
 }
@@ -1601,7 +1630,7 @@ function countSubmits(state: InputState, data: string): number {
          and the log can't tell which keys of it reached the line. */
       state.escape = 'none';
       addCharacter(state, state.stringIntroducer);
-      logEvent(state.log, dirtyKey('edit'));
+      logEvent(state.log, dirtyKey(state, 'edit'));
     }
     switch (state.escape) {
       case 'esc':
@@ -1657,7 +1686,7 @@ function endChunk(state: InputState, afterLoneEsc: boolean): void {
     state.escape = 'none';
     state.submitted = false;
     countKey(state);
-    logEvent(state.log, dirtyKey('edit'));
+    logEvent(state.log, dirtyKey(state, 'edit'));
     return;
   }
   if (state.escape !== 'esc') return;
@@ -2088,11 +2117,20 @@ function readFollowed(reading: Reading, event: PromptEvent): void {
       if (escTakesBack(reading, event)) makeDirty(reading, 'taken_back');
       return;
     case 'dirty_key':
+      if (echoed(reading, event)) return;
       makeDirty(reading, event.cause);
       return;
     default:
       return;
   }
+}
+
+/* A recalled key whose recall the box the send's screen read shows clear
+   would show by now (Reading.echoedBy), so it left nothing there. readEvent
+   hands a key that came while a hook's dialog was open to readDialogKey,
+   never here. */
+function echoed(reading: Reading, event: Extract<PromptEvent, { kind: 'dirty_key' }>): boolean {
+  return event.cause === 'recalled' && event.monotonicAt !== null && event.monotonicAt <= reading.echoedBy;
 }
 
 /* One event of the log other than Esc Esc, with the recent prompt that
@@ -2135,14 +2173,16 @@ function latestStart(events: readonly PromptEvent[]): number {
   return 0;
 }
 
-/* What the prompt holds, read from a session's log with a send's context,
-   under the rules in this module's header. */
-function readPrompt(events: readonly PromptEvent[], context: PromptContext): PromptInput {
+/* What the prompt holds, read from a session's log with a send's context
+   and the latest time a recalled key may have come to show on the send's
+   screen read (Reading.echoedBy), under the rules in this module's
+   header. */
+function readPrompt(events: readonly PromptEvent[], context: PromptContext, echoedBy: number): PromptInput {
   const confirmed = confirmedSubmits(events, context.recentPrompts);
   const vim = context.editorMode !== 'normal';
   const reading: Reading = {
     dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, dialogKeys: false, keyAnswers: null,
-    unconfirmed: false, queueUntil: -Infinity, bypassLaunch: context.permissionMode === BYPASS_PERMISSIONS,
+    unconfirmed: false, queueUntil: -Infinity, bypassLaunch: context.permissionMode === BYPASS_PERMISSIONS, echoedBy,
   };
   /* The latest Esc a later one may pair with. An Esc an Interrupt reported
      stopping the turn, or one that answered a dialog, was consumed and pairs
@@ -2320,6 +2360,11 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
   /* For each session, the mark of the last chunk that held a key. It
      outlives a state Cowork's own Enter starts afresh. */
   const lastKey = new Map<string, number>();
+  /* For each session, when its last key came on the monotonic clock
+     (RedirectCounterDeps.monotonicNow), or Infinity for a key a counter
+     with no clock timed by nothing. Send now's screen answer
+     (SendContext.screenOverKeys) reads it. */
+  const lastKeyAt = new Map<string, number>();
   /* For each session, the mark of Cowork's last stop key there. */
   const lastStopKey = new Map<string, number>();
   /* Each session's take-back watches, oldest first. */
@@ -2486,6 +2531,37 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     return counted.recorded ? { kind: 'recorded' } : { kind: 'not_recorded' };
   }
 
+  /* Marks a chunk that held a key, the user's or a stop key Cowork
+     pressed for the user, at the chunk's time. */
+  function markKey(sessionId: string, state: InputState): void {
+    lastKey.set(sessionId, ++marks);
+    lastKeyAt.set(sessionId, state.chunkMonotonicAt ?? Infinity);
+  }
+
+  /* Whether Send now's screen answer reads a not-clear prompt clear
+     (SendContext.screenOverKeys): the send asks for it, the log's cause is
+     one the screen can answer for, the send's screen shows the box clear
+     while the writer is idle, and the session's last key came at least
+     KEY_ECHO_MS before the send's input mark. echoedBy answers -Infinity,
+     which holds even a session with no key, for a screen that shows
+     otherwise, a counter with no clock and a send with no mark. */
+  function screenAnswers(sessionId: string, context: SendContext, input: PromptInput): boolean {
+    if (!context.screenOverKeys || input.kind !== 'not_clear' || isOneOf(SEND_NOW_HELD_CAUSES, input.cause)) return false;
+    const by = echoedBy(context);
+    return by !== -Infinity && (lastKeyAt.get(sessionId) ?? -Infinity) <= by;
+  }
+
+  /* The latest time on the counter's monotonic clock a recalled key may
+     have come for the send's screen read to show what it recalled
+     (Reading.echoedBy): KEY_ECHO_MS before the send's input mark, when that
+     read shows the box clear while the writer is idle. A send with no mark,
+     or a mark from the future, shows no key's echo. */
+  function echoedBy(context: SendContext): number {
+    const { sinceMarkMs } = context;
+    if (!context.screenIdleClear || !deps.monotonicNow || sinceMarkMs === null || sinceMarkMs < 0) return -Infinity;
+    return deps.monotonicNow() - sinceMarkMs - KEY_ECHO_MS;
+  }
+
   function logOf(sessionId: string): PromptLog {
     let log = logs.get(sessionId);
     if (!log) {
@@ -2517,9 +2593,10 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       }
       const state = stateOf(sessionId);
       state.chunkAt = now.getTime();
+      state.chunkMonotonicAt = deps.monotonicNow ? deps.monotonicNow() : null;
       if (typedByCowork) {
         pressStopKey(state);
-        lastKey.set(sessionId, ++marks);
+        markKey(sessionId, state);
         lastStopKey.set(sessionId, marks);
         readWatchKeys(sessionId, state.log, now, keyScreen, true);
         return [];
@@ -2529,7 +2606,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       const keysBefore = state.keys;
       const logged = state.log.events.length;
       const submits = countSubmits(state, data);
-      if (state.keys !== keysBefore) lastKey.set(sessionId, ++marks);
+      if (state.keys !== keysBefore) markKey(sessionId, state);
       readEscScreens(state.log, Math.min(logged, state.log.events.length), keyScreen);
       readWatchKeys(sessionId, state.log, now, keyScreen, state.keys !== keysBefore);
       if (submits === 0) return [];
@@ -2545,6 +2622,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       bySession.delete(sessionId);
       logs.delete(sessionId);
       lastKey.delete(sessionId);
+      lastKeyAt.delete(sessionId);
       lastStopKey.delete(sessionId);
       takeBackWatches.delete(sessionId);
       heldSubmits.delete(sessionId);
@@ -2557,7 +2635,8 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     promptInput(sessionId, context) {
       if (bySession.get(sessionId)?.paste) return notClear('paste_open');
       const log = logs.get(sessionId);
-      return log ? readPrompt(log.events, context) : CLEAR;
+      const input = log ? readPrompt(log.events, context, echoedBy(context)) : CLEAR;
+      return screenAnswers(sessionId, context, input) ? CLEAR : input;
     },
     inputMark() {
       return marks;
@@ -2645,6 +2724,8 @@ function defaultInstance(): RedirectCounter {
     origin: getServerOrigin,
     headers: authHeader,
     now: () => new Date(),
+    /* The clock the typing's own times run on (launcher.ts's TYPING_CLOCK). */
+    monotonicNow: () => performance.now(),
     timeoutMs: POST_TIMEOUT_MS,
   });
   return instance;

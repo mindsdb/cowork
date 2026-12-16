@@ -1441,7 +1441,8 @@
       "stopped": "Attend la reprise de {agent}.",
       "writer_paused": "Attend tant que Factory met {agent} en pause.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert : Envoyer quand même, ou Copier en Markdown.",
-      "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown."
+      "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown.",
+      "input_not_clear_send_now": "Cowork ne peut pas savoir ce qu’une touche a laissé dans la saisie de {agent}. Ceci sera saisi dès qu’elle sera libre. Si la saisie est vide, choisissez Envoyer maintenant, ou Copier en Markdown."
     },
     "watch": {
       "hooks": "Attend que Cowork sache quand {agent} reçoit une saisie : {cause}. Redémarrez {agent} une fois ce point réglé, ou choisissez Envoyer maintenant.",

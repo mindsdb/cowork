@@ -16,8 +16,9 @@ import {
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type {
-  ScreenBlocker, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome, TrayReopenSendIpcRequest,
-  TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest,
+  InputHoldCause, ScreenBlocker, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome,
+  TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
+  TrayTransferIpcRequest,
 } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
@@ -4472,20 +4473,22 @@ describe('a queued send in the Sent tab', () => {
     { note_id: 'n2', anchor: PART.anchor, note: null, line: 5 },
   ];
   const queued = (reason: TrayReason) => sendRow('s1', 'queued', 1, { reason, notes: NOTES });
-  function queueOf(reason: TrayReason, screen?: ScreenBlocker): SendQueueSnapshot {
+  function queueOf(reason: TrayReason, screen?: ScreenBlocker, cause?: InputHoldCause): SendQueueSnapshot {
     return {
       queues: [{
         sessionId: 'build-1', agentName: 'build-1', items: [{
           kind: 'tray', id: 's1', sessionId: 'build-1', agentName: 'build-1', pageId: 'pg', noteCount: 2,
-          reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}),
+          reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}), ...(cause ? { cause } : {}),
         }],
       }],
       returned: [],
     };
   }
-  async function sentWith(reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker, inbox = snapshot('idle')) {
+  async function sentWith(
+    reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker, inbox = snapshot('idle'), cause?: InputHoldCause,
+  ) {
     const state = sidecar({ sends: [queued(reason)], carried: { s1: [RUNS, PART] }, ...seed });
-    const queue = queueBridge(queueOf(reason, screen));
+    const queue = queueBridge(queueOf(reason, screen, cause));
     const view = await show({ queue: createSendQueueStore(queue.bridge), inbox });
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
@@ -4546,6 +4549,20 @@ describe('a queued send in the Sent tab', () => {
     expect(sendNow).toHaveAccessibleDescription('Send now stays off while a permission or trust dialog is open.');
     expect(within(row()).getByText('Queued: Waits until the dialog in Build’s tab closes. Answer or close it there, or Copy as Markdown.'))
       .toBeInTheDocument();
+  });
+
+  /* The key counter held the send for a cause a clear screen can answer
+     for, so Send now types it once the tab's screen reads the box clear
+     while the writer is idle. A cause it never types over keeps it off. */
+  it.each([
+    ['recalled', 'Cowork can’t tell what a key left in Build’s input. This types once it clears. If the input is empty, Send now, or '
+      + 'Copy as Markdown.', true],
+    ['command', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
+  ] as const)('reads an input_not_clear send the key counter held for %s with its line and Send now', async (cause, line, on) => {
+    const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause);
+    expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
+    expect(buttons(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
+    expect(within(row()).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!on);
   });
 
   it('says a hold that lasts until the writer restarts, from the screen check', async () => {

@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { TRAY_HOLD_REASONS, type TraySendRowNote } from '../../../../shared/factory-contract';
+import { SEND_NOW_HELD_CAUSES } from '../../../../shared/factory-send-queue';
+import type { InputHoldCause } from '../../../../shared/factory-tray';
 import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
-  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, queuedWords, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES,
+  dialogHolds, FAILURE_LINES, INPUT_NOT_CLEAR_SEND_NOW_LINE, isHoldReason, queueActions, queuedWords, REASON_LINES, reasonLine, REFUSAL_LINES,
+  RETURN_LINES, SCREEN_LINES,
 } from './queueModel';
+
+/* Every cause of the key counter's holds, which the type keeps complete. */
+const CAUSES = Object.keys({
+  paste_open: true, dialog: true, menu: true, vim_keys: true, cowork_words: true, command: true, recalled: true, edit: true, esc: true,
+  interrupt: true, taken_back: true, stash: true, overflow: true, paused: true,
+} satisfies Record<InputHoldCause, true>) as InputHoldCause[];
+/* The causes Send now types over once the screen reads clear. */
+const OVER_KEYS_CAUSES = CAUSES.filter(cause => !(SEND_NOW_HELD_CAUSES as readonly InputHoldCause[]).includes(cause));
 
 describe('what a queued item offers', () => {
   it.each([
@@ -16,19 +27,48 @@ describe('what a queued item offers', () => {
     ['unsent_text', { sendNow: null, sendAnyway: true, copy: true }],
     ['input_not_clear', { sendNow: 'off', sendAnyway: false, copy: true }],
   ] as const)('offers %s its row of the table', (reason, actions) => {
-    expect(queueActions(reason)).toEqual(actions);
+    expect(queueActions(reason, null, null)).toEqual(actions);
   });
 
   it('offers an item with no reason only Edit and Remove', () => {
-    expect(queueActions(null)).toEqual({ sendNow: null, sendAnyway: false, copy: false });
+    expect(queueActions(null, null, null)).toEqual({ sendNow: null, sendAnyway: false, copy: false });
   });
 
-  it('says why Send now is off for the user’s answer or a dialog the screen check saw, and for nothing else', () => {
-    expect(dialogHolds('needs_you', undefined)).toBe(true);
-    expect(dialogHolds('input_not_clear', 'dialog')).toBe(true);
-    expect(dialogHolds('input_not_clear', 'menu')).toBe(false);
-    expect(dialogHolds('stopped', undefined)).toBe(false);
-    expect(dialogHolds(null, undefined)).toBe(false);
+  /* Desktop main types such an item once the tab's screen reads the box
+     clear while the writer is idle, and no key came in the tab for
+     KEY_ECHO_MS before its mark. */
+  it.each(OVER_KEYS_CAUSES)('offers Send now on an input_not_clear item the key counter held for %s with no screen blocker', cause => {
+    expect(queueActions('input_not_clear', null, cause)).toEqual({ sendNow: 'on', sendAnyway: false, copy: true });
+  });
+
+  it('keeps Send now off on an input_not_clear item held for a paste, a dialog, a command or vim’s keys, or with no cause', () => {
+    expect([...SEND_NOW_HELD_CAUSES].sort()).toEqual(['command', 'dialog', 'paste_open', 'vim_keys']);
+    for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
+      expect(queueActions('input_not_clear', null, cause), String(cause)).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+    }
+  });
+
+  it('keeps Send now off on an input_not_clear item a screen blocker holds too, whatever the cause', () => {
+    for (const screen of Object.keys(SCREEN_LINES) as (keyof typeof SCREEN_LINES)[]) {
+      expect(queueActions('input_not_clear', screen, 'recalled'), screen).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+    }
+  });
+
+  it('reads a cause only on an input_not_clear item', () => {
+    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear')) {
+      expect(queueActions(reason, null, 'recalled'), reason).toEqual(queueActions(reason, null, null));
+    }
+  });
+
+  it('says why Send now is off for the user’s answer, a dialog the screen check saw or a dialog the hooks hold, and for nothing else', () => {
+    expect(dialogHolds('needs_you', null, null)).toBe(true);
+    expect(dialogHolds('input_not_clear', 'dialog', null)).toBe(true);
+    expect(dialogHolds('input_not_clear', null, 'dialog')).toBe(true);
+    expect(dialogHolds('input_not_clear', 'menu', null)).toBe(false);
+    expect(dialogHolds('input_not_clear', null, 'recalled')).toBe(false);
+    expect(dialogHolds('no_input_state', null, 'dialog')).toBe(false);
+    expect(dialogHolds('stopped', null, null)).toBe(false);
+    expect(dialogHolds(null, null, null)).toBe(false);
   });
 
   it('reads every hold reason as one, and no other reason', () => {
@@ -70,6 +110,27 @@ describe('the queue’s words', () => {
     [null, REASON_LINES.input_not_clear],
   ] as const)('reads an input_not_clear item the screen check held for %s with its line', (screen, key) => {
     expect(reasonLine('input_not_clear', null, screen)).toBe(key);
+  });
+
+  it('names Send now in the line of an input_not_clear item Send now can type, and in no other', () => {
+    expect(typeof lookUp(INPUT_NOT_CLEAR_SEND_NOW_LINE)).toBe('string');
+    for (const cause of OVER_KEYS_CAUSES) expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_SEND_NOW_LINE);
+    for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
+      expect(reasonLine('input_not_clear', null, null, cause), String(cause)).toBe(REASON_LINES.input_not_clear);
+    }
+    expect(reasonLine('input_not_clear', null, 'menu', 'recalled')).toBe(REASON_LINES.input_not_clear);
+    expect(reasonLine('input_not_clear', null, 'no_mirror', 'recalled')).toBe(SCREEN_LINES.no_mirror);
+  });
+
+  /* The line names the agent and the two buttons it offers in the locale's
+     own words. */
+  it.each(SUPPORTED_LOCALES)('names the agent, Send now and Copy as Markdown in the Send now line in %s', async locale => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    const words = catalog.sendQueue.reasons.input_not_clear_send_now;
+    expect(words).toContain('{agent}');
+    expect(words).toContain(catalog.sendQueue.actions.sendNow);
+    expect(words).toContain(catalog.sendQueue.actions.copyMarkdown);
+    expect(words).not.toContain('—');
   });
 
   it('keeps every other reason’s line whatever the screen check saw', () => {

@@ -44,7 +44,7 @@ export function useSendStatus(send: TraySendRow, cli: FactoryCliVersions | null,
   const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
   const reason = waits ? queuedReason(send, item) : null;
   const watchCause = writerWatchCause(session);
-  const sentence = useReasonWords(reason, agent, watchCause, item?.screen ?? null);
+  const sentence = useReasonWords(reason, agent, watchCause, item?.screen ?? null, item?.cause ?? null);
   /* A plain reason continues the board's "Queued: waits for your answer in
      Build"; a reason that tells the user what to do keeps its sentences. */
   const why = reason && isPlainReason(reason) && reasonLine(reason, watchCause, item?.screen ?? null) === REASON_LINES[reason]

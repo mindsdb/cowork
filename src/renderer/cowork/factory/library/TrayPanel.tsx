@@ -757,7 +757,7 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
     {editing
       ? <QueuedNotesEditor id={send.send_id} notes={notes} onDone={() => setEditing(false)} act={act} />
       : !typing && <div className="flex flex-wrap gap-1.5">
-        <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} markdown={markdown} onEdit={edit}
+        <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} cause={item?.cause} markdown={markdown} onEdit={edit}
           editButton={editButton} act={act} />
       </div>}
     <NoticeLine id={send.send_id} agent={agent} />

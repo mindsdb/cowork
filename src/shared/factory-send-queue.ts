@@ -20,12 +20,29 @@ import {
   type SendBox,
   type TrayHoldReason,
 } from './factory-contract';
-import type { ScreenBlocker } from './factory-tray';
+import type { InputHoldCause, ScreenBlocker } from './factory-tray';
 import { shortWorkItemId } from './factory-worktree';
 
 /* Why a queued item waits, as the sidecar or desktop main's own checks
    answered at its latest release check. */
 export type SendHoldReason = TrayHoldReason;
+
+/* The causes of an input_not_clear hold that the user's Send now never
+   types over: a paste that hasn't ended, a dialog the writer's hooks
+   opened, a `/` or `!` line, and vim mode's keys. */
+export const SEND_NOW_HELD_CAUSES = ['paste_open', 'dialog', 'command', 'vim_keys'] as const satisfies readonly InputHoldCause[];
+
+/* Whether the user's Send now may type an input_not_clear item: the key
+   counter held it, for a cause outside SEND_NOW_HELD_CAUSES, and no screen
+   blocker did. Desktop main types it once a fresh read of the tab's screen
+   shows the box clear while the writer is idle, and no key came in the tab
+   for KEY_ECHO_MS before the send's input mark (redirects.ts's
+   SendContext.screenOverKeys). The window offers Send now on the same
+   terms. */
+export function sendNowOverKeys(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
+  return reason === 'input_not_clear' && screen === null && cause !== null && !isOneOf(SEND_NOW_HELD_CAUSES, cause);
+}
+
 /* Why a text send's words went back to their box unsent: the user's Remove,
    a quit or restart of Cowork, a sign-out or account switch, the agent
    ended before the text typed, or the typing stopped after Cowork's first
@@ -50,6 +67,10 @@ export interface QueuedTraySend {
   readonly queuedAt: string;
   /* What blocked it, when desktop main's screen check held it. */
   readonly screen?: ScreenBlocker;
+  /* Why the key counter held it, for an input_not_clear hold the counter
+     gave. With no screen blocker, a cause outside SEND_NOW_HELD_CAUSES
+     lets Send now type it. */
+  readonly cause?: InputHoldCause;
   /* True while a release types the item, until the typing's outcome
      settles it; absent otherwise. The window offers no action on it then. */
   readonly typing?: boolean;
@@ -66,6 +87,7 @@ export interface QueuedText {
   readonly reason: SendHoldReason;
   readonly queuedAt: string;
   readonly screen?: ScreenBlocker;
+  readonly cause?: InputHoldCause;
   readonly typing?: boolean;
 }
 export type QueuedItem = QueuedTraySend | QueuedText;

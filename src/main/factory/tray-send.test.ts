@@ -29,7 +29,7 @@ import {
   type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
 } from '../../shared/factory-contract';
-import type { ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
 import type { SendHoldReason } from '../../shared/factory-send-queue';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
@@ -142,9 +142,10 @@ function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome,
 }
 
 /* The window's answer for a send held before Cowork's first key, which the
-   writer's send queue keeps. */
-function held(reason: SendHoldReason, sendId = 'ts_1'): Extract<TraySendOutcome, { kind: 'queued' }> {
-  return { kind: 'queued', sendId, agentName: 'start-work-12', reason };
+   writer's send queue keeps, with the key counter's cause when it held the
+   send. */
+function held(reason: SendHoldReason, sendId = 'ts_1', cause?: InputHoldCause): Extract<TraySendOutcome, { kind: 'queued' }> {
+  return { kind: 'queued', sendId, agentName: 'start-work-12', reason, ...(cause && { cause }) };
 }
 
 function typedAs(state: 'typed' | 'next_step', sendId = 'ts_1'): TraySendOutcome {
@@ -696,6 +697,8 @@ describe('a send to type', () => {
       /* Vim's footer shows no idle sign. */
       screenIdleClear: false,
       screenGated: true,
+      sinceMarkMs: 0,
+      screenOverKeys: false,
       recentPrompts: [
         { at: new Date('2026-12-05T15:00:01.123Z'), digest: DIGEST, queued: true, drainedAt: null },
         { at: new Date('2026-12-05T15:00:00.000Z'), digest: '0'.repeat(64), queued: true, drainedAt: new Date('2026-12-05T15:00:04.500Z') },
@@ -708,7 +711,9 @@ describe('a send to type', () => {
     const terminal = new FakeTerminal();
     const { send } = sidecar({ terminal, send: () => json(200, answer({ recent_prompts: [] })) });
     await send(REQUEST);
-    expect(terminal.contexts).toEqual([{ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true, screenGated: true }]);
+    expect(terminal.contexts).toEqual([{
+      askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true, screenGated: true, sinceMarkMs: 0, screenOverKeys: false,
+    }]);
   });
 
   it("tells the prompt the screen reads the box clear while the writer is idle: the screen's turn reads idle, or the screen can't tell and the sidecar answers idle", async () => {
@@ -793,9 +798,29 @@ describe('a send to type', () => {
     const terminal = new FakeTerminal();
     terminal.prompt = { kind: 'not_clear', cause: 'menu' };
     const { send, deliveries } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(held('input_not_clear'));
+    expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(held('input_not_clear', 'ts_1', 'menu'));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
+  });
+
+  /* Only a send the queue keeps carries the counter's cause. */
+  it('returns the notes with no cause when the sidecar returns a send the counter held', async () => {
+    const terminal = new FakeTerminal();
+    terminal.prompt = { kind: 'not_clear', cause: 'menu' };
+    const { send, joined } = sidecar({ terminal, delivery: () => json(200, { state: 'returned', reason: 'input_not_clear' }) });
+    expect(await send(REQUEST)).toEqual(returned('input_not_clear'));
+    expect(joined).toEqual([]);
+  });
+
+  /* The sidecar's reason for a send it keeps queued wins over the report's,
+     and the counter's cause names only its own input_not_clear hold. */
+  it("names no cause when the sidecar keeps a send the counter held queued for a reason of its own", async () => {
+    const terminal = new FakeTerminal();
+    terminal.prompt = { kind: 'not_clear', cause: 'menu' };
+    const { send, joined } = sidecar({ terminal, delivery: () => json(200, { state: 'queued', reason: 'needs_you' }) });
+    expect(await send(REQUEST)).toEqual(held('needs_you'));
+    expect(joined).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+    expect(joined[0]).not.toHaveProperty('cause');
   });
 
   it('logs why the prompt is not clear, with no text', async () => {
@@ -1215,9 +1240,11 @@ describe("the writer's send queue", () => {
    (send-queue.ts) calls typeTray for a tray send and typeText for a text
    send, through the same checks a new send's typing runs. */
 describe("a released item's typing", () => {
-  function release(harness: ReturnType<typeof sidecar>, overrides: Partial<TraySendAnswer> = {}, sendNow = false, sendAnyway = false) {
+  function release(
+    harness: ReturnType<typeof sidecar>, overrides: Partial<TraySendAnswer> = {}, sendNow = false, sendAnyway = false, screenOverKeys = false,
+  ) {
     return harness.typing.typeTray({
-      answer: answer(overrides), target: harness.target(), pageId: REQUEST.pageId, sendAnyway, sendNow, postedAt: CLOCK.now(),
+      answer: answer(overrides), target: harness.target(), pageId: REQUEST.pageId, sendAnyway, sendNow, screenOverKeys, postedAt: CLOCK.now(),
       cancelled: () => false,
     });
   }
@@ -1226,7 +1253,7 @@ describe("a released item's typing", () => {
     return harness.typing.typeText({
       recordId: 'rec_0123456789abcdef0123456789abcdef', sessionId: SESSION, agentName: 'start-work-12', text: 'run the tests again',
       harness: 'claude_code', writerState: 'idle', askedSincePrompt: false, recentPrompts: [], sendAnyway: false, sendNow: false,
-      target: harness.target(), postedAt: CLOCK.now(), cancelled: () => false, ...overrides,
+      screenOverKeys: false, target: harness.target(), postedAt: CLOCK.now(), cancelled: () => false, ...overrides,
     });
   }
 
@@ -1267,14 +1294,14 @@ describe("a released item's typing", () => {
     let writes = 0;
     const typed = sidecar();
     expect(await typed.typing.typeTray({
-      answer: answer(), target: typed.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, postedAt: CLOCK.now(),
+      answer: answer(), target: typed.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, screenOverKeys: false, postedAt: CLOCK.now(),
       cancelled: () => false, writing: () => { writes += 1; },
     })).toEqual(typedAs('typed'));
     expect(writes).toBe(1);
     const asked = sidecar({ agent: () => agentRead({ waitingFor: 'permission prompt' }) });
     expect(await asked.typing.typeTray({
       answer: answer({ writer_state: 'working' }), target: asked.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false,
-      postedAt: CLOCK.now(), cancelled: () => false, writing: () => { writes += 1; },
+      screenOverKeys: false, postedAt: CLOCK.now(), cancelled: () => false, writing: () => { writes += 1; },
     })).toEqual(held('needs_you'));
     expect(writes).toBe(1);
   });
@@ -1300,12 +1327,73 @@ describe("a released item's typing", () => {
     expect(asking.terminal?.written).toEqual([]);
   });
 
+  /* The user's Send now on an input_not_clear hold (send-queue.ts's
+     send_now_over_keys): the screen answers for the key log's cause while
+     the fresh list read shows the writer idle, once no key came in the tab
+     for KEY_ECHO_MS before the mark. Its written report carries no
+     send_now. */
+  describe('Send now on a hold of the key log', () => {
+    const UP = '\x1b[A';
+
+    /* A tab whose prompt log is the real counter's, on a monotonic clock
+       the test moves, with the agent list's fresh read `read`. */
+    function overKeys(read: ClaudeAgentRead | null) {
+      let at = 0;
+      const counter = createRedirectCounter({
+        fetch: vi.fn(async () => Response.json({ recorded: true })),
+        origin: () => ORIGIN, headers: () => ({}), now: () => new Date(AT), monotonicNow: () => at, timeoutMs: 1_000,
+      });
+      const terminal = new FakeTerminal();
+      terminal.promptInput = (context) => {
+        terminal.contexts.push(context);
+        return counter.promptInput(SESSION, { ...context, permissionMode: null });
+      };
+      return { ...sidecar({ terminal, agent: () => read }), counter, terminal, wait: (ms: number) => { at += ms; } };
+    }
+
+    it('types over an Up 6 s old on a clear screen with the writer idle, and reports written with no send_now', async () => {
+      const h = overKeys(agentRead());
+      await h.counter.input(SESSION, UP, { typedByCowork: false });
+      h.wait(6_000);
+      expect(await release(h)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+      expect(await release(h, {}, false, false, true)).toEqual(typedAs('typed'));
+      expect(h.terminal.contexts.map((context) => context.screenOverKeys)).toEqual([false, true]);
+      expect(h.deliveries().at(-1)).toEqual({ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null });
+      const typed = overKeys(agentRead());
+      await typed.counter.input(SESSION, UP, { typedByCowork: false });
+      typed.wait(6_000);
+      expect(await text(typed, { screenOverKeys: true })).toMatchObject({ kind: 'typed', state: 'typed' });
+    });
+
+    it('holds over a key that came 1 s before the mark', async () => {
+      const h = overKeys(agentRead());
+      await h.counter.input(SESSION, UP, { typedByCowork: false });
+      h.wait(1_000);
+      expect(await release(h, {}, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+      expect(h.terminal.written).toEqual([]);
+    });
+
+    /* The sidecar answers the writer working, so the busy row holds no
+       release on its own. */
+    it.each<[string, ClaudeAgentRead | null]>([
+      ['shows the writer busy', agentRead({ status: 'busy' })],
+      ['gives nothing', null],
+    ])('holds over an old Up while the fresh list read %s', async (_name, read) => {
+      const h = overKeys(read);
+      await h.counter.input(SESSION, UP, { typedByCowork: false });
+      h.wait(6_000);
+      expect(await release(h, { writer_state: 'working' }, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+      expect(h.terminal.contexts.map((context) => context.screenOverKeys)).toEqual([false]);
+      expect(h.terminal.written).toEqual([]);
+    });
+  });
+
   /* A drain took the item: no key before the cancel, and no Enter after
      it. */
   it('types nothing once a drain cancelled the item, and presses no Enter when the cancel comes during the typing', async () => {
     const before = sidecar();
     expect(await before.typing.typeTray({
-      answer: answer(), target: before.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, postedAt: CLOCK.now(), cancelled: () => true,
+      answer: answer(), target: before.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, screenOverKeys: false, postedAt: CLOCK.now(), cancelled: () => true,
     })).toEqual(held('no_input_state'));
     expect(before.terminal?.written).toEqual([]);
     const terminal = new FakeTerminal();
@@ -1313,7 +1401,7 @@ describe("a released item's typing", () => {
     terminal.afterWrite = (count) => { if (count === 1) cancelled = true; };
     const during = sidecar({ terminal });
     const outcome = await during.typing.typeTray({
-      answer: answer(), target: during.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, postedAt: CLOCK.now(),
+      answer: answer(), target: during.target(), pageId: REQUEST.pageId, sendAnyway: false, sendNow: false, screenOverKeys: false, postedAt: CLOCK.now(),
       cancelled: () => cancelled,
     });
     expect(outcome).toMatchObject({ kind: 'returned', reason: 'input_not_clear' });
@@ -1451,14 +1539,15 @@ describe("a released item's typing", () => {
       expect(tray.terminal?.contexts.map((context) => context.screenGated)).toEqual([false]);
     });
 
-    it.each<[string, (terminal: FakeTerminal) => void, 'unsent_text' | 'input_not_clear' | 'writer_paused']>([
-      ['a draft', (terminal) => { terminal.prompt = { kind: 'draft' }; }, 'unsent_text'],
-      ['an input that is not clear', (terminal) => { terminal.prompt = { kind: 'not_clear', cause: 'menu' }; }, 'input_not_clear'],
-      ['a paused writer', (terminal) => { terminal.held = 'writer_paused'; }, 'writer_paused'],
-    ])('holds a text send for %s', async (_name, arrange, reason) => {
+    it.each<[string, (terminal: FakeTerminal) => void, TextTypingResult]>([
+      ['a draft', (terminal) => { terminal.prompt = { kind: 'draft' }; }, { kind: 'held', reason: 'unsent_text' }],
+      ['an input that is not clear', (terminal) => { terminal.prompt = { kind: 'not_clear', cause: 'menu' }; },
+        { kind: 'held', reason: 'input_not_clear', cause: 'menu' }],
+      ['a paused writer', (terminal) => { terminal.held = 'writer_paused'; }, { kind: 'held', reason: 'writer_paused' }],
+    ])('holds a text send for %s', async (_name, arrange, held) => {
       const terminal = codex();
       arrange(terminal);
-      expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual({ kind: 'held', reason });
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual(held);
       expect(terminal.written).toEqual([]);
     });
 
@@ -1767,15 +1856,30 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(terminal.written).toEqual([]);
   });
 
-  it("keeps the counter's own reasons first: unsent_text for its draft, and input_not_clear with no detail", async () => {
+  /* The counter's input_not_clear carries the blocker the screen shows too,
+     so the queue keeps Send now off while it shows. */
+  it("keeps the counter's own reasons first: unsent_text for its draft, and input_not_clear with its cause and the screen's blocker", async () => {
     const dialog = (await fixtureScreen('bash-dialog')).screen;
     const terminal = new FakeTerminal();
     terminal.screenFor = () => dialog;
     terminal.prompt = { kind: 'draft' };
-    const { send } = sidecar({ terminal });
+    const { send, joined } = sidecar({ terminal });
     expect(await send(REQUEST)).toEqual(held('unsent_text'));
     terminal.prompt = { kind: 'not_clear', cause: 'menu' };
-    expect(await send(REQUEST)).toEqual(held('input_not_clear'));
+    /* A permission dialog takes the input box's place. */
+    expect(await send(REQUEST)).toEqual(screened(held('input_not_clear', 'ts_1', 'menu'), 'unrecognized'));
+    expect(joined.at(-1)).toMatchObject({ reason: 'input_not_clear', screen: 'unrecognized', cause: 'menu' });
+  });
+
+  /* A box that shows text, which no blocker names, adds no detail. */
+  it("keeps the counter's input_not_clear with its cause alone on a box that shows text", async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => inputScreen('my draft');
+    terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
+    const { send, joined } = sidecar({ terminal });
+    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+    expect(joined).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'recalled' })]);
+    expect(joined[0]).not.toHaveProperty('screen');
   });
 
   it('holds a send when the screen could not be read, and logs that with no text', async () => {
@@ -1893,7 +1997,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
         return at - firstRead < clearsAfter ? HOOKS : inputScreen(boxText(written));
       };
       const harness = sidecar({ terminal, clock, agent: () => { at += 2_500; return null; } });
-      return { ...harness, terminal, reads, firstRead: () => firstRead };
+      return { ...harness, terminal, reads, firstRead: () => firstRead, now: () => at };
     }
 
     it('waits up to 2 s from its first read, and types once the row clears 1 s in', async () => {
@@ -1901,6 +2005,23 @@ describe("the screen check on a Claude Code writer's screen", () => {
       expect(await send(REQUEST)).toEqual(typedAs('typed'));
       expect(firstRead()).toBe(2_500);
       expect(terminal.written.at(-1)).toBe('\r');
+    });
+
+    /* The mark comes after the agent list's read and before the hooks
+       row's wait, so a key's age on the screen read counts that wait. */
+    it("tells the prompt how long before its read the input mark came, the hooks row's wait included", async () => {
+      const { send, terminal, firstRead, now } = slowAgent(1_000);
+      let askedAt: number | null = null;
+      const ask = terminal.promptInput.bind(terminal);
+      terminal.promptInput = (context) => {
+        askedAt = now();
+        return ask(context);
+      };
+      expect(await send(REQUEST)).toEqual(typedAs('typed'));
+      /* The mark came as the wait began, at its first read. */
+      const sinceMark = (askedAt ?? NaN) - (firstRead() ?? NaN);
+      expect(sinceMark).toBeGreaterThan(1_000);
+      expect(terminal.contexts.map((context) => context.sinceMarkMs)).toEqual([sinceMark]);
     });
 
     it('holds the send with the blocker prompt_hooks when the row still shows 2 s after its first read', async () => {
@@ -3352,7 +3473,7 @@ describe('a writer factory-m0 froze and thawed', () => {
 
   it.each(NO_IDLE_SIGN_FOOTERS)("holds as input_not_clear after an interrupted turn under %s while the sidecar answers the writer working", async (_name, footer, mode) => {
     const { send, terminal, deliveries } = thawed(footer, mode, 'working');
-    expect(await send(REQUEST)).toEqual(held('input_not_clear'));
+    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'paused'));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
   });

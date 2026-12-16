@@ -117,14 +117,14 @@ function QueueRow({ item, agent, store, watchCause }: {
       </p>
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
       {editing === null && !typing && <div className="code-prompt-queue__actions">
-        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown}
+        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} cause={item.cause} markdown={markdown}
           onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }}
           editButton={editButton} />
       </div>}
     </div>
     {typing
       ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
-      : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} />}
+      : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'

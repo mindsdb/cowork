@@ -1441,7 +1441,8 @@
       "stopped": "Waits until {agent} resumes.",
       "writer_paused": "Waits while Factory pauses {agent}.",
       "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
-      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown."
+      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.",
+      "input_not_clear_send_now": "Cowork can’t tell what a key left in {agent}’s input. This types once it clears. If the input is empty, Send now, or Copy as Markdown."
     },
     "watch": {
       "hooks": "Waits until Cowork can tell when {agent} takes input: {cause}. Restart {agent} once that’s fixed, or Send now.",

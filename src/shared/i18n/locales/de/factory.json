@@ -1441,7 +1441,8 @@
       "stopped": "Wartet, bis {agent} fortgesetzt wird.",
       "writer_paused": "Wartet, solange Factory {agent} pausiert.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü: Trotzdem senden oder Als Markdown kopieren.",
-      "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren."
+      "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren.",
+      "input_not_clear_send_now": "Cowork kann nicht erkennen, was eine Taste in der Eingabe von {agent} hinterlassen hat. Dies wird eingegeben, sobald sie frei ist. Ist die Eingabe leer, wählen Sie Jetzt senden, oder Als Markdown kopieren."
     },
     "watch": {
       "hooks": "Wartet, bis Cowork erkennt, wann {agent} Eingaben annimmt: {cause}. Starten Sie {agent} neu, sobald das behoben ist, oder wählen Sie Jetzt senden.",

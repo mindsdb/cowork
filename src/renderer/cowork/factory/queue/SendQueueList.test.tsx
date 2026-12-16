@@ -71,6 +71,9 @@ function fakeQueue(initial: SendQueueSnapshot) {
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 
 const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is open.';
+const INPUT_NOT_CLEAR_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
+const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. This types once it clears. If the input is empty, Send now, or '
+  + 'Copy as Markdown.';
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
    otherwise. */
@@ -194,6 +197,45 @@ describe('a hosted tab’s queue', () => {
     expect(within(rowOf(OLDER)).getByText(line)).toBeInTheDocument();
     expect(within(rowOf(OLDER)).getAllByRole('button').map(button => button.textContent))
       .toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
+  });
+
+  /* The key counter held the item for a cause a clear screen can answer
+     for, so Send now types it once the tab's screen reads the box clear
+     while the writer is idle, and the line names Send now. A cause Send
+     now never types over, a screen blocker, or no cause keeps it off with
+     the reason's own line. */
+  it.each<[string, Partial<QueuedText>, string, boolean]>([
+    ['a recalled key', { cause: 'recalled' }, SEND_NOW_LINE, true],
+    ['a stash', { cause: 'stash' }, SEND_NOW_LINE, true],
+    ['a command', { cause: 'command' }, INPUT_NOT_CLEAR_LINE, false],
+    ['a paste', { cause: 'paste_open' }, INPUT_NOT_CLEAR_LINE, false],
+    ['vim’s keys', { cause: 'vim_keys' }, INPUT_NOT_CLEAR_LINE, false],
+    ['no cause', {}, INPUT_NOT_CLEAR_LINE, false],
+    ['a recalled key under a menu', { cause: 'recalled', screen: 'menu' }, INPUT_NOT_CLEAR_LINE, false],
+  ])('reads an input_not_clear item held for %s with its line and Send now', async (_name, more, line, on) => {
+    const user = userEvent.setup();
+    const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', more)));
+    bridge.act.mockResolvedValueOnce({ kind: 'typed', state: 'typed' });
+    await showList(store);
+    const row = rowOf(OLDER);
+    expect(within(row).getByText(line)).toBeInTheDocument();
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
+    const sendNow = within(row).getByRole('button', { name: 'Send now' });
+    expect(sendNow.hasAttribute('disabled')).toBe(!on);
+    expect(within(row).queryByText(DIALOG_OFF)).toBeNull();
+    if (!on) return;
+    await user.click(sendNow);
+    expect(bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'send_now', id: OLDER });
+  });
+
+  it('says why Send now is off beside it while the writer’s hooks hold the item for a dialog', async () => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', { cause: 'dialog' })));
+    await showList(store);
+    const row = rowOf(OLDER);
+    expect(within(row).getByText(INPUT_NOT_CLEAR_LINE)).toBeInTheDocument();
+    const sendNow = within(row).getByRole('button', { name: 'Send now' });
+    expect(sendNow).toBeDisabled();
+    expect(sendNow).toHaveAccessibleDescription(DIALOG_OFF);
   });
 
   /* Below full watch, Cowork may not tell when the agent takes input until

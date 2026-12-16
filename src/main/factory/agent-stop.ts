@@ -1,9 +1,10 @@
+import { diagnostic } from '../../shared/diagnostics';
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
@@ -192,6 +193,8 @@ function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
     && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
 }
 
+const LOGGER = 'main.factory.agent-stop';
+
 /* The parts of an agent's typing terminal (launcher.ts's TypingTerminal) a stop's prompt reads and writes. */
 export type StopPromptTerminal = Pick<TypingTerminal,
   'running' | 'inputHold' | 'submitHeld' | 'editorMode' | 'screen' | 'promptInput' | 'inputMark' | 'typedSince' | 'toolPending' | 'write'>;
@@ -226,13 +229,28 @@ export async function typeStopPrompt(
   if (!terminal.running() || terminal.submitHeld() || await terminal.inputHold()) return STOP_PROMPT_NOT_TYPED;
   const editorMode = await terminal.editorMode();
   /* The mark comes before the screen read, so a key during the read stops the
-     typing before its first write. */
+     typing before its first write, and a key before the mark had at least
+     the mark's age to show on that read (SendContext.sinceMarkMs). */
   const mark = terminal.inputMark();
+  const markedAt = clock.now();
   const claude = harness === 'claude_code';
-  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : null;
+  const screen = claude ? screenOf(await terminal.screen()) : null;
+  const verdict = claude ? readScreenVerdict(screen, editorMode) : null;
   if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear', screenGated: verdict !== null });
-  if (input.kind !== 'clear') return STOP_PROMPT_DRAFT;
+  /* The callers type only once the writer reads idle: the wrap-up after a
+     fresh read of the agent list (idleClaude), Continue once the relaunched
+     writer's hooks are ready (agent-resume.ts). A screen that shows a turn
+     running says the writer no longer is. */
+  const screenIdleClear = verdict?.kind === 'clear' && readScreenTurn(screen, editorMode) !== 'working';
+  const input = terminal.promptInput({
+    ...prompt, editorMode, screenIdleClear, screenGated: verdict !== null, sinceMarkMs: clock.now() - markedAt,
+  });
+  if (input.kind !== 'clear') {
+    /* Logged at the default level, so a stop prompt the key log keeps
+       holding names its cause. */
+    if (input.kind === 'not_clear') diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
+    return STOP_PROMPT_DRAFT;
+  }
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,

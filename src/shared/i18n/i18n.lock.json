@@ -152387,6 +152387,40 @@
       "text": "0ad6f886cc57"
     }
   },
+  "factory:sendQueue.reasons.input_not_clear_send_now": {
+    "de": {
+      "from": "e4f056e85de9",
+      "text": "db0e48233a83"
+    },
+    "es": {
+      "from": "e4f056e85de9",
+      "text": "35a891e4ceb0"
+    },
+    "fr": {
+      "from": "e4f056e85de9",
+      "text": "3629f958e6ef"
+    },
+    "it": {
+      "from": "e4f056e85de9",
+      "text": "fd2bfc73ed49"
+    },
+    "ja": {
+      "from": "e4f056e85de9",
+      "text": "4e058d3ff7f3"
+    },
+    "ko": {
+      "from": "e4f056e85de9",
+      "text": "2cb751aac4a6"
+    },
+    "pt-BR": {
+      "from": "e4f056e85de9",
+      "text": "6e8adda01607"
+    },
+    "zh-CN": {
+      "from": "e4f056e85de9",
+      "text": "a428de719b9c"
+    }
+  },
   "factory:sendQueue.reasons.needs_you": {
     "de": {
       "from": "523b3023a198",

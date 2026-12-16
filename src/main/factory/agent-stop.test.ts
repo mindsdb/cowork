@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { fixtureScreen, inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
@@ -947,6 +947,27 @@ describe('typeStopPrompt', () => {
     expect(t.write).not.toHaveBeenCalled();
   });
 
+  /* The default level drops INFO, so the hold's cause logs at WARNING,
+     once for each stop prompt it holds, with no text. A draft logs
+     nothing. */
+  it("logs a not-clear prompt's cause at WARNING once, and nothing for a draft", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const events = () => warn.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    try {
+      const held = promptTerminal();
+      const terminal = { ...held.terminal, promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) };
+      await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, held.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+      expect(events()).toEqual([expect.objectContaining({
+        logger: 'main.factory.agent-stop', log_level: 'WARNING', event: 'factory_stop_prompt_input_not_clear_recalled',
+      })]);
+      const draft = promptTerminal();
+      await typeStopPrompt({ ...draft.terminal, promptInput: () => ({ kind: 'draft' as const }) }, 'claude_code', WRAP_UP_TEXT, draft.clock, NO_PROMPT);
+      expect(events()).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("answers no Enter time when Enter's receipt never came, and that it typed nothing when no write went in", async () => {
     const lost = promptTerminal({ enter: 'unknown' });
     await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock, NO_PROMPT))
@@ -1033,6 +1054,62 @@ describe('typeStopPrompt', () => {
     const codexTab = { ...codex.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
     await expect(typeStopPrompt(codexTab, 'codex_tab', WRAP_UP_TEXT, codex.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
     expect(codex.write).not.toHaveBeenCalled();
+  });
+
+  /* The user pressed Down in the tab, which recalled nothing the box shows.
+     The prompt reads it as gone only on a screen that shows the box clear
+     with no turn running, once it came KEY_ECHO_MS before the typing's
+     input mark, which comes before the screen read. */
+  it.each<[string, string, number, number, StopPromptResult | 'entered']>([
+    ['a turn runs', 'running-empty', 6_000, 0, DRAFT],
+    ['the writer is idle', 'idle-empty', 6_000, 0, 'entered'],
+    ['the writer is idle, but the Down came 4.5 s before the mark and the read took 1 s', 'idle-empty', 4_500, 1_000, DRAFT],
+  ])('reads an old Down by the screen when %s', async (_name, label, keyAge, readMs, expected) => {
+    /* The recorded screens replay through xterm.js, whose write callback
+       needs real timers. */
+    vi.useRealTimers();
+    const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000004';
+    let at = 0;
+    const clock = { now: () => at, sleep: async (ms: number) => { at += ms; } };
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(TYPED_AT), monotonicNow: () => at, timeoutMs: 1_000,
+    });
+    await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
+    at = keyAge;
+    const shown = (await fixtureScreen(label)).screen;
+    const written: string[] = [];
+    let reads = 0;
+    const terminal: StopPromptTerminal = {
+      running: () => true,
+      inputHold: async () => null,
+      submitHeld: () => false,
+      editorMode: async () => 'normal',
+      /* The first read, the one the prompt's check follows, takes `readMs`.
+         Once Cowork writes, the box shows its words since the last Enter. */
+      screen: async () => {
+        if (reads++ === 0) at += readMs;
+        const words = written.slice(written.lastIndexOf('\r') + 1).join('');
+        return { kind: 'read', screen: written.length > 0 ? inputScreen(words, 100) : shown };
+      },
+      promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),
+      inputMark: () => counter.inputMark(),
+      typedSince: (mark) => counter.keysSince(SESSION, mark),
+      toolPending: () => false,
+      write: async (data) => {
+        written.push(data);
+        return { writtenAt: TYPED_AT };
+      },
+    };
+    const typed = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, clock, NO_PROMPT);
+    if (expected === 'entered') {
+      /* Real timers run here, so the Enter's time is the real clock's. */
+      expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+      expect(written).toEqual([WRAP_UP_TEXT, '\r']);
+    } else {
+      expect(typed).toEqual(expected);
+      expect(written).toEqual([]);
+    }
   });
 
   it('types into a Codex tab without reading its screen', async () => {

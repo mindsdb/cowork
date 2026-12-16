@@ -11,6 +11,7 @@ import {
   countTerminalInput,
   createRedirectCounter,
   forgetTerminalInput,
+  KEY_ECHO_MS,
   mayTakeBack,
   type NotClearCause,
   type PromptContext,
@@ -54,7 +55,9 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function harness(answer: (call: RecordedCall) => Response = () => jsonResponse(200, { recorded: true }), now: () => Date = () => NOW) {
+function harness(
+  answer: (call: RecordedCall) => Response = () => jsonResponse(200, { recorded: true }), now: () => Date = () => NOW, monotonicNow?: () => number,
+) {
   const calls: RecordedCall[] = [];
   const deps: RedirectCounterDeps = {
     fetch: async (input, init) => {
@@ -70,6 +73,7 @@ function harness(answer: (call: RecordedCall) => Response = () => jsonResponse(2
     origin: () => 'http://127.0.0.1:26866',
     headers: () => ({ Authorization: 'Bearer token', 'X-Cowork-Window-Proof': 'proof' }),
     now,
+    ...(monotonicNow && { monotonicNow }),
     timeoutMs: 1_000,
   };
   const counter = createRedirectCounter(deps);
@@ -206,6 +210,7 @@ const STEP_MS = 100;
 const HOOK_MS = 40;
 const PROMPT_CONTEXT: PromptContext = {
   askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false, screenGated: false,
+  sinceMarkMs: null,
 };
 const ASKED: Partial<PromptContext> = { askedSincePrompt: true };
 const VIM: Partial<PromptContext> = { editorMode: 'vim' };
@@ -1109,7 +1114,8 @@ describe('what the prompt holds for a tray send', () => {
     counter.pause('s1');
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
     expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'clear' });
-    /* Keys after the pause still count, whatever the screen read. */
+    /* Keys after the pause still count on that screen, except a recalled
+       key old enough to show there (below). */
     await typeChunks('s1', 'draft');
     expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'draft' });
     await typeChunks('s1', '\x15');
@@ -1130,7 +1136,8 @@ describe('what the prompt holds for a tray send', () => {
     counter.claudeHook('s1', hookSeen('SessionStart', null, { source: 'startup' }));
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'recalled' });
     expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'clear' });
-    /* Keys after the start still count, whatever the screen read. */
+    /* Keys after the start still count on that screen, except a recalled
+       key old enough to show there (below), and an Up of any age. */
     await typeChunks('s1', 'draft');
     expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'draft' });
     await typeChunks('s1', '\x15' + UP);
@@ -1205,6 +1212,254 @@ describe('what the prompt holds for a tray send', () => {
     expect(counter.promptInput('s2', PROMPT_CONTEXT)).toEqual({ kind: 'clear' });
     counter.claudeHook('s2', hookSeen('PostToolUse'));
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
+  });
+});
+
+/* A Down, Ctrl+N, Ctrl+R or Ctrl+_ draws what it recalled in the box, so a
+   send's screen read that shows the box clear while the writer is idle,
+   KEY_ECHO_MS or more after the key, shows it left nothing there. */
+describe("a recalled key old enough to show on a send's screen read", () => {
+  const CTRL_O = '\x0f';
+  const CTRL_S = '\x13';
+  const RECALLED: PromptInput = { kind: 'not_clear', cause: 'recalled' };
+  const CLEAR: PromptInput = { kind: 'clear' };
+
+  /* A counter whose monotonic clock starts at 0 and moves only as the test
+     moves it, while its wall clock stands still. */
+  function timed() {
+    let at = 0;
+    const { counter, typeChunks } = harness(undefined, () => NOW, () => at);
+    return { counter, typeChunks, wait: (ms: number) => { at += ms; }, moveTo: (ms: number) => { at = ms; } };
+  }
+
+  /* A send's read on a screen that shows the box clear while the writer is
+     idle, whose input mark came `sinceMarkMs` before it. */
+  function idleClear(sinceMarkMs: number | null): PromptContext {
+    return { ...PROMPT_CONTEXT, screenIdleClear: true, screenGated: true, sinceMarkMs };
+  }
+
+  it.each([
+    ['Down', DOWN], ['Down as SS3', '\x1bOB'], ['Ctrl+N', '\x0e'], ['Ctrl+R', '\x12'], ['Ctrl+_', '\x1f'],
+  ])('reads %s that came exactly 5 s before the mark as gone, and holds it 4.9 s before', async (_name, key) => {
+    const aged = timed();
+    await aged.typeChunks('s1', key);
+    /* The mark came 1.5 s before the read, 5 s after the key. */
+    aged.wait(6_500);
+    expect(aged.counter.promptInput('s1', idleClear(1_500))).toEqual(CLEAR);
+    const fresh = timed();
+    await fresh.typeChunks('s1', key);
+    fresh.wait(6_400);
+    expect(fresh.counter.promptInput('s1', idleClear(1_500))).toEqual(RECALLED);
+  });
+
+  it.each([['Up', UP], ['Ctrl+P', '\x10']])('holds %s of any age, which may take a queued prompt back', async (_name, key) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', key);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>, PromptInput]>([
+    ['a second old Down', async (t) => { await t.typeChunks('s1', DOWN); }, CLEAR],
+    ['a later Ctrl+S', async (t) => { await t.typeChunks('s1', CTRL_S); }, { kind: 'not_clear', cause: 'stash' }],
+    ['a later Ctrl+O, an edit the counter cannot follow', async (t) => { await t.typeChunks('s1', CTRL_O); }, { kind: 'not_clear', cause: 'edit' }],
+    ['a later Tab', async (t) => { await t.typeChunks('s1', '\t'); }, { kind: 'not_clear', cause: 'menu' }],
+    ['a fresh Up', async (t) => { t.wait(9_000); await t.typeChunks('s1', UP); }, RECALLED],
+    ['a fresh Down', async (t) => { t.wait(9_000); await t.typeChunks('s1', DOWN); }, RECALLED],
+  ])('reads an old Down on its own, so %s after it still reads as itself', async (_name, after, expected) => {
+    const t = timed();
+    await t.typeChunks('s1', DOWN);
+    t.wait(100);
+    await after(t);
+    /* The mark comes 10 s after the first Down, under 1 s after a fresh key. */
+    t.moveTo(10_000);
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual(expected);
+  });
+
+  it("holds an old Down when the send's screen read doesn't show the box clear while the writer is idle", async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(60_000);
+    expect(counter.promptInput('s1', { ...idleClear(0), screenIdleClear: false })).toEqual(RECALLED);
+  });
+
+  it.each([
+    ['no mark', null], ['a mark from the future', -10_000], ['a mark of no time', NaN],
+  ])('holds an old Down for a send with %s', async (_name, sinceMarkMs) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(sinceMarkMs))).toEqual(RECALLED);
+  });
+
+  it('holds an old Down that a counter with no monotonic clock timed by nothing, whatever the wall clock read', async () => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    await typeChunks('s1', DOWN);
+    now = new Date(NOW.getTime() + 60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>]>([
+    ['came before it opened', async (t) => {
+      await t.typeChunks('s1', DOWN);
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    }],
+    ['went to it', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      await t.typeChunks('s1', DOWN);
+    }],
+  ])('holds an old Down that %s while a dialog a hook opened is still open', async (_name, play) => {
+    const t = timed();
+    await play(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual({ kind: 'not_clear', cause: 'dialog' });
+    /* Once a hook closes the dialog, the Down holds nothing. */
+    t.counter.claudeHook('s1', hookSeen('Stop'));
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+  });
+
+  /* Claude Code's folder trust dialog, answered with Down then Enter,
+     comes before its SessionStart, which the counter never sees under the
+     cold hook command. */
+  it("reads the trust dialog's Down and Enter as gone with no launch start, once the Down is old enough", async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(300);
+    await typeChunks('s1', '\r');
+    wait(4_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+    wait(1_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+    expect(counter.promptInput('s1', { ...idleClear(0), screenIdleClear: false })).toEqual(RECALLED);
+  });
+
+  it('reads a Down after the launch started as gone once it is old enough', async () => {
+    const { counter, typeChunks, wait } = timed();
+    counter.claudeHook('s1', hookSeen('SessionStart', null, { source: 'startup' }));
+    await typeChunks('s1', DOWN);
+    wait(5_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+  });
+});
+
+/* The user's Send now on an input_not_clear hold (SendContext.screenOverKeys):
+   a send's screen read that shows the box clear while the writer is idle
+   answers for the log's cause, once no key came in the tab within
+   KEY_ECHO_MS before the send's input mark. A paste, a dialog, a `/` line
+   and vim mode's keys still hold. */
+describe("Send now's screen answer for the key log's hold", () => {
+  const CLEAR: PromptInput = { kind: 'clear' };
+
+  /* A counter whose monotonic clock starts at 0 and moves only as the test
+     moves it, while its wall clock stands still. */
+  function timed() {
+    let at = 0;
+    const { counter, typeChunks } = harness(undefined, () => NOW, () => at);
+    return { counter, typeChunks, wait: (ms: number) => { at += ms; } };
+  }
+
+  /* Send now's read on a screen that shows the box clear while the writer
+     is idle, whose input mark came `sinceMarkMs` before it. */
+  function sendNow(sinceMarkMs: number | null, more: Partial<PromptContext> = {}): PromptContext {
+    return { ...PROMPT_CONTEXT, screenIdleClear: true, screenGated: true, sinceMarkMs, screenOverKeys: true, ...more };
+  }
+
+  it.each<[string, string, PromptInput]>([
+    ['an Up', UP, { kind: 'not_clear', cause: 'recalled' }],
+    ['a Ctrl+P', '\x10', { kind: 'not_clear', cause: 'recalled' }],
+    ['a Ctrl+S', '\x13', { kind: 'not_clear', cause: 'stash' }],
+    ['a Ctrl+O', '\x0f', { kind: 'not_clear', cause: 'edit' }],
+    ['a Tab', '\t', { kind: 'not_clear', cause: 'menu' }],
+  ])('reads the prompt clear over %s 6 s before the mark, which holds every other send', async (_name, key, held) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', key);
+    wait(6_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+    expect(counter.promptInput('s1', sendNow(0, { screenOverKeys: false }))).toEqual(held);
+    expect(counter.promptInput('s1', { ...sendNow(0), screenOverKeys: undefined })).toEqual(held);
+  });
+
+  it('reads the prompt clear once the last key came exactly KEY_ECHO_MS before the mark, and holds it a moment less', async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', UP);
+    /* The mark came 1.5 s before the read. */
+    wait(KEY_ECHO_MS + 1_400);
+    expect(counter.promptInput('s1', sendNow(1_500))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    wait(100);
+    expect(counter.promptInput('s1', sendNow(1_500))).toEqual(CLEAR);
+  });
+
+  /* The log reads only its first cause, so a key after it is timed on its
+     own. */
+  it.each([
+    ['a letter', 'x'], ['a Down', DOWN], ['an Enter', '\r'],
+  ])('holds an old Up while %s came 1 s before the mark', async (_name, key) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', UP);
+    wait(9_000);
+    await typeChunks('s1', key);
+    wait(1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    wait(KEY_ECHO_MS - 1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it('holds while a stop key Cowork pressed for the user came within KEY_ECHO_MS before the mark', async () => {
+    const { counter, wait } = timed();
+    await counter.input('s1', '\x1b', { typedByCowork: true, asKey: true });
+    wait(1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'esc' });
+    wait(KEY_ECHO_MS);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>, Partial<PromptContext>, PromptInput]>([
+    ['a paste that hasn’t ended', async (t) => { await t.typeChunks('s1', '\x1b[200~use the staging'); }, {},
+      { kind: 'not_clear', cause: 'paste_open' }],
+    ['a dialog a hook opened', async (t) => { t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' })); }, {},
+      { kind: 'not_clear', cause: 'dialog' }],
+    ['a `/` line', async (t) => { await t.typeChunks('s1', '/compact'); }, {}, { kind: 'not_clear', cause: 'command' }],
+    ['vim mode’s keys', async (t) => { await t.typeChunks('s1', 'i'); }, VIM, { kind: 'not_clear', cause: 'vim_keys' }],
+  ])('holds %s, whatever the screen shows', async (_name, play, more, held) => {
+    const t = timed();
+    await play(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(held);
+  });
+
+  it('holds a draft the log follows, which Send anyway types after', async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', 'my draft');
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'draft' });
+  });
+
+  /* Cowork's own words, which no Enter sent, hold the log with no key of
+     the user's. */
+  it("holds when the send's screen read doesn't show the box clear while the writer is idle, though no key ever came", async () => {
+    const { counter, wait } = timed();
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(0, { screenIdleClear: false }))).toEqual({ kind: 'not_clear', cause: 'cowork_words' });
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it.each([
+    ['no mark', null], ['a mark from the future', -10_000], ['a mark of no time', NaN],
+  ])('holds for a send with %s, though no key ever came', async (_name, sinceMarkMs) => {
+    const { counter, wait } = timed();
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(sinceMarkMs))).toEqual({ kind: 'not_clear', cause: 'cowork_words' });
+  });
+
+  it('holds an old Up in a counter with no monotonic clock', async () => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    await typeChunks('s1', UP);
+    now = new Date(NOW.getTime() + 60_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
   });
 });
 
