@@ -27,6 +27,13 @@ function place(el: Element, x: number, y: number, width: number, height: number)
   });
 }
 
+/* Lays every element out on screen in one line, the body included, so the
+   page has layout and all its text is near the viewport. */
+function placeAll(): void {
+  place(document.body, 0, 0, 800, 600);
+  for (const el of Array.from(document.body.querySelectorAll('*'))) place(el, 10, 10, 30, 20);
+}
+
 function layout(): void {
   let y = 10;
   for (const el of Array.from(document.querySelectorAll('[data-box]'))) {
@@ -303,6 +310,20 @@ describe('the isolated-world page read', () => {
     expect(page.text).toBe('Hotel Sol €120\nFree cancellation');
   });
 
+  it('leaves out of the text what the element lines show, and keeps the rest', () => {
+    document.body.innerHTML = `
+      <p>Free cancellation</p>
+      <button>Reserve</button>
+      <input type="checkbox" id="excellent"><label for="excellent">Excellent: 9+</label>
+      <span id="sort-name">Sort by price</span><div role="button" tabindex="0" aria-labelledby="sort-name"></div>
+      <a href="/hotel/sol" aria-label="Hotel Sol">Hotel Sol, €120 a night</a>
+      <textarea>My note</textarea>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.elements.map((e) => e.name)).toEqual(expect.arrayContaining(['Reserve', 'Excellent: 9+', 'Sort by price', 'Hotel Sol']));
+    expect(page.text).toBe('Free cancellation Hotel Sol, €120 a night');
+  });
+
   it('lists what is on screen before what is not, so a cut list keeps the screen', () => {
     document.body.innerHTML = `${[1, 2, 3, 4, 5].map((n) => `<button class="below">Below ${n}</button>`).join('')}<button id="seen">On screen</button>`;
     document.querySelectorAll('.below').forEach((el, i) => place(el, 10, window.innerHeight + 100 + i * 30, 80, 20));
@@ -537,6 +558,14 @@ describe('grids', () => {
     expect(first).toMatchObject({ role: 'checkbox', text: '1', disabled: true, cell: { grid: 1, row: 0, col: 4 } });
     expect(page.elements.find((e) => e.name === 'Monday, 4 January 2027')).toMatchObject({ text: '4', cell: { grid: 1, row: 1, col: 0 } });
     expect(pageAnswer(page, []).grids).toEqual(page.grids);
+  });
+
+  it('leaves a grid on screen and its label out of the text', () => {
+    document.body.innerHTML = `${MONTH}<p>Prices in euros</p>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    expect(page.text).toBe('Prices in euros');
   });
 
   it('leaves as a list a layout table with long cells, and a table with fewer than 4 controls', () => {

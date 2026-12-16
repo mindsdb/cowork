@@ -407,13 +407,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   /* The text a person sees: text whose element meets the viewport, with a
      quarter screen above and below, in page order; a new line where the
-     next text sits on another line. A document with no layout (no box for
-     its body) gives its whole text. */
+     next text sits on another line. Text inside `listed` is left out: the
+     model reads it in the element list or a grid. A document with no layout
+     (no box for its body) gives its whole text. */
   const SCREEN_TEXT_MARGIN = 0.25;
   const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
-  const screenText = (body: HTMLElement): string => {
+  const screenText = (body: HTMLElement, listed: Set<Element>): string => {
     const bodyBox = boxOf(body);
     if (bodyBox.width <= 0 && bodyBox.height <= 0) return textOf(body);
+    const inListed = new Map<Element, boolean>();
+    const isListed = (el: Element | null): boolean => {
+      if (!el) return false;
+      if (!inListed.has(el)) inListed.set(el, listed.has(el) || isListed(el.parentElement));
+      return inListed.get(el) as boolean;
+    };
     const margin = viewport.height * SCREEN_TEXT_MARGIN;
     const seenBoxes = new Map<Element, Box | null>();
     const seenBox = (el: Element): Box | null => {
@@ -430,7 +437,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const words = (node.textContent || '').replace(/\s+/g, ' ').trim();
       const parent = node.parentElement;
-      if (!words || !parent || NO_TEXT_TAGS.has(tagOf(parent))) continue;
+      if (!words || !parent || NO_TEXT_TAGS.has(tagOf(parent)) || isListed(parent)) continue;
       const box = seenBox(parent);
       if (!box) continue;
       text += (lastTop === null ? '' : Math.abs(box.y - lastTop) < 4 ? ' ' : '\n') + words;
@@ -458,18 +465,23 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const first = rows[0];
     return first && first.cells.length && Array.from(first.cells).every((cell) => tagOf(cell) === 'th') ? [first] : [];
   };
-  const gridLabel = (table: HTMLTableElement): string => {
+  /* The grid's label and the elements it was read from. */
+  const gridLabel = (table: HTMLTableElement): { label: string; from: Element[] } => {
     const aria = clean(table.getAttribute('aria-label'), 120);
-    if (aria) return aria;
+    if (aria) return { label: aria, from: [] };
     const labelledBy = table.getAttribute('aria-labelledby');
-    const byIds = labelledBy ? clean(labelledBy.split(/\s+/).map((id) => doc.getElementById(id)?.textContent || '').join(' '), 120) : '';
-    if (byIds) return byIds;
+    const byEls = labelledBy ? labelledBy.split(/\s+/).flatMap((id) => doc.getElementById(id) ?? []) : [];
+    const byIds = clean(byEls.map((el) => el.textContent || '').join(' '), 120);
+    if (byIds) return { label: byIds, from: byEls };
     const caption = clean(table.caption?.textContent, 120);
-    if (caption) return caption;
+    if (caption) return { label: caption, from: [] };
     const before = table.previousElementSibling;
-    return before && /^h[1-6]$/.test(tagOf(before)) ? clean(before.textContent, 120) : '';
+    return before && /^h[1-6]$/.test(tagOf(before)) ? { label: clean(before.textContent, 120), from: [before] } : { label: '', from: [] };
   };
-  const markGrids = (listed: Element[], entries: Record<string, unknown>[]): PageGrid[] => {
+  /* Marks the cells in `entries` and returns the grids, with the tables
+     (and their labels' elements) that have a cell among the first
+     `onScreen` entries. */
+  const markGrids = (listed: Element[], entries: Record<string, unknown>[], onScreen: number): { grids: PageGrid[]; drawn: Element[] } => {
     const cellOf = new Map<Element, HTMLTableCellElement>();
     const inCell = new Map<HTMLTableCellElement, number>();
     for (const el of listed) {
@@ -489,6 +501,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       byTable.set(table, [...(byTable.get(table) ?? []), index]);
     });
     const grids: PageGrid[] = [];
+    const drawn: Element[] = [];
     for (const [table, indexes] of byTable) {
       const header = headerRows(table);
       const rows = Array.from(table.rows).filter((row) => !header.includes(row));
@@ -496,7 +509,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
       const id = grids.length + 1;
       const columns = header.length ? Array.from(header[header.length - 1].cells).map((cell) => clean(textOf(cell), MAX_CELL_TEXT)) : [];
-      grids.push({ id, label: gridLabel(table), columns });
+      const { label, from } = gridLabel(table);
+      grids.push({ id, label, columns });
+      if (indexes.some((index) => index < onScreen)) drawn.push(table, ...from);
       for (const index of indexes) {
         const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
         const row = cell.parentElement as HTMLTableRowElement;
@@ -510,7 +525,22 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         if (shows && shows !== entries[index].name) entries[index].text = shows;
       }
     }
-    return grids;
+    return { grids, drawn };
+  };
+
+  /* What of an on-screen element the page text leaves out: the element, the
+     label that draws a hidden check box, its label and aria-labelledby
+     elements, each only when its text is already in the element's line. A
+     card wrapped in a link keeps its price and description. */
+  const shownInLine = (el: Element, entry: Record<string, unknown>): Element[] => {
+    const line = [entry.name, entry.text, entry.value].filter((part) => typeof part === 'string').join(' ').toLowerCase();
+    const labelledBy = el.getAttribute('aria-labelledby');
+    const sources = [el, drawnBy(el), labelOf(el), ...(labelledBy ? labelledBy.split(/\s+/).map((id) => doc.getElementById(id)) : [])];
+    return sources.filter((source): source is Element => {
+      if (!source) return false;
+      const words = clean(textOf(source), MAX_VALUE_CHARS + 1).toLowerCase();
+      return words.length <= MAX_VALUE_CHARS && line.includes(words);
+    });
   };
 
   const snapshot = (maxText: number, maxElements: number) => {
@@ -558,8 +588,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
-    const grids = markGrids(listedEls, elements);
-    const fullText = (doc.body ? screenText(doc.body) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+    const { grids, drawn } = markGrids(listedEls, elements, onScreen.length);
+    const inLines = new Set<Element>(drawn);
+    listedEls.slice(0, onScreen.length).forEach((el, index) => {
+      for (const source of shownInLine(el, elements[index])) inLines.add(source);
+    });
+    const fullText = (doc.body ? screenText(doc.body, inLines) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     const scroller = doc.scrollingElement || doc.documentElement;
     return {
       url: String(doc.location?.href || ''),
