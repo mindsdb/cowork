@@ -605,6 +605,22 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   }
   .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
 }
+/* An Auto work item's row holds a tag too, which can leave the line no room.
+   The line keeps about 5rem beside its tag, and the buttons move as one
+   group to a second line when the row can't hold both. */
+.factory-ask-row[data-tagged] { flex-wrap: wrap; row-gap: 4px; }
+.factory-ask-row[data-tagged] .factory-ask-row__text { flex: 999 1 5rem; max-width: max-content; }
+.factory-ask-row[data-tagged] .factory-ask-row__note { flex-grow: 1; }
+.factory-ask-row[data-tagged] .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-tagged] { column-gap: 8px; }
+  .factory-ask-row[data-tagged] .factory-ask-row__kind { width: auto; max-width: 84px; }
+  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 4.5rem; }
+  /* A plan's estimate takes its own line, under the line and its tag. */
+  .factory-ask-row[data-tagged] .factory-ask-row__description { order: 1; }
+  .factory-ask-row[data-tagged] .factory-ask-row__controls { order: 2; }
+  .factory-ask-row[data-tagged] .factory-ask-row__supplement { order: 3; }
+}
 .factory-ask-row__text code {
   padding: 0 4px;
   border-radius: 4px;

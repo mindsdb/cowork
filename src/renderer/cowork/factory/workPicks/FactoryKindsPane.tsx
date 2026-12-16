@@ -13,7 +13,7 @@ import { pathHarness } from '../harness/harnessOptions';
 import { useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
 import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
-import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import { DEFAULT_START_PICK, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
 import { KindSkillTree } from './KindSkillTree';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
@@ -78,6 +78,9 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
       onStored(kind, await saveKindPick(kind, projectId, { harness, launch_mode, model, effort, ultracode, mode }));
     });
   }
+  const harnessSwitch = useHarnessSwitch(row ?? DEFAULT_START_PICK, catalog, 'settings', ({ harness = 'claude_code', launch_mode, model, effort, ultracode }) => {
+    if (row) save({ harness, launch_mode: harness === 'claude_code' ? launch_mode ?? 'own_login' : null, model, effort, ultracode, mode: row.mode });
+  });
   const reset = {
     id: 'reset', label: <span className="work-picks-action">{t('workPicks.reset')}<small>{t('workPicks.resetHint', { kind: name })}</small></span>,
     onClick: () => { void run(async () => onStored(kind, await resetKindPick(kind, projectId))); },
@@ -101,11 +104,8 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
       {row ? <div className="work-picks-controls" aria-description={engineHint}>
         <HarnessMenu availability={availability} agent={t('startBox.title')} value={option?.path ?? null} disabled={busy}
           focusOnMount={focusHarness} rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
-            if (next === path) return;
-            const harness = pathHarness(next);
-            const fields = harness === row.harness ? row : DEFAULT_START_PICK;
-            save({ ...fields, harness, launch_mode: next === 'claudeMindsHub' ? 'mindshub' : harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
-          }} />
+            if (next !== path) harnessSwitch.change(next);
+          }} onOpenChange={harnessSwitch.onOpenChange} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
           supported={!service} engineSupported={service} disabled={busy} pick={pick}
           onChange={({ model, effort, ultracode }) => save({ ...row, model, effort, ultracode })} />

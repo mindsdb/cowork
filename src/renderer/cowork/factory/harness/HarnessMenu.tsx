@@ -11,6 +11,7 @@ interface HarnessMenuProps<Path extends HarnessPath> {
   agent: string;
   value: Path | null;
   onChange: (path: Path) => void;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   /** For a narrow composer: the trigger stays on one line. */
   compact?: boolean;
@@ -56,7 +57,7 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange }: Pic
   </Menu.RadioGroup>;
 }
 
-export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, disabled, compact = false,
+export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, onOpenChange, disabled, compact = false,
   agentsLabel = 'hidden', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
@@ -70,7 +71,7 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
   const options = harnessOptions(availability);
   const selected = options.find(row => row.path === value);
   const frame = () => rowLabel ? trigger.current : composerWrapper?.current?.querySelector('.composer-frame') ?? trigger.current?.closest('.composer-frame') ?? null;
-  return <Menu.Root>
+  return <Menu.Root onOpenChange={onOpenChange}>
     <Menu.Trigger ref={trigger} type="button" className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}
       disabled={disabled || options.length === 0}>
       {rowLabel ? <span>{rowLabel}</span> : <>
