@@ -4,7 +4,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
 
-interface Options { origin: 'agents' | 'restore' | 'send'; anchor?: HTMLElement | null; expectedCoordinator?: string | null }
+interface Options { origin: 'agents' | 'page' | 'restore' | 'send'; anchor?: HTMLElement | null; expectedCoordinator?: string | null }
 interface Request extends Options {
   sessionId: string;
   finish: (ok: boolean) => void;
@@ -84,7 +84,8 @@ function useResumeController(scope?: string | null): Controller {
       // Ordinary Send/Continue already covers the resume in its original conversation.
       const freshStart = preview.agent.replacement || preview.coordinator?.state === 'done' || preview.coordinator?.replacement;
       const recipientsChanged = request.origin === 'send' && request.expectedCoordinator !== (preview.coordinator?.session_id ?? null);
-      const requiresReview = freshStart || recipientsChanged || (request.origin === 'agents'
+      /* A page's Resume always shows the note first, with or without one. */
+      const requiresReview = request.origin === 'page' || freshStart || recipientsChanged || (request.origin === 'agents'
         ? preview.agent.state !== 'interrupted' || !!preview.agent.note || !!preview.coordinator
         : request.origin === 'restore' && !!preview.coordinator);
       if (requiresReview) setView({ request, preview, busy: false, ...(recipientsChanged && { notice: 'stale' as const }) });

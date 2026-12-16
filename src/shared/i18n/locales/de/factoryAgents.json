@@ -115,6 +115,7 @@
     "limitReached": "Ein Nutzungslimit wurde erreicht. Er kann beim Zurücksetzen von selbst weitermachen.",
     "limitReachedAt": "Ein Nutzungslimit wurde erreicht. Versuchen Sie es ab {time} erneut.",
     "interrupted": "Mitten in einem Schritt unterbrochen, als Cowork geschlossen wurde",
+    "interruptedIdle": "Es war mitten in einem Durchgang. Fortfahren?",
     "turnCut": "Sein Durchgang wurde abgebrochen, bevor er fertig war. Senden Sie eine Nachricht, um fortzufahren.",
     "failed": "Fehlgeschlagen",
     "failedExit": "Fehlgeschlagen: mit Code {code} beendet",

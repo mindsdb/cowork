@@ -58,6 +58,8 @@
 
 /* The line an item's hold reason shows, and the line its latest action left. */
 .factory-send-queue__line { margin: 0; color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+/* A line held until the agent resumes, with the agent's Resume after it. */
+.factory-send-queue__hold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .factory-send-queue__notice { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .factory-send-queue__notice:empty { display: none; }
 /* Why Send now stays off while a dialog shows, after the item's buttons. */

@@ -152,7 +152,9 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
       return agent.state === 'done' && agent.action_code === null
         ? t('resumeNote.endedTranscriptGone', { agent: agentTitle(t, agent) })
         : t('resumeNote.replacement');
-    case 'interrupted': case 'interrupted_step': return t('line.interrupted');
+    case 'interrupted': return t('line.interrupted');
+    /* A restored agent whose quit cut its step reads Idle, and its line asks to continue. */
+    case 'interrupted_step': return agent.state === 'idle' ? t('line.interruptedIdle') : t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');
     case 'failed_exit': return args.exit_code === null ? t('line.failed') : t('line.failedExit', { code: args.exit_code });
