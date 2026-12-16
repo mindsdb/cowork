@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird. Mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung wartet es weiterhin auf Sie."
+    },
+    "startCard": {
+      "kind": "Art",
+      "start": "Arbeit starten",
+      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Erfasst aus dem Chat von {source}, {day}",
       "aPage": "einer Bibliotheksseite",
       "anAgent": "einem Agenten"
-    }
+    },
+    "suggestion": {
+      "by": "Vorgeschlagen von {coordinator}:",
+      "depths": {
+        "lean": "Schlank",
+        "thorough": "Gründlich"
+      }
+    },
+    "hintSuggested": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz und der Auswahl, die {coordinator} vorschlägt."
   },
   "filters": {
     "kind": {

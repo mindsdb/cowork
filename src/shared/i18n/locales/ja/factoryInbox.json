@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "自動が回答するのは、今後開かれるものだけです。自分の Claude または ChatGPT のサインインでは、引き続きあなたを待ちます。"
+    },
+    "startCard": {
+      "kind": "種類",
+      "start": "作業開始",
+      "failed": "「計画」を開始できませんでした。もう一度お試しください。"
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "{source} のチャットから取得、{day}",
       "aPage": "ライブラリのページ",
       "anAgent": "エージェント"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator} の提案:",
+      "depths": {
+        "lean": "軽量",
+        "thorough": "徹底"
+      }
+    },
+    "hintSuggested": "ToDoはエージェントを実行しません。作業開始を押すと、このメモと {coordinator} が提案した設定が入った状態でスタートボックスが開きます。"
   },
   "filters": {
     "kind": {

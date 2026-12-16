@@ -221,6 +221,8 @@ export function Select({
   menuLabel,
   // Quiet-variant icon before the value (the sort arrows).
   leading,
+  // Drawn after the value, before the chevron, such as a "Suggested" tag.
+  trailing,
   ariaLabel,
   title,
   id,
@@ -307,6 +309,7 @@ export function Select({
             Without this the placeholder inherited full-strength `text-ink` and
             looked identical to a real selection. */}
         <BaseSelect.Value placeholder={placeholder === undefined ? t('ui.select.placeholder') : placeholder} className="truncate data-[placeholder]:text-ink-4" />
+        {trailing}
         <BaseSelect.Icon className="inline-flex shrink-0 text-ink-3">
           {loading
             ? <Spinner style={{ color: 'currentColor' }} />

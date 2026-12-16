@@ -34,6 +34,7 @@ import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
+import { useModelMenuSync } from './factory/start/modelMenuSync';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -137,7 +138,7 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
-import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -7837,6 +7838,10 @@ function AppCore() {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
     },
   };
+  // The coordinator suggests only a model the Start box's menu lists, so the
+  // sidecar hears the menu as it loads or changes, and at each stream open.
+  useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,
+    streamOpens: factoryInbox.load.streamOpens });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
     : models;
@@ -8724,10 +8729,13 @@ function AppCore() {
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
-        {/* Capture lives only in Factory, beside the keys that open it. */}
-        {factoryKeysActive && <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
-          defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
-          onOpenItem={id => factoryInbox.showItem(id, 'todo')} />}
+        {/* Capture lives only in Factory, beside the keys that open it. Its
+            line reads the coordinator's watch level from the Inbox snapshot. */}
+        {factoryKeysActive && <InboxSnapshotProvider value={factoryInbox.load.snapshot}>
+          <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
+            defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
+            onOpenItem={id => factoryInbox.showItem(id, 'todo')} />
+        </InboxSnapshotProvider>}
 
         {codeModeEnabled && codeWorkspaceMounted && (
           <div
@@ -8787,7 +8795,9 @@ function AppCore() {
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
-              startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
+              startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}>
+                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />
+              </InboxSnapshotProvider> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}

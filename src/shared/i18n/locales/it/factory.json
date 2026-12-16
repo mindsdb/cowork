@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggerito",
+    "suggestedTip": "Suggerito. {tip}",
+    "selectedSuggested": "Selezionato: {level} · Suggerito",
+    "selectedSuggestedTip": "Selezionato: {level} · Suggerito. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Impostazioni predefinite per questo tipo di lavoro",
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",
@@ -220,7 +223,10 @@
       "resumes": "Avvia riprende anche il coordinatore di {project}.",
       "missed": "Il coordinatore di {project} non si è avviato.",
       "openPage": "Apri la sua pagina per avviarlo.",
-      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia, poi fai clic su Avvia."
+      "changed": "Il coordinatore di {project} è cambiato. Controlla il suggerimento di Avvia, poi fai clic su Avvia.",
+      "unprepared": "Il coordinatore di {project} non ha ricevuto il nuovo lavoro. Puoi comunque avviare Pianificazione.",
+      "prepares": "Il coordinatore di {project} prepara il nuovo lavoro prima che parta Pianificazione.",
+      "suggests": "Il coordinatore di {project} suggerisce queste scelte."
     }
   },
   "trySample": {
@@ -1365,7 +1371,6 @@
     "sendWaits": "L’invio attende che Cowork si riconnetta.",
     "none": "Ancora nessun coordinatore.",
     "start": "Avvia il coordinatore",
-    "notNow": "Non ora",
     "cardTitle": "Avviare un coordinatore per {project}?",
     "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche. Non cambia nulla senza la tua approvazione.",
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
@@ -1814,6 +1819,10 @@
       "undo": "Annulla",
       "undoRefused": "Questo elemento da fare è cambiato dopo che l’hai aggiunto, quindi resta.",
       "undoFailed": "Impossibile annullare. L’elemento da fare è ancora nella posta in arrivo."
+    },
+    "coordinator": {
+      "asks": "Aggiungi chiede anche a {coordinator} di suggerire tipo di lavoro, modello e profondità.",
+      "queues": "{coordinator} non accetta ancora testo digitato. La richiesta attende nella sua coda di invio."
     }
   },
   "sendRecord": {

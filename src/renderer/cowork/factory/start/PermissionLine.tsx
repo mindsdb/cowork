@@ -1,9 +1,9 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { Info, TriangleAlert } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import { NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
+import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness } from '../../../../shared/factory-contract';
 import {
   classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
   type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexManagedSandbox,
@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
-import type { AntonApprovalGap, AskAgentFolder, AskPermission } from '../asks/types';
+import type { AntonApprovalGap, AskAgentFolder, AskPermission, FactoryAsk } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
 import '../launch/launch-checks.css';
 import './permission-line.css';
@@ -25,6 +25,50 @@ export type PermissionTarget =
   | { readonly harness: 'claude_code'; readonly launchMode: 'own_login' | 'mindshub'; readonly projectId?: string | null }
   | { readonly harness: 'codex_tab' }
   | { readonly harness: 'codex_engine'; readonly permission: AskPermission | null };
+
+/* The permission setting a next-agent Start on `harness` reads for `ask`'s
+   agent, or null for Anton, whose writes Anton's own approval holds. */
+export function permissionTarget(ask: Pick<FactoryAsk, 'permission'>, harness: StartHarness | 'anton',
+  launchMode: FactoryStartPick['launch_mode'], projectId: string | null): PermissionTarget | null {
+  if (harness === 'anton') return null;
+  if (harness === 'codex_engine') return { harness: 'codex_engine', permission: ask.permission ?? null };
+  if (harness === 'codex_tab') return { harness: 'codex_tab' };
+  return { harness: 'claude_code', launchMode: launchMode ?? 'own_login', projectId };
+}
+
+/* Whether Auto can't start a "Claude · MindsHub" pick of `ask` until Cowork
+   confirms the project's settings allow Inbox asks, so the card says so. */
+export function needsAutoClick(pick: Pick<FactoryStartPick, 'launch_mode'>, ask: Pick<FactoryAsk, 'claude_mindshub_skips_asks'> | undefined): boolean {
+  return pick.launch_mode === 'mindshub' && ask !== undefined && ask.claude_mindshub_skips_asks !== false;
+}
+
+/* The pick a next-agent Start sends: the menus' pick with "Ask in the Inbox
+   for this agent" as `askFirst` says, and on the Codex engine the Code
+   Project's mode the ask carries, so the go refuses when that mode changed
+   since. */
+export function permissionPick(pick: FactoryStartPick, askFirst: boolean, permission: AskPermission | null | undefined): FactoryStartPick {
+  return {
+    ...pick,
+    ...(askFirst && { ask_first: true }),
+    ...(pick.harness === 'codex_engine' && permission && { engine_permission_mode: permission.engine_mode }),
+  };
+}
+
+/* "Ask in the Inbox for this agent" on the harness a card shows: the user's
+   own click on that harness, else on for Claude Code, and off for a Codex
+   tab or the engine, whose line offers it only beside a warning.
+   `forgetAskFirst` drops the click, as a switch of harness or launch mode
+   does, so each shows its own default again. */
+export function useAskFirst(harness: StartHarness): {
+  askFirst: boolean;
+  keepAskFirst: (on: boolean) => void;
+  forgetAskFirst: () => void;
+} {
+  const [click, setClick] = useState<{ readonly harness: StartHarness; readonly on: boolean } | null>(null);
+  const keepAskFirst = useCallback((on: boolean) => setClick({ harness, on }), [harness]);
+  const forgetAskFirst = useCallback(() => setClick(null), []);
+  return { askFirst: click?.harness === harness ? click.on : harness === 'claude_code', keepAskFirst, forgetAskFirst };
+}
 
 /* The line's state: what the user's setting means for this agent, the
    warning when the Inbox will get no asks from it, and the copies.

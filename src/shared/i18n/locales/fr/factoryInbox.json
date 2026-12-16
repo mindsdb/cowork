@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant. Avec votre propre compte Claude ou ChatGPT, il vous attend toujours."
+    },
+    "startCard": {
+      "kind": "Type",
+      "start": "Démarrer le travail",
+      "failed": "Impossible de lancer « Planification ». Réessayez."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Capturé depuis le chat de {source}, {day}",
       "aPage": "une page de la bibliothèque",
       "anAgent": "un agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggéré par {coordinator} :",
+      "depths": {
+        "lean": "Léger",
+        "thorough": "Approfondi"
+      }
+    },
+    "hintSuggested": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie et les choix suggérés par {coordinator}."
   },
   "filters": {
     "kind": {

@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Sugerido",
+    "suggestedTip": "Sugerido. {tip}",
+    "selectedSuggested": "Seleccionado: {level} · Sugerido",
+    "selectedSuggestedTip": "Seleccionado: {level} · Sugerido. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Valores predeterminados para este tipo de trabajo",
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",
@@ -220,7 +223,10 @@
       "resumes": "Iniciar también reanuda el coordinador de {project}.",
       "missed": "El coordinador de {project} no se inició.",
       "openPage": "Abre su página para iniciarlo.",
-      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y haz clic en Iniciar."
+      "changed": "El coordinador de {project} ha cambiado. Revisa la descripción emergente de Iniciar y haz clic en Iniciar.",
+      "unprepared": "El coordinador de {project} no recibió el trabajo nuevo. Aún puedes iniciar Planificación.",
+      "prepares": "El coordinador de {project} prepara el trabajo nuevo antes de que empiece Planificación.",
+      "suggests": "El coordinador de {project} sugiere esta selección."
     }
   },
   "trySample": {
@@ -1365,7 +1371,6 @@
     "sendWaits": "Enviar espera hasta que Cowork se reconecte.",
     "none": "Todavía no hay coordinador.",
     "start": "Iniciar el coordinador",
-    "notNow": "Ahora no",
     "cardTitle": "¿Iniciar un coordinador para {project}?",
     "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios. No cambia nada sin tu aprobación.",
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
@@ -1814,6 +1819,10 @@
       "undo": "Deshacer",
       "undoRefused": "Este pendiente cambió después de que lo añadieras, así que se queda.",
       "undoFailed": "No se ha podido deshacer. El pendiente sigue en la bandeja de entrada."
+    },
+    "coordinator": {
+      "asks": "Añadir también pide a {coordinator} que sugiera su tipo de trabajo, su modelo y su profundidad.",
+      "queues": "{coordinator} aún no acepta texto escrito. La petición espera en su cola de envío."
     }
   },
   "sendRecord": {

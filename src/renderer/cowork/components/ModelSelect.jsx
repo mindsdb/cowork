@@ -474,6 +474,9 @@ export function ModelSelect({
   open,
   onOpenChange,
   onValueChange,
+  // Drawn in the closed pill after the model's name, before the chevron,
+  // such as a "Suggested" tag.
+  trailing,
   ...rest
 }) {
   const { t } = useTranslation('models');
@@ -773,6 +776,7 @@ export function ModelSelect({
               <span className="text-ink-3"> · <AnimatedWidthText text={effortLabel(t, resolvedEffort)} fadeOnChange /></span>
             )}
           </span>
+          {trailing}
         </>
       ))}
       footer={showEffortFooter ? (

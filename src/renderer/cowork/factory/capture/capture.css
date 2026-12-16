@@ -158,6 +158,16 @@
 }
 .factory-capture__foot .kbd { margin-inline-start: 6px; }
 
+/* What Add also does for the project's coordinator, right-aligned under the
+   buttons in the box's own 10px gap, as the Capture board draws it. */
+.factory-capture__coordinator {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  text-align: end;
+}
+
 /* The added toast's Open and Undo, beside each other under its title, drawn
    as the toast's own action is. */
 .factory-capture-toast {

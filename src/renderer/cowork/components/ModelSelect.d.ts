@@ -46,6 +46,9 @@ export interface ModelSelectProps {
   className?: string;
   style?: CSSProperties;
   zIndex?: number;
+  /** Drawn in the closed pill after the model's name, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
 }
 
 /**
