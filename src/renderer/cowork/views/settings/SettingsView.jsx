@@ -2564,7 +2564,7 @@ export default function SettingsView({
 
   const renderFactoryHealthSection = () => (
     <SettingsSectionPanel>
-      <FactoryHealthPane connected={serverOnline} />
+      <FactoryHealthPane connected={serverOnline} projectName={id => factoryProjects.find(project => project.id === id)?.name} />
     </SettingsSectionPanel>
   );
 

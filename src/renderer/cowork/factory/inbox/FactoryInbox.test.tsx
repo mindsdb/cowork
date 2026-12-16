@@ -2246,6 +2246,38 @@ it.each(['rule', 'ended', 'plan'])('names the agent of a %s card by its kind, in
   expect(document.body.innerHTML.replaceAll(/data-[a-z-]+="[^"]*"/g, '')).not.toContain(handle);
 });
 
+it('keeps a second Build’s name on its card while the first Build’s ask comes and goes', async () => {
+  const item = workItemUuid(2);
+  const first = state.sessions.find(row => row.session_id === 'b1')!;
+  state.sessions = [...state.sessions.filter(row => row !== first), { ...first, name: 'build-8cb51212' },
+    agent('b2', item, { name: 'build-8cb51212-b' })];
+  const question = (id: string, session: string, seq: number) => ask(id, { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code',
+    session_id: session, agent_name: session, work_item_id: item, opened_seq: seq, summary: `Which task, ${id}?`, answerable_in: ['inbox'],
+    questions: [{ text: `Which task, ${id}?`, options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }] });
+  for (const asks of [[question('one', 'b1', 35), question('two', 'b2', 36)], [question('two', 'b2', 36)]]) {
+    state.open_asks = asks;
+    const view = render(<Window />);
+    await openStream();
+    await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: /^B runs/ }));
+    await waitFor(() => expect(document.querySelector('[data-factory-ask="two"]')).toHaveTextContent('Build 2'));
+    view.unmount();
+    Stream.instances = [];
+  }
+});
+
+it('names the agent of a hand-off card in the list of work items by its kind', async () => {
+  const handle = 'build-8cb51212';
+  state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, name: handle } : row);
+  state.open_asks = [ask('ended-8', { kind: 'next_agent', session_id: 'b1', agent_name: handle, opened_seq: 38,
+    work_item_id: state.sessions.find(row => row.session_id === 'b1')!.work_item_id,
+    summary: 'Build ended without a hand-off.', handoff: { kind: 'ended', flow_agent: 'build', report_written: false } })];
+  render(<Window />);
+  await openStream();
+  const main = screen.getByRole('main');
+  expect(await within(main).findByText('Build · B runs')).toBeVisible();
+  expect(main).not.toHaveTextContent(handle);
+});
+
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
   const row = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
     memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: true } });

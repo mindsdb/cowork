@@ -259,7 +259,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
       <div className="factory-wi-prepared__title">
         <h3 className="factory-wi-prepared__name">{agent}</h3>
         {suggests && suggestion && <p className="factory-wi-prepared__line">
-          {factory('handoff.suggests', { agent: suggestion.coordinator_name })}</p>}
+          {factory('handoff.suggests', { agent: t('writers.coordinator', { ns: 'factoryLibrary' }) })}</p>}
       </div>
       {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={start.busy || undefined} onClick={() => { void start.submit(); }}>

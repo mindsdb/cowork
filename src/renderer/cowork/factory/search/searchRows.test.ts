@@ -59,6 +59,16 @@ it('names agents, writers and message senders by kind, and tells two Builds on o
     .toEqual(['Build to Review: Status']);
 });
 
+it('leaves two projects’ coordinators to their project on the second line', () => {
+  const coordinator = (id: string, project: string, launched: string) => agent(id, null, { project_id: project, name: 'coord-' + project, flow_agent: 'coordinator', launched_at: launched });
+  const inbox = snapshot({ sessions: [coordinator('c1', 'docs', '2026-12-16T09:00:00Z'), coordinator('c2', 'docs', '2026-12-16T10:00:00Z'),
+    coordinator('c3', 'auth', '2026-12-16T11:00:00Z')] });
+  const hit = (id: string, project: string): FactoryAgentHit => ({ type: 'agent', id, title: 'coord-' + project, work_item_title: null, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle', project_id: project, project_name: project });
+  expect(rows([hit('c2', 'docs'), hit('c3', 'auth')], 'en', undefined, inbox).map(row => row.title)).toEqual(['Coordinator', 'Coordinator']);
+  expect(rows([hit('c1', 'docs'), hit('c2', 'docs')], 'en', undefined, inbox).map(row => row.title)).toEqual(['Coordinator', 'Coordinator 2']);
+});
+
 it('adds project labels only to otherwise indistinguishable results, including projects with a shared name', () => {
   const docs = { ...page, project_id: 'p1', project_name: 'Docs' };
   const infra = { ...page, id: 'pg2', project_id: 'p2', project_name: 'Infra' };

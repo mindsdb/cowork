@@ -100,7 +100,7 @@ const kindPill = () => within(card()).getByRole('combobox', { name: 'Kind of wor
 const model = () => within(card()).getByRole('combobox', { name: 'Model' });
 const effort = () => within(card()).getByRole('button', { name: 'Effort' });
 const tagged = (pill: HTMLElement) => pill.querySelector('.factory-start__suggested') !== null;
-const line = () => within(card()).queryByText('coord-auth suggests these picks');
+const line = () => within(card()).queryByText('Coordinator suggests these picks');
 
 beforeEach(() => {
   resetFactoryVersionStoreForTests();

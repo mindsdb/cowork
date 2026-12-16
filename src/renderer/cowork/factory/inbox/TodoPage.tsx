@@ -122,13 +122,13 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       </section>
       {/* Start work is a Draft's action, so only a Draft says what it does. */}
       {draft && <p className="factory-todo__hint">
-        {suggestion ? t('todoPage.hintSuggested', { coordinator: suggestion.coordinator_name }) : t('todoPage.hint')}</p>}
+        {suggestion ? t('todoPage.hintSuggested', { coordinator: t('writers.coordinator', { ns: 'factoryLibrary' }) }) : t('todoPage.hint')}</p>}
       <TodoComments key={item.id} id={item.id} />
     </div>
   </article>;
 }
 
-/* "Suggested by coord-auth: Small fix · Lean", naming only the picks the
+/* "Suggested by Coordinator: Small fix · Lean", naming only the picks the
    coordinator suggested, with its reason under it. */
 function TodoSuggestion({ suggestion }: { suggestion: WorkItemSuggestion }) {
   const { t } = useTranslation('factoryInbox');
@@ -141,7 +141,7 @@ function TodoSuggestion({ suggestion }: { suggestion: WorkItemSuggestion }) {
   ].filter(Boolean).join(' · ');
   return <div className="factory-todo__suggestion">
     <p className="factory-todo__suggested">
-      {t('todoPage.suggestion.by', { coordinator: suggestion.coordinator_name })}
+      {t('todoPage.suggestion.by', { coordinator: t('writers.coordinator', { ns: 'factoryLibrary' }) })}
       {picks && <> <span className="factory-todo__suggested-picks">{picks}</span></>}
     </p>
     {suggestion.reason && <p className="factory-todo__suggestion-reason">{suggestion.reason}</p>}

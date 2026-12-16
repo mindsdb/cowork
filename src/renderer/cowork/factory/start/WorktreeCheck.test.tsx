@@ -95,6 +95,19 @@ describe('WorktreeCheck', () => {
   });
 });
 
+describe('a refusal because another agent holds the folder', () => {
+  const held = { kind: 'refused', status: 409, error: 'worktree_held', detail: 'build-12' } as const;
+  const listed = snapshot({ sessions: [agent('build-session', '00000012-0000-4000-8000-000000000012', { name: 'build-12' })] });
+
+  it.each([
+    ['a Start', <WorktreeCheck call={held} agent="Review" onHolderEnded={vi.fn()} />],
+    ['a Resume', <ReclaimWorktree sessionId={SESSION} name={NAME} call={held} refresh={vi.fn()} />],
+  ])('names the holder by its kind for %s when the Inbox lists it', (_, check) => {
+    render(<InboxSnapshotProvider value={listed}>{check}</InboxSnapshotProvider>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Build holds this branch’s folder.');
+  });
+});
+
 describe('ReclaimWorktree', () => {
   it('shows nothing while the agent holds its folder', () => {
     const { container } = render(<ReclaimWorktree sessionId={SESSION} name={NAME} call={{ kind: 'ok', value: { ...HELD, authorized: true } }} refresh={vi.fn()} />);

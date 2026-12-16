@@ -15,6 +15,7 @@ import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { agentTitle } from '../agents/agentsLabels';
 import { agentNameOf, agentNamesTogether } from '../agents/agentNames';
 import { askAgentRow } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
@@ -102,6 +103,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+        agentName={sessionId => {
+          const agent = load.snapshot?.sessions.find(row => row.session_id === sessionId);
+          return agent && agentTitle(t, agent);
+        }}
         workItemTitle={(id, projectId) => latestItem(id, projectId)?.title} workItemMode={(id, projectId) => latestItem(id, projectId)?.mode}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
@@ -135,11 +140,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const prompts = entry ? terminalPrompts(asks, {
     projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
   }) : [];
-  /* The cards name each agent by its kind, and tell two of one kind apart. */
-  const asking = entry?.agents.filter(agent => asks.some(ask => ask.session_id === agent.session_id)) ?? [];
-  const askingNames = agentNamesTogether(t, load.snapshot, asking.map(agent => ({ sessionId: agent.session_id, name: agent.name })));
+  /* The cards name each agent by its kind, and tell two of one kind apart.
+     Every open agent counts, so a name stays as it is while asks are answered. */
+  const namedAgents = entry?.agents.filter(agent => agent.group !== 'ended' || asks.some(ask => ask.session_id === agent.session_id)) ?? [];
+  const askingNames = agentNamesTogether(t, load.snapshot, namedAgents.map(agent => ({ sessionId: agent.session_id, name: agent.name })));
   const agentName = (sessionId: string) => {
-    const index = asking.findIndex(agent => agent.session_id === sessionId);
+    const index = namedAgents.findIndex(agent => agent.session_id === sessionId);
     return index === -1 ? undefined : askingNames[index];
   };
   /* An agent's request to end counts toward its work item as buildEntries

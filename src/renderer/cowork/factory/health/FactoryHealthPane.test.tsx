@@ -368,6 +368,23 @@ describe('Open agents and coverage', () => {
     expect(within(agents).getByText('Plan')).toBeTruthy();
   });
 
+  it('tells apart two open agents of one kind, and says which project a coordinator is in', async () => {
+    const coordinator = { ...SESSION, flow_agent: 'coordinator', work_item_id: null };
+    const build = { ...SESSION, flow_agent: 'build', project_id: 'p1' };
+    serve({ state: () => json({ ...STATE, sessions: [
+      { ...coordinator, session_id: 'c1', name: 'coord-auth', project_id: 'p1' }, { ...coordinator, session_id: 'c2', name: 'coord-docs', project_id: 'p2' },
+      { ...build, session_id: 'b0', name: 'build-8cb51212', state: 'done', launched_at: '2026-12-08T09:00:00Z' },
+      { ...build, session_id: 'b1', name: 'build-8cb51212', launched_at: '2026-12-08T10:00:00Z' },
+      { ...build, session_id: 'b2', name: 'build-8cb51212-b', launched_at: '2026-12-08T11:00:00Z' },
+    ] }) });
+    render(<FactoryHealthPane connected projectName={id => ({ p1: 'auth', p2: 'docs' })[id]} />);
+
+    const agents = await screen.findByRole('region', { name: 'Open agents' });
+    expect(within(agents).getAllByRole('listitem').map(row => row.children[0].textContent)).toEqual([
+      'Coordinator · auth', 'Coordinator · docs', 'Build 2 · Add retry to the sync job', 'Build 3 · Add retry to the sync job',
+    ]);
+  });
+
   it('says so when no agent is open', async () => {
     serve({ state: () => json({ sessions: [], work_items: [] }) });
     render(<FactoryHealthPane connected />);
