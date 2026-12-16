@@ -24,7 +24,10 @@
       "submittedData": "已提交的数据",
       "deckCopyPptx": "为这份演示文稿制作一份可编辑的 PowerPoint 副本。",
       "deckCopyGoogleSlides": "为这份演示文稿制作一份 Google 幻灯片副本。",
-      "plan": "计划"
+      "plan": "计划",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} 将此回复交给了 {model}",
+      "servedModelAlso": "还使用了：{models}"
     },
     "incomplete": {
       "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",

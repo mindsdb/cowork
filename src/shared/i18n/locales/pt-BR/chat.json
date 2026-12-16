@@ -24,7 +24,10 @@
       "submittedData": "Dados enviados",
       "deckCopyPptx": "Faça uma cópia editável em PowerPoint desta apresentação.",
       "deckCopyGoogleSlides": "Faça uma cópia em Apresentações Google desta apresentação.",
-      "plan": "Plano"
+      "plan": "Plano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} encaminhou esta resposta para {model}",
+      "servedModelAlso": "Também usado: {models}"
     },
     "incomplete": {
       "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",

@@ -271,6 +271,7 @@ export function reduceServerEvents(events, fallbackStartedAt, savedAt = null) {
     startedAt: state.startedAt || fallbackStartedAt || null,
     endedAt: state.endedAt || null,
     figureSources: state.figureSources,
+    servedModels: state.servedModels,
     // 'done' once the persisted events carried response.completed,
     // 'error' on response.failed — the authoritative "this turn
     // finished" signal from the detached stream buffer.
@@ -388,6 +389,7 @@ export function hydrateMessagesFromServerEvents(messages) {
         ? { steps: reduced.steps, startedAt: rest.startedAt || reduced.startedAt, endedAt: rest.endedAt || reduced.endedAt }
         : {}),
       ...(reduced.figureSources ? { figureSources: reduced.figureSources } : {}),
+      ...(reduced.servedModels ? { servedModels: reduced.servedModels } : {}),
       ...(liveAnswer || {}),
     });
     if (reduced.status === 'error') {
