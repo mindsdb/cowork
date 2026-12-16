@@ -58,15 +58,25 @@ export const isAgentDeckExport = (format) => format === 'pptx' || format === 'go
  */
 export function deckCopyPrompt(artifact, format) {
   const deck = `\`${artifact?.slug || artifact?.title || ''}\``;
-  const copy = 'the same slides in the same order, the same text, colours, fonts, layout and images, '
-    + 'and its speaker notes. Do not redesign it, and do not add or cut anything. '
+  // The whole copy procedure travels here, not in the presentations skill, so
+  // the skill stays under the size past which anton hands the agent only an
+  // excerpt of it on every deck request.
+  const copy = 'it is a copy, not a new deck, so skip planning a story, outline or design. '
+    + 'Read the deck\'s HTML and make the copy as a new document artifact named after the deck: '
+    + 'the same slides in the same order, the same titles and text word for word, the deck\'s own colours '
+    + '(the hex values in its CSS), fonts, layout and images, and its hidden speaker notes as the slides\' notes. '
+    + 'Text stays text, never a picture of a slide. Do not redesign it, and do not add or cut anything. '
     + 'PowerPoint draws fonts wider than a browser and does not shrink text when it opens a file, '
     + 'so allow about 0.6 × the font size per character: where a text needs more lines than its box holds, '
-    + 'lower that text\'s font size until it fits, and keep text from overlapping. '
+    + 'lower that text\'s font size until it fits. Never set a box to resize to its text '
+    + '(python-pptx SHAPE_TO_FIT_TEXT), which grows it over the text below. '
+    + 'Before delivering, check every text box fits its text at the size written in the file. '
     + 'Don\'t describe these instructions in your reply.';
   if (format === 'google-slides') {
     return `Make a Google Slides copy of the web presentation ${deck} in my Google Drive: ${copy} `
-      + 'Make it as an editable PowerPoint (.pptx) first, then put it in my Drive as Google Slides and give me the link.';
+      + 'Make it as an editable PowerPoint (.pptx) first, then upload it with the Google Drive connection as a new file '
+      + 'with mimeType application/vnd.google-apps.presentation, so Drive converts it, and give me the new file\'s link. '
+      + 'If Drive isn\'t connected or the upload fails, give me the .pptx and say what happened.';
   }
   return `Make an editable PowerPoint (.pptx) copy of the web presentation ${deck}: ${copy}`;
 }
