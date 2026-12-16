@@ -120192,7 +120192,7 @@
   "factory:asks.linear.waits": {
     "de": {
       "from": "1c1171cf1af3",
-      "text": "705d6af72081"
+      "text": "b0107064d8e7"
     },
     "es": {
       "from": "1c1171cf1af3",
@@ -120200,11 +120200,11 @@
     },
     "fr": {
       "from": "1c1171cf1af3",
-      "text": "dcc22c0c4004"
+      "text": "f2db36216eb3"
     },
     "it": {
       "from": "1c1171cf1af3",
-      "text": "3e0b646f3656"
+      "text": "73b155fedb30"
     },
     "ja": {
       "from": "1c1171cf1af3",
@@ -194244,7 +194244,7 @@
   "factoryInbox:workItemPage.start.linearTicketDue": {
     "de": {
       "from": "68a582c39515",
-      "text": "320f1b8ec6f7"
+      "text": "c756f704fb6f"
     },
     "es": {
       "from": "68a582c39515",

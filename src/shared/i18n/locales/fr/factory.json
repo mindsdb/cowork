@@ -324,7 +324,7 @@
       "empty": "Aucun",
       "teamPriority": "Équipe : {team} · Priorité : {priority}",
       "target": "Équipe : {team} · Ticket : {issue}",
-      "waits": "Le ticket sera visible par les autres dans Linear. Sa création attend votre accord, même en mode Auto."
+      "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier."
     },
     "rows": {
       "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
