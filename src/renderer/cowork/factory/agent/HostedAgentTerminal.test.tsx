@@ -6,9 +6,9 @@ import { HostedAgentTerminal } from './HostedAgentTerminal';
 import { useSessionEvents } from './useSessionEvents';
 
 /* The Terminal's own view needs xterm, and a writer's folder check reads
-   desktop main: neither bears on the notes above the Terminal. */
+   desktop main, so the check shows only the name it gets. */
 vi.mock('./AgentTerminal', () => ({ AgentTerminal: () => null }));
-vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: () => ({ call: undefined, refresh: () => {} }), ReclaimWorktree: () => null }));
+vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: () => ({ call: undefined, refresh: () => {} }), ReclaimWorktree: ({ name }: { name: string }) => <p>Folder of {name}</p> }));
 vi.mock('./useSessionEvents', async importOriginal => ({
   ...await importOriginal<typeof import('./useSessionEvents')>(), useSessionEvents: vi.fn(),
 }));
@@ -37,6 +37,11 @@ beforeEach(() => {
   vi.mocked(useSessionEvents).mockImplementation(() => ({
     events, loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {},
   }));
+});
+
+it("names the agent by its kind in its folder's notice", () => {
+  render(<HostedAgentTerminal agent={build} />);
+  expect(screen.getByText('Folder of Build')).toBeVisible();
 });
 
 describe("the Terminal's note of a plan's go that Cowork didn't type", () => {

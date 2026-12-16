@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork never learned {agent}’s Codex conversation, so it can’t reopen. Send your notes to the coordinator.",
       "transcript_missing": "{agent}’s transcript is gone. Reopen checks again once it’s back, or send your notes to the coordinator.",
       "branch_folder_removed": "{agent}’s branch folder was removed, so it can’t reopen. Send your notes to the coordinator.",
+      "checkout_unavailable": "{agent}’s saved working folder is unavailable. Send your notes to the coordinator.",
       "branch_held": "{holder} holds {agent}’s branch, so {agent} can’t reopen. Send your notes to the coordinator.",
       "branch_held_unnamed": "Another agent holds {agent}’s branch, so {agent} can’t reopen. Send your notes to the coordinator.",
       "harness_missing": "{agent}’s harness isn’t on this laptop, so it can’t reopen. Send your notes to the coordinator."
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork never learned {agent}’s Codex conversation, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
       "transcript_missing": "{agent}’s transcript is gone. Reopen checks again once it’s back. Resolve it, or bring its notes back to the tray.",
       "branch_folder_removed": "{agent}’s branch folder was removed, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "checkout_unavailable": "{agent}’s saved working folder is unavailable. Resolve it, or bring its notes back to the tray.",
       "branch_held": "{holder} holds {agent}’s branch, so {agent} can’t reopen. Resolve it, or bring its notes back to the tray.",
       "branch_held_unnamed": "Another agent holds {agent}’s branch, so {agent} can’t reopen. Resolve it, or bring its notes back to the tray.",
       "harness_missing": "{agent}’s harness isn’t on this laptop, so it can’t reopen. Resolve it, or bring its notes back to the tray."

@@ -5,7 +5,8 @@ import type { ResumePreview, ResumeTarget } from '../../../../shared/factory-res
 import { factoryLaunch } from '../../../platform/host';
 import { AgentResumeProvider, useAgentResume } from './AgentResume';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
-import { minutesAgo, NOW } from '../inbox/inboxFixtures';
+import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 
 const stoppedAt = '2026-12-13T16:32:00Z';
@@ -126,6 +127,15 @@ describe('reviewing and confirming a stopped agent', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('names another agent that wrote the note by its kind', async () => {
+    offer({ ...single, agent: { ...writer, note: { ...writer.note!, writer_kind: 'session', writer_name: 'review-8cb51212' } } });
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [agent('r1', null, { name: 'review-8cb51212', flow_agent: 'review' })] })}>
+      <Trigger />
+    </InboxSnapshotProvider>);
+    await open();
+    expect(within(await screen.findByRole('dialog')).getByTitle('review-8cb51212')).toHaveTextContent('Written by Review');
   });
 
   it('shows the coordinator first, stages only a changed section and discards a canceled edit', async () => {

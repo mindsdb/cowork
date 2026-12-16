@@ -58,14 +58,15 @@ type SearchRow = FactorySearchHit & {
 interface HitNames { agent?: string; recipient?: string; coordinator?: boolean }
 
 /* Agents and a page's writer are told apart on their own work item, which
-   their second line names. A message names two agents and only its sender's
-   work item, so messages tell every agent they name apart. */
+   their second line names, and a coordinator on its project. A message names
+   two agents and only its sender's work item, so messages tell every agent
+   they name apart. */
 function hitNames(hits: readonly FactorySearchHit[], t: Translate, snapshot: InboxSnapshot | null): HitNames[] {
   const refs: { hit: number; slot: 'agent' | 'recipient'; group: string; ref: AgentRef }[] = [];
   hits.forEach((hit, index) => {
     const projectId = hit.project_id;
     if (hit.type === 'agent') {
-      refs.push({ hit: index, slot: 'agent', group: 'agent:' + hit.work_item_title, ref: { sessionId: hit.id, name: hit.title, projectId } });
+      refs.push({ hit: index, slot: 'agent', group: 'agent:' + (hit.work_item_title ?? projectId), ref: { sessionId: hit.id, name: hit.title, projectId } });
     } else if (hit.type === 'page' && !hit.writer_is_user && (hit.writer || hit.writer_name)) {
       refs.push({ hit: index, slot: 'agent', group: 'page:' + hit.work_item_title, ref: { name: hit.writer_name ?? '', flowAgent: hit.writer, projectId } });
     } else if (hit.type === 'message') {

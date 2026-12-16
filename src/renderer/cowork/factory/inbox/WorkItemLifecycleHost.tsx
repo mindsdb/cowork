@@ -191,7 +191,11 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       // Keep the user's original choices until the window acknowledges its last dispatch.
       // Server replay checks the exact operation and launch, even after Undo or relaunch.
       const remaining = new Set(operation.stops);
-      const stopNames = agentNamesTogether(t, inbox.load.snapshot, operation.stops.map(stop => ({ sessionId: stop.session_id, name: stop.name })));
+      /* The dialog names a work item's running agents together, so each stop
+         keeps the name its choice had there. */
+      const stopNames = operation.stops.map(stop => agentNamesTogether(t, inbox.load.snapshot, [stop, ...check.running_agents.filter(agent =>
+        agent.work_item_id === stop.work_item_id && agent.session_id !== stop.session_id)]
+        .map(agent => ({ sessionId: agent.session_id, name: agent.name })))[0]);
       await Promise.all(operation.stops.map(async stop => {
         const eligible = check.running_agents.some(agent => agent.session_id === stop.session_id &&
           agent.work_item_id === stop.work_item_id && agent.launch_seq === stop.launch_seq && agent.harness === stop.harness &&

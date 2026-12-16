@@ -126,6 +126,12 @@
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear isn’t connected. Connect it in {apps}, then select the account and enter its team key in this project’s {connections}.",
+      "noSelection": "To read this ticket, select your Linear account and enter its team key in this project’s {connections}.",
+      "connect": "Connect Linear",
+      "select": "Open project connections"
+    },
     "suggested": "Suggested",
     "suggestedTip": "Suggested. {tip}",
     "selectedSuggested": "Selected: {level} · Suggested",
@@ -261,7 +267,7 @@
       "debug": "Debug a failing test"
     },
     "tasks": {
-      "feature": "Add a search command to notes.py that lists the notes holding a word, in upper or lower case.",
+      "feature": "Add a search command to notes.py that lists the notes holding a word, whatever its case.",
       "general": "What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.",
       "prReview": "Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.",
       "debug": "python3 -m unittest discover reading_time fails. Find the cause and fix it."
@@ -357,16 +363,30 @@
         "update": "Update the issue"
       },
       "edit": "Edit the draft",
+      "agentDraft": "Use the agent’s draft",
       "title": "Title",
+      "titleLimit": "Use {limit, number} characters or fewer in the title.",
       "description": "Description",
+      "descriptionLimit": "Use {limit, number} characters or fewer in the description.",
       "status": "Status",
       "relation": "Relation",
+      "relations": {
+        "blocks": "{left} blocks {right}",
+        "related": "{left} relates to {right}"
+      },
       "before": "Before",
       "after": "After",
+      "added": "Added",
+      "removed": "Removed",
       "empty": "None",
       "teamPriority": "Team: {team} · Priority: {priority}",
       "target": "Team: {team} · Issue: {issue}",
-      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too."
+      "parent": "Parent: {issue}",
+      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too.",
+      "refusals": {
+        "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
+        "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
+      }
     },
     "agentKind": "{agent} · {kind}",
     "rows": {
@@ -418,7 +438,16 @@
     "draftPr": {
       "question": "Push {head} and open a draft PR on {repo} into {base}?",
       "mergesAfter": "Merges after {prs}",
-      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.",
+      "failed": {
+        "connection": "No PR opened: {repo} has no GitHub connection. Pick one in Project settings.",
+        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in Connect Apps and Data.",
+        "contents": "Not pushed: this project’s GitHub connection can’t push to {repo}. Its account needs write access to the repository, and its token needs Contents: Read and write, or the repo scope.",
+        "workflow": "Not pushed: this project’s GitHub connection can’t change GitHub Actions workflow files in {repo}. Its token needs Workflows: Read and write, or the workflow scope.",
+        "pull_requests": "Pushed, but no PR opened: this project’s GitHub connection can’t open a PR on {repo}. Its token needs Pull requests: Read and write, or the repo scope.",
+        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub.",
+        "other": "No PR opened: {reason}"
+      }
     },
     "states": {
       "open": "Open",
@@ -435,6 +464,10 @@
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
+      "create_ticket": "Ticket approved by you",
+      "create_sub_issues": "Sub-issues approved by you",
+      "update_issue": "Update approved by you",
+      "not_now": "You chose Not now",
       "remembered": "Allowed from now on by you",
       "timeUp": "Time is up",
       "conversationEnded": "Conversation ended",
@@ -445,6 +478,7 @@
       "holdLost": "The agent stopped waiting",
       "pageSuperseded": "A newer version of the page is available",
       "onAgentPage": "Answer this on the agent’s page",
+      "agentWithdrew": "The agent withdrew the request",
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
@@ -749,6 +783,13 @@
         "link": "This folder is now a link. Replace the link with the folder, then look for new files again.",
         "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, then look for new files again."
       }
+    },
+    "sharedContext": {
+      "title": "Shared context",
+      "lead": "Agents can read this project’s pages and its other agents’ notes and findings.",
+      "loading": "Loading Shared context…",
+      "loadFailed": "Couldn’t load this project’s Shared context setting.",
+      "saveFailed": "Couldn’t save Shared context. Try again."
     },
     "teamSources": {
       "title": "Team sources",
@@ -1884,6 +1925,9 @@
       "save": "Saved",
       "edit": "Edited and saved",
       "drop": "Dropped",
+      "create_ticket": "Ticket approved",
+      "create_sub_issues": "Sub-issues approved",
+      "update_issue": "Update approved",
       "allow_session": "Always allowed in this task",
       "allow_reads": "Reads allowed",
       "allow_folder": "Folder allowed",

@@ -190,6 +190,12 @@
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear が接続されていません。「{apps}」で Linear に接続し、このプロジェクトの「{connections}」でアカウントを選んでチームキーを入力してください。",
+      "noSelection": "このチケットを読み取るには、このプロジェクトの「{connections}」で Linear アカウントを選んでチームキーを入力してください。",
+      "connect": "Linear に接続",
+      "select": "プロジェクトの接続を開く"
+    },
     "suggested": "おすすめ",
     "suggestedTip": "おすすめ。{tip}",
     "selectedSuggested": "選択中：{level} · おすすめ",
@@ -411,26 +417,40 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "他の人に公開 · チケットの下書き",
-        "sub_issues": "各パートのサブ課題を Linear に作成しますか？",
+        "ticket": "他の人に届く操作 · チケットの下書き",
+        "sub_issues": "各パートのサブ Issue を Linear に作成しますか？",
         "update": "これらの変更を Linear に適用しますか？"
       },
       "action": {
         "ticket": "チケットを作成",
-        "sub_issues": "サブ課題を作成",
-        "update": "課題を更新"
+        "sub_issues": "サブ Issue を作成",
+        "update": "Issue を更新"
       },
       "edit": "下書きを編集",
+      "agentDraft": "エージェントの下書きを使用",
       "title": "タイトル",
+      "titleLimit": "タイトルは {limit, number} 文字以内で入力してください。",
       "description": "説明",
+      "descriptionLimit": "説明は {limit, number} 文字以内で入力してください。",
       "status": "ステータス",
       "relation": "関連付け",
+      "relations": {
+        "blocks": "{left} が {right} をブロック",
+        "related": "{left} が {right} に関連"
+      },
       "before": "変更前",
       "after": "変更後",
+      "added": "追加",
+      "removed": "削除",
       "empty": "なし",
       "teamPriority": "チーム：{team} · 優先度：{priority}",
-      "target": "チーム：{team} · 課題：{issue}",
-      "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。"
+      "target": "チーム：{team} · Issue：{issue}",
+      "parent": "親 Issue：{issue}",
+      "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。",
+      "refusals": {
+        "linear_changed": "このカードは最新ではありません。「今はしない」を選んでから、もう一度表示するようエージェントに依頼してください。",
+        "linear_text_refused": "Cowork はこのテキストを Linear に送信できません。短くするか、パスワードやアクセスキーのように見える部分を削除してから、もう一度お試しください。"
+      }
     },
     "rows": {
       "waiting": "{count, plural, other {#件があなたの対応待ち}}",
@@ -482,7 +502,16 @@
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
       "mergesAfter": "{prs} の後にマージされます",
-      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。",
+      "failed": {
+        "connection": "PR は作成されませんでした。{repo}にはGitHub接続がありません。プロジェクト設定で選択してください。",
+        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「アプリとデータを接続」でGitHubを再接続してください。",
+        "contents": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} にプッシュできません。アカウントにはリポジトリへの書き込みアクセス、トークンには Contents: Read and write または repo スコープが必要です。",
+        "workflow": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} の GitHub Actions ワークフローファイルを変更できません。トークンには Workflows: Read and write または workflow スコープが必要です。",
+        "pull_requests": "プッシュされましたが、PR は作成されませんでした。このプロジェクトのGitHub接続は {repo} で PR を作成できません。トークンには Pull requests: Read and write または repo スコープが必要です。",
+        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。",
+        "other": "PR は作成されませんでした: {reason}"
+      }
     },
     "states": {
       "open": "未回答",
@@ -499,6 +528,10 @@
       "terminal": "エージェントのターミナルで回答",
       "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
+      "create_ticket": "あなたがチケットを承認しました",
+      "create_sub_issues": "あなたがサブ Issue を承認しました",
+      "update_issue": "あなたが更新を承認しました",
+      "not_now": "「今はしない」を選びました",
       "remembered": "あなたが今後も許可",
       "timeUp": "時間切れ",
       "conversationEnded": "会話が終了しました",
@@ -509,6 +542,7 @@
       "holdLost": "エージェントは回答を待っていません",
       "pageSuperseded": "このページの新しいバージョンがあります",
       "onAgentPage": "エージェントのページで回答してください",
+      "agentWithdrew": "エージェントがリクエストを取り下げました",
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
@@ -813,6 +847,13 @@
         "link": "このフォルダーは現在リンクになっています。リンクをフォルダーに置き換えてから、もう一度新しいファイルを探してください。",
         "unreadable": "Cowork はこのフォルダーを開けません。Cowork にこのフォルダーの読み取りが許可されているか確認してから、もう一度新しいファイルを探してください。"
       }
+    },
+    "sharedContext": {
+      "title": "共有コンテキスト",
+      "lead": "エージェントは、このプロジェクトのページと、ほかのエージェントのメモと調査結果を読めます。",
+      "loading": "共有コンテキストを読み込んでいます…",
+      "loadFailed": "このプロジェクトの共有コンテキストの設定を読み込めませんでした。",
+      "saveFailed": "共有コンテキストを保存できませんでした。もう一度お試しください。"
     },
     "teamSources": {
       "title": "チームのソース",
@@ -1884,6 +1925,9 @@
       "save": "保存済み",
       "edit": "編集して保存",
       "drop": "破棄",
+      "create_ticket": "チケットを承認",
+      "create_sub_issues": "サブ Issue を承認",
+      "update_issue": "更新を承認",
       "allow_session": "このタスクでは常に許可",
       "allow_reads": "読み取りを許可",
       "allow_folder": "フォルダを許可",

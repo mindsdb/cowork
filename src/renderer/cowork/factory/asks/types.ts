@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
-  type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -279,6 +279,7 @@ export interface FactoryAsk {
   undo_available?: number[];
   /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
   draft_pr?: DraftPr | null;
+  /** A Linear ask's ticket, sub-issues or update; missing on every other ask. */
   linear_write?: LinearWrite | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
@@ -467,6 +468,11 @@ export type AskProposal = HarnessEffort & {
    * picks" off, when the agent suggested nothing, and on a coordinator's
    * proposal. */
   suggestion?: ProposalSuggestion;
+  /** Which of these picks the user made in the Start box, on Start work's
+   * card while the coordinator prepares the work item. The card keeps those
+   * over the kind's row and the coordinator's suggestion (PreparedStartCard).
+   * Missing when the user made none, and on every other proposal. */
+  own_picks?: StartOwnPicks;
 };
 
 /** Who suggested a proposal's picks, and the picks. */
@@ -569,11 +575,36 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
 
 export interface LinearTicketDraft { title: string; description: string }
 export interface LinearPartDraft extends LinearTicketDraft { label: string }
-export interface LinearChange { label: 'status' | 'description' | 'relation'; before: string; after: string }
-export type LinearWrite =
-  | ({ kind: 'ticket'; team: string; priority: WorkItemPriority } & LinearTicketDraft)
-  | { kind: 'sub_issues'; team: string; parent: string; parts: LinearPartDraft[] }
-  | { kind: 'update'; team: string; issue: string; changes: LinearChange[] };
+
+/** A status's names, or the one passage of the description that a patch
+ * replaces, never the whole description. An empty `after` removes it. */
+export interface LinearTextChange { label: 'status' | 'description'; before: string; after: string }
+/** One link between two issues, read left to right: `left` blocks or relates
+ * to `right`. */
+export interface LinearRelationChange {
+  label: 'relation';
+  action: 'add' | 'remove';
+  type: 'blocks' | 'related';
+  left: string;
+  right: string;
+}
+export type LinearChange = LinearTextChange | LinearRelationChange;
+
+/** The team's key, and its name, which the sidecar leaves out when Linear
+ * gave none. */
+interface LinearTeam { team: string; team_name?: string }
+
+/** The whole change a Linear ask approves, as `linear_write` carries it.
+ * Mirrored in cowork-server's cowork/factory/linear_contracts.py as
+ * LinearCard. A ticket's `title` and `description` are the agent's own
+ * draft, and `published` is the text the user approved with their edits,
+ * which only an approved card carries. `priority` is the work item's when
+ * the card opened, which the ticket and each sub-issue get. */
+export type LinearWrite = LinearTeam & (
+  | ({ kind: 'ticket'; priority: WorkItemPriority; published?: LinearTicketDraft } & LinearTicketDraft)
+  | { kind: 'sub_issues'; priority: WorkItemPriority; parent: string; parts: LinearPartDraft[] }
+  | { kind: 'update'; issue: string; changes: LinearChange[] }
+);
 
 /** These writes must show the whole preview on every surface that can approve them. */
 export function isExternalWriteAsk(ask: FactoryAsk): boolean {
@@ -658,6 +689,18 @@ function proposalSuggestion(row: Record<string, unknown>): { suggestion?: Propos
   };
 }
 
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new MalformedBody();
+  return value;
+}
+
+/* The Start box's own picks on a first start. */
+function proposalOwnPicks(value: unknown): { own_picks?: StartOwnPicks } {
+  if (value === undefined || value === null) return {};
+  const row = record(value);
+  return { own_picks: { harness: flag(row.harness), model: flag(row.model), effort: flag(row.effort) } };
+}
+
 function proposalRepositories(value: unknown): { repositories?: readonly SelectedRepository[] } {
   if (value === undefined) return {};
   if (!Array.isArray(value)) throw new MalformedBody();
@@ -692,6 +735,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
     ...proposalSuggestion(row),
+    ...proposalOwnPicks(row.own_picks),
   };
 }
 

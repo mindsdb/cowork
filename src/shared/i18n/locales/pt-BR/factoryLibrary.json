@@ -361,6 +361,7 @@
       "conversation_unknown": "O Cowork nunca soube qual é a conversa do Codex de {agent}, então não é possível reabri-lo. Envie suas notas ao coordenador.",
       "transcript_missing": "A transcrição de {agent} não está mais disponível. Reabrir verifica de novo quando ela voltar, ou envie suas notas ao coordenador.",
       "branch_folder_removed": "A pasta do branch de {agent} foi excluída, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "checkout_unavailable": "A pasta de trabalho salva de {agent} não está disponível. Envie suas notas ao coordenador.",
       "branch_held": "{holder} está com o branch de {agent}, então não é possível reabrir {agent}. Envie suas notas ao coordenador.",
       "branch_held_unnamed": "Outro agente está com o branch de {agent}, então não é possível reabrir {agent}. Envie suas notas ao coordenador.",
       "harness_missing": "O ambiente de {agent} não está instalado neste notebook, então não é possível reabrir {agent}. Envie suas notas ao coordenador."
@@ -373,6 +374,7 @@
       "conversation_unknown": "O Cowork nunca soube qual é a conversa do Codex de {agent}, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
       "transcript_missing": "A transcrição de {agent} não está mais disponível. Reabrir verifica de novo quando ela voltar. Resolva o envio ou devolva as notas à bandeja.",
       "branch_folder_removed": "A pasta do branch de {agent} foi excluída, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "checkout_unavailable": "A pasta de trabalho salva de {agent} não está disponível. Resolva o envio ou devolva as notas à bandeja.",
       "branch_held": "{holder} está com o branch de {agent}, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja.",
       "branch_held_unnamed": "Outro agente está com o branch de {agent}, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja.",
       "harness_missing": "O ambiente de {agent} não está instalado neste notebook, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja."

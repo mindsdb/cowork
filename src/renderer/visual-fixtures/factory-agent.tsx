@@ -361,6 +361,8 @@ if (chatCase || statesCase) {
 }
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
+/* The Factory card's last row, off in every state. */
+const sharedContextRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/shared-context$/;
 const workItemEventsRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/events$/;
 const continueRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/continue$/;
 const fixtureFetch = window.fetch.bind(window);
@@ -381,6 +383,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id })
       : Response.json({ due: signOffCase === 'signed', ask_id: signOffCase === 'signed' ? SIGN_OFF_ASK.ask_id : null });
   }
+  const shared = sharedContextRoute.exec(url.pathname);
+  if (shared) return Response.json({ project_id: shared[1], enabled: false });
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);

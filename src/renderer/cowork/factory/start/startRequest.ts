@@ -2,7 +2,7 @@ import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
   FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
-  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -68,6 +68,8 @@ export interface StartDraftRequest {
   /** The project's coordinator prepares the new work item, so the sidecar
    *  opens Start work's card with no go. */
   coordinatorPrepares?: boolean;
+  /** Which of `pick`'s picks the user made, which Start work's card keeps. */
+  ownPicks?: StartOwnPicks;
 }
 
 /** The body a draft's Start sends, with a new request id. It carries
@@ -75,12 +77,13 @@ export interface StartDraftRequest {
     to-do's Start, which turns that to-do into the work item in place, with
     the note version the draft read as `note_base_version`. It carries
     `coordinator_prepares` only when the project's coordinator prepares the
-    work item. */
+    work item, and `own_picks` only beside it, since any other Start launches
+    `pick` itself. */
 export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest {
   return {
     request_id: crypto.randomUUID(), project_id: draft.projectId, text: draft.text, work_kind: draft.kind,
     pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel,
-    ...(draft.coordinatorPrepares && { coordinator_prepares: true }),
+    ...(draft.coordinatorPrepares && { coordinator_prepares: true, ...(draft.ownPicks && { own_picks: draft.ownPicks }) }),
     ...(draft.updatePageId !== undefined && { update_page_id: draft.updatePageId }),
     ...(draft.workItemId !== undefined && { work_item_id: draft.workItemId }),
     ...(draft.workItemId !== undefined && draft.noteBaseVersion !== undefined && { note_base_version: draft.noteBaseVersion }),
@@ -90,7 +93,7 @@ export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest 
 /** The same Start as `request` with no wait for the coordinator: a new
     request id, so the sidecar takes it as a new click, and the go recorded. */
 export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequest {
-  const { coordinator_prepares: _prepares, ...rest } = request;
+  const { coordinator_prepares: _prepares, own_picks: _own, ...rest } = request;
   return { ...rest, request_id: crypto.randomUUID() };
 }
 

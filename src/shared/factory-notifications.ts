@@ -18,7 +18,8 @@ export interface NotificationAsk {
   coordinator_writing?: boolean;
   launch_failure_reason?: string | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
-     (isAntonAsk in the renderer's asks/types.ts), and a Codex tab's Plan mode
+     (isAntonAsk in the renderer's asks/types.ts), except its Linear ask,
+     whose source is `mcp` and which its `linear_write` marks, and a Codex tab's Plan mode
      question source `hook` and harness `codex_tab` (isCodexTabQuestion). */
   source?: string | null;
   harness?: string | null;

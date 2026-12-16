@@ -36,8 +36,9 @@ it.each([
   expect(agentNumber(name)).toBe(number);
 });
 
-it('names each holder of a folder by its kind, once for two of one kind', () => {
-  expect(holderNames(t, inbox.sessions, 'build-8cb51212, build-8cb51212-b, gone-99999999')).toBe('Build, gone-99999999');
+it('names each holder of a folder by its kind, and tells two of one kind apart', () => {
+  expect(holderNames(t, inbox, 'build-8cb51212')).toBe('Build');
+  expect(holderNames(t, inbox, 'build-8cb51212, build-8cb51212-b, gone-99999999')).toBe('Build, Build 2, gone-99999999');
 });
 
 describe('agentNamesTogether', () => {
@@ -56,5 +57,27 @@ describe('agentNamesTogether', () => {
     const names = agentNamesTogether(t, twins, [build, elsewhere].map(ref));
     expect(names).toEqual([`Build · ${workItemUuid(1).slice(0, 8)}`, `Build · ${workItemUuid(2).slice(0, 8)}`]);
     expect(new Set(names).size).toBe(2);
+  });
+});
+
+/* The sidecar gives a name out again once its launch ends. */
+describe('agents that share a session name', () => {
+  const first = agent('b1', workItemUuid(1), { name: 'build-8cb51212', launched_at: '2026-12-16T09:00:00Z', group: 'ended', state: 'done' });
+  const later = agent('b2', workItemUuid(1), { name: 'build-8cb51212', launched_at: '2026-12-16T10:00:00Z' });
+  const shared = { ...inbox, sessions: [later, first] };
+
+  it('numbers them in the order they started, whichever a list holds first', () => {
+    expect(agentNamesTogether(t, shared, [ref(first), ref(later)])).toEqual(['Build', 'Build 2']);
+    expect(agentNamesTogether(t, shared, [ref(later), ref(first)])).toEqual(['Build 2', 'Build']);
+    expect(agentNamesTogether(t, shared, [ref(later)])).toEqual(['Build']);
+  });
+
+  it('numbers none that a list names by the shared name alone', () => {
+    expect(agentNamesTogether(t, shared, [{ name: 'build-8cb51212' }, ref(later)])).toEqual(['Build', 'Build 2']);
+  });
+
+  it('numbers a project’s coordinators too, which have no work item', () => {
+    const coordinators = ['c1', 'c2'].map((id, index) => agent(id, null, { name: 'coord-docs', flow_agent: 'coordinator', launched_at: `2026-12-16T1${index}:00:00Z` }));
+    expect(agentNamesTogether(t, { sessions: coordinators, work_items: [] }, coordinators.map(ref))).toEqual(['Coordinator', 'Coordinator 2']);
   });
 });

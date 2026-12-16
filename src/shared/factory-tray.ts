@@ -214,7 +214,7 @@ export type TrayReopenSendIpcRequest = TrayRetryIpcRequest;
 export type TrayReopenSendOutcome = TrayRetryOutcome
   | {
     readonly kind: 'reopen_refused';
-    readonly reason: 'reopen_unavailable' | 'go_used' | 'branch_not_held' | 'skill_unavailable' | 'team_sources_unreadable';
+    readonly reason: 'reopen_unavailable' | 'go_used' | 'branch_not_held' | 'skill_unavailable' | 'team_sources_unreadable' | 'checkout_unavailable';
   };
 
 /* The check of a Claude Code or Codex tab writer's conversation that the

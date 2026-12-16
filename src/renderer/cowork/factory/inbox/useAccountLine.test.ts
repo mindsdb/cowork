@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
 import type { WorkItemRepository } from '../workItems';
-import { ambiguousRepositories, useAccountLine } from './useAccountLine';
+import { unconnectedRepositories, useAccountLine } from './useAccountLine';
 
 vi.mock('../../api', () => ({ fetchFactoryProjectConnections: vi.fn() }));
 
@@ -28,23 +28,34 @@ function refusal(status: number) {
 
 beforeEach(() => { vi.mocked(fetchFactoryProjectConnections).mockReset(); });
 
-describe('ambiguousRepositories', () => {
+describe('unconnectedRepositories', () => {
   it('lists a repository bound to no connection in a Project with two GitHub connections', () => {
-    expect(ambiguousRepositories(connections(), REPOSITORIES)).toEqual([cowork]);
-    expect(ambiguousRepositories(connections({ repository_connections: { 'r-cowork': null, 'r-server': null } }), REPOSITORIES))
+    expect(unconnectedRepositories(connections(), REPOSITORIES)).toEqual([cowork]);
+    expect(unconnectedRepositories(connections({ repository_connections: { 'r-cowork': null, 'r-server': null } }), REPOSITORIES))
       .toEqual([cowork, server]);
   });
 
-  it('lists nothing with one GitHub connection, with none, or when a Linear connection makes the second', () => {
-    expect(ambiguousRepositories(connections({ connections: [github('alpha')] }), REPOSITORIES)).toEqual([]);
-    expect(ambiguousRepositories(connections({ connections: [] }), REPOSITORIES)).toEqual([]);
-    expect(ambiguousRepositories(connections({ connections: [github('alpha'), { provider: 'linear', name: 'beta' }] }), REPOSITORIES)).toEqual([]);
-    expect(ambiguousRepositories(connections({ connections: [github('alpha'), github('alpha')] }), REPOSITORIES)).toEqual([]);
+  it('lists a repository bound to no connection in a Project with none, and leaves a local one out', () => {
+    expect(unconnectedRepositories(connections({ connections: [], repository_connections: { 'r-cowork': null, 'r-server': null } }), REPOSITORIES))
+      .toEqual([cowork, server]);
+    expect(unconnectedRepositories(connections({ connections: [{ provider: 'linear', name: 'beta' }], repository_connections: { 'r-cowork': null } }), REPOSITORIES))
+      .toEqual([cowork]);
+  });
+
+  it('lists a repository bound to a connection the Project no longer has', () => {
+    expect(unconnectedRepositories(connections({ connections: [github('alpha')], repository_connections: { 'r-cowork': 'gamma', 'r-server': 'alpha' } }), REPOSITORIES))
+      .toEqual([cowork]);
+  });
+
+  it('lists nothing with one GitHub connection, or when a Linear connection makes the second', () => {
+    expect(unconnectedRepositories(connections({ connections: [github('alpha')] }), REPOSITORIES)).toEqual([]);
+    expect(unconnectedRepositories(connections({ connections: [github('alpha'), { provider: 'linear', name: 'beta' }] }), REPOSITORIES)).toEqual([]);
+    expect(unconnectedRepositories(connections({ connections: [github('alpha'), github('alpha')] }), REPOSITORIES)).toEqual([]);
   });
 
   it('lists no repository the read leaves out or one bound to a connection', () => {
-    expect(ambiguousRepositories(connections({ repository_connections: { 'r-server': 'alpha' } }), REPOSITORIES)).toEqual([]);
-    expect(ambiguousRepositories(connections({ repository_connections: { 'r-cowork': 'gamma' } }), REPOSITORIES)).toEqual([]);
+    expect(unconnectedRepositories(connections({ repository_connections: { 'r-server': 'alpha' } }), REPOSITORIES)).toEqual([]);
+    expect(unconnectedRepositories(connections({ repository_connections: { 'r-cowork': 'beta' } }), REPOSITORIES)).toEqual([]);
   });
 });
 

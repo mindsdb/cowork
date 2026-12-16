@@ -270,6 +270,19 @@ describe('the side bar', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
+    it('names the agent that asked by its kind on its card', async () => {
+      state.sessions = state.sessions.map(row => row.session_id === 'a1' ? { ...row, name: 'build-8cb51212', flow_agent: 'build' } : row);
+      sidecar(() => savedGo);
+      state.open_asks = [{ ...offer, agent_name: 'build-8cb51212' }];
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: setupFailed });
+      render(<Window storeKey="test" />);
+      await openStream();
+      const main = screen.getByRole('main');
+      expect(await within(main).findByText(/^Build · A asks/)).toBeVisible();
+      expect(main).not.toHaveTextContent('build-8cb51212');
+    });
+
     it('shows its failure only once its ask closes, since the row lists an open ask', async () => {
       state.open_asks = [offer];
       const posted = vi.fn();
@@ -2229,6 +2242,25 @@ it.each(['rule', 'ended', 'plan'])('names the agent of a %s card by its kind, in
     expect(main).toHaveTextContent(/Build/);
   }
   expect(document.body.innerHTML.replaceAll(/data-[a-z-]+="[^"]*"/g, '')).not.toContain(handle);
+});
+
+it('keeps a second Build’s name on its card while the first Build’s ask comes and goes', async () => {
+  const item = workItemUuid(2);
+  const first = state.sessions.find(row => row.session_id === 'b1')!;
+  state.sessions = [...state.sessions.filter(row => row !== first), { ...first, name: 'build-8cb51212' },
+    agent('b2', item, { name: 'build-8cb51212-b' })];
+  const question = (id: string, session: string, seq: number) => ask(id, { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code',
+    session_id: session, agent_name: session, work_item_id: item, opened_seq: seq, summary: `Which task, ${id}?`, answerable_in: ['inbox'],
+    questions: [{ text: `Which task, ${id}?`, options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }] });
+  for (const asks of [[question('one', 'b1', 35), question('two', 'b2', 36)], [question('two', 'b2', 36)]]) {
+    state.open_asks = asks;
+    const view = render(<Window />);
+    await openStream();
+    await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: /^B runs/ }));
+    await waitFor(() => expect(document.querySelector('[data-factory-ask="two"]')).toHaveTextContent('Build 2'));
+    view.unmount();
+    Stream.instances = [];
+  }
 });
 
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {

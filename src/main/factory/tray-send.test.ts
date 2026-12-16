@@ -695,6 +695,7 @@ describe('a send to type', () => {
       editorMode: 'vim',
       /* Vim's footer shows no idle sign. */
       screenIdleClear: false,
+      screenGated: true,
       recentPrompts: [
         { at: new Date('2026-12-05T15:00:01.123Z'), digest: DIGEST, queued: true, drainedAt: null },
         { at: new Date('2026-12-05T15:00:00.000Z'), digest: '0'.repeat(64), queued: true, drainedAt: new Date('2026-12-05T15:00:04.500Z') },
@@ -707,7 +708,7 @@ describe('a send to type', () => {
     const terminal = new FakeTerminal();
     const { send } = sidecar({ terminal, send: () => json(200, answer({ recent_prompts: [] })) });
     await send(REQUEST);
-    expect(terminal.contexts).toEqual([{ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true }]);
+    expect(terminal.contexts).toEqual([{ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true, screenGated: true }]);
   });
 
   it("tells the prompt the screen reads the box clear while the writer is idle: the screen's turn reads idle, or the screen can't tell and the sidecar answers idle", async () => {
@@ -728,6 +729,20 @@ describe('a send to type', () => {
     expect(await contexts(inputScreen('my draft'))).toEqual([false]);
     expect(await contexts(interruptedScreen(autoFooter, 'my draft'))).toEqual([false]);
     expect(await contexts(null)).toEqual([false]);
+  });
+
+  /* Every screen a Claude Code tab's read gives that isn't clear holds the
+     send, an unread one included, so the prompt leaves to that check what
+     the screen shows. */
+  it.each<[string, ScreenSnapshot | null]>([
+    ['an empty box', inputScreen('')],
+    ['a draft', inputScreen('my draft')],
+    ['no screen', null],
+  ])("tells the prompt a screen check follows its read in a Claude Code tab: %s", async (_name, screen) => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => screen;
+    await sidecar({ terminal }).send(REQUEST);
+    expect(terminal.contexts.map((context) => context.screenGated)).toEqual([true]);
   });
 
   it(`reads up to ${TRAY_RECENT_PROMPTS} recent prompts, with an offset other than Z`, () => {
@@ -1426,6 +1441,14 @@ describe("a released item's typing", () => {
       expect(await text(typed, { harness: 'codex_tab' })).toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
       expect(typed.terminal?.written).toEqual(['run the tests again', '\r']);
       expect(typed.agentReads).toEqual([]);
+    });
+
+    /* No screen shows what keys a dialog took left in the input, so the
+       prompt log holds them. */
+    it('tells the prompt no screen check follows its read', async () => {
+      const tray = sidecar({ terminal: codex() });
+      await release(tray, { harness: 'codex_tab' });
+      expect(tray.terminal?.contexts.map((context) => context.screenGated)).toEqual([false]);
     });
 
     it.each<[string, (terminal: FakeTerminal) => void, 'unsent_text' | 'input_not_clear' | 'writer_paused']>([
@@ -3676,7 +3699,7 @@ describe("the reopen send route", () => {
     expect(h.terminal?.written).toEqual([]);
   });
 
-  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable'] as const)(
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable'] as const)(
     'answers reopen_refused for a 409 %s, and types nothing',
     async (detail) => {
       const h = sidecar({ retry: () => json(409, { detail }) });

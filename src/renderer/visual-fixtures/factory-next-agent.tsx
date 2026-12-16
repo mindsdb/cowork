@@ -48,6 +48,8 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    board of Start work's card on a work item the project's coordinator prepared: a, no
    kind picked, with coord-auth's Small fix and Lean; b, Debug picked in the
    Start box, with its Sonnet 5.5; c, the Small fix row with no suggestion.
+   ?case=prepared-own is a's work item with Codex · your sign-in picked in
+   the Start box, which the card keeps under the suggested kind and depth.
    With &mode=auto, the card is on an Auto work item, so its head shows
    "Waits on you" beside Start. */
 
@@ -75,7 +77,13 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   /* The kinds' rows the prepared cards open on: Small fix on Sonnet 5.5 at
      Medium, Debug on Opus 5.5 at Xhigh, and the user's defaults. */
   if (url.includes('/kind-of-work/prefill')) {
-    const kind = new URL(url, window.location.href).searchParams.get('work_kind');
+    const query = new URL(url, window.location.href).searchParams;
+    const kind = query.get('work_kind');
+    /* Codex's own row, which a harness the user picked reads. */
+    if (query.get('harness') === 'codex_tab') {
+      return Response.json({ prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' },
+        prefill_source: 'harness_default' });
+    }
     const [model, effort] = kind === 'debug' ? ['claude-opus-5-5', 'xhigh'] : ['claude-sonnet-5-5', kind ? 'medium' : 'high'];
     return Response.json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', model, effort, ultracode: false, mode: 'manual' },
       prefill_source: kind ? 'kind_of_work_table' : 'user_default' });
@@ -139,7 +147,8 @@ const rowsCase = params.get('case');
 /* Start work's first start, open with no go, as the Start box leaves it
    while the coordinator prepares the work item, and the work item's kind and
    coord-auth's suggestion for each prepared case. */
-const preparedCase = rowsCase === 'prepared-a' || rowsCase === 'prepared-b' || rowsCase === 'prepared-c' ? rowsCase : null;
+const preparedCase = rowsCase === 'prepared-a' || rowsCase === 'prepared-b' || rowsCase === 'prepared-c' || rowsCase === 'prepared-own'
+  ? rowsCase : null;
 const suggested = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
   work_kind: null, model: null, depth: null, reason: 'The login test is flaky since the session cache change.',
   coordinator_name: 'coord-auth', stored_at: new Date().toISOString(), ...fields,
@@ -148,11 +157,16 @@ const PREPARED = {
   'prepared-a': { work_kind: null, suggestion: suggested({ work_kind: 'small_fix', depth: 'lean' }) },
   'prepared-b': { work_kind: 'debug' as const, suggestion: suggested({ model: 'claude-sonnet-5-5' }) },
   'prepared-c': { work_kind: 'small_fix' as const, suggestion: null },
+  'prepared-own': { work_kind: null, suggestion: suggested({ work_kind: 'small_fix', depth: 'lean' }) },
 };
+/* The harness the user picked in the Start box, on ?case=prepared-own. */
+const ownHarness = rowsCase === 'prepared-own'
+  ? { harness: 'codex_tab' as const, launch_mode: null, own_picks: { harness: true, model: false, effort: false } }
+  : { harness: 'claude_code' as const, launch_mode: 'own_login' as const };
 const preparedAsk = openAsk('start-work', {
   kind: 'next_agent', state: 'open', opened_seq: 3, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
   opened_at: new Date(Date.now() - 60_000).toISOString(), summary: 'Start work', handoff: null, questions: [],
-  proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+  proposal: { flow_agent: 'start_work', ...ownHarness, model: null, effort: null, ultracode: false,
     start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.`, proposed_by_session_id: null, proposed_by_name: null },
 });
 const HANDOFF = [

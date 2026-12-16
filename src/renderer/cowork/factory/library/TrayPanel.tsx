@@ -693,7 +693,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
     </p>}
-    {proposed && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
+    {proposed && retryError && retryError !== off && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
     </p>}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
@@ -701,7 +701,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
         {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
       </Button>}
       {proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && <Button size="sm" data-reopen=""
-        disabled={busy || reopenBlocked} onClick={onReopen}>
+        disabled={busy || reopenBlocked || retryError === 'checkout_unavailable'} onClick={onReopen}>
         {library('traySent.reopen', { agent })}
       </Button>}
       {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>{library('trayDelivery.transfer')}</Button>}
@@ -718,6 +718,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
 function reopenAlert(
   error: Exclude<TrayRetryError, object>, go: TrayReopenGo, alone: boolean, agent: string, t: Translate, library: Translate,
 ): string {
+  if (error === 'checkout_unavailable') return library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.') + error, { agent });
   if (error === 'anton_too_old') return t('launch.refusals.anton_too_old');
   if (error === 'window_proof_required') return library('traySent.reopenNotRecorded', { agent, reason: library('edit.reasons.window_proof_required') });
   if (isOneOf(TRAY_HOOKS_REFUSALS, error)) return library('traySent.reopenHooks.' + error, { agent });

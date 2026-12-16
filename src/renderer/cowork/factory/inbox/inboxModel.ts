@@ -12,12 +12,12 @@ import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
-  type PermissionGrant, type WorkItemChange, type WorkItemPriority, type LinearWrite,
+  type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type InboxNewLineCode, type InboxNewLineParams, type SessionState, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
@@ -229,10 +229,17 @@ export interface TodayTotals {
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
    last event that changes its Inbox entry (SnapshotWorkItem.changed_seq),
-   and the project's coordinator's suggestion (SnapshotWorkItem.suggestion),
-   which only the snapshot's work item carries. */
+   whether its Linear ticket can still be created
+   (SnapshotWorkItem.takes_linear_ticket), and the project's coordinator's
+   suggestion (SnapshotWorkItem.suggestion), which only the snapshot's work
+   item carries. */
 export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
+  /* True only while the work item is in progress at Plan, its kind creates a
+     Linear ticket, it has no Linear source and its Project names one Linear
+     connection with a team. A sign-off that left the ticket due
+     (`linear_ticket_due`) holds the next agent only while this is true. */
+  takes_linear_ticket: boolean;
   /* The project's coordinator's suggestion of a kind, a model and a depth,
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
@@ -457,7 +464,7 @@ function workItem(value: unknown): InboxWorkItem {
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
   /* A sidecar from before `suggestion` sends none, which reads as no suggestion. */
   return {
-    ...(row as unknown as WorkItem), repositories, changed_seq: changed,
+    ...(row as unknown as WorkItem), repositories, changed_seq: changed, takes_linear_ticket: boolean(row.takes_linear_ticket),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
 }
@@ -724,32 +731,54 @@ function priority(value: unknown): WorkItemPriority {
   return level;
 }
 
-/** A card only offers an outside write when it can display the entire change. */
+/* A text that may be empty, such as a ticket's description or the passage a
+   patch removes. */
+function textOrEmpty(value: unknown): string {
+  if (typeof value !== 'string') throw new MalformedBody();
+  return value;
+}
+
+function linearTicketDraft(value: unknown): LinearTicketDraft {
+  const row = record(value);
+  return { title: text(row.title), description: textOrEmpty(row.description) };
+}
+
+/* One row of an update's card, read as the branch of LinearChange its label
+   names. */
+function linearChange(value: unknown): LinearChange {
+  const row = record(value);
+  const label = oneOf(LINEAR_CHANGE_LABELS, row.label);
+  if (label === 'relation') {
+    return { label, action: oneOf(['add', 'remove'] as const, row.action), type: oneOf(['blocks', 'related'] as const, row.type),
+      left: text(row.left), right: text(row.right) };
+  }
+  return { label, before: textOrEmpty(row.before), after: textOrEmpty(row.after) };
+}
+
+/* A card's rows, of which there is at least one. */
+function linearRows<Row>(value: unknown, parse: (row: unknown) => Row): Row[] {
+  const rows = list(value).map(parse);
+  if (!rows.length) throw new MalformedBody();
+  return rows;
+}
+
+/** A card only offers an outside write when it can display the entire change,
+ * so a write of any other shape throws MalformedBody. */
 export function parseLinearWrite(value: unknown): LinearWrite | undefined {
   if (value == null) return undefined;
   const row = record(value);
-  const team = text(row.team);
-  const kind = oneOf(['ticket', 'sub_issues', 'update'] as const, row.kind);
-  function description(value: unknown): string {
-    if (typeof value !== 'string') throw new MalformedBody();
-    return value;
+  const team = { team: text(row.team), ...(row.team_name != null && { team_name: text(row.team_name) }) };
+  const kind = oneOf(LINEAR_WRITE_KINDS, row.kind);
+  switch (kind) {
+    case 'ticket':
+      return { ...team, kind, priority: priority(row.priority), ...linearTicketDraft(row),
+        ...(row.published != null && { published: linearTicketDraft(row.published) }) };
+    case 'sub_issues':
+      return { ...team, kind, priority: priority(row.priority), parent: text(row.parent),
+        parts: linearRows(row.parts, part => ({ label: text(record(part).label), ...linearTicketDraft(part) })) };
+    case 'update':
+      return { ...team, kind, issue: text(row.issue), changes: linearRows(row.changes, linearChange) };
   }
-  if (kind === 'ticket') return { kind, team, priority: priority(row.priority), title: text(row.title), description: description(row.description) };
-  if (kind === 'sub_issues') {
-    const parts = list(row.parts).map(value => {
-      const part = record(value);
-      return { label: text(part.label), title: text(part.title), description: description(part.description) };
-    });
-    if (!parts.length) throw new MalformedBody();
-    return { kind, team, parent: text(row.parent), parts };
-  }
-  const changes = list(row.changes).map(value => {
-    const change = record(value);
-    return { label: oneOf(['status', 'description', 'relation'] as const, change.label),
-      before: description(change.before), after: description(change.after) };
-  });
-  if (!changes.length) throw new MalformedBody();
-  return { kind, team, issue: text(row.issue), changes };
 }
 
 /* One row of a change card, read as the branch its action names. The
@@ -1078,8 +1107,8 @@ export interface AgentPageAsks {
   /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
-     its open draft PR asks, the questions on the pages it wrote and, on a
-     Claude Code page, its open `ask_user` questions. */
+     its open draft PR and Linear asks, the questions on the pages it wrote
+     and, on a Claude Code page, its open `ask_user` questions. */
   cards: FactoryAsk[];
 }
 

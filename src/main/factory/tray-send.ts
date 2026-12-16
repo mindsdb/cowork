@@ -1665,6 +1665,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       askedSincePrompt: job.askedSincePrompt,
       editorMode,
       screenIdleClear: screen?.kind === 'clear' && idle,
+      screenGated: screen !== null,
       recentPrompts: recentPromptsOf(job.recentPrompts),
     });
     if (input.kind === 'not_clear') {
@@ -2094,7 +2095,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     }
     if (route.kind === 'reopen' && sent.response.status === 409
       && (refusal === 'reopen_unavailable' || refusal === 'go_used' || refusal === 'branch_not_held'
-        || refusal === 'skill_unavailable' || refusal === 'team_sources_unreadable')) {
+        || refusal === 'skill_unavailable' || refusal === 'team_sources_unreadable' || refusal === 'checkout_unavailable')) {
       return { kind: 'reopen_refused', reason: refusal };
     }
     const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };

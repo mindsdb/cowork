@@ -12,6 +12,7 @@
  */
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
 import { HARNESSES, type Harness } from './coverage';
+import type { NamedSession } from '../agents/agentNames';
 import { MalformedBody, oneOf, record, text } from './parseHelpers';
 
 /* Relative to BASE (/api/v1). Factory health, the asks and the Library read it. */
@@ -22,14 +23,10 @@ export const FACTORY_STATE_PATH = '/factory/state';
 export const WATCH_LEVELS = ['full', 'agent_list', 'telemetry', 'none'] as const;
 export type WatchLevel = typeof WATCH_LEVELS[number];
 
-export interface OpenAgentRow {
-  session_id: string;
+/* `name` is its session name, such as build-3f9a1c2e, and `flow_agent` its
+   kind, such as build: empty from a sidecar that sends none. */
+export interface OpenAgentRow extends NamedSession {
   harness: Harness;
-  /* Its session name, such as build-3f9a1c2e. */
-  name: string;
-  /* Its kind, such as build; empty from a sidecar that sends none. */
-  flow_agent: string;
-  work_item_id: string | null;
   /* Never `done`: the pane lists open agents only. */
   state: SessionState;
   watch_level: WatchLevel;
@@ -38,6 +35,8 @@ export interface OpenAgentRow {
 }
 
 export interface HealthSnapshot {
+  /* Every agent, ended ones included, which the open agents' names count. */
+  sessions: NamedSession[];
   /* null when the snapshot has no `sessions` part. */
   agents: OpenAgentRow[] | null;
   /* Work item id to title; null when the snapshot has no `work_items` part. */
@@ -50,6 +49,17 @@ function timestamp(value: unknown): string {
   return stamp;
 }
 
+/* What names a session. An ended agent's row is read only for this, so a field
+   that isn't text reads as none and never fails the read. */
+function named(value: unknown): NamedSession {
+  const row = record(value);
+  const words = (field: unknown) => typeof field === 'string' ? field : '';
+  return {
+    session_id: words(row.session_id), name: words(row.name), flow_agent: words(row.flow_agent), project_id: words(row.project_id),
+    work_item_id: words(row.work_item_id) || null, launched_at: words(row.launched_at) || null,
+  };
+}
+
 /* null for an ended agent: the pane lists open agents only. */
 function agent(value: unknown): OpenAgentRow | null {
   const row = record(value);
@@ -58,11 +68,10 @@ function agent(value: unknown): OpenAgentRow | null {
   const workItem = row.work_item_id;
   if (workItem !== undefined && workItem !== null && typeof workItem !== 'string') throw new MalformedBody();
   return {
+    ...named(row),
     session_id: text(row.session_id),
-    harness: oneOf(HARNESSES, row.harness),
     name: text(row.name),
-    flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
-    work_item_id: workItem || null,
+    harness: oneOf(HARNESSES, row.harness),
     state,
     watch_level: oneOf(WATCH_LEVELS, row.watch_level),
     last_signal_at: timestamp(row.last_signal_at),
@@ -84,11 +93,14 @@ export function parseHealthSnapshot(body: unknown): HealthSnapshot | null {
   try {
     const snapshot = record(body);
     let agents: OpenAgentRow[] | null = null;
+    let sessions: NamedSession[] = [];
     if (snapshot.sessions !== undefined) {
       if (!Array.isArray(snapshot.sessions)) throw new MalformedBody();
       agents = snapshot.sessions.map(agent).filter((row): row is OpenAgentRow => row !== null);
+      sessions = snapshot.sessions.map(named);
     }
     return {
+      sessions,
       agents,
       workItemTitles: snapshot.work_items === undefined ? null : titles(snapshot.work_items),
     };

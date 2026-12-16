@@ -637,10 +637,9 @@ export function LibraryPage({
   }
   const inbox = useInboxSnapshot();
   // The list also refreshes when a work item is renamed without a new report version.
-  const writer = agentNameOf(t, inbox?.sessions ?? [], {
+  const agent = agentNameOf(t, inbox?.sessions ?? [], {
     sessionId: summary.writer_session_id, name: summary.writer_name ?? '', flowAgent: summary.writer_flow_agent, projectId: summary.project_id,
   }) || summary.writer_session_id;
-  const agent = writer;
   const saved = written && page && written.version > (openedVersion ?? firstVersion) && page.version === written.version
     ? written : null;
   function versionLine(version: WrittenVersion): string {
@@ -1025,12 +1024,12 @@ export function LibraryPage({
       </BaseTabs.Root>
       </div>
     </article>
-    {panelOpen && <PagePanel id={panelId} summary={summary} writer={writer || null} agent={agent || null} versions={versionList}
+    {panelOpen && <PagePanel id={panelId} summary={summary} writer={agent || null} agent={agent || null} versions={versionList}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
           ? <>{t('trayDelivery.unknown')} <button type="button" className="library-props__link" onClick={retry}>{t('retry')}</button></>
-          : t('trayDelivery.' + page.writer_context, { agent: agent || writer })}
+          : t('trayDelivery.' + page.writer_context, { agent })}
       </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {

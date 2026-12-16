@@ -118,7 +118,7 @@ describe('the coverage contract', () => {
 
 describe('the state snapshot parts', () => {
   it('reads a snapshot with no sessions or work items part as both left out', () => {
-    expect(parseHealthSnapshot({ as_of_seq: 4, epoch: 1, open_asks: [] })).toEqual({ agents: null, workItemTitles: null });
+    expect(parseHealthSnapshot({ as_of_seq: 4, epoch: 1, open_asks: [] })).toEqual({ sessions: [], agents: null, workItemTitles: null });
   });
 
   it('reads open agents and work item titles', () => {
@@ -130,10 +130,16 @@ describe('the state snapshot parts', () => {
     });
 
     expect(parsed?.agents).toEqual([{
-      session_id: 's-1', harness: 'claude_code', flow_agent: 'start_work', name: 'Start work', work_item_id: 'wi-1',
+      session_id: 's-1', harness: 'claude_code', flow_agent: 'start_work', name: 'Start work', work_item_id: 'wi-1', project_id: '', launched_at: null,
       state: 'working', watch_level: 'full', last_signal_at: '2026-12-08T15:42:00Z',
     }]);
     expect(parsed?.workItemTitles?.get('wi-1')).toBe('Add retry to the sync job');
+    expect(parsed?.sessions.map(session => session.session_id)).toEqual(['s-1', 's-2']);
+  });
+
+  it('reads an ended agent of a kind or harness this build doesn’t know without failing the read', () => {
+    expect(parseHealthSnapshot({ sessions: [{ session_id: 's-3', state: 'done', harness: 'gemini', name: null }] }))
+      .toMatchObject({ agents: [], sessions: [{ session_id: 's-3', name: '', flow_agent: '' }] });
   });
 
   it('reads an empty sessions part as no open agents, not as a left-out part', () => {

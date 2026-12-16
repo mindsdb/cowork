@@ -396,6 +396,20 @@ export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
 export const DRAFT_PR_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
 export type DraftPrAgent = (typeof DRAFT_PR_AGENTS)[number];
 
+/* Mirrored as DraftPrMissing in cowork-server's cowork/factory/ask_records.py.
+   What a draft PR's push or PR lacks on GitHub, which the user can fix. */
+export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow', 'pull_requests', 'organization'] as const;
+export type DraftPrMissing = (typeof DRAFT_PR_MISSING)[number];
+
+/* Mirrored as DraftPrFailure in cowork-server's cowork/factory/ask_records.py.
+   Why an answered ask's Allow once opened no PR. `missing` is null for any
+   failure but a missing connection or permission, and then `reason`, in the
+   sidecar's words, is what the window shows. */
+export interface DraftPrFailure {
+  missing: DraftPrMissing | null;
+  reason: string;
+}
+
 /* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
    draft PR ask's push and PR: Allow once pushes `head` to `repo`
    (owner/name) and opens a draft PR into `base` whose title is `title` and
@@ -416,6 +430,8 @@ export interface DraftPr {
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
+  /* Set on an answered ask whose Allow once opened no PR. */
+  failure?: DraftPrFailure;
 }
 
 /* The body a PR that Allow once opens gets, as draft_prs.py's
@@ -424,17 +440,27 @@ export function publishedBody(draft: DraftPr): string {
   return draft.body + (draft.published_body_tail ?? '');
 }
 
+/* A failure with a `missing` this build doesn't know still shows its
+   `reason`. Null when `value` carries no reason to show. */
+function readDraftPrFailure(value: unknown): DraftPrFailure | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { missing, reason } = value as Record<string, unknown>;
+  return typeof reason === 'string' ? { missing: isOneOf(DRAFT_PR_MISSING, missing) ? missing : null, reason } : null;
+}
+
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
-   empty list, and leaves `published_body_tail` off when it is empty. */
+   empty list, and leaves `published_body_tail` off when it is empty and
+   `failure` off until an allow opened no PR. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail } = value as Record<string, unknown>;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
   if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
     || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
     || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
     || (tail !== undefined && typeof tail !== 'string')) return null;
-  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}) };
+  const failure = readDraftPrFailure(failed);
+  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}), ...(failure && { failure }) };
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -538,6 +564,40 @@ export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
    before each one and allows every other Cowork tool. The sidecar's test
    fails when one of its tools can write outside Cowork and is missing here. */
 export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'linear_issue_update'] as const;
+
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py as
+   LinearWriteKind. What a Linear ask writes: the work item's ticket, a
+   sub-issue for each approved part, or one issue's update. An ask's
+   `linear_write` and a close check's `linear_kind` name it. */
+export const LINEAR_WRITE_KINDS = ['ticket', 'sub_issues', 'update'] as const;
+export type LinearWriteKind = (typeof LINEAR_WRITE_KINDS)[number];
+
+/* The decision the sidecar records when the user approves each Linear write:
+   LINEAR_DECISIONS in cowork-server's cowork/factory/linear_contracts.py. */
+export const LINEAR_DECISIONS = {
+  ticket: 'create_ticket', sub_issues: 'create_sub_issues', update: 'update_issue',
+} as const satisfies Record<LinearWriteKind, string>;
+
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py as the
+   labels of LinearTextChange (status and description) and
+   LinearRelationChange (relation). What one row of an update's card
+   changes. */
+export const LINEAR_CHANGE_LABELS = ['status', 'description', 'relation'] as const;
+
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py. The most of
+   a title and a description Linear takes, counted in code points, as Python's
+   len() counts them. */
+export const LINEAR_TITLE_MAX_CHARS = 255;
+export const LINEAR_DESCRIPTION_MAX_CHARS = 65_536;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. Why the answer
+   route refuses a Linear card, as the body's `reason`. `linear_changed`, a
+   409: the Project's team or connection, or the work item's priority, changed
+   since the card opened. `linear_text_refused`, a 422: the title or the
+   description is blank, past its limit, or holds text Cowork hides as a
+   credential. The card stays open after both. */
+export const LINEAR_ANSWER_REFUSALS = ['linear_changed', 'linear_text_refused'] as const;
+export type LinearAnswerRefusal = (typeof LINEAR_ANSWER_REFUSALS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Where a hosted
    session's OTLP exporter sends; the exporter adds /v1/logs and /v1/metrics. */
@@ -985,7 +1045,7 @@ export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
   'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
+  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -2241,7 +2301,7 @@ export const TRAY_REASONS = [
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
-  'turn_error', 'writer_ended', 'reopen_unconfirmed',
+  'turn_error', 'writer_ended', 'reopen_unconfirmed', 'checkout_unavailable',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
 /* Why a send is `needs_attention`. `typed_not_sent`: no prompt held the
@@ -2357,7 +2417,7 @@ export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
   'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
-  'skill_unavailable', 'team_sources_unreadable',
+  'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2416,7 +2476,7 @@ export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
    never sends. */
 export const TRAY_REOPEN_OFFS = [
   'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
-  'branch_folder_removed', 'branch_held',
+  'branch_folder_removed', 'branch_held', 'checkout_unavailable',
 ] as const;
 export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
 /* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
@@ -2475,6 +2535,9 @@ export interface TrayNote {
 /* Mirrored as TrayWriter: the page's writer, from the page record and its
    launch. */
 export interface TrayWriter {
+  /* A note to this original writer on its Done item takes the tray Reopen path.
+     Older sidecars omit the field. */
+  readonly closed_item_reopen?: boolean;
   readonly state?: SessionState | null;
   readonly session_id: string;
   readonly agent_name: string;
@@ -3289,12 +3352,13 @@ export interface NextAgentReceipt {
    session's records were deleted (redo_session_unavailable), a recorded go
    isn't used yet (go_pending), the current agent still runs
    (agent_running), Start work's draft isn't signed off, so the agent
-   after it can't start (sign_off_required), or the current agent was
-   signed off with its draft PR due and hasn't handed off since, so the
-   agent after it waits for that hand-off (draft_pr_due). Plan also waits for its
-   approved Linear ticket to be created (linear_ticket_due). Mirrored as the
-   Literal NextAgentRefusalCode in cowork-server's
-   cowork/factory/contract.py, in the same order, which types
+   after it can't start (sign_off_required), the current agent was signed
+   off with its draft PR due and hasn't handed off since, so the agent after
+   it waits for that hand-off (draft_pr_due), or Plan was signed off with the
+   work item's Linear ticket due and the ticket can still be created
+   (SnapshotWorkItem.takes_linear_ticket), so Build waits for the ticket
+   (linear_ticket_due). Mirrored as the Literal NextAgentRefusalCode in
+   cowork-server's cowork/factory/contract.py, in the same order, which types
    NextAgentRefusal's `error`: the route answers the gate's and the ended
    card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
@@ -3342,7 +3406,7 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
   'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
-  'ask.draft_pr',
+  'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
   'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
@@ -3357,7 +3421,8 @@ export interface InboxNewLineParams {
   readonly agent?: FlowAgent;
   readonly other_agent?: FlowAgent;
   /* A permission's command, path, host or tool, a Reaches other people
-     ask's action, or the branch a draft PR ask pushes. */
+     ask's action, the branch a draft PR ask pushes, or the Linear issue a
+     sub-issues ask adds to or an update ask changes. */
   readonly target?: string;
   /* The repository, as owner/name, that a draft PR ask opens its PR on. */
   readonly repo?: string;
@@ -3424,6 +3489,24 @@ export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnooze
    may read and write, and PUT (Save) replaces the whole list. The go check
    and the relaunch hand them to desktop main as `extra_folders`. */
 export const FACTORY_PROJECT_EXTRA_FOLDERS_PATH = '/api/v1/factory/projects/{project_id}/extra-folders';
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
+   Project's Shared context setting, and PATCH turns it on or off. While it
+   is on, every agent of the Project reads the Project's README, Context and
+   State pages and the other agents' notes and findings
+   (cowork/factory/shared_context.py). */
+export const FACTORY_PROJECT_SHARED_CONTEXT_PATH = '/api/v1/factory/projects/{project_id}/shared-context';
+
+/* Mirrored as SharedContext and SharedContextWrite in cowork-server's
+   cowork/factory/shared_context.py. */
+export interface ProjectSharedContext {
+  readonly project_id: string;
+  readonly enabled: boolean;
+}
+
+export interface ProjectSharedContextWrite {
+  readonly enabled: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
@@ -3929,6 +4012,18 @@ export const PR_FIX_REFUSALS = [
 ] as const;
 export type PrFixRefusal = (typeof PR_FIX_REFUSALS)[number];
 
+/* Mirrored as StartOwnPicks in cowork-server's cowork/factory/ask_records.py.
+   Which of a Start's picks the user made in the Start box. The picks also
+   hold the defaults the box filled in, so their values can't say. */
+export interface StartOwnPicks {
+  /** The harness, with Claude Code's sign-in. */
+  readonly harness: boolean;
+  /** The model, which comes from its harness's menu, so it goes with `harness`. */
+  readonly model: boolean;
+  /** The effort, with Ultracode. */
+  readonly effort: boolean;
+}
+
 export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
@@ -3959,6 +4054,10 @@ export interface FactoryStartRequest {
    *  records the click as the go, and Start work starts at once. A request
    *  saved before the field reads as false. */
   readonly coordinator_prepares?: boolean;
+  /** Which of `pick`'s picks the user made. Start work's card opens on them
+   *  and keeps them over the coordinator's suggestion. Sent only with
+   *  `coordinator_prepares`, and only when the user made one. */
+  readonly own_picks?: StartOwnPicks;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.

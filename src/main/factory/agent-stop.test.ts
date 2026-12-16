@@ -1008,6 +1008,33 @@ describe('typeStopPrompt', () => {
     expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
   });
 
+  /* The user answered a permission dialog in the tab with Down and Enter.
+     The screen reads the box clear, so a wrap-up types; a Codex tab has no
+     screen to show it, so the prompt log holds it there. */
+  it('types after a dialog the user answered with Down and Enter, once the screen reads the box clear', async () => {
+    const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000003';
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(TYPED_AT), timeoutMs: 1_000,
+    });
+    const hook = (event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen => ({
+      event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
+      startedAt: 0, promptHead: null, ...more,
+    });
+    counter.claudeHook(SESSION, hook('PermissionRequest', { toolName: 'Bash' }));
+    await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
+    await counter.input(SESSION, '\r', { typedByCowork: false });
+    counter.claudeHook(SESSION, hook('Interrupt', { source: 'user', reason: 'permission_denied', via: 'terminal' }));
+    const claude = promptTerminal();
+    const terminal = { ...claude.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
+    expect(await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, claude.clock, NO_PROMPT)).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+    expect(claude.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    const codex = promptTerminal();
+    const codexTab = { ...codex.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
+    await expect(typeStopPrompt(codexTab, 'codex_tab', WRAP_UP_TEXT, codex.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    expect(codex.write).not.toHaveBeenCalled();
+  });
+
   it('types into a Codex tab without reading its screen', async () => {
     const t = promptTerminal();
     const typed = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT);

@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type ElectronApplication } from '@playwright/test';
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -12,6 +12,8 @@ import { freePort, python, serverDir, waitForServer } from './helpers/paired-sid
 
 const connectionsPath = '/api/v1/factory/projects/5938733f-6626-4828-9bdf-ba039dfed799/connections';
 
+const sidebarWorkspace = (page: Page) => page.getByRole('complementary').getByRole('group', { name: 'Workspace', exact: true });
+
 async function stop(child?: ChildProcess) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, 'exit');
@@ -21,7 +23,7 @@ async function stop(child?: ChildProcess) {
   try { await exited; } finally { clearTimeout(timer); }
 }
 
-test('a Project saves its GitHub repository account and Linear team across a desktop and sidecar restart', { tag: '@paired-sidecar' }, async () => {
+test('Factory directs Linear links to setup and the Project keeps its accounts and team across a restart', { tag: '@paired-sidecar' }, async () => {
   const info = test.info();
   test.setTimeout(720_000);
   test.skip(!process.env.COWORK_E2E_SERVER_DIR && !fs.existsSync(python), 'Install the adjacent cowork-server or set COWORK_E2E_SERVER_DIR.');
@@ -81,33 +83,85 @@ test('a Project saves its GitHub repository account and Linear team across a des
       (globalThis as typeof globalThis & { attachFixtureStore(value: typeof args): void }).attachFixtureStore(args);
     }, { ...credentials, backendPort, rendererPort, account, root: home });
     await page.context().addInitScript(() => {
+      localStorage.setItem('cowork.sidebarCollapsed', '0');
+      localStorage.setItem('anton.skin', 'normal');
+      localStorage.setItem('anton.skinChosen', '1');
+      localStorage.setItem('anton.theme', 'dark');
+      localStorage.setItem('anton.themeChosen', '1');
       Object.defineProperty(window, 'antontron', { value: {
         codeModeAvailable: true, serverStart: async () => ({ running: (await fetch('/api/v1/projects/')).ok }),
+        // Advertise a ready shell without starting a model or a terminal.
+        factoryLaunch: {
+          supportsHostedClaude: () => true, preflight: async () => [], readMemory: async () => null,
+          heldSetup: async () => null,
+        },
       } });
     });
     // An empty Code fixture starts the shell without replacing the HTTP API.
     await page.goto(renderer + '/?codeFixture=', { waitUntil: 'commit', timeout: 180_000 });
-    await expect(page.getByRole('combobox', { name: 'Code Project' })).toBeVisible({ timeout: 180_000 });
-    const showSidebar = page.getByRole('button', { name: 'Open sidebar', exact: true });
-    if (await showSidebar.isVisible()) await showSidebar.press('Enter');
-    await page.getByRole('button', { name: 'Cowork', exact: true }).press('Enter');
-    if (await showSidebar.isVisible()) await showSidebar.press('Enter');
-    await page.getByRole('button', { name: 'Projects', exact: true }).press('Enter');
-    await page.getByRole('button', { name: 'alpha', exact: true }).click();
+    await expect(sidebarWorkspace(page).getByRole('button', { name: 'Factory', exact: true })).toBeVisible({ timeout: 180_000 });
     return page;
   };
+  const seed = (...args: string[]) => execFileSync(python, [path.resolve('e2e/helpers/factory-project-connections-home.py'), ...args], {
+    cwd: temp, env: backendEnv, stdio: ['ignore', log, log],
+  });
   try {
     execFileSync(process.execPath, [path.resolve('scripts/preview-bundles.mjs')], { stdio: ['ignore', log, log] });
     const initial = await start();
-    execFileSync(python, [path.resolve('e2e/helpers/factory-project-connections-home.py')], {
-      cwd: temp, env: backendEnv, stdio: ['ignore', log, log],
-    });
+    seed();
     vite = spawn(process.execPath, [path.resolve('node_modules/vite/bin/vite.js'), 'dev', 'src/renderer', '--host', '127.0.0.1', '--strictPort'], {
       env: { ...process.env, HOME: temp, USERPROFILE: temp, BUILD_TARGET: 'web', VITE_RENDERER_PORT: String(rendererPort), COWORK_SERVER_PORT: String(backendPort) },
       stdio: ['ignore', log, log],
     });
     await waitForServer(vite, renderer, logPath, { Accept: 'text/html' });
     const page = await open(initial);
+    const factory = sidebarWorkspace(page).getByRole('button', { name: 'Factory', exact: true });
+    const text = page.getByRole('textbox', { name: 'Describe the work or paste a Linear or GitHub issue link' });
+    const frame = page.locator('.factory-start__frame').filter({ has: text });
+    const startButton = page.getByRole('button', { name: 'Start', exact: true });
+    const projectPicker = page.getByRole('button', { name: 'Choose project', exact: true });
+    const connect = page.getByRole('button', { name: 'Connect Linear', exact: true });
+    const selectAccount = page.getByRole('button', { name: 'Open project connections', exact: true });
+    const ticket = 'https://linear.app/example/issue/ENG-42/fix-the-sync';
+    const pickProject = async (name: string) => {
+      await projectPicker.click();
+      await page.getByPlaceholder('Search projects…').fill(name);
+      await page.getByPlaceholder('Search projects…').press('Enter');
+      await expect(projectPicker).toContainText(name);
+    };
+    await factory.click();
+    await pickProject('alpha');
+    await text.fill(ticket);
+    await expect(startButton).toBeEnabled();
+    await expect(connect).toBeVisible();
+    await frame.screenshot({ path: info.outputPath('linear-not-connected.png') });
+    const message = frame.getByRole('status').getByText(/Linear isn’t connected/);
+    await expect(message).toHaveCSS('font-size', '12px');
+    await expect(message).toHaveCSS('line-height', '18px');
+    await page.setViewportSize({ width: 680, height: 768 });
+    const outer = (await frame.boundingBox())!;
+    for (const button of [connect, startButton]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const inner = (await button.boundingBox())!;
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+      expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+      expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+    }
+    await frame.screenshot({ path: info.outputPath('linear-not-connected-narrow.png') });
+    await page.setViewportSize({ width: 1380, height: 960 });
+    await connect.click();
+    await expect(page.getByRole('heading', { name: 'Connect Apps and Data', exact: true })).toBeVisible();
+    // Complete the provider's part offline, then emit the event its setup screen sends.
+    seed('connect-linear');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('anton:connections-changed')));
+    await factory.click();
+    await expect(text).toHaveValue(ticket);
+    await expect(selectAccount).toBeVisible();
+    await expect(startButton).toBeEnabled();
+    await frame.screenshot({ path: info.outputPath('linear-project-not-connected.png') });
+    await selectAccount.click();
+    await expect(page.getByRole('textbox', { name: 'Linear team key', exact: true })).toBeVisible();
     await page.getByRole('checkbox', { name: 'Personal', exact: true }).check();
     await page.getByRole('checkbox', { name: 'Work', exact: true }).check();
     await page.getByRole('combobox', { name: /alpha-api/ }).click();
@@ -127,6 +181,24 @@ test('a Project saves its GitHub repository account and Linear team across a des
     expect(settings.connections).toEqual(expect.arrayContaining([
       { provider: 'github', name: 'personal' }, { provider: 'github', name: 'work' }, { provider: 'linear', name: 'engineering' },
     ]));
+    await factory.click();
+    await expect(text).toHaveValue(ticket);
+    await pickProject('beta');
+    await expect(selectAccount).toBeVisible();
+    // A pending lookup also hides the prompt. Read the two answers for this
+    // selection before checking the connected state.
+    const [projectRead, inventoryRead] = await Promise.all([
+      page.waitForResponse(response => response.ok() && response.url().endsWith(connectionsPath)),
+      page.waitForResponse(response => response.ok() && response.url().endsWith('/connectors/connections/')),
+      pickProject('alpha'),
+    ]);
+    expect((await projectRead.json()).linear_team).toBe('ENG');
+    expect(await inventoryRead.json()).toEqual(expect.arrayContaining([expect.objectContaining({ engine: 'linear', name: 'engineering' })]));
+    await expect(selectAccount).toBeHidden();
+    await expect(connect).toBeHidden();
+    await expect(text).toHaveValue(ticket);
+    await expect(startButton).toBeEnabled();
+    await frame.screenshot({ path: info.outputPath('linear-connected.png') });
     const denied = await fetch(backend + connectionsPath, {
       method: 'PATCH', headers: { Authorization: 'Bearer ' + initial.authToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({ linear_team: 'OPS' }),
@@ -138,6 +210,9 @@ test('a Project saves its GitHub repository account and Linear team across a des
     app = undefined;
     await stop(sidecar);
     const reopened = await open(await start());
+    await sidebarWorkspace(reopened).getByRole('button', { name: 'Cowork', exact: true }).click();
+    await reopened.getByRole('button', { name: 'Projects', exact: true }).click();
+    await reopened.getByRole('button', { name: 'alpha', exact: true }).click();
     await expect(reopened.getByRole('checkbox', { name: 'Personal', exact: true })).toBeChecked();
     await expect(reopened.getByRole('checkbox', { name: 'Work', exact: true })).toBeChecked();
     await expect(reopened.getByRole('combobox', { name: /alpha-api/ })).toHaveText('Work');
@@ -148,7 +223,10 @@ test('a Project saves its GitHub repository account and Linear team across a des
   } catch (error) {
     if (app) {
       const page = app.windows()[0];
-      if (page && !page.isClosed()) fs.writeSync(log, await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => 'Renderer closed'));
+      if (page && !page.isClosed()) {
+        fs.writeSync(log, await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => 'Renderer closed'));
+        await page.screenshot({ path: info.outputPath('walkthrough-failure.png'), timeout: 3000 }).catch(() => {});
+      }
     }
     throw error;
   } finally {

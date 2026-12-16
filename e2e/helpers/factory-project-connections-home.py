@@ -1,6 +1,7 @@
 """Populate the paired test's fresh, migrated desktop store with offline accounts."""
 
 import os
+import sys
 from pathlib import Path
 from uuid import UUID
 
@@ -22,13 +23,22 @@ from cowork.services.settings import SettingService
 def seed() -> None:
     home = Path(os.environ["COWORK_HOME"])
     assert home.parent.name.startswith("cowork-project-connections-")
+    vault = own_vault_for_scope(LOCAL_SCOPE)
+    if sys.argv[1:] == ["connect-linear"]:
+        vault.save("linear", "engineering", {"_user_label": "Engineering workspace"})
+        return
+    checkout = home.parent / "alpha-api"
+    checkout.mkdir()
     with Session(get_engine(os.environ["DATABASE_URI"])) as session:
-        ProjectService(ScopedSession(session, LOCAL_SCOPE)).create_project(
+        projects = ProjectService(ScopedSession(session, LOCAL_SCOPE))
+        projects.create_project("beta")
+        projects.create_project(
             "alpha",
             project_id=UUID("5938733f-6626-4828-9bdf-ba039dfed799"),
             repositories=[
                 RepositoryResource(
-                    id="api", name="alpha-api", source_url="https://github.com/example/alpha-api", default_branch="main"
+                    id="api", name="alpha-api", source_url="https://github.com/example/alpha-api",
+                    default_branch="main", local_path=str(checkout),
                 )
             ],
         )
@@ -37,11 +47,9 @@ def seed() -> None:
             "planning_model": "fixture", "coding_model": "fixture",
             "openai_base_url": "http://127.0.0.1:1/v1", "openai_compatible_api_key": "offline-fixture",
         })
-    vault = own_vault_for_scope(LOCAL_SCOPE)
     for provider, name, label in (
         ("github", "personal", "Personal"),
         ("github", "work", "Work"),
-        ("linear", "engineering", "Engineering workspace"),
     ):
         vault.save(provider, name, {"_user_label": label})
 

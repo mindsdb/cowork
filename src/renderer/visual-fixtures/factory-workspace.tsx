@@ -368,6 +368,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (path.endsWith('/factory/kind-of-work')) return answer([]);
     if (path.endsWith('/factory/memory-folder')) return answer({ default: null, project: null, effective: null });
     if (path.endsWith(`/factory/projects/${project.id}/extra-folders`)) return answer({ project_id: project.id, folders: [] });
+    if (path.endsWith(`/factory/projects/${project.id}/shared-context`)) return answer({ project_id: project.id, enabled: false });
     const scenario = skillLayerRoute(url);
     if (scenario !== undefined) return answer(scenario);
   }

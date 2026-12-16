@@ -265,7 +265,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
      and the composer drops them. */
   async function sendReopen(bound) {
     const failure = reopenSendFailure(await sendTrayReopenDraft(bound));
-    if (failure === 'reopenReturned') setReopenNotice(library('traySent.' + failure, { agent: name }));
+    if (failure === 'reopenReturned' || failure === 'reopenOffAlone.checkout_unavailable') setReopenNotice(library('traySent.' + failure, { agent: name }));
     else if (failure) throw new Error(library('traySent.' + failure, { agent: name }));
   }
   async function send(text, options) {

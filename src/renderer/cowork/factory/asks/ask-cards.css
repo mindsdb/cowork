@@ -422,12 +422,15 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
    muted sub line, the quiet lines' style. The buttons are the board's 30px
    with 12px sides, 8px apart, and Allow once's ⌘↵ sits 6px after its
-   label. */
+   label. A Linear card holds as much text, so it clips its corners and keeps
+   its buttons on that edge in the same way. */
 .factory-ask--draft-pr,
 .factory-ask--draft-pr .code-decision-tray__question { line-height: 1.5; }
+.factory-ask--linear,
 .factory-ask--draft-pr { overflow: clip; }
 .factory-ask--draft-pr > .code-decision-tray { align-items: center; max-height: none; overflow: visible; }
 /* :last-child matches the specificity of the Factory card's static rule above. */
+.factory-ask--linear .code-decision-tray__actions:last-child,
 .factory-ask--draft-pr .code-decision-tray__actions:last-child {
   position: sticky;
   bottom: 0;
@@ -438,11 +441,21 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--draft-pr .factory-ask__body,
 .factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
+.factory-ask--linear .factory-ask__line,
 .factory-ask--draft-pr .factory-ask__line { cursor: auto; }
 .factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
 .factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+/* What a Linear card asks to write (LinearWritePreview). On the card it
+   scrolls in its own box and fades at a cut edge, as a plan does; in
+   History's Details it takes the popup's scroller. A word longer than the
+   line breaks, so a long path or link is read in full. */
 .factory-ask--linear > .code-decision-tray { max-height: none; overflow: visible; }
 .factory-ask--linear .factory-ask__body { flex-basis: 100%; }
+.factory-ask__linear-frame { min-width: 0; }
+.factory-ask__linear-preview { overflow-wrap: anywhere; }
+.factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
+.factory-ask__linear-preview dt { color: var(--ink-3); overflow-wrap: normal; white-space: nowrap; }
+body:not([data-theme="dark"]) .factory-ask__linear-preview dt { color: var(--ink-2); }
 .factory-ask--linear .factory-ask__linear-preview {
   max-height: max(8rem, 52vh - 6rem);
   overflow: auto;
@@ -454,7 +467,18 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    helper below it visible when the window is short. */
 .factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; }
 .factory-ask--linear .factory-ask__linear-preview textarea { max-height: max(6rem, 28vh); }
-.factory-ask--linear .factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
+/* The lines a description's change removes or adds. The word above them says
+   which, so the color and the bar only repeat it. */
+.factory-ask__linear-changed {
+  display: block;
+  margin: 2px 0;
+  padding: 1px 8px;
+  border-left: 2px solid var(--danger);
+  background: var(--danger-bg);
+  text-decoration: none;
+}
+ins.factory-ask__linear-changed { border-left-color: var(--success); background: var(--success-bg); }
+.factory-ask__linear-mark { display: block; font-size: 11px; font-weight: 600; }
 .factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
 .factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
 .factory-ask__pr-body,
@@ -486,17 +510,17 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
   font: 400 13px/1.45 var(--font-sans);
   overflow-wrap: anywhere;
 }
-/* Each edge of the plan or a hand-off's text with more of it past that edge
-   fades (ScrollBox). A short box fades less, so most of it stays readable. */
-:is(.factory-ask__plan, .factory-ask__summary).is-cut-end {
+/* Each edge of the plan, a hand-off's text or a Linear card's preview with
+   more of it past that edge fades (ScrollBox). A short box fades less, so most of it stays readable. */
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-end {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
 }
-:is(.factory-ask__plan, .factory-ask__summary).is-cut-start {
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-start {
   -webkit-mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
           mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
 }
-:is(.factory-ask__plan, .factory-ask__summary).is-cut-start.is-cut-end {
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-start.is-cut-end {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
           mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
 }
@@ -508,12 +532,13 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 /* The mask clips the box's own outline, so the frame around it draws the
    focus ring of a box the keyboard focused to scroll. */
 .factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible),
+.factory-ask__linear-frame:has(> .factory-ask__linear-preview:focus-visible),
 .factory-ask__summary-frame:has(> .factory-ask__summary:focus-visible) {
   border-radius: var(--r);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-:is(.factory-ask__plan, .factory-ask__summary):focus-visible { outline: none; }
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview):focus-visible { outline: none; }
 .factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 /* R7-PlanAsk: a Codex writer's plan says the build's effort as one
    read-only row, 30px tall, in the card's text color. */
