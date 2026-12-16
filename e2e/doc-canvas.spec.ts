@@ -481,6 +481,25 @@ test.describe('a chart\'s data', () => {
     await expect(block(page, 'linked').getByRole('textbox', { name: 'Owner, row 1' })).toHaveCount(0);
   });
 
+  test('a chart keeps its numbers, to edit in Data, when its table is deleted', async ({ page }) => {
+    await page.goto('/?doc=charts');
+    const linked = block(page, 'linked');
+    const drawn = () => linked.getByRole('img', { name: 'Revenue and cost' }).innerHTML();
+    const before = await drawn();
+    await block(page, 'tbl').hover();
+    await page.getByRole('button', { name: /^Options for .*table/i }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(block(page, 'tbl')).toHaveCount(0);
+    expect(await ops(page)).toEqual([[{ op: 'delete', target: ['tbl'] }]]);
+    expect(await drawn()).toBe(before);
+    await linked.hover();
+    await linked.getByRole('button', { name: 'Data' }).click();
+    await retype(page, linked.getByRole('textbox', { name: 'Revenue, row 2' }), '400');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await ops(page)).length).toBe(2);
+    expect((await ops(page)).at(-1)).toMatchObject([{ op: 'update', id: 'linked', set: { series: [{ name: 'Revenue' }, { name: 'Cost' }] } }]);
+  });
+
   test('a narrow chart keeps its title readable and its tools inside', async ({ page }) => {
     for (const width of [400, 480, 560, 700]) {
       await page.setViewportSize({ width, height: 800 });
