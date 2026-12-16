@@ -142,9 +142,9 @@
       "requires": "Chargées avec elle",
       "requiresHelp": "Tout agent qui charge cette compétence charge aussi les suivantes. Séparez les noms par des virgules.",
       "none": "Aucune",
-      "invalidName": "Utilisez au plus 64 lettres minuscules, chiffres ou traits d’union. Commencez par une lettre ou un chiffre.",
+      "invalidName": "Utilisez au plus 64 caractères parmi les lettres minuscules et les chiffres. Séparez les mots par un seul trait d’union.",
       "invalidAgents": "Vérifiez les noms des compétences attribuées aux agents.",
-      "invalidRequires": "Séparez les noms valides par des virgules. Chaque nom doit commencer par une lettre minuscule ou un chiffre et contenir au plus 64 lettres minuscules, chiffres ou traits d’union."
+      "invalidRequires": "Séparez les noms par des virgules. Chaque nom peut compter jusqu’à 64 caractères parmi les lettres minuscules, les chiffres et les traits d’union simples entre les mots."
     },
     "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence partagée.",
     "unknownError": "erreur inconnue",

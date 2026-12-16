@@ -5,9 +5,9 @@
  * A Codex tab whose hooks Codex doesn't trust runs no shell check
  * (codex-shell-check.ts), so a git push or gh write the prefix rules can't
  * see runs with no ask. So before each Codex start, Cowork asks: a go opens
- * the trust step when the hooks aren't trusted, Start again waits for the
- * trust, and a restore, Resume or reopen opens the trust step first
- * (relaunchAgent() in launcher.ts).
+ * the trust step when the hooks aren't trusted, the trust step's Start or
+ * Resume waits for the trust, and a restore, Resume or reopen opens the
+ * trust step first (relaunchAgent() in launcher.ts).
  *
  * It asks `codex app-server`'s `hooks/list`, passing the launch's hook
  * definitions (codexHookDefinitions() in codex-args.ts) as the same `-c`

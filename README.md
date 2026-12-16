@@ -47,7 +47,7 @@ When the server advertises no local run limit (`max_concurrent_runs: null`), you
 
 After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
 
-Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
+Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. Start reports when a required resource cannot be copied. Factory uses the local single-user Skills library. Skills shared with a signed-in person are deferred. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
 To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
 
@@ -495,7 +495,7 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
-Build and Debug can give a plan an estimate. For a native Claude Code plan, open the work item from Inbox or view the agent tab to read the latest estimate. A plan submitted at handoff also shows its estimate directly in the Inbox list. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
+Build and Debug can give a plan an estimate. Open the work item or the agent tab to read the estimate on a Claude Code or Anton plan approval. A plan submitted at handoff also shows its estimate directly in the Inbox list. After approval, History › Details shows the estimate saved with that version of the plan. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
 
 From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
 

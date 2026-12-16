@@ -15,7 +15,7 @@ import { shortWorkItemId } from '../../shared/factory-worktree';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 import type { WorkItemSuggestion } from '../../shared/factory-contract';
 
-/* The next-agent card an agent's hand-off opens: Start work hands off to
+/* The next-agent card an agent's hand-off opens: Plan hands off to
    Build and suggests its picks, Opus 5.5 at Xhigh, as the D-NextMore board
    draws it, and Build hands off to Review, as
    R7-Asks draws it. Open with `npm run dev:renderer` at

@@ -118,7 +118,7 @@
     "startLine": "Istruzione di avvio",
     "noReport": "Nessun rapporto scritto",
     "notNow": "Non ora",
-    "signOff": "Approva",
+    "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
@@ -785,18 +785,18 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Approvazione, in attesa di te. Apri l’approvazione.",
-      "signedOff": "Approvato {time}"
+      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "signedOff": "Benestare dato {time}"
     },
     "continue": {
       "label": "Continua {agent}",
-      "head": "Hai approvato ({time}) e {agent} non ha ancora iniziato il turno successivo.",
-      "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
+      "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
+      "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
       "failed": "Continua non ha raggiunto {agent}. Riprova.",
-      "notDue": "{agent} è già andato avanti dopo la tua approvazione, quindi Continua non ha nulla da inviare.",
-      "onItsWay": "La riga di approvazione sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
-      "queued": "La riga di approvazione attende nella coda di {agent}, sotto il suo Terminale."
+      "notDue": "{agent} è già andato avanti dopo il tuo benestare, quindi Continua non ha nulla da inviare.",
+      "onItsWay": "La riga del benestare sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
+      "queued": "La riga del benestare attende nella coda di {agent}, sotto il suo Terminale."
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
@@ -1011,6 +1011,9 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_warnings_changed": "Gli avvisi sulle competenze sono cambiati. Controlla gli avvisi aggiornati prima di riavviare l’agente.",
+      "skill_files_unsupported": "Una scheda Codex può copiare fino a 256 file di supporto UTF-8 per competenza in percorsi distinti e supportati. Aggiorna i file della competenza o scegli il motore Codex.",
+      "skill_paging_required": "Aggiorna Cowork per caricare tutte le competenze di questo agente.",
       "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
       "skillUnavailableYours": "{agent} non può avviarsi: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprova.",
       "skillUnavailableTeam": "{agent} non può avviarsi: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprova.",
@@ -1734,9 +1737,9 @@
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
-      "sign_off": "Approvato",
+      "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
-      "plan_accepted": "Piano approvato",
+      "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",

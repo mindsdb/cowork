@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { AnswerHistoryList } from './AnswerHistory';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
@@ -1803,7 +1804,7 @@ describe('a History row', () => {
   const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
     summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
   it.each([
-    ['plan_accepted', 'Plan approved', 'go'],
+    ['plan_accepted', 'Approved', 'go'],
     ['send_back', 'Sent back', 'held'],
   ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
     const answer = chip({ ...hookPlan, decision });
@@ -1817,6 +1818,26 @@ describe('a History row', () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
     await userEvent.click(screen.getByRole('button', { name: 'Details Plan approval Retry the sync job on network errors' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
+  });
+
+  it('shows the estimate saved with each historical approval and hides secret estimates', async () => {
+    const answers = [
+      { ...antonQuestion, ask_id: 'anton-plan', summary: 'Approve the revised plan?', decision: 'Approve', estimate_text: '3 to 6 h',
+        questions: [{ text: 'Approve the revised plan?', multi_select: false, is_other: false,
+          options: [{ label: 'Approve', value: 'approve_plan', description: null }] }] },
+      { ...hookPlan, ask_id: 'original-plan', decision: 'plan_accepted', estimate_text: '2 to 4 h' },
+      { ...hookPlan, ask_id: 'secret-plan', secret: true, estimate_text: 'private estimate' },
+    ];
+    render(<AnswerHistoryList title="Your answers" history={{ status: 'ready', answers,
+      more: false, loadingMore: false, moreFailed: false, showMore: vi.fn(), retry: vi.fn() }} />);
+    const rows = screen.getAllByRole('listitem');
+    for (const [index, ask] of answers.entries()) {
+      fireEvent.click(within(rows[index]).getByRole('button', { name: /^Details / }));
+      const dialog = within(await screen.findByRole('dialog'));
+      if (ask.secret) expect(dialog.queryByText(/^Estimate:/)).toBeNull();
+      else expect(dialog.getByText(/^Estimate:/)).toHaveTextContent('Estimate: ' + ask.estimate_text);
+      await closeDetails();
+    }
   });
 
   it('dates the row and its Details by the day the ask closed, with the full date and time on hover', async () => {

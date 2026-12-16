@@ -709,7 +709,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
-  /* "Start work suggests these picks", beside "Start Build?" on the same
+  /* "Plan suggests these picks", beside "Start Build?" on the same
      baseline, while the hand-off's proposal names the agent that suggested
      its picks (its `suggested_by`). */
   const suggestion = proposalShown && next?.suggestion;
@@ -923,7 +923,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
      summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
-  const estimate = open && !ask.secret && ask.kind === 'plan_review' && ask.estimate_text
+  const estimate = (open || history) && !ask.secret && (ask.kind === 'plan_review' || anton) && ask.estimate_text
     ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
@@ -1225,7 +1225,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, or several questions. A
        permission or a Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || ask.questions.length > 1);
+    const hasDetails = Boolean(ask.handoff || ask.plan || estimate || ask.questions.length > 1);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <PastTime className="factory-answer__time" at={at} />
@@ -1355,7 +1355,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
         kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
-        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
+        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined }}
+        live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}

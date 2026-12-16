@@ -142,9 +142,9 @@
       "requires": "Carica insieme",
       "requiresHelp": "Ogni agente che carica questa competenza carica anche le seguenti. Separa i nomi con virgole.",
       "none": "Nessuna",
-      "invalidName": "Usa al massimo 64 lettere minuscole, cifre o trattini. Inizia con una lettera o una cifra.",
+      "invalidName": "Usa fino a 64 lettere minuscole e cifre. Separa le parole con un solo trattino.",
       "invalidAgents": "Controlla i nomi delle competenze assegnate agli agenti.",
-      "invalidRequires": "Separa i nomi validi con virgole. Ogni nome deve iniziare con una lettera minuscola o una cifra e contenere al massimo 64 lettere minuscole, cifre o trattini."
+      "invalidRequires": "Separa i nomi con virgole. Ogni nome può contenere fino a 64 caratteri tra lettere minuscole, cifre e singoli trattini tra le parole."
     },
     "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza condivisa.",
     "unknownError": "errore sconosciuto",

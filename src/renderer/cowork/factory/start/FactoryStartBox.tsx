@@ -340,7 +340,7 @@ export interface FactoryStartBoxProps extends StartCatalog {
 
 export type StartFocusRequest = object;
 
-/* The kind menu's value for no kind: Start work picks one as it hands off. */
+/* The kind menu's value for no kind: Plan picks one as it hands off. */
 const NO_KIND = 'no-kind';
 
 /* The session of the project's coordinator as the sidecar has it now, as
@@ -494,7 +494,7 @@ function StartDraftForm({
   const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const hasDependencies = useSkillDependenciesSupported();
-  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null });
+  const skillLayers = useSkillLayers({ projectId: project?.id ?? null, enabled: project !== null && !hasDependencies });
   const projectLabel = project ? project.display_name || project.name : '';
   const coordinator = useCoordinatorOnStart(project?.id ?? null);
   /* The project whose coordinator the last Start couldn't start or resume. */
@@ -939,9 +939,12 @@ function StartDraftForm({
             const kind = WORK_KINDS.find(entry => entry === value);
             if (kind) edit({ kind });
           }} options={[
-            /* Each kind names the agents it runs, and "auto" says what Start
-               work does with no kind, as the line under the menu's label. */
-            { value: NO_KIND, label: t('startBox.noKind'), description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
+            /* Each kind names the agents it runs, and "auto" says what Plan
+               does with no kind, as the line under the menu's label. The pill
+               reads "Kind: auto", so it never reads as the Auto work mode,
+               while the menu's row under "Kind of work" reads "Auto". */
+            { value: NO_KIND, label: t('startBox.noKind'), triggerLabel: t('startBox.noKindName'),
+              description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
               description: <KindNote>{flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')}</KindNote> })),
             ...(onOpenSkills ? [

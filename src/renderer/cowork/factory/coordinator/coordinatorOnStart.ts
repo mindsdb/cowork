@@ -2,17 +2,17 @@
  * What the Start box's Start does for the Cowork project's coordinator. Every
  * Cowork project has a coordinator, so Start starts it when the project has
  * none, or resumes a Stopped one whose process ended, or one whose process
- * failed, on its own conversation, before Start work. Start's tooltip names
+ * failed, on its own conversation, before Plan. Start's tooltip names
  * it first, so the click is the user's go on it.
  *
  * A Stopped coordinator whose process still runs in this app, as right after
  * the user's Stop, which only wraps its turn up, is there to take the user's
  * words, so Start leaves it alone. A coordinator that couldn't start never
- * holds Start work back.
+ * holds Plan back.
  *
  * Then the coordinator prepares the new work item when it takes typed text
- * (coordinatorTakesLine): Start opens Start work's card with no go, and the
- * window types the prepare line into it. Otherwise Start work starts at once.
+ * (coordinatorTakesLine): Start opens Plan's card with no go, and the
+ * window types the prepare line into it. Otherwise Plan starts at once.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {

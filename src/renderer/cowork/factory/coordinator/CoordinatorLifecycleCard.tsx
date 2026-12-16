@@ -135,6 +135,7 @@ function ReplacementReview({ card, note, projectId, agentName, harness, storeKey
         const result = await factoryLaunch.replaceCoordinator?.(card.session_id, preview.revision, edits, {
           project_id: projectId, ask_id: card.ask_id, start_line: startLine,
           launch: { harness, ...(checks.acknowledgedWarnings && { acknowledgedWarnings: checks.acknowledgedWarnings }),
+            ...(checks.skillWarningRevision && { skillWarningRevision: checks.skillWarningRevision }),
             ...(codexCheckouts && { codexCheckouts }) },
         });
         if (result?.ok) { clearDraft(draftKey); return null; }

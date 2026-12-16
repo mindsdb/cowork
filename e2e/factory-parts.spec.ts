@@ -471,18 +471,24 @@ test.describe("a Claude Code agent's own plan and question", () => {
     for (const label of labels) expect.soft(label).toEqual(labels[0]);
   });
 
-  test('both plan controls fit a 300px row with or without an estimate', async ({ page }) => {
+  test('a 300px plan row shows its summary and keeps the controls together, with or without an estimate', async ({ page }) => {
     await openAgent(page, '?case=plan-cards');
     for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
       const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const summary = row.getByText('Build’s plan is ready', { exact: true });
+      await expect(summary).toBeVisible();
+      expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const centers: number[] = [];
       const bounds = await box(row);
       for (const name of [/^Approve build plan/, 'Details']) {
         const button = row.getByRole('button', { name });
         await expect(button).toBeVisible();
-        const { x, width } = await box(button);
+        const { x, y, width, height } = await box(button);
         expect(x).toBeGreaterThanOrEqual(bounds.x);
         expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        centers.push(y + height / 2);
       }
+      expect(centers[0]).toBeCloseTo(centers[1], 0);
     }
   });
 

@@ -265,7 +265,7 @@ export interface FactoryAsk {
   go_pick?: AnsweredPick | null;
   launch_failure_reason?: LaunchReopenReason | null;
   plan?: string | null;
-  /** The latest estimate wording on this plan ask. Older sidecars omit it. */
+  /** The wording saved with this plan approval, including an Anton native question. Older sidecars omit it. */
   estimate_text?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
@@ -580,7 +580,7 @@ export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>
 
 /** A proposal the next-agent card shows with its picks: Claude Code on the
  * user's own sign-in, or Codex through the engine. A hand-off's next agent
- * and a Draft's first agent (Start work, PR review) start on Start. A
+ * and a Draft's first agent (Plan, PR review) start on Start. A
  * coordinator's proposal of a later agent (Build, Review, Debug, Answer) on
  * Claude Code shows with `startable` false: that agent starts from the
  * hand-off its work item's current agent sends, and the card's Start turns on

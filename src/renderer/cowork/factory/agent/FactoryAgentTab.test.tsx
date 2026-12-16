@@ -22,6 +22,12 @@ vi.mock('../followFactoryEvents', () => ({
 }));
 vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn(async () => []) }));
 
+const openSkillsLibrary = vi.hoisted(() => vi.fn());
+vi.mock('../projectSettings/FactoryProjectSettings', async actual => ({
+  ...await actual<typeof import('../projectSettings/FactoryProjectSettings')>(),
+  useOpenFactorySkillsLibrary: () => openSkillsLibrary,
+}));
+
 const launch = vi.hoisted(() => ({
   agents: vi.fn(async () => [] as HostedAgentInfo[]),
   setVisible: vi.fn(async () => {}),
@@ -809,6 +815,24 @@ describe("an Anton agent's tab", () => {
     expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
   });
 
+  it('shows the estimate on its Anton plan approval and leaves ordinary questions on the same item unlabeled', () => {
+    launch.agents.mockResolvedValue([]);
+    const approval = { ...antonQuestion, ask_id: 'plan', question_id: 'ask:plan', summary: 'Approve the plan?',
+      questions: [{ text: 'Approve the plan?', multi_select: false, is_other: false,
+        options: [{ label: 'Approve', value: 'approve_plan', description: null }] }] };
+    const inbox = (estimate: string) => ({
+      ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })),
+      asks: [antonQuestion, { ...approval, estimate_text: estimate }],
+    });
+    const view = render(<FactoryAgentTab {...props} inbox={inbox('2 to 4 h')} />);
+    const card = (prompt: string) => screen.getByRole('heading', { name: 'Anton asks: ' + prompt }).closest('article')!;
+    expect(within(card(approval.summary)).getByText('Estimate: 2 to 4 h')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox('3 to 6 h')} />);
+    expect(within(card(approval.summary)).getByText('Estimate: 3 to 6 h')).toBeVisible();
+    expect(within(card(approval.summary)).queryByText('Estimate: 2 to 4 h')).toBeNull();
+    expect(within(card(antonQuestion.summary)).queryByText(/^Estimate:/)).toBeNull();
+  });
+
   it('ends from its header behind the same confirm body every harness shows', async () => {
     launch.agents.mockResolvedValue([]);
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] }))} />);
@@ -960,6 +984,18 @@ describe('an agent whose process exited', () => {
     await act(async () => { late.resolve([AGENT]); await late.promise; });
     expect(screen.getByText('Exited with code 137')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Resume' })).toBeVisible();
+  });
+
+  it.each(['skill_missing', 'skill_cycle'] as const)('shows the legacy Resume %s and opens the Skills library', async reason => {
+    const slug = reason === 'skill_missing' ? 'missing-helper' : 'build';
+    const chain = ['build', 'helper', slug];
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason, slug, chain });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    const card = within(await screen.findByRole('alert'));
+    expect(card.getByText(reason === 'skill_missing' ? /A required skill is missing: missing-helper/ : /build → helper → build/)).toBeVisible();
+    await userEvent.click(card.getByRole('button', { name: 'Open the Skills library' }));
+    expect(openSkillsLibrary).toHaveBeenCalled();
   });
 
   it("resumes in the same tab, and the new launch's open replays its Terminal in place", async () => {

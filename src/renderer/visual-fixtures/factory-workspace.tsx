@@ -191,7 +191,7 @@ if (params.has('draft') || layersCase === 'start') {
   sessionStorage.removeItem('factory.startBox.fixture');
 }
 
-/* ?picked with a Linear board leaves the sync job's kind as Start work's
+/* ?picked with a Linear board leaves the sync job's kind as Plan's
    pick, so its Kind row is the editor that changes it. */
 function pickedSample(sample: typeof linearSample): typeof linearSample {
   return { ...sample, work_items: sample.work_items.map(item => ({ ...item, work_kind_fixed: false })) };

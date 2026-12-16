@@ -7,7 +7,7 @@ import { factoryLaunch } from '../../../platform/host';
 /* What a Start click carries from the checks it showed into its launch
    options: the warnings the user starts past, and the context the checks ran
    with, so the go runs them the same way. */
-export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'checkContext' | 'hostedProjectId'>;
+export type ShownChecks = Pick<LaunchOptions, 'acknowledgedWarnings' | 'skillWarningRevision' | 'checkContext' | 'hostedProjectId'>;
 
 /* What a start's checks know of its repository read: the checkouts it
    found, and whether a selected repository has a remote identity, which

@@ -50,7 +50,7 @@ describe('fresh hosted continuation from the reviewed note', () => {
     const warning = { code: 'codex_folder_trust_unknown' as const, level: 'warning' as const };
     const checkouts = [{ path: '/project', baseRef: 'main', includeCopy: false }];
     const replacement = { ask_id: 'replace', project_id: old.project_id, start_line: 'Start here',
-      launch: { harness: 'codex_tab' as const, acknowledgedWarnings: [warning], codexCheckouts: checkouts } };
+      launch: { harness: 'codex_tab' as const, acknowledgedWarnings: [warning], skillWarningRevision: 'a'.repeat(64), codexCheckouts: checkouts } };
     const request = () => answer({ ...opening, flow_agent: old.flow_agent, harness: old.harness, work_item_id: null,
       work_kind: null, expected_holder: null, part_label: null });
     const { launcher, launch } = host({ ok: false, refusal: { code: 'checks', checks: [warning] } });

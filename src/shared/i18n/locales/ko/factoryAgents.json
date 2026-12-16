@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "기록 삭제…(중지된 후)",
     "stop": "중지",
     "stopHint": "현재 진행 상황을 메모로 남긴 후 중지합니다. 언제든지 다시 시작할 수 있습니다.",
-    "signedOff": "승인됨",
+    "signedOff": "최종 승인됨",
     "sentBack": "반려됨"
   },
   "time": {
@@ -274,7 +274,7 @@
     "label": "{title}에서 에이전트 시작",
     "title": "이 작업 항목에서 에이전트 시작",
     "next": "{agent} 시작",
-    "after": "{agent} 승인 후",
+    "after": "{agent} 최종 승인 후",
     "afterHandoff": "{agent} 인계 후",
     "starting": "시작 중…",
     "checking": "확인 중…",

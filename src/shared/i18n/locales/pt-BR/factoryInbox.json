@@ -48,6 +48,7 @@
     "panes": "Histórico, painéis e terminal",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
+    "startWork": "Iniciar trabalho",
     "capture": "Registrar um afazer",
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
@@ -237,7 +238,7 @@
   "steps": {
     "draft": "Rascunho",
     "ticket_draft": "Rascunho do ticket",
-    "sign_off": "Aval",
+    "sign_off": "Validação",
     "create_ticket": "Criar o ticket",
     "plan": "Plano de implementação",
     "code": "Código",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Pedir revisões",
     "reproduce": "Reproduzir",
     "find_cause": "Encontrar a causa",
-    "plan_fix": "Planejar a correção",
+    "plan_fix": "Plano de correções",
     "fix": "Corrigir",
     "verify": "Verificar",
     "read_ask": "Ler o pedido",
@@ -332,7 +333,7 @@
       "next": "{agent} a seguir"
     },
     "barWithStep": "{step}. {states}",
-    "signedOff": "Aprovado"
+    "signedOff": "Validado"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regra} other {# regras}}",
@@ -519,7 +520,7 @@
       "createdBy": "{agent} criou o item de trabalho",
       "ask": {
         "planReview": "{agent} pede que você aprove o plano",
-        "signOff": "{agent} pede seu aval",
+        "signOff": "{agent} pede sua validação",
         "nextAgent": "{agent} pede que você inicie o próximo agente",
         "question": "{agent} faz uma pergunta",
         "permission": "{agent} pede sua permissão",
@@ -540,26 +541,26 @@
     "start": {
       "label": "Próximo agente",
       "lineSignedOffPr": "{agent} abriu a PR #{number}, e você a aprovou. Inicie {next} quando estiver pronto.",
-      "lineSignedOff": "{agent} está aprovado. Inicie {next} quando estiver pronto.",
+      "lineSignedOff": "{agent} está validado. Inicie {next} quando estiver pronto.",
       "linePr": "{agent} abriu a PR #{number}. Inicie {next} quando estiver pronto.",
       "line": "Inicie {next} quando estiver pronto.",
-      "lineAgain": "Inicie {agent} novamente quando estiver pronto.",
+      "lineAgain": "Execute {agent} novamente quando estiver pronto.",
       "button": "Iniciar {agent}",
       "failed": "Não foi possível iniciar {agent}.",
       "notNext": "{agent} não é o próximo agente deste item de trabalho.",
       "redoUnavailable": "{agent} não pode rodar de novo: os registros da última sessão foram apagados.",
       "goPending": "{agent} já está iniciando.",
       "running": "{agent} ainda está em execução.",
-      "signOffRequired": "Aprove o rascunho de {first} antes que {agent} inicie.",
+      "signOffRequired": "Valide o rascunho de {first} antes que {agent} inicie.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
     },
     "signOff": {
-      "open": "Abrir a aprovação de {agent}",
-      "failed": "Não foi possível abrir a aprovação de {agent}.",
-      "signedOff": "{agent} já está aprovado.",
+      "open": "Abrir a validação de {agent}",
+      "failed": "Não foi possível abrir a validação de {agent}.",
+      "signedOff": "{agent} já está validado.",
       "notCurrent": "{agent} não é o agente atual deste item de trabalho.",
-      "noStep": "{agent} não tem uma etapa de aprovação.",
+      "noStep": "{agent} não tem uma etapa de validação.",
       "nextStarting": "O agente depois de {agent} já está iniciando."
     },
     "draft": {
@@ -728,7 +729,7 @@
       "next_agent": "{agent} terminou. {other_agent} é o próximo.",
       "next_agent_final": "{agent} terminou",
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
-      "sign_off": "{agent} pede sua aprovação",
+      "sign_off": "{agent} pede sua validação",
       "reaches_people": "{agent} pede para: {target}",
       "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}"
     },
