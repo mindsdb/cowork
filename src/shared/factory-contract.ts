@@ -238,6 +238,26 @@ export function isWorktreesFolderUnavailable(value: string): value is WorktreesF
   return isOneOf(WORKTREES_FOLDER_UNAVAILABLE, value);
 }
 
+/* Mirrored as WorktreesFolderRefusal in cowork-server's cowork/factory/contract.py.
+   Why the sidecar refused to save a picked worktrees folder, as Settings or
+   Project settings asked. Each is a 422 whose detail is `{ code, message }`. */
+export const WORKTREES_FOLDER_REFUSALS = [
+  /* The picked folder is in Cowork's data folders, or in a _cowork-factory folder. */
+  'worktrees_folder_private',
+  /* The picked folder, or its _cowork-factory folder, is in a Git checkout. */
+  'worktrees_folder_git',
+  /* The picked folder isn't an absolute path, isn't the user's or isn't
+     writable, or its _cowork-factory folder is a link or isn't a writable
+     folder of theirs. */
+  'worktrees_folder_unwritable',
+  /* Its _cowork-factory folder overlaps a Project's extra folder, or an extra
+     folder can't be checked. */
+  'worktrees_folder_overlap',
+  /* Its _cowork-factory folder overlaps a Project's Library folder. */
+  'worktrees_folder_library',
+] as const;
+export type WorktreesFolderRefusal = (typeof WORKTREES_FOLDER_REFUSALS)[number];
+
 export const LAUNCH_FAILED_REASONS = [
   /* The go check timed out or its answer couldn't be read, so desktop main
      can't tell whether the yes was written; a launch it wrote is ended. */
@@ -755,6 +775,18 @@ export interface GoCheckPick {
      worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. Every Project's own Library folder saved in
+     any store on this desktop, as saved. The sidecar refuses Claude Code's
+     and the other agents' config folders as a Library folder as its own
+     environment names them, and a tab runs with the login shell's, which can
+     move them, so desktop main, which knows the tab's environment, stops the
+     launch before it writes the session files when one of the tab's own
+     config folders is, holds or sits inside one of these (checkLibraryFolders
+     in src/main/factory/launcher.ts). Empty for a Codex · MindsHub go and an
+     Anton go, which the sidecar starts with its own environment. Required: an
+     answer without it comes from a sidecar older than this desktop. */
+  readonly library_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -1017,6 +1049,10 @@ interface RelaunchAnswerFields {
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
+     writes. */
+  readonly library_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
@@ -1746,8 +1782,9 @@ export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
    reads no larger page image, and refuses a larger pasted image with 413. */
 export const LIBRARY_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-/* Maximum direct entries in a project's watched Library folders, mirrored
-   by cowork-server in cowork/factory/contract.py. */
+/* Maximum direct entries in one watched Library folder before the sidecar
+   stops watching that folder for the rest of its run. Every other folder
+   stays watched. Mirrored by cowork-server in cowork/factory/contract.py. */
 export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1775,6 +1812,156 @@ export const FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH = FACTORY_LIBRARY_ATTA
 
 export function isLibraryCreatePath(path: string): boolean {
   return path === FACTORY_LIBRARY_PAGES_PATH || path === FACTORY_LIBRARY_ATTACHMENT_PATH;
+}
+
+/*
+ * A project's own Library folder, a folder the user keeps that Cowork lists
+ * as the project's pages. GET reads it, PATCH saves it, and a POST to the
+ * listing looks for new files. Desktop main adds FACTORY_SIGNED_IN_HEADER to
+ * the PATCH and the POST (src/main/server-token-listener.ts). The limits, the
+ * over-limit kinds and the refusal codes are mirrored under the same names in
+ * cowork-server's cowork/factory/contract.py, and the routes in its Factory
+ * router; factory-contract.test.ts pins them against the paired sidecar.
+ */
+export const FACTORY_PROJECT_LIBRARY_FOLDER_PATH = '/api/v1/factory/projects/{project_id}/library-folder';
+export const FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/listing';
+
+/* The most Markdown files, at any depth, a project's Library folder may hold.
+   Save refuses a larger folder, and a listing that finds more lists nothing. */
+export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+
+/* The most entries of any kind a walk of a Library folder visits before it
+   stops. Save refuses such a folder as library_folder_too_many_entries, and a
+   listing that visits more lists nothing. */
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+
+/* The limit a listing found the saved folder over, the sidecar's
+   LibraryFolderLimit. A listing over either limit lists no new file. */
+export const LIBRARY_FOLDER_LIMITS = [
+  /* More than LIBRARY_FOLDER_FILE_LIMIT Markdown files. */
+  'markdown_files',
+  /* More than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries of any kind, however
+     few Markdown files. */
+  'entries',
+] as const;
+export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why the sidecar refused to save a Library folder, or to list it. Each is a
+   409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
+export const LIBRARY_FOLDER_REFUSALS = [
+  'library_folder_not_found',
+  'library_folder_link',
+  /* The picked folder is Cowork's data folder, is inside it, or holds it. */
+  'library_folder_data_folder',
+  /* The picked folder is, is inside, or holds a folder a project's agents
+     edit in place: the project's own folder, a folder it lists, or a
+     checkout with no remote. Save takes a folder over a checkout with a
+     remote. */
+  'library_folder_project_folder',
+  'library_folder_in_use',
+  'library_folder_too_large',
+  'library_folder_file_exists',
+  'library_folder_already_set',
+  /* The sidecar may not read the folder or its parent (EACCES, EPERM, or
+     macOS privacy protection), on Save or on a listing. */
+  'library_folder_unreadable',
+  /* The sidecar may not write in the folder: its write check, EROFS, or the
+     copy of an earlier page refused with EACCES, EPERM or EROFS. */
+  'library_folder_unwritable',
+  /* The walk visited more than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries. */
+  'library_folder_too_many_entries',
+  /* An earlier page's file in Cowork's store holds an outside edit Cowork
+     can't keep (a link, not UTF-8, too large, unreadable), so Save can't
+     copy it. */
+  'library_folder_page_file_unkept',
+  /* The picked folder is a folder Factory keeps worktrees in, is inside one,
+     or holds one: the first root, the _cowork-factory folder of each chosen
+     worktrees folder, or a root a worktree recorded. A folder named
+     _cowork-factory, or one inside it, counts for any store. */
+  'library_folder_worktrees_folder',
+  /* The picked folder is a Claude Code memory folder, is inside one, or
+     holds one: the default or any project's own. Claude Code writes any
+     Markdown file there without asking, and a listing would add those files
+     as pages every agent in the project reads. The memory folder's PUT
+     refuses the same overlap as memory_folder_overlaps_library. */
+  'library_folder_memory_folder',
+  /* The picked folder is another agent's or tool's config folder, is inside
+     one, or holds one: ~/.codex or $CODEX_HOME, ~/.agents, ~/.ssh, ~/.config
+     and the rest of the folders a Project's extra folders refuse as
+     user_config_folder. Cowork writes each page's file into the Library
+     folder, so a page edit would change that agent's settings or skills.
+     Claude Code's config folder answers library_folder_memory_folder, which
+     the sidecar checks first. */
+  'library_folder_agent_config',
+  /* Save copies the project's pasted images to images/ in the picked folder,
+     so this code and the next three come only while the project has one; the
+     same folder saves for a project with no paste. Here the sidecar may not
+     write in images/, which is read-only or locked, though the pages could be
+     saved. */
+  'library_folder_images_read_only',
+  /* images in the picked folder is a link. */
+  'library_folder_images_link',
+  /* images in the picked folder is a file, a FIFO or a socket rather than a
+     folder. */
+  'library_folder_images_not_a_folder',
+  /* A pasted image's name in images/ holds something other than that very
+     image with one name: another image, a part-written copy, the image with a
+     second name someone made, a link, a folder or a file the sidecar may not
+     read. The refusal's path is images/<name>. */
+  'library_folder_image_exists',
+  /* A pasted image the Save copies, or a folder on the way to it, in Cowork's
+     own data folder, where the paste stored it, is one the sidecar may not
+     read. The picked folder is fine, and another folder fails the same way. */
+  'library_folder_images_unreadable',
+] as const;
+export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
+
+/* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
+   extras each code carries: the project whose folder overlaps; the limit the
+   folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
+   or a relative path: where an earlier page or a pasted image would be
+   copied, or the page whose file Save can't copy. */
+export type LibraryFolderRefused =
+  | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
+  | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
+  | {
+    readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists';
+    readonly path: string;
+  }
+  | { readonly error: Exclude<LibraryFolderRefusal,
+    | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
+    | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
+    | 'library_folder_image_exists'> };
+
+/* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
+   the project keeps its pages in Cowork's data folder, else the absolute path
+   as saved. The times are ISO 8601: when the folder was saved, last listed,
+   and found over a limit, which a later listing under both limits clears.
+   `over_limit` names that limit: `markdown_files` for more than `file_limit`
+   Markdown files, `entries` for more than `entry_limit` entries of any kind.
+   It is null exactly when `over_limit_at` is. */
+export interface ProjectLibraryFolder {
+  readonly project_id: string;
+  readonly folder: string | null;
+  readonly saved_at: string | null;
+  readonly listed_at: string | null;
+  readonly over_limit_at: string | null;
+  readonly over_limit: LibraryFolderLimit | null;
+  readonly file_limit: number;
+  readonly entry_limit: number;
+}
+
+/* PATCH's body, the sidecar's ProjectLibraryFolderSave: the absolute path of
+   the folder to save. */
+export interface ProjectLibraryFolderSave {
+  readonly folder: string;
+}
+
+/* The answer of a PATCH and of a listing, the sidecar's
+   ProjectLibraryFolderListing: the folder after it, with the count of files the
+   listing added as pages. */
+export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
+  readonly listed: number;
 }
 
 /*
@@ -3306,6 +3493,10 @@ export interface MemoryFolderWrite {
    holds Claude Code's config folder or its projects folder, or sits inside
    the config folder anywhere but strictly inside projects, where Claude Code
    keeps each repository's own auto memory.
+   memory_folder_overlaps_library: a folder that is, holds or sits inside
+   any Project's own Library folder, whose Markdown files every sidecar
+   start lists as pages every agent in the Project reads. A Library folder's
+   Save refuses the same overlap as library_folder_memory_folder.
    Claude Code writes any Markdown file under its memory folder with no
    permission ask, so such a folder would let an agent rewrite CLAUDE.md, a
    subagent, a Codex skill or a repository's docs unasked. The sidecar reads
@@ -3313,7 +3504,9 @@ export interface MemoryFolderWrite {
    login shell's, so desktop main also leaves a memory folder that reaches
    the tab's Claude Code or Codex config out of settings.json
    (memoryFolderReachesConfig() in src/main/factory/session-settings.ts). */
-export const MEMORY_FOLDER_REFUSALS = ['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'] as const;
+export const MEMORY_FOLDER_REFUSALS = [
+  'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+] as const;
 export type MemoryFolderRefusal = typeof MEMORY_FOLDER_REFUSALS[number];
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes

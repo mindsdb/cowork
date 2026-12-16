@@ -108,6 +108,16 @@ describe('runLaunchPreflight', () => {
     expect(preflight.launch?.cliPath).toBe('/opt/claude/bin/claude');
   });
 
+  /* The launcher asks for a fresh read after its Library folder check
+     stopped a launch, since the user moves the config folder in the shell's
+     startup file. */
+  it('reads the shell fresh from the start when the caller asks, and builds the tab from that read', async () => {
+    const { deps, readShell } = harness({ reads: [goodRead({ CLAUDE_CONFIG_DIR: '/Users/me/claude-config' })] });
+    const preflight = await runLaunchPreflight(deps, 'claude_code', undefined, { fresh: true });
+    expect(readShell.mock.calls).toEqual([[{ fresh: true }]]);
+    expect(preflight.launch?.tabEnv.env.CLAUDE_CONFIG_DIR).toBe('/Users/me/claude-config');
+  });
+
   it("refuses with cli_missing when the fresh read has no claude either, and runs no version read", async () => {
     const { deps, readVersion } = harness({ claudeOn: [] });
     const preflight = await runLaunchPreflight(deps);

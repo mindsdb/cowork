@@ -237,7 +237,7 @@
   "steps": {
     "draft": "Bozza",
     "ticket_draft": "Bozza del ticket",
-    "sign_off": "Approvazione finale",
+    "sign_off": "Benestare",
     "create_ticket": "Crea il ticket",
     "plan": "Piano di implementazione",
     "code": "Codice",
@@ -519,7 +519,7 @@
       "createdBy": "{agent} ha creato l’elemento di lavoro",
       "ask": {
         "planReview": "{agent} ti chiede di approvare il suo piano",
-        "signOff": "{agent} chiede la tua approvazione finale",
+        "signOff": "{agent} chiede il tuo benestare",
         "nextAgent": "{agent} ti chiede di avviare l’agente successivo",
         "question": "{agent} ti fa una domanda",
         "permission": "{agent} chiede il tuo permesso",

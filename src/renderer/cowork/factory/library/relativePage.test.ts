@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRelativeSource, relativePageTarget, resolveLibraryPath } from './relativePage';
+import { isRelativeSource, pagePathKey, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
 
 const ID = 'pg_0123456789abcdef0123456789abcdef';
 const SOURCE = 'findings/2026-12-03-trace-pg_ffffffffffffffffffffffffffffffff.md';
@@ -15,6 +15,23 @@ describe('relativePageTarget', () => {
     expect(relativePageTarget(SOURCE, href)).toEqual({ id: ID, path });
   });
 
+  /* A file the listing found in a project's own Library folder keeps its own
+     name, at any depth, so the link names its path and no id. */
+  it.each([
+    ['a file beside the source', 'notes.md', 'findings/notes.md'],
+    ['a file in another folder', '../plan/notes.md', 'plan/notes.md'],
+    ['a nested file with an encoded space', '../design/2026/Session%20store.md', 'design/2026/Session store.md'],
+    ['a file whose name ends in .MD', '../README.MD', 'README.MD'],
+  ])('resolves %s to its stored path alone', (_label, href, path) => {
+    expect(relativePageTarget(SOURCE, href)).toEqual({ id: null, path });
+  });
+
+  it('resolves a link from a nested folder page against its own folder', () => {
+    expect(relativePageTarget('archive/2025/q4/n9.md', '../../2026/n1.md')).toEqual({ id: null, path: 'archive/2026/n1.md' });
+    expect(relativePageTarget('archive/2025/q4/n9.md', `../../../findings/x-${ID}.md`)).toEqual({ id: ID, path: `findings/x-${ID}.md` });
+    expect(relativePageTarget('archive/2025/q4/n9.md', '../../../../n1.md')).toBeNull();
+  });
+
   it.each([
     ['an empty link', ''],
     ['a root path', `/plan/2026-12-03-linked-${ID}.md`],
@@ -24,7 +41,8 @@ describe('relativePageTarget', () => {
     ['an encoded backslash', `..%5c2026-12-03-linked-${ID}.md`],
     ['a control character', `../plan/2026-12-03-linked-${ID}%00.md`],
     ['a segment that does not decode', `../plan%zz/2026-12-03-linked-${ID}.md`],
-    ['a file that is not a page', '../plan/notes.md'],
+    ['a file that is not Markdown', '../plan/notes.txt'],
+    ['a folder', '../plan/'],
     ['a page name followed by a dot segment', `../plan/2026-12-03-linked-${ID}.md/.`],
     ['a page name followed by a slash', `../plan/2026-12-03-linked-${ID}.md/`],
   ])('refuses %s', (_label, href) => {
@@ -59,5 +77,32 @@ describe('resolveLibraryPath', () => {
 
   it('decodes each segment once, so a doubly encoded dot pair stays a literal name', () => {
     expect(resolveLibraryPath(SOURCE, '%252e%252e/x.png')).toEqual({ parts: ['findings', '%2e%2e', 'x.png'], last: 'x.png' });
+  });
+});
+
+/* Each key as the sidecar's path_key (cowork/factory/library_contracts.py)
+   makes it from the same path. */
+describe('pagePathKey', () => {
+  it.each([
+    ['Reports/R\u00c9SUM\u00c9.md', 'reports/r\u00e9sum\u00e9.md'],
+    ['reports/Re\u0301sume\u0301.md', 'reports/r\u00e9sum\u00e9.md'],
+    ['Notes/Stra\u00dfe.md', 'notes/strasse.md'],
+    ['NOTES/STRA\u1e9eE.md', 'notes/strasse.md'],
+    ['notes/\u0131.md', 'notes/\u0131.md'],
+    ['notes/I.md', 'notes/i.md'],
+    ['Notes/\u039f\u0394\u039f\u03a3.md', 'notes/\u03bf\u03b4\u03bf\u03c3.md'],
+    ['notes/\u03bf\u03b4\u03bf\u03c2.md', 'notes/\u03bf\u03b4\u03bf\u03c3.md'],
+    ['notes/\uab70.md', 'notes/\u13a0.md'],
+    ['Q4 Review/\ufb01le.MD', 'q4 review/file.md'],
+  ])('keys %s as %s', (path, key) => {
+    expect(pagePathKey(path)).toBe(key);
+  });
+});
+
+describe('samePagePath', () => {
+  it('matches a name in any case and either Unicode normalization, as the sidecar\'s path_key keys it', () => {
+    expect(samePagePath('reports/Re\u0301sume\u0301.md', 'reports/R\u00e9sum\u00e9.md')).toBe(true);
+    expect(samePagePath('reports/notes.md', 'Reports/NOTES.md')).toBe(true);
+    expect(samePagePath('reports/notes.md', 'reports/n\u00f6tes.md')).toBe(false);
   });
 });

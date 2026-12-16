@@ -44,6 +44,12 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
+    files: ['src/renderer/cowork/api.d.ts'],
+    // Most of api.js hands back the server's JSON as it came, and nothing types
+    // those responses yet. `any` says so; the other declaration files keep the rule.
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
     files: [`src/renderer/${SOURCE}`],
     ignores: ['src/renderer/vite.config.ts'],
     languageOptions: {

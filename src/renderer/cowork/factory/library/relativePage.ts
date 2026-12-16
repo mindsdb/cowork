@@ -2,6 +2,8 @@
    folder. The sidecar stores each page under an immutable path relative to its
    project's Library folder, so both resolve against that path here. */
 
+import { foldCharacter } from '../caseFold';
+
 export interface LibraryPath {
   /** The resolved path's parts, relative to the project's Library folder. */
   parts: string[];
@@ -37,25 +39,65 @@ export function resolveLibraryPath(source: string, href: string): LibraryPath | 
   return { parts, last: segments.at(-1) ?? '' };
 }
 
-/* A page's file name ends in the page's id. */
+/* The name of a file Cowork writes ends in the page's id. */
 const PAGE_FILE = /-(pg_[0-9a-f]{32})\.md$/;
 
-/* True when the last segment of a relative link's path names a page's file,
-   the only file a relative link opens. */
+/* A Markdown file's name, in any case, as a listing of a project's own
+   Library folder takes one (cowork-server's folder_page_location,
+   cowork/factory/library.py). */
+const MARKDOWN_FILE = /\.md$/i;
+
+/* True when the last segment of a relative link's path names a Markdown file,
+   the only file a relative link opens: a page's file Cowork wrote, or a file
+   the listing found in a project's own Library folder. */
 export function namesPageFile(path: string): boolean {
   try {
-    return PAGE_FILE.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
+    return MARKDOWN_FILE.test(decodeURIComponent(path.split('/').at(-1) ?? ''));
   } catch {
     return false;
   }
 }
 
-/* A link to another page becomes the page's id and stored path, never a
-   request for a filesystem path: only the sidecar's page route reads it. */
-export function relativePageTarget(source: string, href: string) {
+/* The key two spellings of one stored page path share on a volume that folds
+   case and Unicode normalization, as the sidecar's path_key
+   (cowork/factory/library_contracts.py) makes it: each part decomposed,
+   case-folded, then composed. APFS by default opens a name in any case and
+   any Unicode normalization, so a link typed `Reports/Résumé.md` in NFC names
+   the file git wrote as `reports/Résumé.md` in NFD, and a listing stores that
+   file's name as the disk spells it. The sidecar keys the pages of a project's
+   own Library folder by how that folder's volume compares names, so on a
+   volume that tells case apart, `Both.md` and `both.md` are two pages that
+   share this key. The desktop therefore resolves a link by its exact path
+   first, and by this key only when one page matches it (pages.ts). */
+export function pagePathKey(path: string): string {
+  return path.split('/')
+    .map(part => Array.from(part.normalize('NFD'), foldCharacter).join('').normalize('NFC'))
+    .join('/');
+}
+
+/* Whether two stored page paths share one key under the sidecar's path_key
+   (pagePathKey). */
+export function samePagePath(first: string, second: string): boolean {
+  return pagePathKey(first) === pagePathKey(second);
+}
+
+/* The page a relative link names: its stored path, and the id the file's name
+   carries, as each name Cowork writes does. The id names the page only when
+   that page sits at `path`. A file the listing found in a project's own
+   Library folder keeps its own name, even a user's copy of Cowork's file, and
+   is the page the project lists at `path` (readRelativeLinkPage in
+   pages.ts). */
+export interface RelativePageTarget {
+  id: string | null;
+  path: string;
+}
+
+/* A link to another page becomes the page's stored path and the id its name
+   carries, never a request for a filesystem path: only the sidecar's page
+   routes read it. */
+export function relativePageTarget(source: string, href: string): RelativePageTarget | null {
   if (!isRelativeSource(href)) return null;
   const resolved = resolveLibraryPath(source, href);
-  const id = resolved?.last.match(PAGE_FILE)?.[1];
-  if (!resolved || !id) return null;
-  return { id, path: resolved.parts.join('/') };
+  if (!resolved || !MARKDOWN_FILE.test(resolved.last)) return null;
+  return { id: resolved.last.match(PAGE_FILE)?.[1] ?? null, path: resolved.parts.join('/') };
 }

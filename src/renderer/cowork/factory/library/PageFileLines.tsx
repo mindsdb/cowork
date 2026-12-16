@@ -87,10 +87,15 @@ export function useReadOnlyReason(state: PageFileState | null | undefined): stri
   return null;
 }
 
+/* The stopped watch's folder, named relative to the project's Library
+   folder, or the Library folder itself when the sidecar names it ".". */
 export function WatcherStoppedNotice({ stopped }: { stopped: WatcherStopped }) {
   const { t } = useTranslation('factoryLibrary');
+  const limit = LIBRARY_WATCH_ENTRY_LIMIT.toLocaleString(currentLocale());
   return <Alert variant="warning" role="status">
-    {t('watcherStopped', { folder: stopped.largest_folder, limit: LIBRARY_WATCH_ENTRY_LIMIT.toLocaleString(currentLocale()) })}
+    {stopped.largest_folder === '.'
+      ? t('watcherStoppedLibraryFolder', { limit })
+      : t('watcherStopped', { folder: stopped.largest_folder, limit })}
   </Alert>;
 }
 
@@ -119,6 +124,18 @@ export function MissingFileLine({
     {onRemove && <Button size="sm" variant="subtle" disabled={removeDisabled} aria-label={label(t('file.remove'))}
       onClick={onRemove}>{t('file.remove')}</Button>}
   </>}>{t('file.missing', { title })}</Alert>;
+}
+
+/* Up to this many pages whose files are missing, the list gives each its own
+   line with Restore file. Past it, one line counts them. */
+export const MISSING_LINES_UP_TO = 3;
+
+/* How many pages' files are missing on disk, for a list that holds more of
+   them than it gives a line each. Each page still shows its own line, with
+   Restore file, when it opens. */
+export function MissingFilesLine({ count }: { count: number }) {
+  const { t } = useTranslation('factoryLibrary');
+  return <Alert variant="warning" role="status">{t('file.missingCount', { count })}</Alert>;
 }
 
 /* What a Restore file request that didn't write the file ended with. A

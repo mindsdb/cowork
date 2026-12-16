@@ -84,6 +84,8 @@ export function createTrayReopen(deps: TrayReopenDeps): TrayReopener {
     if (result.reason === 'not_reopenable' || result.reason === 'running') {
       return deps.tray.reopenSend({ harness, sendId, sessionId, pageId, noteCount });
     }
+    /* The send's row names both folders, as the agent's page does. */
+    if (result.reason === 'library_folder_overlaps_config') return { kind: 'not_reopened', reason: result.reason, overlap: result.overlap };
     return { kind: 'not_reopened', reason: result.reason };
   };
 }
