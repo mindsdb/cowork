@@ -107,7 +107,7 @@ export function FactoryProjectSharedContextRow({ projectId, disabled, draft }: {
 
   return <div className="flex items-center py-3" aria-labelledby={titleId} role="group">
     <div className="min-w-0 flex-1">
-      <strong id={titleId} className="font-body text-sm text-ink">{t('projectSettings.sharedContext.title')}</strong>
+      <strong id={titleId} className="block font-body text-sm leading-6 text-ink">{t('projectSettings.sharedContext.title')}</strong>
       <p id={leadId} className={LINE}>{t('projectSettings.sharedContext.lead')}</p>
       {/* The live region stays in the document, so the read's progress and
           its failure are read out when they change. */}

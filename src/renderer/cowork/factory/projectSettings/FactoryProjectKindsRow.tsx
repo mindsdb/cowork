@@ -36,7 +36,7 @@ export function FactoryProjectKindsRow({
     <div className="divide-y divide-solid divide-line [&>*]:border-x-0 rounded-md border border-solid border-line px-3">
       <div className="flex items-center justify-between gap-3 py-3">
         <div>
-          <strong className="font-body text-sm text-ink">{settings('nav.items.factoryKinds')}</strong>
+          <strong className="block font-body text-sm leading-6 text-ink">{settings('nav.items.factoryKinds')}</strong>
           <p className="m-0 mt-1 text-xs text-ink-3" role="status">
             {rows ? t('projectSettings.kindsDiffer', { count: countKindOverrides(rows, projectId) })
               : error ? t('projectSettings.kindsFailed') : t('projectSettings.kindsLoading')}
