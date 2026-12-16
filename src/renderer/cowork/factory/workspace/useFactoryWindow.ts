@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
 import { activeView, asCoordinatorStep, workspaceReducer, type OpenOptions, type WorkspaceAction, type WorkspaceRoute } from './workspaceModel';
 import { useAgentsInView } from './agentsInView';
+import { coordinatorAskTarget, type FactoryAsk } from '../asks/types';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
@@ -121,10 +122,10 @@ export function useFactoryWindow({ scope, enabled, selectedMode, active, bringTo
     inbox.showNotification(target);
     if (target.kind === 'inbox' && target.needsYou) revealSidebar();
   });
-  const openAsk = (id: string | null) => {
+  const openAsk = (ask: FactoryAsk) => {
     bringToFront();
-    if (id === null) inbox.showList();
-    else inbox.showItem(id);
+    if (ask.work_item_id === null) inbox.showNotification(coordinatorAskTarget(ask, epoch));
+    else inbox.showItem(ask.work_item_id);
   };
   /* The work item in view: the one the active pane shows, or whose agent or page it shows. */
   const itemId = items.describe(activeView(panes.layout)).workItem?.id;

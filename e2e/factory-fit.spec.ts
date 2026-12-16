@@ -113,6 +113,21 @@ for (const width of [WIDE, SPLIT]) {
     });
   }
 
+  test(`the coordinator's open questions in a ${width}px pane take one line each under the list, with no card`, async ({ page }) => {
+    await open(page, 'work&tab=open&asks=1', width);
+    await shot(page, `work-asks-${width}`);
+    const section = page.locator('.factory-project-asks');
+    const lines = section.getByRole('button');
+    await expect(lines).toHaveCount(2);
+    await expect(page.locator('[data-factory-ask]')).toHaveCount(0);
+    const [long, short] = [await box(lines.first()), await box(lines.last())];
+    expect(long.height).toBe(short.height);
+    expect(long.y + long.height).toBeLessThanOrEqual(short.y);
+    expect(await whole(lines.last().locator('span'))).toBe(true);
+    await expect(lines.first()).toHaveAttribute('title', /first invoice on the next night\?$/);
+    await expectInside(section);
+  });
+
   test(`a work item's long title in a ${width}px pane shows whole, with its buttons whole beside or under it`, async ({ page }) => {
     await open(page, 'title', width);
     await shot(page, `title-${width}`);

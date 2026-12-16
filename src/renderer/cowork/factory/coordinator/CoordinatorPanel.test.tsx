@@ -827,6 +827,21 @@ describe('with a running coordinator', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'pg_plan', title: 'Release plan', line: 7 }), false);
   });
 
+  it("answers a page question left by a coordinator that ended, and leaves out another project's and one on a work item", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    const left = (id: string, fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+      ...ask(id), kind: 'question', grant: null, session_id: 'coord-ended', work_item_id: null, state: 'open', summary: `Question ${id}?`,
+      answerable_in: ['inbox'], questions: [{ text: `Question ${id}?`, options: [], multi_select: false, is_other: true }],
+      page_id: 'pg_plan', line: 7, item_key: 'q1', page_title: 'Release plan', ...fields });
+    asksState.asks = [left('mine'), left('other', { project_id: 'p-other' }), left('item', { work_item_id: 'w1' }),
+      left('answered', { state: 'answered' })];
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByRole('heading', { name: 'Question mine?' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Answer' })).toBeVisible();
+    for (const id of ['other', 'item', 'answered']) expect(screen.queryByText(`Question ${id}?`)).toBeNull();
+  });
+
   it("shows an Anton coordinator's question as its own Anton card, and answers it on Anton's route with no Inbox source", async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     /* As cowork-server's anton_stream adapter opens a coordinator's

@@ -3,7 +3,7 @@
 import Sidebar from '../../src/renderer/cowork/components/Sidebar';
 import { FactoryAgentsView } from '../../src/renderer/cowork/factory/agents/FactoryAgentsView';
 import { FactoryInboxMain } from '../../src/renderer/cowork/factory/inbox/FactoryInbox';
-import { agent, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { agent, ask, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { buildEntries } from '../../src/renderer/cowork/factory/inbox/inboxModel';
 import type { FactoryInbox } from '../../src/renderer/cowork/factory/inbox/useFactoryInbox';
 import { WorkItemActionsProvider } from '../../src/renderer/cowork/factory/keys/workItemActions';
@@ -31,15 +31,24 @@ const STATE = snapshot({
 });
 const LOAD = { snapshot: STATE, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: nothing };
 
+/* Two asks of the project's coordinator, which have no work item: one longer
+   than the pane, and one short. */
+const COORDINATOR_ASKS = [
+  ask('long', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', session_id: 'coordinator', work_item_id: null, storeEpoch: STATE.epoch, opened_seq: 1,
+    summary: 'Should the nightly import keep its place when the billing API stops answering halfway through a page of invoices, or start that page again from its first invoice on the next night?' }),
+  ask('short', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', session_id: 'coordinator', work_item_id: null, storeEpoch: STATE.epoch, opened_seq: 2,
+    summary: 'Which milestone comes first?' }),
+];
+
 /* The list and a page read the entries, the load and the view; the rest answers nothing. */
 const inbox = (view: FactoryInbox['view']) => ({
-  load: LOAD, asks: [], answer: async () => undefined, undoRuleSave: async () => undefined, chips: [], setChips: nothing,
+  load: LOAD, asks: params.has('asks') ? COORDINATOR_ASKS : [], answer: async () => undefined, undoRuleSave: async () => undefined, chips: [], setChips: nothing,
   openAskCount: 0, newAskCount: 0, markAsksSeen: nothing, showNotification: nothing,
   entries: buildEntries(STATE), latest: buildEntries(STATE), pendingUpdates: 0, applyUpdates: nothing,
   holdHandlers: () => ({}), releaseList: nothing, view, showTab: nothing, showList: nothing, showItem: nothing,
 } as unknown as FactoryInbox);
 
-/* `tab` picks the pill. */
+/* `tab` picks the pill, and `asks` adds the coordinator's. */
 export function WorkItems() {
   return <WorkItemActionsProvider value={{ reopen: nothing } as never}>
     <FactoryInboxMain storeKey="fixture" visible connected inbox={inbox({ kind: 'list', tab: params.get('tab') ?? 'all' } as FactoryInbox['view'])} />

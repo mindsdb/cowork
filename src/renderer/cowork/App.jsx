@@ -8712,7 +8712,7 @@ function AppCore() {
           inbox={factoryInbox} />}
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
-          pageVisible={factorySidebarView === 'inbox'} />}
+          pageVisible={factorySidebarView === 'inbox'} coordinatorVisible={factorySidebarView === 'coordinator'} />}
         {/* Capture lives only in Factory, beside the keys that open it. Its
             line reads the coordinator's watch level from the Inbox snapshot. */}
         {factoryKeysActive && <InboxSnapshotProvider value={factoryInbox.load.snapshot}>

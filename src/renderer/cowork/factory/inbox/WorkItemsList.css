@@ -33,6 +33,14 @@
 .factory-work-row-time > .factory-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .factory-work-row-time > .btn { flex: none; }
 .factory-work-took > span { overflow: hidden; text-overflow: ellipsis; }
+/* A project's asks with no work item, under the rows: one line each, on the
+   list's 22px edge. A question longer than the pane ends in an ellipsis. */
+.factory-project-asks { padding: 16px 22px; }
+.factory-project-asks h2 { margin: 0 0 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.factory-project-asks ul { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.factory-project-asks li { min-width: 0; max-width: 100%; }
+.factory-project-asks .btn { max-width: 100%; }
+.factory-project-asks .btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The due column is 78px wide, so the due days and the times line up down
    the list. */
 .factory-work-row .factory-row__due { width: 78px; }

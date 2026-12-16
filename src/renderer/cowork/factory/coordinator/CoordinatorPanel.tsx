@@ -47,7 +47,7 @@ import { changeTitles } from '../asks/changeCard';
 import { CoordinatorChangeCard } from '../asks/CoordinatorChangeCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { RuleCard } from '../asks/RuleCard';
-import { askProjectionKey } from '../asks/types';
+import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -413,6 +413,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   /* The rule and change cards have their own places below, so they stay after their coordinator ends. */
   const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
     && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && ask.kind !== 'work_item_change' && ask.kind !== 'rule_proposal') : [];
+  /* A page's question with no work item waits after the coordinator that wrote
+     it ends, and this Chat is the one place that answers it. */
+  const leftQuestions = asks.filter(ask => isPageQuestion(ask) && ask.state === 'open' && ask.work_item_id === null
+    && ask.project_id === projectId && ask.storeEpoch === snapshot?.epoch && !ownAsks.includes(ask));
+  const chatAsks = [...ownAsks, ...leftQuestions];
   /* A rule card shows while it waits, and after a save while its Undo holds,
      for this coordinator and the project's earlier ones. */
   const ruleAsks = asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
@@ -427,7 +432,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)
     .map(ask => [ask.ask_id, ask])).values()].sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
   const showReconnecting = reconnecting && view.load.status !== 'failed';
-  const quiet = ownAsks.length === 0 && ruleAsks.length === 0 && changeCards.length === 0;
+  const quiet = chatAsks.length === 0 && ruleAsks.length === 0 && changeCards.length === 0;
   /* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
      a coordinator ends, before the snapshot may list it as ended. */
   const hasEnded = (id: string | null) => (loaded !== null && id !== sessionId)
@@ -467,12 +472,12 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
           <MessageList rows={lines} sender={agent} />
           {session && lines.length === 0 && quiet && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         </>}
-      {/* Every ask here is this coordinator's own, so its request to end
+      {/* Every ask here is a coordinator's, so a request to end
           names it by its kind, with a coordinator's lines. The panel is the
           Chat pill of the coordinator's own page, so its cards offer no
           Open the agent. */}
-      {session && ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
-        onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
+      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+        onOpenPage={onOpenPage} agentRow={() => ({ name: session?.name ?? agent, flow_agent: 'coordinator' })} />}
       {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
         onUndo={undoRuleSave} onOpenMemories={onOpenMemories} agentName={agent} agentEnded={hasEnded(ask.session_id)}
         repositoryKeys={repositoryKeys} />)}

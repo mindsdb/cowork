@@ -7,7 +7,7 @@
  * shows the coordinator's questions, plans and requests to end, which belong
  * to no work item.
  */
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
 import Button from '../../components/ui/Button';
@@ -15,12 +15,12 @@ import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
-import { askAgentRow } from '../asks/askHeading';
+import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, coordinatorAskTarget, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -69,9 +69,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
   });
   if (inbox.view.kind === 'list') {
-    // Only the coordinator can open an agent question, its own Claude Code
-    // question or plan, or a request to end without a work item. A question
-    // on a page with no work item lists here too, under its project.
+    /* Only the coordinator can open an agent question, its own Claude Code
+       question or plan, a request to end or a page question without a work
+       item. With no row to carry it, each one open gets a line under its
+       project, which opens the coordinator's Chat, where its card answers. */
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
@@ -84,7 +85,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
-      if (ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
+      if (ask.state !== 'open' || ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
         && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
       const group = byProject.get(ask.project_id);
       if (group) group.push(ask);
@@ -100,6 +101,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     };
     const latestItem = (id: string, projectId: string) =>
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
+    const askName = (ask: FactoryAsk) => askCardHeading(ask, load.snapshot?.sessions.find(agent => agent.session_id === ask.session_id),
+      (key, options) => t(key, { ns: 'factory', ...options }));
+    const projectAsk = (ask: FactoryAsk, name: ReactNode) => <li key={ask.ask_id}>
+      <Button size="sm" variant="subtle" title={typeof name === 'string' ? name : ask.summary}
+        onClick={() => inbox.showNotification(coordinatorAskTarget(ask, epoch))}><span>{name}</span></Button>
+    </li>;
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={[]} onAnswer={answer}
         workItemTitle={(id, projectId) => latestItem(id, projectId)?.title} workItemMode={(id, projectId) => latestItem(id, projectId)?.mode}
@@ -108,16 +115,13 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       {storeKey !== undefined && (tab === 'open' || tab === 'all') && Array.from(byProject)
         .filter(([projectId]) => showsProjectQuestions(inbox.chips, projectId)).map(([projectId, coordinatorAsks]) => {
         const title = projectName?.(projectId) ?? projectId;
-        return <section key={projectId} aria-label={title} className="mb-3">
-          <h2 className="mb-2 text-base font-semibold">{title}</h2>
-          {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask =>
-            <Button key={ask.ask_id} size="sm" variant="subtle" onClick={() => inbox.showNotification({
-              kind: 'coordinator', projectId, section: 'chat', askId: ask.ask_id, storeEpoch: load.snapshot?.epoch,
-              openedSeq: ask.opened_seq ?? undefined,
-            })}>{t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })}</Button>)}
-          <FactoryAskCards asks={coordinatorAsks} agentName={() => t('writers.coordinator', { ns: 'factoryLibrary' })} onAnswer={answer}
-            agentRow={sessionId => load.snapshot?.sessions.find(agent => agent.session_id === sessionId)}
-            onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />
+        return <section key={projectId} aria-label={title} className="factory-project-asks">
+          <h2>{title}</h2>
+          <ul>
+            {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask => projectAsk(ask,
+              t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })))}
+            {coordinatorAsks.map(ask => projectAsk(ask, askName(ask)))}
+          </ul>
         </section>;
       })}
     </WorkItemsList>;
