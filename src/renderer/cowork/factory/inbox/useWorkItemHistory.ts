@@ -57,7 +57,7 @@ function eventsPageOf(value: unknown): WorkItemEventsPage {
    the store's newest seq for the next read to start from. Null when the
    store is on another epoch than `epoch` (409 `cursor_stale`, or a page
    that names another epoch): such a result is dropped. */
-async function readWorkItemEvents(workItemId: string, epoch: number, after: number, signal: AbortSignal):
+export async function readWorkItemEvents(workItemId: string, epoch: number, after: number, signal: AbortSignal):
   Promise<{ items: WorkItemEvent[]; as_of_seq: number } | null> {
   const items: WorkItemEvent[] = [];
   let from = after;
