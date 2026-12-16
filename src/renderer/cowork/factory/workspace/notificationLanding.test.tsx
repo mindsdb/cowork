@@ -79,7 +79,8 @@ const question = (text: string): Partial<FactoryAsk> => ({
   summary: text,
   questions: [{ text, options: [{ label: 'Yes', description: null }, { label: 'No', description: null }], multi_select: false, is_other: false }],
 });
-const grant = { type: 'command' as const, command: 'npm test', paths: [], hosts: [], remember: 'Bash(npm test)' };
+const grant = { type: 'command' as const, command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null,
+  program: null, choices: [{ decision: 'allow_rule' as const, keeps: ['npm test *'], warning: 'editable_scripts' as const }] };
 const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
 
 /* Each kind of ask the notifier sends with an agent target: one with a

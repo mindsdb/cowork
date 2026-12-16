@@ -56,7 +56,7 @@ const HANDOFF: Partial<FactoryAsk> = { kind: 'next_agent', summary: 'The parser 
 /* Each kind the rows show, open, with the decision its answered state records. */
 const KINDS: readonly { kind: string; fields: Partial<FactoryAsk>; decision: string | null }[] = [
   { kind: 'permission', decision: 'allow_once', fields: { harness: 'claude_code', summary: 'Run touch probe.txt?',
-    grant: { type: 'command', command: 'touch probe.txt', paths: [], hosts: [], remember: null } } },
+    grant: { type: 'command', command: 'touch probe.txt', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } } },
   { kind: 'question', decision: 'Left', fields: { kind: 'question', harness: 'claude_code', summary: 'Which side?',
     questions: [{ text: 'Which side?', options: [{ label: 'Left', description: null }, { label: 'Right', description: null }], multi_select: false, is_other: true }] } },
   { kind: 'plan_review', decision: 'approve', fields: { kind: 'plan_review', harness: 'claude_code', summary: 'Review the plan.', plan: '1. Read the parser.',

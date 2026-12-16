@@ -505,7 +505,7 @@ it("shows a request to end that a notification opened once, beside the page's ot
 });
 
 it('shows an engine ask on its work item’s page and rereads the first start only after a proposal answer', async () => {
-  const grant = { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: null };
+  const grant = { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] };
   const engine = ask('engine-1', { source: 'engine', harness: 'codex_engine', work_item_id: '00000001-0000-4000-8000-000000000001', session_id: 's1',
     opened_seq: 5, summary: 'Run curl?', grant });
   const unsourced = ask('unsourced', { harness: 'codex_engine', work_item_id: '00000001-0000-4000-8000-000000000001', session_id: 's1', opened_seq: 6,
@@ -521,7 +521,7 @@ it('shows an engine ask on its work item’s page and rereads the first start on
   expect(curl).toHaveLength(1);
   expect(curl[0]).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
-  expect(answer).toHaveBeenCalledExactlyOnceWith('engine-1', { decision: 'allow_once', rule: null });
+  expect(answer).toHaveBeenCalledExactlyOnceWith('engine-1', { decision: 'allow_once' });
   await act(async () => {});
   expect(readFirstStart).toHaveBeenCalledOnce();
   const startButton = screen.getByRole('button', { name: /^Start$/ });

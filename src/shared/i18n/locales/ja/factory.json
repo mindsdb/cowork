@@ -474,9 +474,6 @@
     "minute": "{ask}の残り時間は約1分です",
     "allow": "今回のみ許可",
     "deny": "拒否",
-    "remember": "許可して記憶",
-    "confirmRule": "このルールを確認",
-    "cancelRule": "ルールを取り消す",
     "sendAnswer": "回答を送信",
     "yourAnswer": "あなたの回答",
     "timeLeft": "残り時間：{time}",
@@ -536,7 +533,7 @@
       "create_sub_issues": "あなたがサブ Issue を承認しました",
       "update_issue": "あなたが更新を承認しました",
       "not_now": "「今はしない」を選びました",
-      "remembered": "あなたがルールを承認しました",
+      "remembered": "あなたが今後も許可",
       "timeUp": "時間切れ",
       "conversationEnded": "会話が終了しました",
       "agentEnded": "エージェントが終了しました",
@@ -682,6 +679,43 @@
     "autoTag": {
       "answers": "Auto が回答します",
       "waits": "あなたの対応待ち"
+    },
+    "permission": {
+      "lasting": "今後は許可",
+      "scope": {
+        "session": "このエージェントのセッションが終わるまで、エージェントとそのヘルパーエージェントに適用されます。ターミナルと同じです。",
+        "task": "このタスクが終わるまで適用されます。"
+      },
+      "codexTab": "拒否しても Codex は続行します。継続的な選択肢は Codex のターミナルにあります。",
+      "choices": {
+        "allow_rule": "{values} は今後確認しない",
+        "allow_session": "{values} で始まるコマンドを常に許可",
+        "allow_reads": "{values} からの読み取りを許可",
+        "allow_folder": "{values} へのアクセスを許可",
+        "allow_edits": "すべての編集を承認",
+        "allow_edits_folder": "すべての編集を承認し、{values} を許可",
+        "allow_auto": "自動モードに切り替え、これらの確認に代わりに答えてもらう"
+      },
+      "and": "、",
+      "confirm": "もう一度クリックして許可",
+      "warnings": {
+        "any_code": "このコマンドに限らず、エージェントが任意のコードを実行できるようになります。",
+        "editable_scripts": "エージェントが編集できるスクリプトを実行するため、エージェントはそれを通じて任意のコードを実行できます。",
+        "whole_disk": "ディスク全体です。",
+        "home_folder": "ホームフォルダ全体です。"
+      },
+      "withheld": {
+        "credential": "このコマンドにはパスワードが含まれている可能性があるため、カードには表示しません。",
+        "credentialProgram": "このコマンドは {program} を実行し、パスワードが含まれている可能性があるため、残りはカードに表示しません。",
+        "too_long": "このリクエストは長すぎるため、ここには表示できません。",
+        "too_longProgram": "この {program} コマンドは長すぎるため、ここには表示できません。",
+        "unprintable": "このリクエストにはカードで表示できない文字が含まれています。",
+        "unprintableProgram": "この {program} コマンドにはカードで表示できない文字が含まれています。"
+      },
+      "patch": "パッチ",
+      "denyWithNote": "メモを付けて拒否",
+      "sendNote": "拒否してメモを送信",
+      "note": "代わりに何をすべきかエージェントに伝えてください"
     }
   },
   "reader": {
@@ -1879,7 +1913,7 @@
       "allow": "許可",
       "own": "自分で入力した回答",
       "allow_once": "1 回だけ許可",
-      "allow_rule": "常に許可",
+      "allow_rule": "今後は確認しない",
       "deny": "拒否",
       "start": "開始",
       "not_now": "後で",
@@ -1897,7 +1931,14 @@
       "drop": "破棄",
       "create_ticket": "チケットを承認",
       "create_sub_issues": "サブ Issue を承認",
-      "update_issue": "更新を承認"
+      "update_issue": "更新を承認",
+      "allow_session": "このタスクでは常に許可",
+      "allow_reads": "読み取りを許可",
+      "allow_folder": "フォルダを許可",
+      "allow_edits": "編集を承認",
+      "allow_edits_folder": "編集とフォルダを許可",
+      "allow_auto": "自動モード オン",
+      "denyWithNote": "メモを付けて拒否"
     }
   },
   "skillLayers": {

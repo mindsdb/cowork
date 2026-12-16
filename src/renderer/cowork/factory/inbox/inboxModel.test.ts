@@ -500,6 +500,20 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot({ ...state, open_asks: [{ ...plan, estimate_text: 3 }] })).toThrow(MalformedBody);
   });
 
+  it('reads a permission\'s choices, drops one it cannot name, and refuses a warning or a hidden reason it does not know', () => {
+    const state = { epoch: 1, as_of_seq: 3 };
+    const rule = { decision: 'allow_rule', keeps: ['python3 *'], warning: 'any_code' };
+    const grant = { type: 'command', command: 'python3 x.py', paths: [], hosts: [], arguments: [], patch: null, program: null, withheld: null,
+      choices: [rule, { decision: 'allow_everything', keeps: [], warning: null }] };
+    /* The body as the sidecar sends it, with a choice and a warning this window may not know. */
+    const permission = { ...ask('permission', { kind: 'permission' }), grant };
+    const read = (changed: object) => parseInboxSnapshot({ ...state, open_asks: [{ ...permission, grant: { ...grant, ...changed } }] });
+    expect(read({}).open_asks[0].grant?.choices).toEqual([rule]);
+    expect(read({ withheld: 'credential', program: 'mysql' }).open_asks[0].grant).toMatchObject({ withheld: 'credential', program: 'mysql' });
+    expect(() => read({ choices: [{ ...rule, warning: 'some_code' }] })).toThrow(MalformedBody);
+    expect(() => read({ withheld: 'secret' })).toThrow(MalformedBody);
+  });
+
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [{ id: workItemUuid(1) }] })).toThrow(MalformedBody);
@@ -980,7 +994,7 @@ describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () =
   });
 
   it("takes a Codex tab's permission while the Inbox holds it and once it is tab-only, and its Plan mode question, but not its agent question", () => {
-    const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] };
     expect(ids([
       codex('held', { grant: curl, answerable_in: ['inbox'], expiry_effect: 'tab_dialog', expires_at: minutesAgo(-0.5) }),
       codex('tab-only', { grant: curl, answerable_in: ['tab'] }),
@@ -1057,7 +1071,7 @@ describe("the asks an agent's page shows above its Terminal", () => {
 
   it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {
     const codexAgent = { ...build, harness: 'codex_tab' as const };
-    const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+    const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] };
     const codex = (askId: string, fields: Parameters<typeof ask>[1] = {}) => own(askId, { harness: 'codex_tab', source: 'hook', ...fields });
     const { prompts, cards } = agentPageAsks([
       own('sign-off', { kind: 'sign_off', handoff }),
