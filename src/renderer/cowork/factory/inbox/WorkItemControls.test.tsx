@@ -297,10 +297,12 @@ describe('the Start card', () => {
 describe("the line in the Start card's place while the Linear ticket is due", () => {
   const LINE = 'Build waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.';
   const idlePlan = agent('plan', ID, { name: 'plan-3f9a', flow_agent: 'start_work', group: 'idle', state: 'idle' });
-  /* Plan's Sign off, whose answer left the ticket due. */
+  /* Plan's Sign off, whose answer left the ticket due, and the snapshot's
+     word that it counts for Plan and that Build waits for the ticket. */
   const signed = [event('ask.opened', 'plan', { ask_id: 'so-plan', kind: 'sign_off' }),
     event('ask.answered', 'plan', { ask_id: 'so-plan', decision: 'sign_off', continue_line: true, linear_ticket_due: true })];
-  const due: Scene = { item: { flow_step: 'start_work', takes_linear_ticket: true }, sessions: [idlePlan], events: signed };
+  const due: Scene = { item: { flow_step: 'start_work', takes_linear_ticket: true, start_sign_off: { session_id: 'plan', linear_ticket_due: true } },
+    sessions: [idlePlan], events: signed };
   const ticketAsk = ask('ticket-1', { kind: 'reaches_people', session_id: 'plan', work_item_id: ID, summary: 'Create the Linear ticket',
     linear_write: { kind: 'ticket', team: 'ENG', priority: 0, title: 'Add retry', description: '' } });
 
@@ -327,11 +329,12 @@ describe("the line in the Start card's place while the Linear ticket is due", ()
 
   it('gives its place to Start Build once the ticket is recorded, or once the work item can no longer take one', () => {
     const { again } = page(due);
-    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false,
+    const counted = { session_id: 'plan', linear_ticket_due: false };
+    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false, start_sign_off: counted,
       sources: [{ provider: 'linear', ref: 'ENG-12', url: 'https://linear.app/example/issue/ENG-12' }] } });
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByRole('button', { name: 'Start Build' })).toBeEnabled();
-    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false } });
+    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false, start_sign_off: counted } });
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByRole('button', { name: 'Start Build' })).toBeEnabled();
   });

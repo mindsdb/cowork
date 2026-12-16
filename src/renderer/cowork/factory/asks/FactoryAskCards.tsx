@@ -15,7 +15,7 @@ import { useOpening } from '../start/useFirstStart';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, openedAhead, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
@@ -77,11 +77,11 @@ function openingOrder(a: FactoryAsk, b: FactoryAsk) {
    closes, as queues_inbox_answers in cowork-server's
    cowork/factory/ask_broker.py reads it: an ask of WAITING_ASK_KINDS that
    the Inbox can answer, never a secret one or a Library page's question.
-   The Inbox answers a Codex tab's hook ask in any order, and a Codex ·
-   MindsHub ask or a Claude Code hook ask whose answer its harness took
-   holds nothing more. */
+   The Inbox answers a Codex tab's hook ask in any order, Build works on
+   beside the sub-issues' card (openedAhead), and a Codex · MindsHub ask or a
+   Claude Code hook ask whose answer its harness took holds nothing more. */
 function holdsLaterAsks(ask: FactoryAsk) {
-  if (ask.harness === 'codex_tab' && ask.source === 'hook') return false;
+  if ((ask.harness === 'codex_tab' && ask.source === 'hook') || openedAhead(ask)) return false;
   if (ask.sent_at && ((ask.harness === 'codex_engine' && ask.source === 'engine') || (ask.harness === 'claude_code' && ask.source === 'hook'))) return false;
   return WAITING_ASK_KINDS.has(ask.kind) && ask.answerable_in.includes('inbox') && !ask.secret && !isPageQuestion(ask);
 }

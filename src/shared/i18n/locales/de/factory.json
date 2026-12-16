@@ -466,6 +466,7 @@
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
       "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
+      "linearTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht Linear, bevor Sie es hier genehmigen.",
       "denied": "Von Ihnen abgelehnt",
       "create_ticket": "Ticket von Ihnen genehmigt",
       "create_sub_issues": "Unteraufgaben von Ihnen genehmigt",

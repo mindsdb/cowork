@@ -127125,6 +127125,40 @@
       "text": "413a4598f772"
     }
   },
+  "factory:asks.states.linearTerminal": {
+    "de": {
+      "from": "d78665d87bc7",
+      "text": "f0809739e2aa"
+    },
+    "es": {
+      "from": "d78665d87bc7",
+      "text": "18b7acef07be"
+    },
+    "fr": {
+      "from": "d78665d87bc7",
+      "text": "b195b957b30f"
+    },
+    "it": {
+      "from": "d78665d87bc7",
+      "text": "6bebcc9a9a1b"
+    },
+    "ja": {
+      "from": "d78665d87bc7",
+      "text": "1336fd51b036"
+    },
+    "ko": {
+      "from": "d78665d87bc7",
+      "text": "0d65fb1c43a3"
+    },
+    "pt-BR": {
+      "from": "d78665d87bc7",
+      "text": "6d38627d578f"
+    },
+    "zh-CN": {
+      "from": "d78665d87bc7",
+      "text": "6fd84a73379b"
+    }
+  },
   "factory:asks.states.notStarted": {
     "de": {
       "from": "ba35f0c47d86",
