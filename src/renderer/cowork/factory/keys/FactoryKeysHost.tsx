@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
+import { isCoordinatorRequest, remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
@@ -29,6 +29,8 @@ interface ViewShortcuts {
   /* A coordinator's page shows, whose Chat answers the asks with no work item. */
   coordinatorVisible?: boolean;
   navigationKey?: string;
+  /* Opens the ask where it is answered: its work item's page, or for a
+     coordinator's request, its coordinator's Chat (useFactoryWindow). */
   onOpenAsk?: (ask: FactoryAsk) => void;
 }
 
@@ -52,7 +54,7 @@ export function FactoryKeysHost({ inbox, pageVisible = false, coordinatorVisible
     if (!onTarget || !view || (request.visit && request.visit !== visit) || snapshot?.epoch !== epoch ||
         !snapshot.open_asks.some(current => current.state === 'open' && current.ask_id === ask.ask_id &&
           current.opened_seq === ask.opened_seq && current.project_id === ask.project_id &&
-          current.work_item_id === ask.work_item_id && isWorkItemCard(current))) {
+          current.work_item_id === ask.work_item_id && (isWorkItemCard(current) || isCoordinatorRequest(current, snapshot.sessions)))) {
       pending.current = null;
       return;
     }
@@ -96,19 +98,31 @@ export function FactoryKeysHost({ inbox, pageVisible = false, coordinatorVisible
         if (!snapshot) return;
         /* An ask on a work item reminded later waits with it, as the open-ask count leaves it out. */
         const reminded = remindedWorkItemIds(snapshot.work_items, Date.now());
-        const oldest = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsWithReminder(ask, reminded)).sort(compareAsks)[0];
-        if (!oldest) return;
-        if (!focusAsk(root, oldest, snapshot.epoch)) {
+        const waiting = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsWithReminder(ask, reminded)).sort(compareAsks);
+        /* Where an ask is answered off the view: its work item's page, or a
+           coordinator's request on its Chat. */
+        const opens = (ask: FactoryAsk) => isCoordinatorRequest(ask, snapshot.sessions) || (isWorkItemCard(ask) && (ask.work_item_id
+          ? inbox.latest.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id)
+          : isPageQuestion(ask) || (isAgentQuestion(ask) && Boolean(ask.session_id))));
+        /* The oldest ask A can reach: its card or row takes the focus where
+           the view shows it, as the Inbox's list shows each coordinator
+           request, else A opens it where it is answered. An older ask that
+           neither shows nor opens, as a Replace whose note is being written,
+           doesn't hold A back. */
+        for (const ask of waiting) {
+          if (focusAsk(root, ask, snapshot.epoch)) {
+            event.preventDefault();
+            return;
+          }
           if (actions.openAsk) {
-            actions.openAsk(oldest);
-          } else if (onOpenAsk && isWorkItemCard(oldest) && (oldest.work_item_id
-              ? inbox.latest.some(entry => entry.item.id === oldest.work_item_id && entry.item.project_id === oldest.project_id)
-              : isPageQuestion(oldest) || (isAgentQuestion(oldest) && oldest.session_id))) {
-            pending.current = { ask: oldest, epoch: snapshot.epoch };
-            onOpenAsk(oldest);
-          } else return;
+            actions.openAsk(ask);
+          } else if (onOpenAsk && opens(ask)) {
+            pending.current = { ask, epoch: snapshot.epoch };
+            onOpenAsk(ask);
+          } else continue;
+          event.preventDefault();
+          return;
         }
-        event.preventDefault();
       } else if (pageShortcut && inPage && inbox.view.kind === 'item') {
         const { id } = inbox.view;
         const item = inbox.latest.find(entry => entry.item.id === id)?.item;

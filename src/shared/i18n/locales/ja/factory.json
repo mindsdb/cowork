@@ -499,7 +499,9 @@
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了",
-      "kept_ask": "中断されたリクエスト"
+      "kept_ask": "中断されたリクエスト",
+      "coordinator_replace": "交代",
+      "coordinator_restart": "再起動"
     },
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
@@ -1632,15 +1634,27 @@
   "coordinator": {
     "afterStopped": "停止した後",
     "contextFull": "応答できないか、コンテキストがいっぱいのとき",
+    "replaceReasons": {
+      "four_hours": "4時間以上実行されています。",
+      "compacted": "コンテキストがいっぱいになり、圧縮されました。",
+      "second_start": "2回目の開始時に、このプロジェクトのコーディネーターはすでに実行中でした。",
+      "proposed": "コーディネーターが交代を求めました。"
+    },
     "waitsOnYou": "コーディネーターが応答を待っています",
     "restartTitle": "メモからコーディネーターを再開しますか？",
-    "restartBody": "{time} に停止し、進捗をメモに残しました。再開するとそのメモから作業を続けます。",
+    "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
+    "stoppedAt": "{time} に停止",
     "replaceTitle": "コーディネーターを交代しますか？",
     "replaceBody": "新しいコーディネーターが前任のメモから作業を開始し、前任は終了します。作業項目は変わりません。",
     "replace": "交代",
+    "keepThisOne": "このまま続ける",
     "openNote": "メモを開く",
+    "leaveStopped": "停止したままにする",
+    "reviewNote": "メモを確認",
     "writing": "コーディネーターがメモを書いて停止するのを待っています。",
     "actionFailed": "操作を完了できませんでした。最新のカードを確認して、もう一度お試しください。",
+    "rowFailed": "操作を完了できませんでした。もう一度お試しください。",
+    "noteChanged": "メモが変更されました。確認して、もう一度お試しください。",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",

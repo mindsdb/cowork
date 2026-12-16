@@ -120,6 +120,24 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.setBadge).toHaveBeenLastCalledWith(0);
   });
 
+  /* The Inbox lists a coordinator's request to end with the requests that no
+     work item's row carries, so the Dock counts it. No agent's request to end
+     posts a banner. */
+  it("counts a coordinator's request to end on the Dock with no banner, and leaves a work item agent's out", () => {
+    const d = desktop();
+    const ending = ask(3, { kind: 'session_close', session_id: 'coord', work_item_id: null, summary: 'End coord-general?' });
+    const owned = ask(4, { kind: 'session_close', summary: 'End build-1?' });
+    const bySession = ask(5, { kind: 'session_close', work_item_id: null, summary: 'End build-1?' });
+    d.notifier.onSnapshot(state(3, [ending]));
+    d.notifier.onEvent(opened(ending));
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onSnapshot(state(5, [owned, bySession]));
+    d.notifier.onEvent(opened(owned));
+    d.notifier.onEvent(opened(bySession));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.banners).toHaveLength(0);
+  });
+
   it('titles an ask on a work item the snapshot does not list by its short ID, and lands on the full ID', () => {
     const d = desktop();
     const itemId = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';

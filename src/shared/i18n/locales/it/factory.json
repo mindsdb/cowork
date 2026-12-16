@@ -435,7 +435,9 @@
       "work_item_change": "Modifica dell’attività",
       "memory_change": "Modifica della memoria",
       "session_close": "Termina agente",
-      "kept_ask": "Richiesta interrotta"
+      "kept_ask": "Richiesta interrotta",
+      "coordinator_replace": "Sostituzione",
+      "coordinator_restart": "Riavvio"
     },
     "draftPr": {
       "question": "Eseguire il push di {head} e aprire una bozza di PR su {repo} verso {base}?",
@@ -1568,15 +1570,27 @@
   "coordinator": {
     "afterStopped": "Dopo l’arresto",
     "contextFull": "Quando è bloccato o il contesto è pieno",
+    "replaceReasons": {
+      "four_hours": "È in esecuzione da 4 ore o più.",
+      "compacted": "Il suo contesto si è riempito ed è stato compattato.",
+      "second_start": "Un secondo avvio ha trovato il coordinatore di questo progetto già in esecuzione.",
+      "proposed": "Il coordinatore ha chiesto di essere sostituito."
+    },
     "waitsOnYou": "Coordinatore in attesa di una risposta",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
-    "restartBody": "Si è fermato ({time}) e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
+    "stoppedAt": "Si è fermato ({time})",
     "replaceTitle": "Sostituire il coordinatore?",
     "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
     "replace": "Sostituisci",
+    "keepThisOne": "Mantieni questo",
     "openNote": "Apri la sua nota",
+    "leaveStopped": "Lascialo fermo",
+    "reviewNote": "Rivedi la sua nota",
     "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
     "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
+    "rowFailed": "Impossibile completare l’azione. Riprova.",
+    "noteChanged": "La nota è cambiata. Controllala e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countOpenFactoryAsks, isCodexTabQuestion, isFactoryNotificationEvent, isFactoryNotificationSnapshot, isRemindedLater,
-  remindedWorkItemIds,
+  countOpenFactoryAsks, isCodexTabQuestion, isCoordinatorRequest, isFactoryNotificationEvent, isFactoryNotificationSnapshot, isRemindedLater,
+  remindedWorkItemIds, type NotificationAsk,
 } from './factory-notifications';
 
 describe('the Factory open-ask count', () => {
@@ -11,8 +11,8 @@ describe('the Factory open-ask count', () => {
     const asks = kinds.map(kind => ({ ask_id: kind, kind, state: 'open' }));
     const other = ['rule_proposal', 'memory_change', 'coordinator_start', 'unknown']
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
-    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(10);
-    expect(countOpenFactoryAsks([])).toBe(0);
+    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }], [])).toBe(10);
+    expect(countOpenFactoryAsks([], [])).toBe(0);
   });
 
   it('leaves out the asks of a work item reminded later', () => {
@@ -26,8 +26,8 @@ describe('the Factory open-ask count', () => {
       { ask_id: 'a2', kind: 'question', state: 'open', work_item_id: 'w2' },
       { ask_id: 'a3', kind: 'work_item_change', state: 'open', work_item_id: null },
     ];
-    expect(countOpenFactoryAsks(asks, reminded)).toBe(2);
-    expect(countOpenFactoryAsks(asks)).toBe(3);
+    expect(countOpenFactoryAsks(asks, [], reminded)).toBe(2);
+    expect(countOpenFactoryAsks(asks, [])).toBe(3);
   });
 
   /* The snapshot keeps a reminder that came due until the sidecar releases
@@ -38,7 +38,43 @@ describe('the Factory open-ask count', () => {
     expect(isRemindedLater(items[0], Date.parse('2026-12-15T09:00:00Z'))).toBe(false);
     const reminded = remindedWorkItemIds(items, Date.parse('2026-12-15T09:00:01Z'));
     expect(reminded.size).toBe(0);
-    expect(countOpenFactoryAsks([{ ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' }], reminded)).toBe(1);
+    expect(countOpenFactoryAsks([{ ask_id: 'a1', kind: 'permission', state: 'open', work_item_id: 'w1' }], [], reminded)).toBe(1);
+  });
+});
+
+describe("a coordinator's request", () => {
+  const sessions = [{ session_id: 'coord', work_item_id: null }, { session_id: 'build', work_item_id: 'w1' }];
+  const counted = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'coordinator_replace', 'coordinator_restart'];
+  const request = (kind: string, fields: Partial<NotificationAsk> = {}) =>
+    ({ ask_id: kind, kind, state: 'open', session_id: 'coord', work_item_id: null, ...fields });
+
+  it.each([...counted, 'session_close'])('is an open %s that no work item owns, and the count holds it', kind => {
+    expect(isCoordinatorRequest(request(kind), sessions)).toBe(true);
+    expect(countOpenFactoryAsks([request(kind)], sessions)).toBe(1);
+    /* A page question names no session, and the snapshot can leave a session out. */
+    expect(isCoordinatorRequest(request(kind, { session_id: null }), sessions)).toBe(true);
+    expect(isCoordinatorRequest(request(kind, { session_id: 'gone' }), sessions)).toBe(true);
+  });
+
+  it.each([
+    ['names a work item itself', { work_item_id: 'w1' }],
+    ["comes from a work item's agent", { session_id: 'build' }],
+    ['is answered', { state: 'answered' }],
+    ["waits on the coordinator's note", { coordinator_writing: true }],
+  ])('is no ask that %s', (_, fields) => {
+    for (const kind of [...counted, 'session_close']) expect(isCoordinatorRequest(request(kind, fields), sessions)).toBe(false);
+  });
+
+  it.each(['rule_proposal', 'memory_change', 'coordinator_start', 'unknown'])('is no %s, which the count leaves out too', kind => {
+    expect(isCoordinatorRequest(request(kind), sessions)).toBe(false);
+    expect(countOpenFactoryAsks([request(kind)], sessions)).toBe(0);
+  });
+
+  it("leaves a work item agent's request to end out of the count, and keeps its other asks in", () => {
+    for (const owned of [{ work_item_id: 'w1' }, { session_id: 'build' }]) {
+      expect(countOpenFactoryAsks([request('session_close', owned)], sessions)).toBe(0);
+      expect(countOpenFactoryAsks([request('permission', owned)], sessions)).toBe(1);
+    }
   });
 });
 

@@ -9,7 +9,7 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
@@ -23,7 +23,7 @@ import {
   type InboxNewLineCode, type InboxNewLineParams, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
-import { isRemindedLater } from '../../../../shared/factory-notifications';
+import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
@@ -1429,4 +1429,27 @@ export function countUpdates(shown: InboxEntry[], latest: InboxEntry[]): number 
   }
   for (const gone of before.values()) if (isOpen(gone)) changed++;
   return changed;
+}
+
+/* What a coordinator request's entry in the Inbox's list shows and offers,
+   as the sidecar changes it: a sent answer, a prompt left to the Terminal,
+   a queue, a deadline, a Replace whose note is being written. While the list
+   holds, a change here turns the entry's buttons off. */
+export function requestRevision(ask: FactoryAsk): string {
+  return JSON.stringify([ask.state, ask.sent_at, ask.decision, ask.terminal_reason ?? null, ask.answerable_in, ask.queue_blocked,
+    ask.expires_at, ask.coordinator_writing ?? false]);
+}
+
+/* How many coordinator requests (isCoordinatorRequest) differ between what a
+   held list shows and the latest snapshot: come, gone or changed. */
+export function countRequestUpdates(held: InboxSnapshot, latest: InboxSnapshot): number {
+  const requests = (snapshot: InboxSnapshot) => new Map(snapshot.open_asks.filter(ask => isCoordinatorRequest(ask, snapshot.sessions))
+    .map(ask => [askProjectionKey(ask), requestRevision(ask)]));
+  const before = requests(held);
+  let changed = 0;
+  for (const [key, revision] of requests(latest)) {
+    if (before.get(key) !== revision) changed++;
+    before.delete(key);
+  }
+  return changed + before.size;
 }

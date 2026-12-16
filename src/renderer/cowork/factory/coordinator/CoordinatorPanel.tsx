@@ -3,10 +3,15 @@
  * messages area with a line for each agent the user started from its
  * proposals, its replies and its own asks, what its session shows as an
  * agent's Chat does (the prompts it got, its tool steps and its answers), its
- * rule and change cards, which stay after it ends, and Cowork's own composer with the
- * coordinator's picks, on Claude Code or the user's own Codex. The messages
- * and the composer share one centered column. The canvas boards R6-A,
- * C-Change, D-CoordCards and ST-Panels draw it.
+ * rule and change cards, which stay after it ends, its Restart or Replace
+ * card last, and Cowork's own composer with the coordinator's picks, on
+ * Claude Code or the user's own Codex. The messages and the composer share
+ * one centered column. The canvas boards R6-A, C-Change, D-CoordCards and
+ * ST-Panels draw it.
+ *
+ * The chat opens at its end. An open for a request, as from the Inbox or a
+ * notification, shows the end again in a chat the page kept, where the
+ * Restart or Replace card waits; nothing else moves a chat the user reads.
  *
  * While the Cowork project has no coordinator, the start card sits on the
  * composer with its words alone, and the composer starts one: Start the
@@ -63,6 +68,7 @@ import './coordinator-panel.css';
 import { launchHarness, menuPick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
@@ -82,6 +88,10 @@ export interface CoordinatorPanelProps extends StartCatalog {
   onOpenMemories?: () => void;
   /* The chat is the visible section of its page. A panel drawn alone is. */
   active?: boolean;
+  /* The open of the page that came for a request, such as Replace from the
+     Inbox, or null. Each new one shows the chat's end once; Back or Forward
+     to an open the chat already showed doesn't. */
+  openedFor?: WorkspaceRoute | null;
 }
 
 /* The pick a running coordinator's Agents row holds, as its locked picks
@@ -169,8 +179,8 @@ export function CoordinatorPanel(props: CoordinatorPanelProps) {
   return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
 }
 
-export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true }:
-  CoordinatorPanelProps & { view: CoordinatorView }) {
+export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
+  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   /* The asks' stream also tells the panel when to read the coordinator again. */
@@ -196,6 +206,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const launched = useRef<FactoryAgentInfo | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const stick = useStickToBottom();
+  /* The opens for a request the chat showed its end for. Back and Forward
+     give the kept page an earlier open again, which shows nothing new. */
+  const shownFor = useRef(new WeakSet<WorkspaceRoute>());
   const reconnecting = !serverOnline || streamDown;
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
@@ -310,6 +323,16 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
     }
   }
+
+  /* An open for a request shows the chat's end, where the Restart or Replace
+     card is, once: a chat the page kept may be scrolled up. Following the
+     end from there brings the card into view when the read answers later. */
+  const { scrollToBottom } = stick;
+  useLayoutEffect(() => {
+    if (!openedFor || shownFor.current.has(openedFor)) return;
+    shownFor.current.add(openedFor);
+    scrollToBottom('auto');
+  }, [openedFor, scrollToBottom]);
 
   /* Start the coordinator leaves the composer once the coordinator runs. */
   useLayoutEffect(() => {
@@ -432,7 +455,12 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)
     .map(ask => [ask.ask_id, ask])).values()].sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
   const showReconnecting = reconnecting && view.load.status !== 'failed';
-  const quiet = chatAsks.length === 0 && ruleAsks.length === 0 && changeCards.length === 0;
+  const lifecycle = session ? loaded?.lifecycle ?? null : null;
+  /* The Replace ask's proposal says why it is offered. The coordinator's read
+     carries the card's stage, and the asks carry the ask itself. */
+  const replaceReason = lifecycle?.kind === 'coordinator_replace'
+    ? asks.find(ask => ask.ask_id === lifecycle.ask_id)?.proposal?.replace_reason ?? null : null;
+  const quiet = !lifecycle && chatAsks.length === 0 && ruleAsks.length === 0 && changeCards.length === 0;
   /* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
      a coordinator ends, before the snapshot may list it as ended. */
   const hasEnded = (id: string | null) => (loaded !== null && id !== sessionId)
@@ -460,10 +488,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         <p className="m-0 font-medium text-danger">{t('coordinator.loadFailed')}</p>
         <Button type="button" variant="default" size="sm" onClick={retry}>{t('coordinator.retry')}</Button>
       </div>}
-      {session && loaded?.lifecycle && <CoordinatorLifecycleCard
-        key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id].join('/')}
-        card={loaded.lifecycle} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={agent} onOpenPage={onOpenPage}
-        disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, over the start card. */}
       {session && hosted
         ? <SessionMessages sessionId={session.session_id} harness={hosted} lines={lines} sender={agent} quiet={quiet}
@@ -483,6 +507,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         repositoryKeys={repositoryKeys} />)}
       {changeCards.map(card => <CoordinatorChangeCard key={card.ask_id} ask={card} onAnswer={answer} titleOf={titleOf} entries={entries}
         coordinatorEnded={hasEnded(card.session_id)} />)}
+      {/* Last, under the messages and the cards they led to, where the chat
+          opens: what the user decides next. */}
+      {lifecycle && <CoordinatorLifecycleCard key={[lifecycle.ask_id, lifecycle.stage, lifecycle.note?.page_id].join('/')}
+        card={lifecycle} replaceReason={replaceReason} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={agent}
+        onOpenPage={onOpenPage} disabled={reconnecting} onChanged={view.reload} />}
     </ChatScroller>
     <footer data-start={startable || undefined}
       className={COLUMN + ' factory-coordinator-foot flex flex-col gap-2 pb-[18px] pt-2.5 [--composer-max-width:720px]'}>
@@ -563,7 +592,7 @@ function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDele
   harness: HostedHarness;
   lines: readonly PanelLine[];
   sender: string;
-  /* No ask, rule card or change card shows under the messages. */
+  /* No ask, rule card, change card, Restart or Replace card shows under the messages. */
   quiet: boolean;
   /* The coordinator row's records_deleted; null before the row loads. */
   recordsDeleted: boolean | null;

@@ -73,7 +73,7 @@ export function CoordinatorNoProject(props: ProjectSwitch) {
   </section>;
 }
 
-export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'projectName'>, ProjectSwitch {
+export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'projectName' | 'openedFor'>, ProjectSwitch {
   /* The route this visit came from: a new open with a section picks its pill. */
   route: WorkspaceRoute;
   projectName?: string;
@@ -108,6 +108,9 @@ export function CoordinatorPage({ route, projectId, projectName, projects, onPic
     setSeen(route);
     if (route.section) setPicked(route.section);
   }
+  /* An open for a request: the Inbox's, which picks Chat, or a
+     notification's that picks no other section. */
+  const openedFor = route.section === 'chat' || (route.notification && !route.section) ? route : null;
   const [details, setDetails] = useState(true);
   const memory = useFactoryMemorySample(active && details)?.level ?? null;
   const rows = inbox.load.snapshot?.sessions ?? [];
@@ -159,7 +162,7 @@ export function CoordinatorPage({ route, projectId, projectName, projects, onPic
         </PillsRow>
         <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
           <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} projectId={projectId} projectName={project} {...chat}
-            active={active && section === 'chat'} />
+            active={active && section === 'chat'} openedFor={openedFor} />
         </BaseTabs.Panel>
         {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}

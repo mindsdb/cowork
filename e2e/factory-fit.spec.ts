@@ -113,19 +113,33 @@ for (const width of [WIDE, SPLIT]) {
     });
   }
 
-  test(`the coordinator's open questions in a ${width}px pane take one line each under the list, with no card`, async ({ page }) => {
+  test(`the coordinator's open questions in a ${width}px pane are rows of the Needs you group, with no card`, async ({ page }) => {
     await open(page, 'work&tab=open&asks=1', width);
     await shot(page, `work-asks-${width}`);
-    const section = page.locator('.factory-project-asks');
-    const lines = section.getByRole('button');
-    await expect(lines).toHaveCount(2);
-    await expect(page.locator('[data-factory-ask]')).toHaveCount(0);
-    const [long, short] = [await box(lines.first()), await box(lines.last())];
-    expect(long.height).toBe(short.height);
-    expect(long.y + long.height).toBeLessThanOrEqual(short.y);
-    expect(await whole(lines.last().locator('span'))).toBe(true);
-    await expect(lines.first()).toHaveAttribute('title', /first invoice on the next night\?$/);
-    await expectInside(section);
+    const rows = page.getByRole('region', { name: 'Needs you' }).locator('.factory-request-row');
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator('.factory-ask')).toHaveCount(0);
+    const [long, short] = [rows.first(), rows.last()];
+    /* The short question takes the row's two lines in 44px; the long one wraps under its name, and its hover holds it whole. */
+    expect(Math.round((await box(short)).height)).toBe(44);
+    expect((await box(long)).y + (await box(long)).height).toBeLessThanOrEqual((await box(short)).y + 0.5);
+    expect(await whole(short.locator('.factory-ask-row__text'))).toBe(true);
+    /* The long one's hint, the app's own, holds it whole beside its line, where a native title could open at the window's top left. */
+    const line = long.locator('.factory-ask-row__text');
+    await expect(line).not.toHaveAttribute('title');
+    await line.hover();
+    const hint = page.locator('[data-side]', { hasText: /first invoice on the next night\?$/ }).last();
+    await expect(hint).toBeVisible();
+    const [lineBox, hintBox] = [await box(line), await box(hint)];
+    expect(Math.abs(hintBox.x - lineBox.x), 'the hint starts at the line').toBeLessThan(4);
+    const gap = hintBox.y >= bottom(lineBox) ? hintBox.y - bottom(lineBox) : lineBox.y - bottom(hintBox);
+    expect(gap, 'the hint sits just over or under the line').toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(12);
+    await page.mouse.move(0, 0);
+    for (const row of [long, short]) {
+      await expect(row.getByRole('button', { name: 'Coordinator · p1' })).toBeVisible();
+      await expectInside(row);
+    }
   });
 
   test(`a work item's long title in a ${width}px pane shows whole, with its buttons whole beside or under it`, async ({ page }) => {

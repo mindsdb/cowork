@@ -105,7 +105,7 @@ export class FactoryAskNotifier {
   }
 
   refreshBadge(force = false): void {
-    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.reminded);
+    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.snapshot?.sessions ?? [], this.reminded);
     if (force || this.badge !== count) {
       this.options.setBadge(count);
       this.badge = count;

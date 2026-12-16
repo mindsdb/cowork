@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
 import type {
-  FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
+  CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
 } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
@@ -21,6 +22,7 @@ import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueue
 import { listSendRecords } from '../queue/sendRecords';
 import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
 import { StartRequestError } from '../start/startRequest';
+import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { heldCoordinatorStart, holdCoordinatorStart } from './heldStart';
@@ -1052,6 +1054,122 @@ describe('with a running coordinator', () => {
     await waitFor(() => expect(cards()).toEqual(['Start a coordinator for alpha?']));
   });
 
+  describe('its restart or replace card', () => {
+    const note = { page_id: 'n', version: 1, markdown: 'Next step', written_at: '2026-12-04T11:40:00Z',
+      writer_name: 'alpha coordinator', writer_kind: 'session' as const, changed_since_stop: false };
+    const listed = snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', harness: 'claude_code' })] });
+    const offer = (kind: CoordinatorLifecycle['kind']): FactoryCoordinator => {
+      const restart = kind === 'coordinator_restart';
+      return { ...running, coordinator: { ...running.coordinator!, state: restart ? 'stopped' : 'working' }, lifecycle: {
+        ask_id: 'offer', kind, stage: 'offer', session_id: 'coord-1', note: restart ? note : null, stopped_at: restart ? note.written_at : null,
+      } };
+    };
+    const card = async (kind: CoordinatorLifecycle['kind']) => (await screen.findByRole('heading', {
+      name: kind === 'coordinator_restart' ? 'Restart the coordinator from its note?' : 'Replace the coordinator?',
+    })).closest('section')!;
+
+    it.each(['coordinator_restart', 'coordinator_replace'] as const)(
+      'draws the %s card last, after the messages, an answered question, a rule card and a change card', async kind => {
+        vi.mocked(readCoordinator).mockResolvedValue({ ...offer(kind), replies: [reply] });
+        withInbox(listed);
+        history({ events: [prompted(31, '2026-12-04T11:06:00Z', 'What waits on me?'), answered(32, '2026-12-04T11:07:00Z', 'Two reviews.')] });
+        const own = { session_id: 'coord-1', agent_name: 'alpha coordinator', storeEpoch: listed.epoch };
+        asksState.asks = [
+          ask('question', { ...own, kind: 'question', summary: 'Which goes first?', state: 'answered', decision: 'The login test',
+            questions: [{ text: 'Which goes first?', options: [], multi_select: false, is_other: true }] }),
+          ask('rule', { ...own, kind: 'rule_proposal', summary: 'Remember this?', answerable_in: ['inbox'], rules: [{
+            text: 'Run the tests first.', rule_kind: 'always', quote: 'run them first', quote_turn_id: 't1', slot: 'rules', scope: 'project',
+            replaces: null, learned_by_anton: false }] }),
+          ask('change', { ...own, kind: 'work_item_change', summary: 'Plan', answerable_in: ['inbox'], changes: [] }),
+        ];
+        render(<CoordinatorPanel {...props} />);
+        const last = await card(kind);
+        const before = [screen.getByRole('list', { name: 'Messages' }), screen.getByText('Which goes first?'), screen.getByText('Run the tests first.'),
+          screen.getByRole('group', { name: 'Changes the coordinator proposes' })];
+        for (const part of before) expect(part.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        /* Only the scroller's own reserved room follows it. */
+        expect(last.nextElementSibling).toHaveClass('chat-scroller__reserve');
+      });
+
+    it.each([true, false])('says nothing of no messages beside its card, its session in the snapshot = %s', async inSnapshot => {
+      vi.mocked(readCoordinator).mockResolvedValue(offer('coordinator_restart'));
+      if (inSnapshot) withInbox(listed);
+      render(<CoordinatorPanel {...props} />);
+      expect(await card('coordinator_restart')).toBeVisible();
+      expect(screen.queryByText('No messages yet.')).toBeNull();
+    });
+
+    it('says why Replace is offered, as its ask names it, and the general line when the ask names none', async () => {
+      vi.mocked(readCoordinator).mockResolvedValue(offer('coordinator_replace'));
+      const proposal = { harness: 'claude_code' as const, effort: null, flow_agent: 'coordinator' as const, launch_mode: 'own_login' as const, model: null,
+        ultracode: false, start_line: '', replaces: 'coord-1', proposed_by_session_id: null, proposed_by_name: null };
+      asksState.asks = [ask('offer', { kind: 'coordinator_replace', session_id: 'coord-1', proposal: { ...proposal, replace_reason: 'compacted' } })];
+      const named = render(<CoordinatorPanel {...props} />);
+      expect(await card('coordinator_replace')).toHaveTextContent('Its context filled up and was compacted.');
+      expect(screen.queryByText('When it’s stuck or its context is full')).toBeNull();
+      named.unmount();
+      asksState.asks = [ask('offer', { kind: 'coordinator_replace', session_id: 'coord-1', proposal })];
+      render(<CoordinatorPanel {...props} />);
+      expect(await card('coordinator_replace')).toHaveTextContent('When it’s stuck or its context is full');
+    });
+
+    describe('in a chat the page kept', () => {
+      let fake: FakeScrollBox;
+      const log = () => screen.getByRole('log');
+      const request = (more: Partial<WorkspaceRoute> = {}): WorkspaceRoute => ({ kind: 'coordinator', projectId: 'p1', section: 'chat', ...more });
+      beforeEach(() => {
+        fake = fakeScrollBox(el => el.getAttribute('role') === 'log');
+        fake.height = 2000;
+        fake.client = 600;
+      });
+      afterEach(() => { fake.restore(); });
+
+      it('shows the end once for each open for a request, and stays where the user reads for anything else', async () => {
+        vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply] });
+        const view = render(<CoordinatorPanel {...props} openedFor={null} />);
+        await screen.findByText(reply.body);
+        act(() => { fake.scrollReaderTo(log(), 1400); fake.scrollReaderTo(log(), 200); });
+
+        /* The card arrives while the user reads further up. */
+        vi.mocked(readCoordinator).mockResolvedValue({ ...offer('coordinator_restart'), replies: [reply] });
+        act(() => { storeMoved?.(); });
+        await card('coordinator_restart');
+        expect(log().scrollTop).toBe(200);
+
+        const first = request();
+        view.rerender(<CoordinatorPanel {...props} openedFor={first} />);
+        expect(log().scrollTop).toBe(1400);
+
+        /* The user scrolls up again: neither a later render nor Back to the same step moves the chat. */
+        act(() => fake.scrollReaderTo(log(), 300));
+        view.rerender(<CoordinatorPanel {...props} openedFor={first} serverOnline={false} />);
+        expect(log().scrollTop).toBe(300);
+        view.rerender(<CoordinatorPanel {...props} openedFor={null} />);
+        view.rerender(<CoordinatorPanel {...props} openedFor={first} />);
+        expect(log().scrollTop).toBe(300);
+
+        view.rerender(<CoordinatorPanel {...props} openedFor={request()} />);
+        expect(log().scrollTop).toBe(1400);
+      });
+
+      it('leaves the chat where the user reads on Back and Forward between two opens for a request', async () => {
+        vi.mocked(readCoordinator).mockResolvedValue({ ...offer('coordinator_restart'), replies: [reply] });
+        const first = request();
+        const view = render(<CoordinatorPanel {...props} openedFor={first} />);
+        await card('coordinator_restart');
+        const second = request();
+        view.rerender(<CoordinatorPanel {...props} openedFor={second} />);
+        expect(log().scrollTop).toBe(1400);
+        act(() => fake.scrollReaderTo(log(), 300));
+        /* Back gives the kept page the first open again, and Forward the second. */
+        view.rerender(<CoordinatorPanel {...props} openedFor={first} />);
+        expect(log().scrollTop).toBe(300);
+        view.rerender(<CoordinatorPanel {...props} openedFor={second} />);
+        expect(log().scrollTop).toBe(300);
+      });
+    });
+  });
+
   it('types Send into its tab through the send queue, empties the box, and says how it went', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue();
@@ -1085,7 +1203,8 @@ describe('with a running coordinator', () => {
     const queue = fakeQueue();
     queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: stopped.name, state: 'typed' });
     renderWith(queue);
-    await screen.findByText('No messages yet.');
+    /* The Restart card stands in for "No messages yet." */
+    await screen.findByText(available ? 'Restart the coordinator from its note?' : 'No messages yet.');
     await userEvent.type(box(), 'What is blocked?');
     await userEvent.click(send());
     await waitFor(() => expect(box()).toHaveValue(''));

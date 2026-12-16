@@ -435,7 +435,9 @@
       "work_item_change": "Modification d’une tâche",
       "memory_change": "Modification de la mémoire",
       "session_close": "Terminer l’agent",
-      "kept_ask": "Demande interrompue"
+      "kept_ask": "Demande interrompue",
+      "coordinator_replace": "Remplacement",
+      "coordinator_restart": "Redémarrage"
     },
     "draftPr": {
       "question": "Pousser {head} et ouvrir une PR brouillon sur {repo} vers {base} ?",
@@ -1568,15 +1570,27 @@
   "coordinator": {
     "afterStopped": "Après son arrêt",
     "contextFull": "Lorsqu’il est bloqué ou que son contexte est plein",
+    "replaceReasons": {
+      "four_hours": "Il fonctionne depuis 4 heures ou plus.",
+      "compacted": "Son contexte était plein et a été compacté.",
+      "second_start": "Un second démarrage a trouvé le coordinateur de ce projet déjà en cours d’exécution.",
+      "proposed": "Le coordinateur a demandé à être remplacé."
+    },
     "waitsOnYou": "Coordinateur, en attente de votre réponse",
     "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
-    "restartBody": "Il s’est arrêté ({time}) et a noté où il en était. Il redémarrera à partir de cette note.",
+    "restartBody": "Il s’est arrêté ({time}). Il redémarrera à partir de sa dernière note.",
+    "stoppedAt": "Arrêté ({time})",
     "replaceTitle": "Remplacer le coordinateur ?",
     "replaceBody": "Le nouveau coordinateur démarre à partir de la note de l’ancien, qui prend fin. Vos éléments de travail restent inchangés.",
     "replace": "Remplacer",
+    "keepThisOne": "Garder celui-ci",
     "openNote": "Ouvrir sa note",
+    "leaveStopped": "Le laisser arrêté",
+    "reviewNote": "Relire sa note",
     "writing": "En attente de la rédaction de la note et de l’arrêt du coordinateur.",
     "actionFailed": "Impossible de terminer cette action. Vérifiez la carte actuelle et réessayez.",
+    "rowFailed": "Impossible de terminer cette action. Réessayez.",
+    "noteChanged": "La note a changé. Vérifiez-la et réessayez.",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger le coordinateur.",
     "retry": "Réessayer",
