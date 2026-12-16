@@ -72,7 +72,7 @@ export interface PlanRestartDeps {
   readonly untyped: (sessionId: string, launchSeq: number, text: string) => void;
 }
 
-export interface PlanRestart {
+export interface PlanRestartService {
   request(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   heldGoStarted(start: HeldGoStart): Promise<void>;
 }
@@ -82,7 +82,7 @@ export function heldGoText(go: HeldPlanGo, note: string | null): string {
   return note ? go.line + '\n\n' + note : go.line;
 }
 
-export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
+export function createPlanRestart(deps: PlanRestartDeps): PlanRestartService {
   /* Each start again this run began, by agent and launch, with its outcome:
      while it runs, and after it once it ended the launch's process. */
   const restarts = new Map<string, Promise<PlanRestartOutcome>>();

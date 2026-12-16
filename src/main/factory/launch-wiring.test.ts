@@ -82,7 +82,7 @@ import {
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
-import type { PlanRestart } from './plan-restart';
+import type { PlanRestartService } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender, TrayTyping } from './tray-send';
 import type { TrayReopenChecker, TrayReopener } from './tray-reopen';
@@ -305,7 +305,7 @@ describe("the plan restart IPC", () => {
   });
 
   it("hands a well-formed request from the main window's top frame on, and refuses any other", async () => {
-    const restart: PlanRestart = { request: vi.fn(async () => ({ kind: 'restarted' as const })), heldGoStarted: vi.fn() };
+    const restart: PlanRestartService = { request: vi.fn(async () => ({ kind: 'restarted' as const })), heldGoStarted: vi.fn() };
     let current = true;
     registerFactoryPlanRestartHandler(restart, () => window, () => current);
     expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'restarted' });

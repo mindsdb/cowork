@@ -13,6 +13,7 @@ import {
   type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
+import { planRestartingLine } from '../renderer/cowork/factory/agent/agentPage';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
 import packageJson from '../../package.json';
@@ -4510,6 +4511,27 @@ describe('the Agents list contract with the sidecar', () => {
     })).sessions;
     expect([held.plan_restart, free.plan_restart, older.plan_restart]).toEqual([{ effort: 'xhigh', ultracode: true }, null, null]);
     expect(parsePlanRestart(restart)).toEqual({ effort: 'xhigh', ultracode: true });
+  }, 30_000);
+
+  /* The sidecar stops the agent at the plan's PostToolUse with its own
+     restart line (restart_stop in cowork-server's
+     cowork/factory/claude_hook_decisions.py), which Claude Code shows in the
+     Terminal, and the agent's page shows the window's line for the same
+     picks (planRestartingLine in agentPage.ts) under the agent's title from
+     the Inbox's `agents` map. In English the two must read the same. */
+  it.skipIf(!sidecar)("words the restart line as the paired sidecar's stop does, in English", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import PlanRestart',
+      'from cowork.factory.claude_hook_decisions import restart_stop',
+      'print(json.dumps([restart_stop(flow_agent="build", restart=PlanRestart(effort="high", ultracode=u)).body()',
+      '                  for u in (False, True)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [off, on] = JSON.parse(output) as [{ stopReason: string }, { stopReason: string }];
+    const t = sourceTranslator(english);
+    expect(off.stopReason).toBe(planRestartingLine(t, inboxWords.agents.build, { effort: 'high', ultracode: false }));
+    expect(on.stopReason).toBe(planRestartingLine(t, inboxWords.agents.build, { effort: 'high', ultracode: true }));
+    expect(off.stopReason).toBe('Restarting Build on effort high with Ultracode off.');
   }, 30_000);
 
   /* Start again with no tab of the agent reads the row's action, state and

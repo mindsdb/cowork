@@ -87,7 +87,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
-import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestartService } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -1288,7 +1288,7 @@ export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | nu
 /* Only the main window's top frame, on a document that can reach the
    store, asks for a plan's restart. */
 export function registerFactoryPlanRestartHandler(
-  restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+  restart: PlanRestartService, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   ipcMain.handle(IPC.FACTORY_PLAN_RESTART, (event, value: unknown): Promise<PlanRestartOutcome> | PlanRestartOutcome => {
@@ -1444,7 +1444,7 @@ let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
-let planRestart: PlanRestart | undefined;
+let planRestart: PlanRestartService | undefined;
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 

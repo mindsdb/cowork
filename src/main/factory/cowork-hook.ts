@@ -157,6 +157,18 @@ const TAP_ONLY_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
    same two. */
 const ANSWERED_HOOKS = new Set(['PermissionRequest', 'PostToolUse']);
 
+/* The tool whose PostToolUse answer may stop the agent for a restart. The
+   sidecar answers it once the store has committed the closed ask, which can
+   take longer than an observational hook's deadline, so it waits
+   PLAN_STOP_DEADLINE_MS. Claude Code's own timeout for it is
+   session-settings.ts's PLAN_STOP_HOOK_TIMEOUT_SECONDS, and
+   scripts/factory-hook-relay-client.m's PlanStopMs mirrors the deadline. */
+export const PLAN_STOP_TOOL = 'ExitPlanMode';
+export const PLAN_STOP_DEADLINE_MS = 55_000;
+/* Every other observational hook's deadline, under its 3 s timeout
+   (session-settings.ts's OBSERVATIONAL_HOOK_TIMEOUT_SECONDS). */
+export const OBSERVATION_DEADLINE_MS = 2_500;
+
 /* What a hook's observer may answer: a wait the hook's answer follows, as
    for a PreToolUse while Cowork's Enter is on its way to the pty
    (hook-relay.ts), or nothing. */
@@ -223,11 +235,14 @@ interface SessionTokens {
   hooks?: unknown;
 }
 
-function deadlineMs(event: string): number {
+/* How long a hook's run may take from its start, by its event and, for a
+   PostToolUse, its tool. */
+function deadlineMs(event: string, toolName?: unknown): number {
   // Leave time for the shim, process startup and exit before Claude's deadline.
   if (event === 'SessionEnd') return 1_200;
   if (event === 'PermissionRequest') return 86_399_500;
-  return 2_500;
+  if (event === 'PostToolUse' && toolName === PLAN_STOP_TOOL) return PLAN_STOP_DEADLINE_MS;
+  return OBSERVATION_DEADLINE_MS;
 }
 
 function postHook(socketPath: string, token: string, body: Buffer, signal: AbortSignal): Promise<IncomingMessage> {
@@ -281,7 +296,7 @@ export async function runClaudeHook(
     const token = tokens?.hooks;
     if (typeof token !== 'string' || !token) return;
 
-    const remaining = Math.floor(deadlineMs(event.hook_event_name) - (performance.now() - startedAt));
+    const remaining = Math.floor(deadlineMs(event.hook_event_name, event.tool_name) - (performance.now() - startedAt));
     if (remaining <= 0) return;
     const timeout = AbortSignal.timeout(remaining);
     const response = await postHook(socketPath, token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
@@ -370,7 +385,7 @@ export async function runCodexHook(factory: string, token: string, input: Readab
     if (!CODEX_HOOK_CREDENTIAL.test(token) || !isAbsolute(factory)) return;
     const event: HookInput | null = JSON.parse(body.toString('utf8'));
     if (typeof event?.hook_event_name !== 'string') return;
-    const remaining = Math.floor(Math.min(2_500, deadlineMs(event.hook_event_name)) - elapsed());
+    const remaining = Math.floor(Math.min(OBSERVATION_DEADLINE_MS, deadlineMs(event.hook_event_name)) - elapsed());
     if (remaining <= 0) return;
     const response = await postHook(factoryHookSocket(factory), token, postedBody(body, event, startedWall), AbortSignal.timeout(remaining));
     if (event.hook_event_name !== 'SessionStart' || response.statusCode !== 200) {

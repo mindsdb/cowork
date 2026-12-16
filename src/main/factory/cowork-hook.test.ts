@@ -5,7 +5,9 @@ import { once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook, runCodexHook, runCodexShellHook } from './cowork-hook';
+import {
+  type ClaudeHookSeen, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, runClaudeHook, runCodexHook, runCodexShellHook,
+} from './cowork-hook';
 
 /* The checkout's own modules a module loads at run time, followed through
    each: every relative import but an `import type` or one that names only
@@ -137,7 +139,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
     let answer = stop;
     await listen(join(factory, 'cowork.sock'), async (req, res) => {
-      for await (const _chunk of req) { /* Read the whole body. */ }
+      await once(req.resume(), 'end'); // Read the whole body.
       res.end(answer);
     });
     const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_use_id: 'toolu_1', tool_input: {}, tool_response: {} });
@@ -148,6 +150,36 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
       answer = quiet;
       expect(await runClaudeHook(folder, Readable.from([postToolUse]))).toBeUndefined();
     }
+  });
+
+  /* The sidecar answers ExitPlanMode's PostToolUse once the store commits
+     the closed ask, so that answer may come after an observational hook's
+     deadline. The hook waits PLAN_STOP_DEADLINE_MS for it, and every other
+     PostToolUse still OBSERVATION_DEADLINE_MS. Each run starts 2.4 s before
+     the call, and the listener answers 300 ms in. */
+  it("waits past 2.5 s for ExitPlanMode's PostToolUse answer and returns it late, while another tool's gives up at 2.5 s", async () => {
+    const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      await once(req.resume(), 'end'); // Read the whole body.
+      setTimeout(() => res.end(stop), 300);
+    });
+    const postToolUse = (tool_name: string) => JSON.stringify({ hook_event_name: 'PostToolUse', tool_name, tool_use_id: 'toolu_1', tool_input: {}, tool_response: {} });
+    const planStart = performance.now() - 2_400;
+    expect(await runClaudeHook(folder, Readable.from([postToolUse('ExitPlanMode')]), planStart)).toBe(stop);
+    expect(performance.now() - planStart).toBeGreaterThan(OBSERVATION_DEADLINE_MS);
+    const otherStart = performance.now() - 2_400;
+    expect(await runClaudeHook(folder, Readable.from([postToolUse('Bash')]), otherStart)).toBeUndefined();
+    expect(performance.now() - otherStart).toBeLessThan(OBSERVATION_DEADLINE_MS + 500);
+  });
+
+  it("gives up on ExitPlanMode's PostToolUse at PLAN_STOP_DEADLINE_MS", async () => {
+    let received = false;
+    await listen(join(factory, 'cowork.sock'), () => { received = true; });
+    const input = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_input: {}, tool_response: {} });
+    const start = performance.now() - (PLAN_STOP_DEADLINE_MS - 200);
+    expect(await runClaudeHook(folder, Readable.from([input]), start)).toBeUndefined();
+    expect(received).toBe(true);
+    expect(performance.now() - start).toBeLessThan(PLAN_STOP_DEADLINE_MS + 500);
   });
 
   it('stays silent on missing listeners, refused credentials, and invalid input', async () => {
