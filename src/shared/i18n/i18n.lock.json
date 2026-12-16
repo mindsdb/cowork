@@ -145317,36 +145317,36 @@
   },
   "factory:permission.askInInboxClaude": {
     "de": {
-      "from": "1720bb645cd9",
-      "text": "4a785de93197"
+      "from": "db2ec9aa9a44",
+      "text": "6924d2e8d74f"
     },
     "es": {
-      "from": "1720bb645cd9",
-      "text": "6e59874fa927"
+      "from": "db2ec9aa9a44",
+      "text": "81a02c4ebd1c"
     },
     "fr": {
-      "from": "1720bb645cd9",
-      "text": "534c904ba851"
+      "from": "db2ec9aa9a44",
+      "text": "14fd65fc9572"
     },
     "it": {
-      "from": "1720bb645cd9",
-      "text": "805b6b856e15"
+      "from": "db2ec9aa9a44",
+      "text": "d7fcd2972e37"
     },
     "ja": {
-      "from": "1720bb645cd9",
-      "text": "af5697c23eee"
+      "from": "db2ec9aa9a44",
+      "text": "88d54e0fc9c8"
     },
     "ko": {
-      "from": "1720bb645cd9",
-      "text": "d709fa54dbaa"
+      "from": "db2ec9aa9a44",
+      "text": "cec4f698836d"
     },
     "pt-BR": {
-      "from": "1720bb645cd9",
-      "text": "58a02065bf38"
+      "from": "db2ec9aa9a44",
+      "text": "87dd208a53bf"
     },
     "zh-CN": {
-      "from": "1720bb645cd9",
-      "text": "467f22c09b32"
+      "from": "db2ec9aa9a44",
+      "text": "08b4b5ac3e5a"
     }
   },
   "factory:permission.askInInboxCodex": {
@@ -145415,6 +145415,108 @@
     "zh-CN": {
       "from": "ae9d6f2c1bd8",
       "text": "9f86e50908be"
+    }
+  },
+  "factory:permission.askOffClaude": {
+    "de": {
+      "from": "84c2124acdab",
+      "text": "3e9876bf4630"
+    },
+    "es": {
+      "from": "84c2124acdab",
+      "text": "901f1f6eedbc"
+    },
+    "fr": {
+      "from": "84c2124acdab",
+      "text": "450574d1c5bc"
+    },
+    "it": {
+      "from": "84c2124acdab",
+      "text": "c6838898dc1b"
+    },
+    "ja": {
+      "from": "84c2124acdab",
+      "text": "3318a6753a33"
+    },
+    "ko": {
+      "from": "84c2124acdab",
+      "text": "89622814c8bc"
+    },
+    "pt-BR": {
+      "from": "84c2124acdab",
+      "text": "d2c6ecb0c2b0"
+    },
+    "zh-CN": {
+      "from": "84c2124acdab",
+      "text": "b42cf518b547"
+    }
+  },
+  "factory:permission.askOffClaudeBuiltin": {
+    "de": {
+      "from": "a84aa70c8a44",
+      "text": "811da9ac82f6"
+    },
+    "es": {
+      "from": "a84aa70c8a44",
+      "text": "0db0abb4aa2a"
+    },
+    "fr": {
+      "from": "a84aa70c8a44",
+      "text": "1bea8a6f24af"
+    },
+    "it": {
+      "from": "a84aa70c8a44",
+      "text": "9070986e5176"
+    },
+    "ja": {
+      "from": "a84aa70c8a44",
+      "text": "017d3d090dac"
+    },
+    "ko": {
+      "from": "a84aa70c8a44",
+      "text": "5298215cf271"
+    },
+    "pt-BR": {
+      "from": "a84aa70c8a44",
+      "text": "b869252e1f2a"
+    },
+    "zh-CN": {
+      "from": "a84aa70c8a44",
+      "text": "2943d24cc19d"
+    }
+  },
+  "factory:permission.askSaveFailed": {
+    "de": {
+      "from": "57f18462f9a1",
+      "text": "c9a3916e85da"
+    },
+    "es": {
+      "from": "57f18462f9a1",
+      "text": "f5714a34e141"
+    },
+    "fr": {
+      "from": "57f18462f9a1",
+      "text": "24b105d88ae9"
+    },
+    "it": {
+      "from": "57f18462f9a1",
+      "text": "149b9c141b5a"
+    },
+    "ja": {
+      "from": "57f18462f9a1",
+      "text": "512859bb9e70"
+    },
+    "ko": {
+      "from": "57f18462f9a1",
+      "text": "e3b1400b081b"
+    },
+    "pt-BR": {
+      "from": "57f18462f9a1",
+      "text": "23c42768997d"
+    },
+    "zh-CN": {
+      "from": "57f18462f9a1",
+      "text": "0b6606276659"
     }
   },
   "factory:permission.autoNote": {

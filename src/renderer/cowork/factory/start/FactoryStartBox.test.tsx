@@ -1,5 +1,6 @@
 import { START_HARNESSES, type FactoryFirstStart, type FactoryStartPick, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { resetRememberedAskFirstForTests } from './rememberedAskFirst';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
@@ -510,6 +511,33 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
+  });
+
+  it('starts Claude Code on the user’s own setting once the remembered Ask in the Inbox is off, and asks first again once it is on', async () => {
+    const key = 'factory.startBox.' + props.storeKey;
+    const pick = { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false };
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    for (const on of [false, true]) {
+      resetRememberedAskFirstForTests();
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => (String(input).endsWith('/factory/claude-ask-first')
+        ? Response.json({ on }) : new Response(null, { status: 404 })));
+      sessionStorage.setItem(key, JSON.stringify({ projectId: alpha.id, text: 'Write the guide', kind: 'docs', pick, request: null, receipt: null }));
+      const page = render(<FactoryStartBox {...props} />);
+      await waitFor(() => expectTurnedOn(start()));
+      await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      await act(async () => { await Promise.resolve(); });
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+      expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: on ? { ...pick, ask_first: true } : pick }),
+        expect.any(AbortSignal), 'alpha');
+      page.unmount();
+      fetch.mockRestore();
+      vi.mocked(createStartWorkItem).mockClear();
+      host.launch.mockClear();
+      sessionStorage.removeItem(key);
+    }
+    resetRememberedAskFirstForTests();
   });
 
   it('restores an unsent legacy pick and replays an older submitted request unchanged', async () => {

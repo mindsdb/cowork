@@ -7,6 +7,7 @@ import type { ClaudePermissionReading, CodexPermissionReading } from '../../../.
 import { changeLocale } from '../../../lib/i18n';
 import type { AskPermission } from '../asks/types';
 import { PermissionLine, type PermissionView } from './PermissionLine';
+import { resetRememberedAskFirstForTests, saveRememberedAskFirst } from './rememberedAskFirst';
 
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
   return { harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
@@ -46,7 +47,7 @@ const reading = (value: ClaudePermissionReading | CodexPermissionReading, copies
   ({ kind: 'reading', reading: value, copies, folderUnknown });
 const unknownTail = 'Claude Code skips that file, so the agent can’t start until you fix it.';
 const claudeDetail = (agent: string) =>
-  `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
+  `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox. New Claude Code agents start this way until you turn it off, and your Claude Code settings stay as you set them.`;
 
 describe('the Claude Code line', () => {
   /* The card holds a Claude Code agent's pick on unless the user turns it off. */
@@ -294,6 +295,57 @@ describe('the Claude Code line', () => {
     show(reading(value), 'build', 'Build', false);
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
+  });
+});
+
+/* The line names the mode the agent starts in: Claude Code's default mode
+   while the pick is on, and otherwise the user's own setting, which no flag
+   overrides. */
+describe('the mode a Claude Code agent starts in', () => {
+  /* The detail row's whole text, inline code included. */
+  const detail = (text: string) => screen.getByText((_, node) => node?.tagName === 'LI'
+    && node.classList.contains('factory-permission__detail') && node.textContent === text);
+
+  it('names the user’s own mode with the pick off, and the default mode with it on', () => {
+    const { page } = show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })), 'build', 'Build', false);
+    expect(detail('Build starts in acceptEdits mode, from your Claude Code settings. New Claude Code agents start this way until you turn '
+      + '“Ask in the Inbox for this agent” back on.')).toBeVisible();
+    expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
+    page.unmount();
+    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })), 'build', 'Build', true);
+    expect(screen.getByText(claudeDetail('Build'))).toBeVisible();
+    expect(screen.queryByText(/from your Claude Code settings\. New Claude Code agents/)).toBeNull();
+  });
+
+  it('names auto mode, Claude Code’s built-in default, when no file sets a mode and the pick is off', () => {
+    show(reading(claude({ defaultMode: null, source: 'builtin' })), 'answer', 'Answer', false);
+    expect(detail('Answer starts in Claude Code’s built-in default, auto mode on v2.1.283 or later. New Claude Code agents start this way '
+      + 'until you turn “Ask in the Inbox for this agent” back on.')).toBeVisible();
+  });
+
+  it('says when a click wasn’t kept for new agents, until a later click is', async () => {
+    resetRememberedAskFirstForTests();
+    /* The line's own first read answers nothing; the first save fails, and
+       the second is kept. */
+    let saves = 0;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (init?.method !== 'PUT') return new Response('', { status: 404 });
+      saves += 1;
+      if (saves === 1) throw new Error('offline');
+      return new Response(String(init.body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    try {
+      show(reading(claude({ defaultMode: 'auto', source: 'user' })), 'build', 'Build', false);
+      const failed = 'Cowork couldn’t keep this choice for new agents. Build still starts as this card shows.';
+      expect(screen.queryByText(failed)).toBeNull();
+      expect(await saveRememberedAskFirst(false)).toBe(false);
+      expect(await screen.findByText(failed)).toBeVisible();
+      expect(await saveRememberedAskFirst(false)).toBe(true);
+      await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+    } finally {
+      fetch.mockRestore();
+      resetRememberedAskFirstForTests();
+    }
   });
 });
 
