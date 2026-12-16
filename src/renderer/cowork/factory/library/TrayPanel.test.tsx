@@ -4998,6 +4998,35 @@ describe('a Proposed send, whose writer ended', () => {
     expect(trayReopen).toHaveBeenCalledTimes(1);
   });
 
+  /* The writer's Claude Code config folder sits inside a Project's Library
+     folder, so desktop main stopped the reopen. The stop keeps the writer
+     restorable, and the sidecar moves the send to Needs attention at its
+     quitting receipt. */
+  const NOTES_OVERLAP = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+  const NOTES_OVERLAP_LINE = 'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s '
+    + 'Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or '
+    + 'CODEX_HOME to /Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. '
+    + 'Otherwise, delete the Project whose Library folder is /Users/me/notes.';
+  it.each([
+    ['still Proposed', sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' }), PROPOSED, 'Reopen Build'],
+    ['moved to Needs attention', sendRow('s1', 'needs_attention', 1, { reason: 'writer_interrupted', harness: 'claude_code' }),
+      'Needs attention: Build was interrupted', 'Retry'],
+  ] as const)("names both folders in the row's alert when a Library folder over the writer's config folder stopped the reopen, with the send %s",
+    async (_, after, line, action) => {
+      const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+      goRoute();
+      trayReopen.mockImplementationOnce(async () => {
+        state.sends = [after];
+        return { kind: 'not_reopened', reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP };
+      });
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent(line));
+      const alert = within(rowOf(panel, 's1')).getByRole('alert');
+      expect(alert).toHaveTextContent(NOTES_OVERLAP_LINE);
+      expect(alert).not.toHaveTextContent('Try again in a moment.');
+      expect(within(rowOf(panel, 's1')).getByRole('button', { name: action })).toBeEnabled();
+    });
+
   it.each(['codex_engine', 'anton'] as const)(
     "opens a %s writer on its Chat with the notes bound to its composer after the go, and sends nothing",
     async (harness) => {

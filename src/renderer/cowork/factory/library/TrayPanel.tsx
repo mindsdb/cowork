@@ -33,6 +33,7 @@ import { TraySendOptions } from './TraySendOptions';
 import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { ThreadReply, TrayStartAction } from './SendThreads';
+import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 
 export { stalledLine };
 import './tray.css';
@@ -603,7 +604,10 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    Reopen is off, with its reason under the state line, once its own Reopen
    found the writer's transcript gone or while the writer's CLI is missing,
    and gone once a reopen used the go: the row then
-   reads "Reopening <agent>…" until the writer reads the notes. */
+   reads "Reopening <agent>…" until the writer reads the notes. A Reopen
+   that a Library folder over the writer's agent config folders stopped
+   names both folders in the row's alert, as the agent's page does, also
+   once the send moves to Needs attention. */
 function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
@@ -629,6 +633,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
   const proposed = !returned && send.state === 'proposed' ? send.reopen ?? null : null;
   const off = proposed?.off ?? (proposed && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : null);
   const retryError = tray.retryError(send.send_id);
+  const overlapLine = typeof retryError === 'object' ? libraryFolderOverlapText(retryError.overlap, t) : null;
   const state = returned ? t(returned, { agent })
     : stalled ? stalledLine(library, send, agent)
     : proposed?.go === 'used' ? library('traySent.reopening', { agent })
@@ -667,11 +672,11 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     </>}
     {!returned && <TrayStartAction send={send} />}
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
-      {library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
+      {overlapLine ?? library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
     </p>}
     {proposed && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
-      {retryError === 'anton_too_old' ? t('launch.refusals.anton_too_old')
-        : library(retryError === 'refused' ? 'traySent.reopenRefused' : 'traySent.reopenFailed', { agent })}
+      {overlapLine ?? (retryError === 'anton_too_old' ? t('launch.refusals.anton_too_old')
+        : library(retryError === 'refused' ? 'traySent.reopenRefused' : 'traySent.reopenFailed', { agent }))}
     </p>}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {stalled && onRetry && retryError !== 'refused' && <Button size="sm" data-retry="" disabled={busy} onClick={onRetry}>

@@ -26,6 +26,7 @@ import {
   type TraySendRow,
   type TraySendState,
 } from '../../../../shared/factory-contract';
+import type { LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TrayReopenOutcome, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -161,8 +162,11 @@ export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack';
    takes no retry of any more (`not_retryable`), whose row offers no Retry
    after it, or no reopen (the go's `moved_on` or the reopen's
    `reopen_unavailable`, `go_used` or `branch_not_held`). `anton_too_old`:
-   the sidecar's Anton can't run the reopened writer. */
-export type TrayRetryError = 'unavailable' | 'refused' | 'anton_too_old';
+   the sidecar's Anton can't run the reopened writer. `overlap`: a Library
+   folder over one of the writer's agent config folders stopped its Reopen,
+   and the row names both folders, as the agent's page does, so the user can
+   move the config folder and try again. */
+export type TrayRetryError = 'unavailable' | 'refused' | 'anton_too_old' | { readonly overlap: LibraryFolderOverlap };
 
 /* The answer of the latest send this window made from a page. The tray
    keeps one per page, so an answer that lands after the user left the page
@@ -986,6 +990,7 @@ export function useLibraryTray({
         outcome = { kind: 'composer' };
       }
       if (outcome.kind === 'reopen_refused' || outcome.kind === 'not_retryable') error = 'refused';
+      else if (outcome.kind === 'not_reopened' && outcome.reason === 'library_folder_overlaps_config') error = { overlap: outcome.overlap };
       else if (outcome.kind === 'failed' || outcome.kind === 'not_reopened') error = 'unavailable';
     } catch (cause) {
       error = cause instanceof AskAnswerRefused && cause.status === 409

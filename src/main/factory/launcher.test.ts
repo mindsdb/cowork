@@ -3484,6 +3484,25 @@ describe('a relaunch', () => {
       expect(h.hosts).toHaveLength(1);
     });
 
+    it("stops the reopen before the session files when the route's answer names a Library folder that holds the tab's config folder, "
+      + 'names both folders, and keeps the writer restorable', async () => {
+      const { h, launcher } = await exitedAlone({
+        preflight: CONFIG_IN_NOTES,
+        reopen: (id) => ({ ok: true, answer: relaunched({ session_id: id, library_folders: ['/Users/me/notes'] }), send: proposedSend() }),
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+          .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
+        expect(h.deps.rewriteFolder).not.toHaveBeenCalled();
+        expect(h.hosts).toHaveLength(1);
+        expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null }, 42);
+        expectLibraryFolderStopLogged(warn, '/Users/me/notes');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it('passes the reopen route\'s refusal on, as not_reopenable for a writer whose tab is live again', async () => {
       const { h, launcher } = await exitedAlone({ reopen: () => ({ ok: false, no: { kind: 'refused', code: 'not_reopenable', status: 409 } }) });
       expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
