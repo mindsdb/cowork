@@ -21,7 +21,7 @@ import { useNow } from '../inbox/useNow';
 import type { SendFailure } from '../queue/queueModel';
 import { returnedTo, useSendQueue } from '../queue/sendQueueStore';
 import { EffortPill } from '../start/StartPicks';
-import { oneLineText } from './askHeading';
+import { oneLineText } from '../../../../shared/factory-one-line';
 import { planRestart, type PlanRows } from './planRestart';
 import { ScrollBox } from './ScrollBox';
 import type { PlanPicks, UntypedNote, UntypedNoteOutcome } from './types';

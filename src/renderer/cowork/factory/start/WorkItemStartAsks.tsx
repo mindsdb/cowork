@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from '../asks/AskRow';
-import { oneLine, oneLineText } from '../asks/askHeading';
+import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import type { WorkItemMode } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { oneLineText } from '../../../../shared/factory-one-line';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';

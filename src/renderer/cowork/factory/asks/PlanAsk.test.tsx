@@ -358,6 +358,15 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.queryByText(/^Approve/)).toBeNull();
   });
 
+  it.each([['one line', 'Retry the sync job.'], ['several lines', 'Retry the sync job.\n\nWait 1, 2 and 4 s between three tries.']])(
+    'shows a terminal-only hand-off’s summary of %s once when it carries no plan', (_length, summary) => {
+      render(cards([{ ...plan, source: 'sidecar', plan: undefined, summary, answerable_in: ['tab'],
+        handoff: { kind: 'plan', flow_agent: 'build', report_written: true } }]));
+      const words = screen.getByRole('article').textContent!;
+      expect(words.split('Retry the sync job.')).toHaveLength(2);
+      for (const part of summary.split('\n\n')) expect(words).toContain(part);
+    });
+
   it('shows the input it couldn’t type after Approve build plan, and why, in every copy of the card', () => {
     const untyped: FactoryAsk = { ...plan, state: 'answered', decision: 'plan_accepted',
       untypedNote: { note: 'Run the migration first.', outcome: { kind: 'refused', refusal: 'no_agent' } } };

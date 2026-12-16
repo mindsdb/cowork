@@ -15,11 +15,17 @@ const host = vi.hoisted(() => ({
   readPermission: vi.fn<() => Promise<ClaudePermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
   mindshubNotices: vi.fn(async () => []),
 }));
-vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
+const codexModels = vi.hoisted(() => vi.fn());
+vi.mock('../../../platform/host', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../platform/host')>();
+  const absent = async () => ({ claude: { kind: 'not_installed' as const }, codex: { kind: 'not_installed' as const } });
+  return { ...actual, factoryLaunch: host, host: { ...actual.host, factoryHealth: { cliVersions: absent, codexModels } } };
+});
 /* The Project's repositories, which the card's Start reads first. */
 const fetchProject = vi.hoisted(() => vi.fn());
+const engineModels = vi.hoisted(() => ({ items: [] as string[] }));
 vi.mock('../../code/api', () => ({
-  codingApi: { project: fetchProject, models: async () => ({ items: [] }) }, projectResources: (project: { resources: unknown[] }) => project.resources,
+  codingApi: { project: fetchProject, models: async () => engineModels }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 /* The sidecar's version and the agent's skill preview. */
 vi.mock('../../api', async actual => ({ ...await actual<typeof import('../../api')>(), authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -103,6 +109,7 @@ beforeEach(() => {
   openLibrary.mockReset();
   preview = CLEAR;
   previewKinds = [];
+  engineModels.items = [];
   host.preflight.mockReset().mockResolvedValue([]);
   host.projectChecks.mockReset().mockResolvedValue([]);
   host.readPermission.mockReset().mockResolvedValue(null);
@@ -540,5 +547,86 @@ describe('Start work’s card on a prepared work item', () => {
     ['the first start reopened on a new kind', { launch_failure_reason: 'work_kind_changed' as const }, true],
   ])('takes %s as a prepared Start: %s', (_label, fields, prepared) => {
     expect(isPreparedStart(firstStart(null, fields))).toBe(prepared);
+  });
+});
+
+describe('a second pick on Start work’s card', () => {
+  const all = { efforts: ['low', 'medium', 'high', 'xhigh'] };
+  const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+  const meta = {
+    modelProviders: { 'opus-5-5': 'anthropic', 'sonnet-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' },
+    modelFamilies: { 'opus-5-5': 'opus', 'sonnet-5-5': 'sonnet', 'gpt-sol-6-1': 'gpt-sol' },
+    modelEfforts: { 'opus-5-5': all, 'sonnet-5-5': all, 'gpt-sol-6-1': all },
+    engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' as const },
+  };
+  const harnessPill = () => within(card()).getByRole('button', { name: /^Agents / });
+
+  async function open() {
+    host.supportsEngine.mockReturnValue(true);
+    engineModels.items = hub.map(({ id }) => id);
+    render(<WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1"
+      models={hub} modelMeta={meta} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+  }
+  async function pickHarness(name: string) {
+    await userEvent.click(harnessPill());
+    await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+  }
+  async function pickModel(name: string) {
+    await userEvent.click(model());
+    await userEvent.click(await screen.findByRole('option', { name }));
+  }
+  async function pickEffort(name: string) {
+    await userEvent.click(effort());
+    await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+  }
+
+  it('shows the last of two effort picks, and Start sends it', async () => {
+    await open();
+    await pickEffort('High');
+    expect(effort()).toHaveTextContent(/^High$/);
+    await pickEffort('Low');
+    expect(effort()).toHaveTextContent(/^Low$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low' });
+  });
+
+  it('keeps the model and the effort through a switch of harness and back', async () => {
+    await open();
+    await pickModel('Opus 5.5');
+    await pickEffort('High');
+    await pickHarness('Codex · MindsHub');
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Codex · MindsHub'));
+    expect(model()).toHaveTextContent('Claude Opus 5.5');
+    await pickHarness('Claude · your sign-in');
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Claude · your sign-in'));
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    expect(effort()).toHaveTextContent(/^High$/);
+  });
+
+  it('opens on the kind’s row again when the harness doesn’t offer the model', async () => {
+    await open();
+    await pickHarness('Codex · MindsHub');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await pickModel('GPT-6.1 Sol');
+    await pickEffort('High');
+    await pickHarness('Claude · your sign-in');
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Claude · your sign-in'));
+    expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
+    expect(effort()).toHaveTextContent(/^Medium$/);
+  });
+
+  it('holds Start while a switch to the user’s own Codex waits for its models', async () => {
+    let read!: (models: unknown) => void;
+    codexModels.mockReturnValue(new Promise(resolve => { read = resolve; }));
+    await open();
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await pickHarness('Codex · your sign-in');
+    expect(startButton()).toBeDisabled();
+    await act(async () => { read({ kind: 'models', models: [] }); });
+    expect(harnessPill()).toHaveTextContent('Codex · your sign-in');
+    await waitFor(() => expect(startButton()).toBeEnabled());
   });
 });

@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { oneLine, oneLineParts, oneLineText } from './askHeading';
+import { oneLineParts, oneLineText } from '../../../../shared/factory-one-line';
+import { oneLine } from './askHeading';
 
 describe("a row's one line", () => {
   it('takes the TLDR line without its label, in any of its spellings', () => {

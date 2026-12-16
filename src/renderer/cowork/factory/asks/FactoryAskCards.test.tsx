@@ -2096,3 +2096,144 @@ it("closes the work item through the lifecycle action on Answer's final handoff"
   expect(close).toHaveBeenCalledExactlyOnceWith([base.work_item_id]);
   expect(onAnswer).not.toHaveBeenCalled();
 });
+
+describe('a question of more than one line', () => {
+  const LONG = [
+    'Add this initiative to the **Context** page?', '', '### First-time setup', '', '- **Outcome:** Run `make dev` once.',
+    '- See [the desk](http://127.0.0.1:8765/) and <b>raw</b>.',
+  ].join('\n');
+  const long: FactoryAsk = { ...base, kind: 'question', grant: null, source: 'mcp', expiry_effect: 'no_answer', work_item_id: null, summary: LONG,
+    questions: [{ text: LONG, options: choices('Add it', 'Not now'), multi_select: false, is_other: true }] };
+  const closed: FactoryAsk = { ...long, state: 'answered', decision: 'Add it', closed_at: '2026-12-01T09:31:00Z' };
+
+  /* The question's Markdown in `view`: its heading, bullets, bold and code,
+     with raw HTML as text and, on web, no live link to a local address. */
+  function expectFormatted(view: HTMLElement) {
+    expect(within(view).getByRole('heading', { name: 'Add this initiative to the Context page?' }).tagName).toBe('H3');
+    expect(within(view).getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+    expect(within(view).getAllByRole('listitem').length).toBeGreaterThanOrEqual(2);
+    expect(within(view).getByText('Outcome:').tagName).toBe('STRONG');
+    expect(within(view).getByText('make dev').tagName).toBe('CODE');
+    expect(view).toHaveTextContent('<b>raw</b>');
+    expect(view.querySelector('b')).toBeNull();
+    expect(view.querySelector('a[href*="127.0.0.1"]')).toBeNull();
+    expect(view).not.toHaveTextContent('###');
+    expect(view).not.toHaveTextContent('**');
+  }
+
+  it('shows the first line as the heading and the rest as Markdown while it waits, and names its choices by the first line', async () => {
+    render(list([long]));
+    const card = screen.getByRole('article');
+    expectFormatted(card);
+    const box = screen.getByRole('region', { name: 'Question' });
+    expect(box.parentElement!.parentElement).toHaveClass('factory-ask__body');
+    const group = screen.getByRole('group', { name: 'Add this initiative to the Context page?' });
+    await userEvent.click(within(group).getByRole('button', { name: 'Add it' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { answers: [{ index: 0, values: ['Add it'], text: null }] });
+  });
+
+  it('shows the same once it is answered, with the answer under it', () => {
+    render(list([closed]));
+    const card = screen.getByRole('article');
+    expectFormatted(card);
+    const box = screen.getByRole('region', { name: 'Question' });
+    expect(box.compareDocumentPosition(within(card).getByText('Add it')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps only the first line on a folded card', async () => {
+    render(list([long]));
+    await userEvent.click(screen.getByRole('button', { expanded: true }));
+    expect(screen.getByRole('heading', { name: 'Add this initiative to the Context page?' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Question' })).toBeNull();
+  });
+
+  it('opens the whole question from the Details under a box that cuts it', async () => {
+    render(list([long]));
+    const box = screen.getByRole('region', { name: 'Question' });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 96 });
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 400 });
+    fireEvent.scroll(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Details Add this initiative to the Context page?' }));
+    const dialog = await screen.findByRole('dialog');
+    expectFormatted(dialog);
+    expect(within(dialog).queryByRole('button', { name: 'Add it' })).toBeNull();
+  });
+
+  it("shows a Claude Code agent's own question whole in that Details, never its tool's name", async () => {
+    render(list([{ ...long, source: 'hook', harness: 'claude_code', summary: 'AskUserQuestion' }]));
+    const box = screen.getByRole('region', { name: 'Question' });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 96 });
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 400 });
+    fireEvent.scroll(box);
+    await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    expectFormatted(dialog);
+    expect(dialog).not.toHaveTextContent('AskUserQuestion');
+  });
+
+  it("shows it in a row's Details over the choices, and its first line on the row", async () => {
+    render(<FactoryAskCards layout="rows" asks={[long]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const row = askRow(/Add this initiative/);
+    expect(row).toHaveTextContent('Add this initiative to the Context page?');
+    expect(row).not.toHaveTextContent('First-time setup');
+    const details = await openDetails();
+    expectFormatted(screen.getByRole('dialog'));
+    expect(details.getByRole('button', { name: 'Add it' })).toBeEnabled();
+  });
+
+  it("offers History's Details, which shows the question and its answer", async () => {
+    render(<AnswerHistoryList title="Your answers" history={{ answers: [closed], status: 'ready', more: false, loadingMore: false,
+      moreFailed: false, showMore: vi.fn(), retry: vi.fn() }} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent('Add this initiative to the Context page?');
+    await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    expectFormatted(dialog);
+    expect(dialog).toHaveTextContent('Add it');
+  });
+
+  it('reads an expired question, and an answered Library question, by its first line', () => {
+    const view = render(list([{ ...long, state: 'expired', expires_at: '2026-12-01T09:31:00Z' }]));
+    expect(screen.getByRole('heading', { name: 'Add this initiative to the Context page?' })).toBeVisible();
+    expect(screen.getByRole('article')).not.toHaveTextContent('First-time setup');
+    view.rerender(list([{ ...closed, source: 'sidecar', expiry_effect: undefined, page_id: 'pg_1' }]));
+    expect(screen.getByRole('article')).toHaveTextContent('Add this initiative to the Context page?');
+    expect(screen.getByRole('article')).not.toHaveTextContent('First-time setup');
+  });
+
+  it('splits each question of a set the same way, over its own choices', () => {
+    const set: FactoryAsk = { ...long, source: 'hook', harness: 'claude_code', summary: 'AskUserQuestion', questions: [
+      { text: 'Which limit?', options: choices('Three'), multi_select: false, is_other: false },
+      { text: LONG, options: choices('Add it'), multi_select: true, is_other: false },
+    ] };
+    render(list([set]));
+    expect(screen.getByRole('heading', { name: '2 questions' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Which limit?' })).toBeVisible();
+    const group = screen.getByRole('group', { name: 'Add this initiative to the Context page?' });
+    expect(within(group).getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+    expect(group).not.toHaveTextContent('###');
+    expect(within(group).getByRole('checkbox', { name: 'Add it' })).toBeEnabled();
+  });
+
+  it('splits a question of a Codex · MindsHub set over its buttons', () => {
+    render(list([{ ...long, source: 'engine', harness: 'codex_engine', summary: 'Which limit?', questions: [
+      { text: 'Which limit?', options: choices('Three'), multi_select: false, is_other: false },
+      { text: LONG, options: choices('Add it'), multi_select: false, is_other: false },
+    ] }]));
+    const group = screen.getByRole('group', { name: 'Add this initiative to the Context page?' });
+    expect(within(group).getByRole('heading', { name: 'First-time setup' })).toBeVisible();
+    expect(within(group).getByRole('button', { name: 'Add it' })).toBeEnabled();
+  });
+
+  it('says the text of a lone question of several choices once', () => {
+    render(list([{ ...long, questions: [{ ...long.questions[0], multi_select: true }] }]));
+    expect(screen.getAllByRole('heading', { name: 'First-time setup' })).toHaveLength(1);
+    expect(screen.getByRole('group', { name: 'Add this initiative to the Context page?' })).toBeVisible();
+  });
+
+  it('draws a one-line question as before, with its marks as typed and no box', () => {
+    const text = 'Keep `line breaks` in **every** row?';
+    render(list([{ ...long, summary: text, questions: [{ ...long.questions[0], text }] }]));
+    expect(screen.getByRole('heading', { name: text })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Question' })).toBeNull();
+  });
+});
