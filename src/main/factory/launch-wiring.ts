@@ -608,6 +608,7 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
     && (value.hostedProjectId === undefined || validProjectId(value.hostedProjectId))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
+    && (value.skillWarningRevision === undefined || (typeof value.skillWarningRevision === 'string' && /^[0-9a-f]{64}$/.test(value.skillWarningRevision)))
     && (value.uiLocale === undefined || typeof value.uiLocale === 'string')
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined

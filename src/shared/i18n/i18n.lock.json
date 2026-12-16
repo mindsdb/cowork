@@ -136645,6 +136645,74 @@
       "text": "4c871db8cae4"
     }
   },
+  "factory:launch.refusals.skill_files_unsupported": {
+    "de": {
+      "from": "c06d23d7fc69",
+      "text": "74c3bbf1ddf9"
+    },
+    "es": {
+      "from": "c06d23d7fc69",
+      "text": "043cbab93bf9"
+    },
+    "fr": {
+      "from": "c06d23d7fc69",
+      "text": "57a121c6f876"
+    },
+    "it": {
+      "from": "c06d23d7fc69",
+      "text": "06bef29b7781"
+    },
+    "ja": {
+      "from": "c06d23d7fc69",
+      "text": "5b52ab5e6801"
+    },
+    "ko": {
+      "from": "c06d23d7fc69",
+      "text": "ead5a74b3ad0"
+    },
+    "pt-BR": {
+      "from": "c06d23d7fc69",
+      "text": "9ee74b46f171"
+    },
+    "zh-CN": {
+      "from": "c06d23d7fc69",
+      "text": "e44ba2d427c3"
+    }
+  },
+  "factory:launch.refusals.skill_paging_required": {
+    "de": {
+      "from": "a3297663530f",
+      "text": "05bef1f6f25e"
+    },
+    "es": {
+      "from": "a3297663530f",
+      "text": "f660b19c2b6f"
+    },
+    "fr": {
+      "from": "a3297663530f",
+      "text": "d36dff72c231"
+    },
+    "it": {
+      "from": "a3297663530f",
+      "text": "a50bf5a21c3c"
+    },
+    "ja": {
+      "from": "a3297663530f",
+      "text": "a1b0a302f359"
+    },
+    "ko": {
+      "from": "a3297663530f",
+      "text": "fcfc4c2cf0d0"
+    },
+    "pt-BR": {
+      "from": "a3297663530f",
+      "text": "e467f89a629a"
+    },
+    "zh-CN": {
+      "from": "a3297663530f",
+      "text": "a00619be3edb"
+    }
+  },
   "factory:launch.refusals.skill_unavailable": {
     "de": {
       "from": "057c0b5bd047",
@@ -136677,6 +136745,40 @@
     "zh-CN": {
       "from": "057c0b5bd047",
       "text": "062c32244e64"
+    }
+  },
+  "factory:launch.refusals.skill_warnings_changed": {
+    "de": {
+      "from": "4bde37fd8b3f",
+      "text": "10ebe138f78b"
+    },
+    "es": {
+      "from": "4bde37fd8b3f",
+      "text": "e8c741b9f236"
+    },
+    "fr": {
+      "from": "4bde37fd8b3f",
+      "text": "366b7e1ae141"
+    },
+    "it": {
+      "from": "4bde37fd8b3f",
+      "text": "d2d0d37ba607"
+    },
+    "ja": {
+      "from": "4bde37fd8b3f",
+      "text": "e865f4c0f0b5"
+    },
+    "ko": {
+      "from": "4bde37fd8b3f",
+      "text": "7d7148ac83ca"
+    },
+    "pt-BR": {
+      "from": "4bde37fd8b3f",
+      "text": "a69165880e62"
+    },
+    "zh-CN": {
+      "from": "4bde37fd8b3f",
+      "text": "54ed3082db02"
     }
   },
   "factory:launch.refusals.team_sources_unreadable": {
@@ -225353,70 +225455,70 @@
   },
   "library:skillModal.factory.invalidName": {
     "de": {
-      "from": "012e5fcd565b",
-      "text": "6aec37e1bbd7"
+      "from": "c1b9c79d601b",
+      "text": "cc1fcba7975d"
     },
     "es": {
-      "from": "012e5fcd565b",
-      "text": "e3aa313e4c16"
+      "from": "c1b9c79d601b",
+      "text": "2c4128b4942c"
     },
     "fr": {
-      "from": "012e5fcd565b",
-      "text": "fc7fb646210f"
+      "from": "c1b9c79d601b",
+      "text": "cf8b8251505f"
     },
     "it": {
-      "from": "012e5fcd565b",
-      "text": "4d631c55b246"
+      "from": "c1b9c79d601b",
+      "text": "623ca66766cb"
     },
     "ja": {
-      "from": "012e5fcd565b",
-      "text": "f66fb9ee66da"
+      "from": "c1b9c79d601b",
+      "text": "fa9211be3ff9"
     },
     "ko": {
-      "from": "012e5fcd565b",
-      "text": "2b0a7fc4d3c5"
+      "from": "c1b9c79d601b",
+      "text": "a8dd6f43d252"
     },
     "pt-BR": {
-      "from": "012e5fcd565b",
-      "text": "d40daf93d576"
+      "from": "c1b9c79d601b",
+      "text": "33641213460c"
     },
     "zh-CN": {
-      "from": "012e5fcd565b",
-      "text": "1b13841175c7"
+      "from": "c1b9c79d601b",
+      "text": "0841c8ef3ee8"
     }
   },
   "library:skillModal.factory.invalidRequires": {
     "de": {
-      "from": "59c4e37c6a1f",
-      "text": "d09792664229"
+      "from": "10b33c50f1c7",
+      "text": "5b5eaadabbf5"
     },
     "es": {
-      "from": "59c4e37c6a1f",
-      "text": "772bdacba4e7"
+      "from": "10b33c50f1c7",
+      "text": "54c7e08c1052"
     },
     "fr": {
-      "from": "59c4e37c6a1f",
-      "text": "2068a43db885"
+      "from": "10b33c50f1c7",
+      "text": "2d2f61f51275"
     },
     "it": {
-      "from": "59c4e37c6a1f",
-      "text": "7fd70799bb43"
+      "from": "10b33c50f1c7",
+      "text": "abdfef513d6f"
     },
     "ja": {
-      "from": "59c4e37c6a1f",
-      "text": "0b1e6a616070"
+      "from": "10b33c50f1c7",
+      "text": "65d706a9879b"
     },
     "ko": {
-      "from": "59c4e37c6a1f",
-      "text": "0fa22062bd47"
+      "from": "10b33c50f1c7",
+      "text": "e7721e6d0f60"
     },
     "pt-BR": {
-      "from": "59c4e37c6a1f",
-      "text": "b7392ec55716"
+      "from": "10b33c50f1c7",
+      "text": "19c8848077b6"
     },
     "zh-CN": {
-      "from": "59c4e37c6a1f",
-      "text": "1573f09792e9"
+      "from": "10b33c50f1c7",
+      "text": "3f8a9a2cb422"
     }
   },
   "library:skillModal.factory.none": {

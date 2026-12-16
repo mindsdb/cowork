@@ -365,6 +365,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         setRefusal({ code: 'mindshub_unavailable', reason: t('mindsHubLaunch.updateDesktop') });
         return;
       }
+      let skillWarningRevision: string | null | undefined;
       if (preview.read.status === 'ready') {
         let fresh: FactorySkillPreview;
         try {
@@ -376,17 +377,26 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         if (signal.aborted) return;
         const seen = new Set(preview.read.value.warnings.map(warning => JSON.stringify(warning)));
         if (fresh.refusal || fresh.warnings.some(warning => warning.code !== 'skill_disabled' && !seen.has(JSON.stringify(warning)))) {
-          preview.reload();
+          setRevision(value => value + 1);
           return;
         }
+        skillWarningRevision = fresh.warning_revision;
       }
       const warnings = shownChecks?.filter(check => check.level === 'warning') ?? [];
-      const launchChecks = shownStartChecks(checkContext, shownPick.launch_mode, warnings);
+      const launchChecks: ShownChecks = {
+        ...shownStartChecks(checkContext, shownPick.launch_mode, warnings),
+        ...(skillWarningRevision && { skillWarningRevision }),
+      };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, launchChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
       if (signal.aborted) return;
       if (result && !result.ok) {
+        if (preview.supported && result.refusal.code === 'go_refused' && result.refusal.go === 'skill_warnings_changed') {
+          // The approval is still live. Wait for the new graph before another click can use it.
+          setRevision(value => value + 1);
+          return;
+        }
         setRefusal(result.refusal);
         if (result.refusal.code === 'go_refused' && (result.refusal.go === 'skill_missing' || result.refusal.go === 'skill_cycle')) preview.reload();
         if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);

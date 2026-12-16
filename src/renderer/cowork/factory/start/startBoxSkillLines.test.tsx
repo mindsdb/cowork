@@ -23,7 +23,7 @@ const host = vi.hoisted(() => ({
   mindshubNotices: vi.fn(async () => []),
 }));
 /* The answer the box's skill layer read gives, and each read it asks for. */
-const skillLayers = vi.hoisted(() => ({ load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
+const skillLayers = vi.hoisted(() => ({ dependencies: false, load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
@@ -33,6 +33,10 @@ vi.mock('../../code/api', () => ({
 }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+vi.mock('../skills/skillDependencies', async actual => ({
+  ...await actual<typeof import('../skills/skillDependencies')>(),
+  useSkillDependenciesSupported: () => skillLayers.dependencies,
+}));
 vi.mock('../skills/useSkillLayers', () => ({
   useSkillLayers: (options: SkillLayersOptions) => {
     skillLayers.reads.push(options);
@@ -81,6 +85,7 @@ beforeEach(() => {
   sessionStorage.clear();
   skillLayers.load = { status: 'unavailable' };
   skillLayers.reads = [];
+  skillLayers.dependencies = false;
   host.supportsHostedClaude.mockReturnValue(true);
   host.supportsEngine.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
@@ -93,6 +98,14 @@ beforeEach(() => {
 });
 
 describe("the Start box's skill lines", () => {
+  it('skips the legacy layer read when the sidecar serves dependency previews', async () => {
+    skillLayers.dependencies = true;
+    render(<FactoryStartBox {...props} />);
+    await screen.findByRole('textbox', { name: /describe the work/i });
+    expect(skillLayers.reads.length).toBeGreaterThan(0);
+    expect(skillLayers.reads.every(read => !read.enabled)).toBe(true);
+  });
+
   it.each([
     ['your own', YOURS, 'Plan runs your feature (replaces the built-in).'],
     ["the team's", TEAM, 'Plan runs the team’s feature (replaces the built-in).'],

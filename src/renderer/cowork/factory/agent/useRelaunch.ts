@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
-import type { RefusedSkill } from '../../../../shared/factory-contract';
-import type { LibraryFolderOverlap, ResumeFailure, StartAgainRow } from '../../../../shared/factory-launch';
+import type { FactorySkillPreview, RefusedSkill } from '../../../../shared/factory-contract';
+import type { LibraryFolderOverlap, ResumeFailure, ResumeResult, StartAgainRow } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 
 /* Each relaunch's call on desktop main, and the diagnostic a thrown call logs. */
@@ -23,6 +23,7 @@ export interface Relaunch {
   /* The skill the sidecar refused the last relaunch for, when desktop main
      named one, or null. */
   readonly refusedSkill: RefusedSkill | null;
+  readonly dependency: FactorySkillPreview['refusal'];
   relaunch(): Promise<void>;
 }
 
@@ -45,9 +46,7 @@ export interface Relaunch {
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
   row: StartAgainRow | null = null): Relaunch {
   const [attempt, setAttempt] = useState<{
-    launchSeq: number | undefined; state: 'pending' | 'failed'; reason: ResumeFailure | null; missingFolder: string | null;
-    libraryOverlap: LibraryFolderOverlap | null;
-    refusedSkill: RefusedSkill | null;
+    launchSeq: number | undefined; state: 'pending' | 'failed'; refusal: Extract<ResumeResult, { ok: false }> | null;
   } | null>(null);
   const sending = useRef(false);
   const current = attempt && attempt.launchSeq === launchSeq ? attempt : null;
@@ -55,32 +54,26 @@ export function useRelaunch(sessionId: string, launchSeq: number | undefined, ca
   async function relaunch() {
     if (sending.current || state === 'pending') return;
     sending.current = true;
-    setAttempt({ launchSeq, state: 'pending', reason: null, missingFolder: null, libraryOverlap: null, refusedSkill: null });
-    let ok = false;
-    let reason: ResumeFailure | null = null;
-    let missingFolder: string | null = null;
-    let libraryOverlap: LibraryFolderOverlap | null = null;
-    let refusedSkill: RefusedSkill | null = null;
+    setAttempt({ launchSeq, state: 'pending', refusal: null });
+    let result: ResumeResult | undefined;
     try {
       const sent = call === 'resumeAgent' ? factoryLaunch.resumeAgent?.(sessionId)
         : row ? factoryLaunch.startAgain?.(sessionId, row) : factoryLaunch.startAgain?.(sessionId);
-      const result = await sent;
-      ok = result?.ok === true;
-      if (result && !result.ok) {
-        reason = result.reason;
-        if (result.reason === 'extra_folder_unavailable') missingFolder = result.folder;
-        if (result.reason === 'library_folder_overlaps_config') libraryOverlap = result.overlap;
-        if (result.reason === 'skill_unavailable') refusedSkill = result.skill;
-      }
+      result = await sent;
     } catch (error) {
       diagnostic('renderer.factory', 'WARNING', FAILURE_CODES[call], error);
     }
     sending.current = false;
-    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed', reason, missingFolder, libraryOverlap, refusedSkill });
+    setAttempt({ launchSeq, state: result?.ok ? 'pending' : 'failed', refusal: result && !result.ok ? result : null });
   }
-  const failed = current?.state === 'failed' ? current : null;
+  const refusal = current?.refusal;
   return {
-    pending: state === 'pending', failed: state === 'failed', reason: failed?.reason ?? null, missingFolder: failed?.missingFolder ?? null,
-    libraryOverlap: failed?.libraryOverlap ?? null, refusedSkill: failed?.refusedSkill ?? null, relaunch,
+    pending: state === 'pending', failed: state === 'failed', reason: refusal?.reason ?? null,
+    missingFolder: refusal?.reason === 'extra_folder_unavailable' ? refusal.folder : null,
+    libraryOverlap: refusal?.reason === 'library_folder_overlaps_config' ? refusal.overlap : null,
+    refusedSkill: refusal?.reason === 'skill_unavailable' ? refusal.skill : null,
+    dependency: refusal?.reason === 'skill_missing' || refusal?.reason === 'skill_cycle'
+      ? { code: refusal.reason, name: refusal.slug ?? refusal.chain?.at(-1) ?? '', chain: refusal.chain ?? [] } : null,
+    relaunch,
   };
 }

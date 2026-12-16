@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_warnings_changed', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -595,6 +595,8 @@ export type TelemetryChoice = (typeof TELEMETRY_CHOICES)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface GoCheckRequest {
+  readonly skill_paging?: boolean;
+  readonly skill_warning_revision?: string;
   readonly harness?: StartHarness;
   readonly allow_failed_setup?: boolean;
   readonly ask_id: string;
@@ -755,6 +757,8 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
+  readonly start_line_without_plugin?: string;
   /* The memory folder Claude Code takes for the launch's project: the
      project's own, else the user's default, else null. Absolute. A Claude
      Code launch writes it as autoMemoryDirectory in settings.json; a Codex
@@ -848,6 +852,7 @@ export type CoworkTools = (typeof COWORK_TOOLS)[number];
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
+export const SKILL_PAGING_HEADER = 'X-Cowork-Skill-Paging';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
    Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
@@ -972,7 +977,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
   'reopen_unavailable', 'go_used',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
@@ -1020,6 +1025,7 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  readonly skill_paging?: boolean;
   /** The payer explicitly selected on the failed or interrupted Claude tab. */
   readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
@@ -1059,6 +1065,7 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
@@ -1537,6 +1544,7 @@ export interface FactorySessionSkills {
 }
 
 export interface FactorySkillPreview {
+  readonly warning_revision?: string | null;
   readonly roots: readonly string[];
   readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
     readonly version: string | null;

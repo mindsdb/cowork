@@ -22,6 +22,12 @@ vi.mock('../followFactoryEvents', () => ({
 }));
 vi.mock('../queue/sendRecords', () => ({ listSendRecords: vi.fn(async () => []) }));
 
+const openSkillsLibrary = vi.hoisted(() => vi.fn());
+vi.mock('../projectSettings/FactoryProjectSettings', async actual => ({
+  ...await actual<typeof import('../projectSettings/FactoryProjectSettings')>(),
+  useOpenFactorySkillsLibrary: () => openSkillsLibrary,
+}));
+
 const launch = vi.hoisted(() => ({
   agents: vi.fn(async () => [] as HostedAgentInfo[]),
   setVisible: vi.fn(async () => {}),
@@ -978,6 +984,18 @@ describe('an agent whose process exited', () => {
     await act(async () => { late.resolve([AGENT]); await late.promise; });
     expect(screen.getByText('Exited with code 137')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Resume' })).toBeVisible();
+  });
+
+  it.each(['skill_missing', 'skill_cycle'] as const)('shows the legacy Resume %s and opens the Skills library', async reason => {
+    const slug = reason === 'skill_missing' ? 'missing-helper' : 'build';
+    const chain = ['build', 'helper', slug];
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason, slug, chain });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    const card = within(await screen.findByRole('alert'));
+    expect(card.getByText(reason === 'skill_missing' ? /A required skill is missing: missing-helper/ : /build → helper → build/)).toBeVisible();
+    await userEvent.click(card.getByRole('button', { name: 'Open the Skills library' }));
+    expect(openSkillsLibrary).toHaveBeenCalled();
   });
 
   it("resumes in the same tab, and the new launch's open replays its Terminal in place", async () => {

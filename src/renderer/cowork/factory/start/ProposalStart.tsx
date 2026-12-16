@@ -186,7 +186,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      Project. None on a harness the skills don't reach, such as a Codex tab,
      and none until the read answers. */
   const hasDependencies = useSkillDependenciesSupported();
-  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
+  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable && !hasDependencies });
   const agentSkills = later && !hasDependencies && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one

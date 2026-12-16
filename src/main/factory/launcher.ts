@@ -1010,7 +1010,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     sessionId: string;
     refusal: HeldSetup;
     openedSeq?: number;
-    resume(action: SetupAction): Promise<LaunchResult>;
+    resume(action: SetupAction, skillWarningRevision?: string): Promise<LaunchResult>;
     cancel(): Promise<void>;
   }>();
   /* The last branch refusal of each ask's start, so a card that remounts
@@ -1032,7 +1032,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* The Ends under way, from the post to the sidecar to the release. A quit
      waits for them too, so the release of a tab the quit stopped lands in the
      quit's own save. */
-  const endsUnderway = new Set<Promise<EndAgentResult>>();
+  const endsUnderway = new Map<Promise<EndAgentResult>, { scope: string | null; sessionId: string }>();
   const startTimeoutMs = deps.startTimeoutMs ?? START_TIMEOUT_MS;
   const claudeExitWaitMs = deps.claudeExitWaitMs ?? CLAUDE_EXIT_WAIT_MS;
   const recent: HostedTab[] = [];
@@ -2294,11 +2294,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await checkExtraFolders(sessionId, answer.extra_folders);
         const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
         assertActive();
-        const args = buildClaudeArgs({ ...argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools), pluginDisabled });
+        const projectSkillsOff = pluginDisabled || coworkTools === 'none';
+        const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
+        const args = buildClaudeArgs({
+          ...argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools), startLine, pluginDisabled,
+        });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+          ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+          autoMemoryDirectory: answer.auto_memory_directory,
           pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
         });
         const paths = sessionFilePaths(folder);
@@ -2345,7 +2350,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number,
-    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, initialSkillWarningRevision?: string,
+    branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2362,7 +2368,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await release(sessionId, scope);
       if (tookFrom) await giveBack(tookFrom);
     }
-    async function proceed(action?: SetupAction): Promise<LaunchResult> {
+    async function proceed(action?: SetupAction, skillWarningRevision?: string): Promise<LaunchResult> {
       const generation = deps.generation();
       const active = () => confirmationCurrent() && generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
@@ -2456,6 +2462,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const go = await deps.client.goCheck({
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
           harness, harness_version: null, telemetry: 'cowork',
+          ...(skillWarningRevision && { skill_warning_revision: skillWarningRevision }),
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
         }, uiLocale);
         if (!active()) return harness === 'anton' ? unconfirmed : unavailable;
@@ -2477,7 +2484,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         preparing.delete(sessionId);
       }
     }
-    return proceed();
+    return proceed(undefined, initialSkillWarningRevision);
   }
 
   async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions, confirmationCurrent: () => boolean): Promise<LaunchResult> {
@@ -2487,7 +2494,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const held = heldSetups.get(key);
     if (held) {
       if (expected !== undefined && expected !== held.openedSeq) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
-      return action ? held.resume(action) : { ok: false, refusal: held.refusal };
+      return action ? held.resume(action, options.skillWarningRevision) : { ok: false, refusal: held.refusal };
     }
     if (action) return { ok: false, refusal: { code: 'go_refused', go: 'go_not_found' } };
     // A confirmed receipt belongs to one approval. A later opening on the
@@ -2537,7 +2544,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (refused) return refused;
       }
       return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale,
-        confirmationCurrent, branch, options.worktree);
+        confirmationCurrent, options.skillWarningRevision, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
     const preflight = await launchPreflight(harness, options.checkContext);
@@ -2580,6 +2587,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
     const go = await deps.client.goCheck({
       ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+      ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
       ...(harness !== 'claude_code' && { harness }),
       ...(codex?.trustStep && { trust_step: true }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
@@ -2603,17 +2611,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
   }
 
-  async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
-    const scope = deps.currentScope();
+  async function endAgent(sessionId: string, askIds: readonly string[] | null, scope: string | null): Promise<EndAgentResult> {
     if (!scope) return { ok: false, reason: 'failed' };
-    /* End removes the restorable row. Read it first when this app run never
-       saw the tab, so its ignored Codex folders go before releasing its lease. */
+    /* The sidecar cleans the session's recorded worktree on End. Earlier
+       sidecars need a local cleanup too when their restore list has the path. */
     let recoveredCodexWorktree: string | undefined;
     if (!tabs.has(sessionId) && !preparing.has(sessionId)) {
-      const result = await deps.client.restorableTabs(true);
-      if (!result.ok || deps.currentScope() !== scope) return { ok: false, reason: 'failed' };
-      const row = result.tabs.find(tab => tab.session_id === sessionId && tab.harness === 'codex_tab');
-      if (row?.worktree && row.cwd) recoveredCodexWorktree = row.cwd;
+      const result = await deps.client.restorableTabs(true).catch(() => null);
+      if (deps.currentScope() !== scope) return { ok: false, reason: 'failed' };
+      const row = result?.ok && result.tabs.find(tab => tab.session_id === sessionId && tab.harness === 'codex_tab');
+      if (row && row.worktree && row.cwd) recoveredCodexWorktree = row.cwd;
     }
     let recorded = await deps.client.endSession(sessionId, askIds);
     // A post with no answer or a 5xx may still have ended the agent. A
@@ -3026,6 +3033,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
         answer.worktree === null ? null : answer.cwd, pluginSkills, launch.cliPath, profileEnv);
       assertActive();
+      const projectSkillsOff = pluginDisabled || coworkTools === 'none';
       /* A reopen's prompt is the send's message, which the sidecar answered
          with its stored parts. */
       const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : undefined;
@@ -3037,7 +3045,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const files = sessionFiles({
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+        ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+        autoMemoryDirectory: answer.auto_memory_directory,
         pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
       });
       const paths = sessionFilePaths(folder);
@@ -3115,6 +3124,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {
     const scope = deps.currentScope();
     if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+    // A second window may see the sidecar's End before its reply reaches this process.
+    // Finish stopping and releasing that generation before reopening the same session.
+    const pendingEnds = [...endsUnderway].filter(([, owner]) => owner.scope === scope && owner.sessionId === sessionId);
+    if (pendingEnds.length) {
+      await Promise.allSettled(pendingEnds.map(([end]) => end));
+      if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
+      return relaunch(sessionId, options);
+    }
     if (holds(sessionId)) return { ok: false, reason: 'running' };
     /* End agent marks the session for this run. A Resume or a reopen asks
        the sidecar again, which refuses an agent End rules out. */
@@ -3284,8 +3301,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       forgetExited((tab) => inScope(tab.scope));
     },
     end(sessionId, askIds) {
-      const ending = endAgent(sessionId, askIds);
-      endsUnderway.add(ending);
+      const scope = deps.currentScope();
+      const ending = endAgent(sessionId, askIds, scope);
+      endsUnderway.set(ending, { scope, sessionId });
       return ending.finally(() => { endsUnderway.delete(ending); });
     },
     async setVisible(sessionId, visible) {
@@ -3599,7 +3617,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
       await Promise.allSettled([
-        ...closed, ...stopsUnderway, ...endsUnderway, ...launching.values(), ...relaunches.values(),
+        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...launching.values(), ...relaunches.values(),
         ...[...heldSetups.values()].map((held) => held.cancel()),
       ]);
       await reconcile();
