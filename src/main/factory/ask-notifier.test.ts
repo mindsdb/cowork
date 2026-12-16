@@ -347,6 +347,14 @@ describe('Factory ask notifications in desktop main', () => {
       expect(banner(question, data, 'build')).toBe(body);
     });
 
+    it('reads a question of more than one line by its first line, in plain text', () => {
+      const long = 'Add **this** initiative to `Context`?\n\n### First-time setup\n\n- **Outcome:** Run it once.';
+      const own = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
+      expect(banner(own, { questions: [{ ...parser, text: long }] }, 'build')).toBe('build-12: Add this initiative to Context?');
+      const asked = ask(1, { kind: 'question', summary: long, ...hook, source: 'mcp' });
+      expect(banner(asked, {}, 'build')).toBe('build-12: Add this initiative to Context?');
+    });
+
     it('words the Terminal line in the window’s language', () => {
       const d = desktop('de');
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });

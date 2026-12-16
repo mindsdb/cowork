@@ -59,8 +59,9 @@
 .factory-ask__body { display: grid; flex: 1 1 22rem; gap: 6px; min-width: 0; }
 .factory-ask__rest { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__rest[hidden] { display: none; }
-/* The text of a hand-off's summary of more than one line, under the one line
-   that names it, drawn as the Details text is (.factory-ask-details__text).
+/* The text of a hand-off's summary or a question of more than one line,
+   under the one line that names it, drawn as the Details text is
+   (.factory-ask-details__text).
    Like the rest, it takes no width from its words, so a long code line or
    address stays inside the body's column and never widens the card. A long
    text scrolls in its own box, as a draft PR's body does, and the card's
@@ -88,7 +89,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* Only the box under a sign-off's question drops the tray's cap: the fold's
+/* Only the box under a card's question drops the tray's cap: the fold's
    box sits deeper, under the Start box, and the tray keeps its cap for it,
    so an open fold never pushes the picks, the checks and Not now out of view. */
 .factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray { max-height: none; overflow: visible; }

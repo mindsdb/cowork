@@ -17,11 +17,13 @@ import { LOGIN_TEST_ID } from './factory-sample-ids';
 /* The coordinator's panel at the canvas's width, with the sidecar's answers
    supplied by the fixture's bridge.
    Open with `npm run dev:renderer` at /coordinator-panel-fixture.html for a
-   running coordinator with one reply; ?case=asks adds its own ask,
+   running coordinator with one reply; ?case=asks adds its own ask, and
+   ?case=asks-long one whose question is many lines of Markdown;
    ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
    light pass. ?width=1440 sets the panel's width in px, where 440 is the
-   default, and ?style=normal draws it in the Normal style. The bridge names the change card's cases; ?case=change-undone
+   default, ?height=600 its height, 920 by default, and ?style=normal draws
+   it in the Normal style. The bridge names the change card's cases; ?case=change-undone
    undoes the applied row as the page loads. */
 
 const params = new URLSearchParams(window.location.search);
@@ -35,10 +37,11 @@ const fixtureCase = params.get('case');
 // The C-Change boards draw in the Normal style.
 if (fixtureCase?.startsWith('change') || params.get('style') === 'normal') document.body.dataset.skin = 'normal';
 const panelWidth = Number(params.get('width')) || 440;
+const panelHeight = Number(params.get('height')) || 920;
 // The model a running coordinator's pick names.
 const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }];
 
-function Panel({ projectId, height = 920, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
+function Panel({ projectId, height = panelHeight, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
   const { t } = useTranslation('factory');
   const [note, setNote] = useState<{ title: string; markdown: string } | null>(null);
   const openNote: OpenLibraryTab = async page => {

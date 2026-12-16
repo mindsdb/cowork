@@ -5,6 +5,7 @@ import {
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
+import { shortText } from '../../shared/factory-one-line';
 import { agentStep, plansAFix, shortWorkItemId, workItemAgents } from '../../shared/factory-worktree';
 
 export interface FactoryBanner {
@@ -215,10 +216,13 @@ export class FactoryAskNotifier {
            asks/types.ts). Cowork's own plan asks carry a hand-off. */
         body = this.hookPlanReady(session, item);
       } else if (question) {
-        body = t('notifications.banner.summary', { agent, summary: question });
+        body = t('notifications.banner.summary', { agent, summary: shortText(question) });
       } else if (typeof summary === 'string' && summary.trim()) {
-        body = summary.startsWith(agent + ' ') || summary.startsWith(agent + '’') || summary.startsWith(agent + "'")
-          ? summary : t('notifications.banner.summary', { agent, summary });
+        /* A banner is plain text, so a summary or a question of many lines
+           of Markdown reads by the one line its card's heading reads. */
+        const line = shortText(summary);
+        body = line.startsWith(agent + ' ') || line.startsWith(agent + '’') || line.startsWith(agent + "'")
+          ? line : t('notifications.banner.summary', { agent, summary: line });
       }
     }
 
