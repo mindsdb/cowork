@@ -4455,6 +4455,189 @@
         "answer": "to_type",
         "writer_state": "idle"
       }
+    },
+    {
+      "id": "DK1",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "the draft PR ask answered No with Down, Down, then Enter alone, and its Interrupt, so the input box shows empty again",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "mcp__cowork__pr_create_draft"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "permission_denied",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "bash-dialog-rejected"
+    },
+    {
+      "id": "DK2",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a Bash ask answered No with Down, Down, Tab, feedback words and Enter, and its Interrupt; the words went to the dialog, so the box shows empty",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "permission_denied",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "bash-dialog-rejected"
+    },
+    {
+      "id": "DK3",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "an AskUserQuestion answered with Down and Enter, then its PostToolUse and Stop",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "AskUserQuestion"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "ask-dialog-cancelled"
+    },
+    {
+      "id": "DK4",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a Bash ask answered Yes, and don't ask again, with Down and Enter, so the tool runs and the turn goes on under an empty box",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "screen": "running-empty"
+    },
+    {
+      "id": "DK5",
+      "expect": "hold",
+      "group": "screen_only",
+      "note": "words typed after an AskUserQuestion's hook and before it drew went to the prompt, then Down and Enter answered it; once it closes the box shows the words",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "AskUserQuestion"
+        },
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "words-after-reject",
+      "reason": "input_not_clear",
+      "detail": "screen"
+    },
+    {
+      "id": "DK6",
+      "expect": "hold",
+      "group": "dialog_open",
+      "note": "a Bash ask still open after Down moved its selection",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "key": "Down"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "bash-dialog",
+      "reason": "input_not_clear"
     }
   ]
 }

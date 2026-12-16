@@ -205,7 +205,7 @@ const STEP_MS = 100;
 /* How long after its Enter a prompt's hook reaches the sidecar. */
 const HOOK_MS = 40;
 const PROMPT_CONTEXT: PromptContext = {
-  askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false,
+  askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false, screenGated: false,
 };
 const ASKED: Partial<PromptContext> = { askedSincePrompt: true };
 const VIM: Partial<PromptContext> = { editorMode: 'vim' };
@@ -899,6 +899,48 @@ describe('what the prompt holds for a tray send', () => {
     ['Esc joined with a focus report', [{ hook: 'PermissionRequest' }, '\x1b[O\x1b', POST_TOOL], { kind: 'clear' }],
   ])('reads a dialog key by whether it came alone: %s', async (_name, steps, input) => {
     expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* A key other than a lone digit, Enter or Esc went to the dialog, or
+     reached the prompt before the dialog drew. Once the dialog closes, the
+     screen shows what such a key left, so a send whose screen check follows
+     the read leaves the rest to that check, and one with no screen check
+     still holds. A control key the log can't follow holds either way. */
+  const DENIED = { hook: 'Interrupt', source: 'user', reason: 'permission_denied', via: 'terminal' } as const;
+  const ASK_DRAFT_PR = { hook: 'PermissionRequest', tool: 'mcp__cowork__pr_create_draft' } as const;
+  /* The writer asked, so a digit the prompt may hold alone reads as clear. */
+  const GATED: Partial<PromptContext> = { askedSincePrompt: true, screenGated: true };
+  const DIALOG: PromptInput = { kind: 'not_clear', cause: 'dialog' };
+  const CLEAR: PromptInput = { kind: 'clear' };
+  it.each<[string, PromptStep[], PromptInput, PromptInput]>([
+    ['the draft PR ask answered No with Down, Down, Enter', [ASK_DRAFT_PR, DOWN, DOWN, '\r', DENIED], CLEAR, DIALOG],
+    ['a Bash ask answered with Up, Enter, the list wrapping to No', [ASK_BASH, UP, '\r', DENIED], CLEAR, DIALOG],
+    ['a Bash ask answered Yes, always, with Down, Enter, while the tool runs', [ASK_BASH, DOWN, '\r'], CLEAR, DIALOG],
+    ['a Bash ask answered No with feedback after Tab', [ASK_BASH, DOWN, DOWN, '\t', 'use pnpm', '\r', DENIED], CLEAR, DIALOG],
+    ['an AskUserQuestion answered with Down, Enter, then its PostToolUse', [ASK_QUESTIONS, DOWN, '\r', POST_TOOL], CLEAR, DIALOG],
+    ['an AskUserQuestion answered with a digit and words, then its PostToolUse', [ASK_QUESTIONS, '3', 'green', '\r', POST_TOOL], CLEAR, DIALOG],
+    ['an ExitPlanMode ask answered with Down, Enter, then its PostToolUse', [ASK_PLAN, DOWN, '\r', POST_TOOL], CLEAR, DIALOG],
+    ['an Elicitation answered with Down, Enter, then its PostToolUse', [{ hook: 'Elicitation' }, DOWN, '\r', POST_TOOL], CLEAR, DIALOG],
+    ['Esc Esc in one chunk while an AskUserQuestion is open, then its Interrupt', [ASK_QUESTIONS, '\x1b\x1b', DENIED], CLEAR, DIALOG],
+    /* No Esc is alone in its chunk, so the second chunk's pairs with the
+       first's as Esc Esc. */
+    ['Esc Esc in one chunk twice while an AskUserQuestion is open, then its Interrupt', [ASK_QUESTIONS, '\x1b\x1b', '\x1b\x1b', DENIED], CLEAR, DIALOG],
+    ['an AskUserQuestion still open after Down', [ASK_QUESTIONS, DOWN], DIALOG, DIALOG],
+    ['a Bash ask still open after Down', [ASK_BASH, DOWN], DIALOG, DIALOG],
+    ['Ctrl+X in a Bash ask, then Enter', [ASK_BASH, '\x18', '\r', DENIED], DIALOG, DIALOG],
+    ['Ctrl+S in a Bash ask, then Enter', [ASK_BASH, '\x13', '\r', DENIED], { kind: 'not_clear', cause: 'stash' }, { kind: 'not_clear', cause: 'stash' }],
+    ['Down, Enter on a Bash ask, then Down', [ASK_BASH, DOWN, '\r', DENIED, DOWN], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
+    ['Down, Enter on a Bash ask, then a draft', [ASK_BASH, DOWN, '\r', DENIED, 'draft'], { kind: 'draft' }, DIALOG],
+    ['Ctrl+R before the ask, then Down, Enter on it', ['\x12', ASK_BASH, DOWN, '\r', DENIED], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
+    ['Down, Enter on a Bash ask, then a prompt its hook confirms', [ASK_BASH, DOWN, '\r', DENIED, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
+  ])('reads the keys a dialog took once it closes: %s', async (_name, steps, gated, ungated) => {
+    expect(await promptAfter(steps, GATED)).toEqual(gated);
+    expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  it('reads every user key in vim mode as vim_keys after a dialog closes, screen or not', async () => {
+    const steps: PromptStep[] = [ASK_BASH, DOWN, '\r', DENIED];
+    expect(await promptAfter(steps, { ...GATED, editorMode: 'vim' })).toEqual({ kind: 'not_clear', cause: 'vim_keys' });
   });
 
   /* Claude Code runs UserPromptSubmit for the submit before a dialog, and for
@@ -1596,7 +1638,6 @@ describe('keys since a mark', () => {
   });
 
   it.each<[string, string, string | null]>([
-    ['a hook that closes a dialog', 'PostToolUse', null],
     ['a notification of another type', 'Notification', 'idle_prompt'],
     ['a notification with no type', 'Notification', null],
     ['a prompt hook', 'UserPromptSubmit', null],
@@ -1606,6 +1647,42 @@ describe('keys since a mark', () => {
     const mark = counter.inputMark();
     counter.claudeHook('s1', hookSeen(event, notificationType));
     expect(counter.keysSince('s1', mark)).toBe(false);
+  });
+
+  /* A send queue trusts a hold until a key comes, so the close of a dialog
+     that held the prompt until its hook reads the prompt again. */
+  it.each<[string, string | null]>([
+    ['an AskUserQuestion', 'AskUserQuestion'],
+    ['an ExitPlanMode ask', 'ExitPlanMode'],
+    ['a PermissionRequest whose tool the hook didn\'t name', null],
+  ])('counts the hook that closes %s', (_name, toolName) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName }));
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PostToolUse'));
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    expect(counter.keysSince('s2', mark)).toBe(false);
+  });
+
+  /* Its answering key closed it, and a typing that started after that key
+     goes on through the tool's run. */
+  it("leaves out the hook that closes a tool's ask a key answers", () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PostToolUse'));
+    expect(counter.keysSince('s1', mark)).toBe(false);
+  });
+
+  it('counts the close only once the last open dialog closes', () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'AskUserQuestion', toolCall: 'c1' }));
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'AskUserQuestion', toolCall: 'c2' }));
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolCall: 'c1' }));
+    expect(counter.keysSince('s1', mark)).toBe(false);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolCall: 'c2' }));
+    expect(counter.keysSince('s1', mark)).toBe(true);
   });
 
   it("never counts Cowork's own chunks", async () => {

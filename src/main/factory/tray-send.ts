@@ -1665,6 +1665,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       askedSincePrompt: job.askedSincePrompt,
       editorMode,
       screenIdleClear: screen?.kind === 'clear' && idle,
+      screenGated: screen !== null,
       recentPrompts: recentPromptsOf(job.recentPrompts),
     });
     if (input.kind === 'not_clear') {
