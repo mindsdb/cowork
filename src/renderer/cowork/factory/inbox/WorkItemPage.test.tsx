@@ -543,7 +543,7 @@ describe("the work item page in Linear's layout", () => {
   /* Each version an agent saves to the note carries its session, and the
      sidecar adds the name and the flow agent of the launch that held that
      session, also for a launch on no work item, as the coordinator's is. */
-  it("labels an agent's append, Start work's signed-off draft and the coordinator's append each with its agent's name", () => {
+  it("labels an agent's append, Plan's signed-off draft and the coordinator's append each with its agent's name", () => {
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
       /* The project's coordinator is no agent of the work item, so no row of
          the work item's agents names it: the version's own launch does. */
@@ -566,8 +566,8 @@ describe("the work item page in Linear's layout", () => {
     expect(labels).toHaveBeenLastCalledWith([
       { line: 'Blocked on the schema change.', label: 'Coordinator, 2 min ago:' },
       { line: '- Keep the timeout.', label: 'Build, 12 min ago:' },
-      { line: 'Add a retry with a backoff to the sync job.', label: 'Start work, 40 min ago:' },
-      { line: '- Retry three times.', label: 'Start work, 40 min ago:' },
+      { line: 'Add a retry with a backoff to the sync job.', label: 'Plan, 40 min ago:' },
+      { line: '- Retry three times.', label: 'Plan, 40 min ago:' },
       { line: 'Split from the import work.', label: 'coordinator-general, 50 min ago:' },
       { line: 'First words.', label: 'An agent, 55 min ago:' },
     ]);
