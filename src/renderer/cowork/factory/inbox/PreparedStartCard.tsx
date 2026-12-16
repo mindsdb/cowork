@@ -45,7 +45,7 @@ import Select from '../../components/ui/Select';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
-import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from '../start/coordinatorSuggestion';
+import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from '../start/coordinatorSuggestion';
 import { menuPick, proposalPick } from '../start/firstStart';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
@@ -57,6 +57,7 @@ import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, type S
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { useStartPrefill } from '../start/useStartPrefill';
 import { patchWorkItem } from '../workItems';
+import { StartRequestError } from '../start/startRequest';
 import type { InboxWorkItem } from './inboxModel';
 import './prepared-start-card.css';
 
@@ -85,9 +86,9 @@ interface CardPicks extends OwnPicks {
   /* The user picked `pick`'s harness and sign-in, in the Start box or with a
      change of any pick here. */
   readonly harness?: boolean;
-  /* The harness the user picked in the Start box, whose own row the card
-     reads, as the box did. A harness picked here opens on the pick the
-     switch made, so the card reads no row again. */
+  /* The harness the user picked, in the Start box or with a switch here,
+     whose own row the card reads, as the box reads the row of the harness it
+     shows. */
   readonly rowHarness?: StartHarness;
 }
 
@@ -110,12 +111,18 @@ export interface AwaitedReopen {
 const reopenedSince = (ask: FactoryAsk, before: FactoryAsk) => ask.ask_id === before.ask_id && ask.state === 'open'
   && hasOpeningSequence(ask.opened_seq) && hasOpeningSequence(before.opened_seq) && ask.opened_seq > before.opened_seq;
 
+/* Whether `ask` is the card's own ask reopened for a change of kind since
+   its Start, on any kind: the card stays for it, and says so when the kind
+   isn't the one the click set. A reopen after a failed launch keeps its row,
+   as in isPreparedStart. */
+export function isKindReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
+  return reopenedSince(ask, awaited.ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN;
+}
+
 /* Whether `ask` is the reopen a card's Start waits for, whichever agent the
-   kind starts: PR review's card reopens for the PR review agent. A reopen
-   after a failed launch keeps its row, as in isPreparedStart. */
+   kind starts: PR review's card reopens for the PR review agent. */
 export function isAwaitedReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
-  return reopenedSince(ask, awaited.ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN
-    && (ask.proposal?.work_kind ?? null) === awaited.kind;
+  return isKindReopen(ask, awaited) && (ask.proposal?.work_kind ?? null) === awaited.kind;
 }
 
 /* The opening a card keeps between the close and the reopen its Start waits
@@ -130,12 +137,18 @@ export function openingBetween(asks: readonly FactoryAsk[], awaited: AwaitedReop
 }
 
 /* The go a kind change waits to send once the ask reopens on that kind, or
-   with none. */
+   with none. `fail` ends the Start with `cause`; `reopened` keeps the card
+   for the ask that reopened on another kind. */
 interface HeldGo {
   readonly awaited: AwaitedReopen;
   readonly send: (reopened: FactoryAsk) => void;
-  readonly fail: (cause: Error) => void;
+  readonly fail: (cause: unknown, reopened: boolean) => void;
 }
+
+/* How long a held go waits for its reopen once the kind saved. The save
+   reopens the ask in its own write, so a reopen that hasn't come by then
+   won't, as when the window's list was rebuilt meanwhile. */
+export const REOPEN_WAIT_MS = 10_000;
 
 export function PreparedStartCard({ ask, item, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
@@ -216,7 +229,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const shownPick = goPick && start.shownPick;
   const suggested = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
   /* A pick of the user's own is no suggestion, even where the two are equal. */
-  const kept = own.pick && shownPick ? heldPicks(shownPick, own, own.pick) : undefined;
+  const kept = own.pick && shownPick ? shownOwnPicks(shownPick, own, own.pick, levelsFor) : undefined;
   const holds = suggested && { model: suggested.model && !kept?.model, effort: suggested.effort && !kept?.effort };
   const kindTagged = suggestedKind !== null && kind === suggestedKind;
   const suggests = kindTagged || Boolean(holds?.model) || Boolean(holds?.effort);
@@ -228,19 +241,25 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   async function go(chosen: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, _action: unknown,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
     let target = ask;
-    if (kind !== item.work_kind) {
+    /* An ask already on the kind, as when another window saved it first,
+       reopens for no save, so the go goes to it. */
+    if (kind !== item.work_kind && (ask.proposal?.work_kind ?? null) !== kind) {
       const reopened = reopenedAsk({ ask, kind }, signal);
-      /* After a failed patch nothing awaits the wait, so its abort at
-         unmount must not surface as an unhandled rejection. */
+      /* After a failed patch nothing awaits the wait, so its end must not
+         surface as an unhandled rejection. */
       void reopened.catch(() => undefined);
       try {
         await patchWorkItem(item.id, { work_kind: kind });
       } catch (cause) {
-        held.current = null;
-        onAwaitReopen(null);
+        held.current?.fail(cause, false);
         throw cause;
       }
-      target = await reopened;
+      const late = setTimeout(() => held.current?.fail(new StartRequestError(t('workItemPage.startCard.noReopen')), false), REOPEN_WAIT_MS);
+      try {
+        target = await reopened;
+      } finally {
+        clearTimeout(late);
+      }
     }
     const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: chosen, memory_level: memory };
     /* The trailing argument goes only when set, as the next-agent card sends it. */
@@ -255,29 +274,45 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
     return result;
   }
 
-  /* The ask once it reopens as `awaited`, or the abort of the card's Start. */
+  /* The ask once it reopens as `awaited`, or the end of the card's Start:
+     its abort, or a fail. The wait ends once, and tells the page whether to
+     keep the card for the reopened ask. */
   function reopenedAsk(awaited: AwaitedReopen, signal: AbortSignal): Promise<FactoryAsk> {
     return new Promise((resolve, reject) => {
-      held.current = { awaited, send: resolve, fail: reject };
-      onAwaitReopen(awaited);
-      signal.addEventListener('abort', () => {
+      function end(next: AwaitedReopen | null) {
         held.current = null;
-        onAwaitReopen(null);
+        signal.removeEventListener('abort', abort);
+        onAwaitReopen(next);
+      }
+      function abort() {
+        end(null);
         reject(signal.reason);
-      }, { once: true });
+      }
+      held.current = {
+        awaited,
+        send: target => { end({ ...awaited, arrived: true }); resolve(target); },
+        fail: (cause, reopened) => { end(reopened ? { ...awaited, arrived: true } : null); reject(cause); },
+      };
+      onAwaitReopen(awaited);
+      signal.addEventListener('abort', abort, { once: true });
     });
   }
 
   /* The ask reopened on the kind the click set: the held go goes to it. An
      ask that reopened on another kind, as when another window changed it
-     since, ends the Start, and the card says so. */
+     since, ends the Start. The card then shows the work item's kind and
+     names it. */
   const sendHeld = useEffectEvent((target: FactoryAsk) => {
     const waiting = held.current;
     if (!waiting || !reopenedSince(target, waiting.awaited.ask)) return;
-    held.current = null;
-    onAwaitReopen({ ...waiting.awaited, arrived: true });
-    if (isAwaitedReopen(target, waiting.awaited)) waiting.send(target);
-    else waiting.fail(new Error('The ask reopened on another kind of work'));
+    if (isAwaitedReopen(target, waiting.awaited)) {
+      waiting.send(target);
+      return;
+    }
+    const changed = target.proposal?.work_kind ?? null;
+    setOwn(current => ({ ...current, kind: undefined }));
+    waiting.fail(new StartRequestError(changed ? t('workItemPage.startCard.kindChanged', { kind: factory('startBox.kindLabels.' + changed) })
+      : t('workItemPage.startCard.kindCleared')), true);
   });
   useEffect(() => { sendHeld(ask); }, [ask]);
 
@@ -287,7 +322,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
        shows its own default again, as on the next-agent card. */
     const switched = (next.harness ?? 'claude_code') !== harness;
     if (switched || next.launch_mode !== shownPick.launch_mode) forgetAskFirst();
-    setOwn(current => ({ kind: current.kind, rowHarness: current.rowHarness, harness: true, pick: menuPick(next),
+    setOwn(current => ({ kind: current.kind, rowHarness: switched ? next.harness ?? 'claude_code' : current.rowHarness, harness: true, pick: menuPick(next),
       ...(switched ? switchedPicks(next) : changedPicks(shownPick, next, { model: current.model, effort: current.effort })) }));
   }
 
@@ -311,7 +346,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
       <Select variant="pill" size="sm" showLabel={false} value={kind ?? NO_KIND} disabled={start.busy}
         ariaLabel={factory('startBox.kind')} aria-describedby={kindTagged ? kindTagId : undefined}
         trailing={kindTagged ? <SuggestedTag /> : undefined} menuMinWidth={200} menuLabel={factory('startBox.kind')}
-        onValueChange={value => setOwn({ kind: value === NO_KIND ? null : CARD_KINDS.find(entry => entry === value) ?? null })}
+        onValueChange={value => setOwn(current => ({ ...current, kind: value === NO_KIND ? null : CARD_KINDS.find(entry => entry === value) ?? null }))}
         options={[{ value: NO_KIND, label: factory('startBox.noKind') },
           ...CARD_KINDS.map(entry => ({ value: entry, label: factory('startBox.kindLabels.' + entry) }))]} />
       {kindTagged && <span id={kindTagId} hidden>{factory('startBox.suggested')}</span>}

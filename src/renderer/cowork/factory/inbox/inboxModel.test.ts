@@ -644,6 +644,17 @@ describe('the snapshot', () => {
     for (const value of [undefined, null, 'true', 1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
+  it("reads the Sign off that counts for a work item's current Plan, or none, and rejects a work item that doesn't say", () => {
+    const read = (signOff: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), start_sign_off: signOff }] })
+      .work_items[0].start_sign_off;
+    expect(read({ session_id: 'plan-2', linear_ticket_due: true })).toEqual({ session_id: 'plan-2', linear_ticket_due: true });
+    expect(read(null)).toBeNull();
+    for (const value of [undefined, 'plan-2', { session_id: 'plan-2' }, { session_id: '', linear_ticket_due: false },
+      { session_id: 'plan-2', linear_ticket_due: 'true' }]) {
+      expect(() => read(value), JSON.stringify(value)).toThrow(MalformedBody);
+    }
+  });
+
   it("reads a page question's page, line and key, and rejects a line or page field out of shape", () => {
     const page = { page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' };
     const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('pq', { kind: 'question' }), ...page, ...fields }] })

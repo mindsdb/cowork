@@ -79,7 +79,7 @@
  * - Whether a key came alone in its chunk counts the chunk's keys, a
  *   terminal's own reports left out.
  *
- * Desktop main reads three more facts for a tray send (tray-send.ts):
+ * Desktop main reads these facts for a tray send (tray-send.ts):
  * - keysSince: the user pressed a key after a mark. Every key counts, a
  *   cursor key, Esc or a stop key Cowork pressed included, and so does a
  *   dialog a hook of the writer's opened (claudeHook). A terminal's own
@@ -90,6 +90,9 @@
  *   Cowork's Stop, and not the user, cut a send's typing short. Cowork's
  *   Ctrl+U, which then takes its own words back out, deletes in the prompt
  *   log as the user's does.
+ * - userKeysSince: the user's own key came after a mark, not Cowork's stop
+ *   key or a dialog's open or close, so a dialog, and not the user, cut a
+ *   send's typing short.
  * - watchTakeBack: each key in the session's terminal from Cowork's next
  *   Enter on, with the key's time, its kind and, for a key that may take
  *   Cowork's message back into the input, the screen right before it (the
@@ -215,7 +218,8 @@
  *   Code consumes it even when no Interrupt hook reports it, so the draft may
  *   stay (`esc`), and a pair from DOUBLE_ESC_MS to SINGLE_ESC_MS apart may
  *   have been read either way (`esc`). On a line that may hold nothing, a
- *   pair may open the rewind list (`menu`). Escs further apart are lone Escs.
+ *   pair may open the rewind list, a picker (below). Escs further apart are
+ *   lone Escs.
  *   Ctrl+C on a plain line that holds text may only interrupt the writer, so
  *   the counter keeps the line as the one Claude Code may hold instead, and
  *   reads it as a draft until Enter or Esc Esc settles it.
@@ -237,8 +241,7 @@
  *   submit.
  * - What it can't follow, with the cause it reads: a line whose first
  *   non-blank character is `!`, or a `/` line other than a free command
- *   (`command`); Up, Down, Ctrl+P, Ctrl+N, Ctrl+R and Ctrl+_ (`recalled`);
- *   Tab, Esc Esc on an empty line or one that holds only the solo prefix,
+ *   (`command`); Up, Down, Ctrl+P, Ctrl+N and Ctrl+_ (`recalled`); Tab,
  *   Enter, Esc Esc, Shift+Tab or Ctrl+T while the line ends on a picker token
  *   (terminal-typing.ts's ENDS_ON_PICKER_TOKEN: a last word that holds `@`,
  *   or a `:` and an emoji name or a `#` and a channel name at the line's
@@ -260,6 +263,27 @@
  *   (`stash`); Cowork's Enter the pty may not have taken
  *   (`cowork_words`); and in vim mode, or an editor mode the config didn't
  *   say, any key since the last clean point (`vim_keys`).
+ * - Pickers no hook reports. Enter on a `/` line other than a free command
+ *   may open the command's picker (`command`), and Esc Esc on a line that may
+ *   hold nothing may open the rewind list (`menu`). The picker takes the keys
+ *   after it until one closes it: Esc, a pick or a step back, as /config's
+ *   first Esc only leaves its search. The counter can't tell which key that
+ *   was, nor what the picker left in the box, as the rewind list may put an
+ *   earlier prompt back. So it follows the line no further, and reads the
+ *   picker's cause only where no screen check follows the read
+ *   (SendContext.screenGated). Elsewhere the screen shows what the box holds,
+ *   and claude-screen.ts reads an open picker as blocked. A control key the
+ *   counter can't follow (`edit`) still reads as the picker's cause, as it
+ *   does in a dialog, and so does Shift+Tab in a bypassPermissions launch
+ *   (`menu`). Cowork's words and Enter after it read as usual, and a
+ *   confirmed submit ends it.
+ * - History search. Ctrl+R opens Claude Code's history search, which shows its
+ *   match in the box and takes the keys typed after it as its query: text,
+ *   Backspace, and Ctrl+R for an older match. Ctrl+C while the writer is idle
+ *   closes it and puts back the line from before it, as Claude Code 2.1.348
+ *   does. Any other key closes it and may keep the match, as Esc and Tab do,
+ *   or submit it, as Enter does (`recalled`), and then reads as usual. While
+ *   the search is open, the prompt reads as `recalled`.
  * - Keys from before a launch's start, the writer's own SessionStart at
  *   `startup` or `resume`, went to Claude Code's startup screens, such as
  *   its folder trust dialog, which no hook reports, or to the run before it.
@@ -584,8 +608,13 @@ export interface RedirectCounter {
   /* Whether Cowork's stop key (agent-stop.ts) went to the session's terminal
      after `mark`. keysSince counts it too. */
   stopKeysSince(sessionId: string, mark: number): boolean;
-  /* Whether the user pressed a key in the session's terminal after `mark`. */
+  /* Whether a key came to the session's terminal after `mark`: the user's,
+     Cowork's stop key, a dialog's open, or the close that counts as a key
+     (claudeHook). */
   keysSince(sessionId: string, mark: number): boolean;
+  /* Whether the user pressed a key in the session's terminal after `mark`,
+     not counting Cowork's stop key or a dialog's open or close. */
+  userKeysSince(sessionId: string, mark: number): boolean;
   /* The pty never took Cowork's latest Enter, or its receipt never came, so
      the Enter may not have submitted Cowork's words. */
   coworkEnterRefused(sessionId: string): void;
@@ -736,6 +765,8 @@ type PromptEvent =
   | { readonly kind: 'interrupt'; readonly at: number; readonly turn: Readonly<WriterTurn>; stopped: boolean }
   /* Ctrl+S. */
   | { readonly kind: 'stash' }
+  /* Ctrl+R, which opens Claude Code's history search. */
+  | { readonly kind: 'search' }
   /* A key the counter can't follow. */
   | { readonly kind: 'dirty_key'; readonly cause: NotClearCause }
   /* Words Cowork typed, as keys or as one bracketed paste. */
@@ -862,6 +893,12 @@ interface Reading {
   /* A key went to an open dialog, or reached the prompt before the dialog
      drew, where the screen shows what it left. */
   dialogKeys: boolean;
+  /* A picker no hook reports may be open, or may have closed and left the
+     box to the screen: a command's (`command`) or the rewind list
+     (`menu`). */
+  picker: PickerCause | null;
+  /* Ctrl+R's history search is open. */
+  search: boolean;
   /* How many answering keys the open dialog takes before it closes: one for
      each PermissionRequest that a key closes. Null when only a hook closes
      it. */
@@ -878,6 +915,9 @@ interface Reading {
      dialog no hook reports. */
   readonly bypassLaunch: boolean;
 }
+
+/* What may have opened a picker no hook reports. */
+type PickerCause = Extract<NotClearCause, 'command' | 'menu'>;
 
 /* What Enter does to a line readPrompt follows. */
 type TrackedEnter = 'newline' | 'nothing' | 'submit' | 'not_clear';
@@ -1408,7 +1448,8 @@ function logKey(state: InputState, ch: string): void {
   }
   else if (ch === CTRL_S) logEvent(log, { kind: 'stash' });
   else if (ch === TAB) logEvent(log, dirtyKey('menu'));
-  else if (ch === CTRL_R || ch === CTRL_UNDERSCORE) logEvent(log, dirtyKey('recalled'));
+  else if (ch === CTRL_R) logEvent(log, { kind: 'search' });
+  else if (ch === CTRL_UNDERSCORE) logEvent(log, dirtyKey('recalled'));
   /* Ctrl+W, Ctrl+Y, Ctrl+Backspace and the other control keys. */
   else if (isControl(ch.charCodeAt(0))) logEvent(log, dirtyKey('edit'));
   else logText(log, ch);
@@ -1815,6 +1856,7 @@ function escTakesBack(reading: Reading, event: Extract<PromptEvent, { kind: 'esc
 function submitted(reading: Reading, prompt: RecentPrompt | null): void {
   reading.dirty = null;
   reading.dialogKeys = false;
+  reading.picker = null;
   reading.line = emptyLine();
   reading.alt = null;
   reading.soloPrefix = 0;
@@ -1923,13 +1965,45 @@ function readEscEsc(reading: Reading, first: PairableEsc, second: PairableEsc): 
   else if (lines.some((line) => ENDS_ON_PICKER_TOKEN.test(line.text))) makeDirty(reading, 'menu');
   else if (reading.unconfirmed) makeDirty(reading, 'taken_back');
   else if (lines.some(holdsOnlyCoworkWords)) makeDirty(reading, 'cowork_words');
-  else if (second.empty) makeDirty(reading, 'menu');
+  else if (second.empty) openPicker(reading, 'menu');
   else if (!first.idle || !second.idle || second.at - first.at >= DOUBLE_ESC_MS) makeDirty(reading, 'esc');
   else {
     reading.line = emptyLine();
     reading.alt = null;
     reading.soloPrefix = 0;
   }
+}
+
+/* A key may have opened a picker no hook reports, which takes the keys after
+   it. Once it closes, the box holds what the screen shows. */
+function openPicker(reading: Reading, cause: PickerCause): void {
+  reading.line = emptyLine();
+  reading.alt = null;
+  reading.soloPrefix = 0;
+  reading.picker = cause;
+}
+
+/* A key after a picker may have opened, which the picker took, or the prompt
+   once the picker closed: the screen shows what it left. A control key the
+   counter can't follow (`edit`), such as Ctrl+X, whose pending chord no
+   screen shows, reads as the picker's cause, and Shift+Tab in a
+   bypassPermissions launch may open a dialog no hook reports (`menu`). */
+function readPickerKey(reading: Reading, picker: PickerCause, event: PromptEvent): void {
+  if (event.kind === 'dirty_key' && event.cause === 'edit') makeDirty(reading, picker);
+  else if (event.kind === 'toggle' && event.key === 'mode' && reading.bypassLaunch) makeDirty(reading, 'menu');
+}
+
+/* An event while Ctrl+R's history search is open: true when the search took
+   it. Text, Backspace and Ctrl+R edit the query or step to an older match.
+   Ctrl+C while the writer is idle closes the search and puts back the line
+   from before it. Any other event closes it, with the match the box may
+   keep (`recalled`), and then reads as usual. */
+function readSearchKey(reading: Reading, event: PromptEvent): boolean {
+  if (event.kind === 'text' || event.kind === 'backspace' || event.kind === 'search') return true;
+  reading.search = false;
+  if (event.kind === 'interrupt' && event.turn.phase === 'idle' && !submitPending(event.turn, event.at)) return true;
+  makeDirty(reading, 'recalled');
+  return false;
 }
 
 /* Enter on the line readPrompt follows. */
@@ -1948,8 +2022,8 @@ function readTrackedEnter(reading: Reading): TrackedEnter {
       reading.soloPrefix = 0;
       return 'nothing';
     }
-    makeDirty(reading, 'command');
-    return 'not_clear';
+    openPicker(reading, 'command');
+    return 'nothing';
   }
   if (lines.every(isBlank)) return 'nothing';
   if (lines.some((line) => ENDS_ON_PICKER_TOKEN.test(line.text))) makeDirty(reading, 'menu');
@@ -1972,9 +2046,9 @@ function readSubmit(reading: Reading, event: Extract<PromptEvent, { kind: 'enter
     return;
   }
   if (event.kind === 'cowork_enter') makeDirty(reading, 'cowork_words');
-  /* Keys that went to an open dialog left the line, so an Enter there
-     submits a line only a recent prompt confirms. */
-  if (reading.dirty === null && !(reading.dialog && reading.dialogKeys)) {
+  /* Keys that went to an open dialog or a picker left the line, so an Enter
+     there submits a line only a recent prompt confirms. */
+  if (reading.dirty === null && reading.picker === null && !(reading.dialog && reading.dialogKeys)) {
     const enter = readTrackedEnter(reading);
     if (enter === 'submit') submitted(reading, prompt);
     if (enter !== 'not_clear') return;
@@ -2087,6 +2161,9 @@ function readFollowed(reading: Reading, event: PromptEvent): void {
          token's suggestions. */
       if (escTakesBack(reading, event)) makeDirty(reading, 'taken_back');
       return;
+    case 'search':
+      reading.search = true;
+      return;
     case 'dirty_key':
       makeDirty(reading, event.cause);
       return;
@@ -2125,7 +2202,9 @@ function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | 
       return;
     default:
       if (reading.dialog && event.kind !== 'cowork_text') readDialogKey(reading, event);
-      else if (reading.dirty === null) readFollowed(reading, event);
+      else if (reading.dirty !== null) return;
+      else if (reading.picker !== null && event.kind !== 'cowork_text') readPickerKey(reading, reading.picker, event);
+      else readFollowed(reading, event);
   }
 }
 
@@ -2141,7 +2220,7 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
   const confirmed = confirmedSubmits(events, context.recentPrompts);
   const vim = context.editorMode !== 'normal';
   const reading: Reading = {
-    dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, dialogKeys: false, keyAnswers: null,
+    dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, dialogKeys: false, picker: null, search: false, keyAnswers: null,
     unconfirmed: false, queueUntil: -Infinity, bypassLaunch: context.permissionMode === BYPASS_PERMISSIONS,
   };
   /* The latest Esc a later one may pair with. An Esc an Interrupt reported
@@ -2158,10 +2237,11 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
     /* The screen shows what the pause dropped is gone. */
     if (event.kind === 'paused' && context.screenIdleClear) continue;
     if (vim && isUserKey(event)) makeDirty(reading, 'vim_keys');
+    if (reading.search && readSearchKey(reading, event)) continue;
     if (event.kind === 'esc' && !event.stopped && !(reading.dialog && event.alone)) {
       const esc: PairableEsc = { at: event.at, index, empty: mayBeEmpty(reading), idle: event.turn.phase === 'idle' && !submitPending(event.turn, event.at) };
       if (open !== null && pairsWith(events, open, esc)) {
-        if (reading.dirty === null) readEscEsc(reading, open, esc);
+        if (reading.dirty === null && reading.picker === null) readEscEsc(reading, open, esc);
         open = null;
         continue;
       }
@@ -2172,7 +2252,9 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
   }
   if (reading.dialog) return notClear('dialog');
   if (reading.dirty !== null) return notClear(reading.dirty);
+  if (reading.search) return notClear('recalled');
   if (reading.dialogKeys && !context.screenGated) return notClear('dialog');
+  if (reading.picker !== null && !context.screenGated) return notClear(reading.picker);
   const lines = linesOf(reading);
   if (lines.some(isSlashLine)) return notClear('command');
   if (lines.some(holdsCoworkWords)) return notClear('cowork_words');
@@ -2322,6 +2404,8 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
   const lastKey = new Map<string, number>();
   /* For each session, the mark of Cowork's last stop key there. */
   const lastStopKey = new Map<string, number>();
+  /* The mark of each session's latest key of the user's, for userKeysSince. */
+  const lastUserKey = new Map<string, number>();
   /* Each session's take-back watches, oldest first. */
   const takeBackWatches = new Map<string, TakeBackWatch[]>();
   /* For each session whose window attests a submitted line, until when it
@@ -2529,7 +2613,10 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       const keysBefore = state.keys;
       const logged = state.log.events.length;
       const submits = countSubmits(state, data);
-      if (state.keys !== keysBefore) lastKey.set(sessionId, ++marks);
+      if (state.keys !== keysBefore) {
+        lastKey.set(sessionId, ++marks);
+        lastUserKey.set(sessionId, marks);
+      }
       readEscScreens(state.log, Math.min(logged, state.log.events.length), keyScreen);
       readWatchKeys(sessionId, state.log, now, keyScreen, state.keys !== keysBefore);
       if (submits === 0) return [];
@@ -2546,6 +2633,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       logs.delete(sessionId);
       lastKey.delete(sessionId);
       lastStopKey.delete(sessionId);
+      lastUserKey.delete(sessionId);
       takeBackWatches.delete(sessionId);
       heldSubmits.delete(sessionId);
       toolCalls.delete(sessionId);
@@ -2567,6 +2655,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     },
     stopKeysSince(sessionId, mark) {
       return (lastStopKey.get(sessionId) ?? 0) > mark;
+    },
+    userKeysSince(sessionId, mark) {
+      return (lastUserKey.get(sessionId) ?? 0) > mark;
     },
     submitAttesting(sessionId) {
       heldSubmits.set(sessionId, deps.now().getTime() + SUBMIT_HELD_MS);

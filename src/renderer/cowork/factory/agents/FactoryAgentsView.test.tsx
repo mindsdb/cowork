@@ -1852,7 +1852,8 @@ describe('the "+" on a work item\'s bar', () => {
   });
 
   it("says the next step waits for the Linear ticket while Plan's Sign off left it due", async () => {
-    state.work_items[0] = { ...state.work_items[0], flow_step: 'start_work', takes_linear_ticket: true };
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'start_work', takes_linear_ticket: true,
+      start_sign_off: { session_id: 'n1', linear_ticket_due: true } };
     state.sessions = state.sessions.map(session => (session.session_id === 'n1'
       ? { ...session, name: 'start-work-1', flow_agent: 'start_work' } : session));
     const [opened, answered] = signedOff('n1');

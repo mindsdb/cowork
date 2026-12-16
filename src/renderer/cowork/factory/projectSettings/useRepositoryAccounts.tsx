@@ -60,11 +60,16 @@ function RepositoryAccountLine({ resourceId, inView, onFocused, children }: {
 /**
  * The Projects view's per-repository GitHub account picker for Project
  * settings. The Connections card's checked accounts are the ones a
- * repository can take, so a pick holds no account list of its own. A pick
- * waits for the dialog's Save, which saves the project first, so an account
- * checked in the same edit is attached before the pick names it.
+ * repository can take, so a pick holds no account list of its own. With
+ * none checked, the picker lists the user's usable GitHub accounts, and a
+ * pick checks its account through `onAttach`. The pickers keep listing them
+ * while every checked GitHub account is one a pick checked, and a pick that
+ * moves off such an account unchecks it through `onDetach` once nothing
+ * else uses it. A pick waits for the dialog's Save, which saves the project
+ * first, so an account checked in the same edit is attached before the pick
+ * names it.
  */
-export function useRepositoryAccounts({ projectId, revision, resources, inventory, selectedConnections, disabled, inView, onError }: {
+export function useRepositoryAccounts({ projectId, revision, resources, inventory, selectedConnections, disabled, inView, onAttach, onDetach, onError }: {
   /** The Project whose repositories get a picker; null reads nothing and draws none. */
   projectId: string | null;
   /** A new value reads the saved accounts again and drops the picks, as the dialog's Refresh does. */
@@ -78,11 +83,17 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
   disabled: boolean;
   /** The repository whose line scrolls into view, and whose picker takes the focus, the first time it draws in this opening. */
   inView: string | null;
+  /** Checks a GitHub account the Connections card doesn't have checked, which a pick named. */
+  onAttach: (name: string) => void;
+  /** Unchecks a GitHub account that `onAttach` checked, once no pick and no repository uses it. */
+  onDetach: (name: string) => void;
   onError: (message: string) => void;
 }): RepositoryAccounts {
   const { t } = useTranslation('factory');
   const [read, setRead] = useState<SavedRead>({ kind: 'loading' });
   const [picks, setPicks] = useState<Bindings>({});
+  /* The GitHub accounts a pick checked through `onAttach` since the picks were last empty. */
+  const [pickChecked, setPickChecked] = useState<readonly string[]>([]);
   const [attempt, setAttempt] = useState(0);
   /* The repository whose line already took the view and the focus in this
      opening. The dialog draws its body again after a suspension, such as a
@@ -99,6 +110,7 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
       if (controller.signal.aborted) return;
       setRead({ kind: 'loaded', saved: result.repository_connections });
       setPicks({});
+      setPickChecked([]);
     }, (reason: unknown) => {
       if (controller.signal.aborted) return;
       const status = (reason as { status?: number } | null)?.status;
@@ -115,15 +127,30 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
     key.startsWith(GITHUB_KEY) ? [{ provider: 'github' as const, name: key.slice(GITHUB_KEY.length) }] : []);
   const gitNames = selected.map((item) => item.name);
   const gitAccounts = accountOptions('github', inventory, selected);
+  const attachable = gitNames.every((name) => pickChecked.includes(name));
+  const pickFor = (resourceId: string) => Object.hasOwn(picks, resourceId) ? picks[resourceId] : saved?.[resourceId] ?? null;
+  /* Whether a repository holds `name`, or another repository's pick names it. */
+  const usedBesides = (resourceId: string, name: string) => resources.some((other) => other.kind === 'repository'
+    && (other.connector_name === name || (other.id !== resourceId && pickFor(other.id) === name)));
 
   const line = (resource: RepositoryResource) => {
     if (!saved || !Object.hasOwn(saved, resource.id)) return null;
     const name = repositoryLabel(resource, rows);
+    const picked = pickFor(resource.id);
     return <RepositoryAccountLine resourceId={resource.id} inView={inView === resource.id && focusedFor !== resource.id} onFocused={setFocusedFor}>
-      <RepositoryAccountField label={t('connections.github')} name={name}
-        account={Object.hasOwn(picks, resource.id) ? picks[resource.id] : saved[resource.id]}
-        gitNames={gitNames} gitAccounts={gitAccounts} disabled={disabled} className="mt-3"
-        onChange={(account) => setPicks((current) => ({ ...current, [resource.id]: account }))} />
+      <RepositoryAccountField label={t('connections.github')} name={name} account={picked}
+        gitNames={gitNames} gitAccounts={gitAccounts} attachable={attachable} disabled={disabled} className="mt-3"
+        onChange={(account) => {
+          if (account && !gitNames.includes(account)) {
+            onAttach(account);
+            setPickChecked((names) => [...names, account]);
+          }
+          if (picked && picked !== account && pickChecked.includes(picked) && !usedBesides(resource.id, picked)) {
+            onDetach(picked);
+            setPickChecked((names) => names.filter((checked) => checked !== picked));
+          }
+          setPicks((current) => ({ ...current, [resource.id]: account }));
+        }} />
     </RepositoryAccountLine>;
   };
 
@@ -142,6 +169,7 @@ export function useRepositoryAccounts({ projectId, revision, resources, inventor
       const result = await updateFactoryProjectConnections(projectId, { repository_connections: changes });
       setRead({ kind: 'loaded', saved: result.repository_connections });
       setPicks({});
+      setPickChecked([]);
       return true;
     } catch (reason) {
       onError(reason instanceof Error && reason.message ? reason.message : t('connections.saveFailed'));

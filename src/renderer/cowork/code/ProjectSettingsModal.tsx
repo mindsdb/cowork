@@ -20,6 +20,7 @@ import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { rowsMissingBranch } from '../components/project/repositoryRules';
 import type { ConnectorConnection } from '../api';
+import { withoutRouterModels } from '../lib/modelCatalog';
 import {
   buildModelPickerOptions,
   withModelPickerFallback,
@@ -328,6 +329,10 @@ export function ProjectSettingsModal({
     if (added.length) setSelectedConnections((current) => [...new Set([...current, ...added])]);
   }, [project?.connections]);
 
+  /* Checks a GitHub account under Connectors, so Save attaches it to the project. */
+  const attachGitHub = (connectionName: string) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])]);
+  /* Unchecks a GitHub account under Connectors that a repository's pick checked. */
+  const detachGitHub = (connectionName: string) => setSelectedConnections((current) => current.filter((key) => key !== `github:${connectionName}`));
   const accounts = useRepositoryAccounts({
     projectId: repositoryAccounts && project ? project.id : null,
     revision: reloadCount,
@@ -336,6 +341,8 @@ export function ProjectSettingsModal({
     selectedConnections,
     disabled: busy || skillsSaving,
     inView: repositoryAccounts?.inView ?? null,
+    onAttach: attachGitHub,
+    onDetach: detachGitHub,
     onError: setError,
   });
 
@@ -362,7 +369,9 @@ export function ProjectSettingsModal({
   }, [loadEngineModels, catalogRevision, open, projectEngineId]);
 
   const engines = codingCatalog.engines;
-  const engineModelIds = codingCatalog.modelIds(projectEngineId) || NO_MODEL_IDS;
+  const rawEngineModelIds = codingCatalog.modelIds(projectEngineId) || NO_MODEL_IDS;
+  // A router (Auto) picks a model per request; Code runs one coding model.
+  const engineModelIds = useMemo(() => withoutRouterModels(rawEngineModelIds, modelMeta), [rawEngineModelIds, modelMeta]);
   const projectModel = engineModelIds.length
     ? preferredCodingModel(projectModelChoice, engineModelIds, defaultModel)
     : projectModelChoice;
@@ -496,7 +505,7 @@ export function ProjectSettingsModal({
           <ProjectResourcesEditor
             connections={connections}
             onOpenConnectors={onOpenConnectors}
-            onRepositoryConnection={(connectionName) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])])}
+            onRepositoryConnection={attachGitHub}
             resources={resources}
             computers={computers}
             availability={availability}

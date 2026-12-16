@@ -5,6 +5,8 @@ export type ComboboxItem = {
   label: string;
   disabled?: boolean;
   title?: string;
+  /** Explains the row: an info icon after the label, with this as its tooltip. */
+  info?: string;
   icon?: ReactNode;
   tag?: string;
   action?: ReactNode;

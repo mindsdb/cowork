@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Art",
       "start": "Arbeit starten",
-      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut."
+      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut.",
+      "kindChanged": "Die Art der Arbeit wurde zu {kind} geändert, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
+      "kindCleared": "Die Art der Arbeit wurde entfernt, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
+      "noReopen": "Die Karte wurde für die neue Art der Arbeit nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut."
     }
   },
   "todoPage": {

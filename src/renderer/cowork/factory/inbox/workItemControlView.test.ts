@@ -3,8 +3,8 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
 import {
-  continueAsk, externalWriteDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard, waitsForTicket,
-  type ContinueAgent,
+  continueAsk, externalWriteDue, endedWithoutHandoff, goPending, handOffSignedOff, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard,
+  waitsForTicket, type ContinueAgent, type HandOffAgent,
 } from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
 
@@ -108,57 +108,66 @@ describe('externalWriteDue', () => {
   /* Build's Sign off opened no next-agent ask and marked continue_line, as
      when its draft PR is due (handoffs.sign_off_successor in cowork-server). */
   const signed = signOff('build', 'so-1', 'sign_off', true);
+  const build: HandOffAgent = { session_id: 'build', flow_agent: 'build' };
+  const due = (events: WorkItemEvent[], writer: HandOffAgent = build) => externalWriteDue(workItem(12), events, writer);
 
   it("holds from the agent's Sign off until a next-agent or final ask of the agent opens", () => {
-    expect(externalWriteDue(signed, 'build', false)).toBe('draft_pr');
+    expect(due(signed)).toBe('draft_pr');
     /* Build hands off itself once its PR is open, whatever the user answers then. */
-    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, null)], 'build', false)).toBeNull();
-    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')], 'build', false)).toBeNull();
+    expect(due([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, null)])).toBeNull();
+    expect(due([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')])).toBeNull();
     const final = event('ask.opened', 'build', { ask_id: 'final-1', kind: 'next_agent', session_id: 'build',
       handoff: { kind: 'final', flow_agent: 'build', report_written: true, redo_of: null } });
-    expect(externalWriteDue([...signed, final], 'build', false)).toBeNull();
+    expect(due([...signed, final])).toBeNull();
     /* A run again's next-agent ask hands off too (hand_off_due_after_sign_off counts every next ask). */
-    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')], 'build', false)).toBeNull();
+    expect(due([...signed, ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')])).toBeNull();
   });
 
-  /* linear_ticket_pending in cowork-server reads the sign-off and the work
-     item alone, so a run again that the user answered Not now leaves the
-     ticket due. */
-  it("names Plan's Linear ticket while it can still be created, whatever Plan opened since", () => {
-    for (const signedPlan of [ticketSignOff(), ticketSignOff(false)]) {
-      expect(externalWriteDue(signedPlan, 'plan', true)).toBe('ticket');
-      expect(externalWriteDue([...signedPlan, ...handoffAsk('plan', 'again-1', 'start_work', 'next', 'plan', 'not_now')], 'plan', true)).toBe('ticket');
-    }
+  /* linear_ticket_pending in cowork-server reads the Sign off that counts
+     for Plan and the work item alone, so a run again that the user answered
+     Not now leaves the ticket due. The snapshot's start_sign_off carries
+     that verdict, for a Plan's own Sign off and for one an earlier Plan left
+     a Plan that runs again. */
+  const plan: HandOffAgent = { session_id: 'plan', flow_agent: 'start_work' };
+  const planning = (linearTicketDue: boolean, sessionId = 'plan') => workItem(12, { flow_step: 'start_work',
+    start_sign_off: { session_id: sessionId, linear_ticket_due: linearTicketDue } });
+
+  it("names Plan's Linear ticket while the Sign off that counts for it left the ticket due, whatever Plan opened since", () => {
+    expect(externalWriteDue(planning(true), [], plan)).toBe('ticket');
+    expect(externalWriteDue(planning(true), handoffAsk('plan', 'again-1', 'start_work', 'next', 'plan', 'not_now'), plan)).toBe('ticket');
   });
 
   /* A recorded ticket, a kind that creates none or a Project with no Linear
-     team makes takes_linear_ticket false. The continue_line on the same
-     answer was for the ticket alone, so it leaves no draft PR due either. */
-  it('names nothing for Plan once its Linear ticket can no longer be created', () => {
-    expect(externalWriteDue(ticketSignOff(), 'plan', false)).toBeNull();
-    expect(externalWriteDue(ticketSignOff(false), 'plan', false)).toBeNull();
+     team leaves no ticket pending. The continue_line on Plan's answer was
+     for the ticket alone, so it leaves no draft PR due either. */
+  it("names nothing for Plan once its Linear ticket can no longer be created, before its Sign off, or for another Plan's session", () => {
+    expect(externalWriteDue(planning(false), ticketSignOff(), plan)).toBeNull();
+    expect(externalWriteDue(planning(false), ticketSignOff(false), plan)).toBeNull();
+    expect(externalWriteDue(workItem(12, { flow_step: 'start_work' }), ticketSignOff(), plan)).toBeNull();
+    expect(externalWriteDue(planning(true, 'plan-0'), ticketSignOff(), plan)).toBeNull();
   });
 
-  it("names a writer's draft PR whether or not the work item could take a ticket", () => {
-    expect(externalWriteDue(signed, 'build', true)).toBe('draft_pr');
+  it("names a writer's draft PR from its own history, whatever the snapshot says of Plan", () => {
+    expect(externalWriteDue(planning(true, 'build'), signed, build)).toBe('draft_pr');
+    expect(externalWriteDue(planning(false, 'build'), [], build)).toBeNull();
   });
 
   it('holds for no answer but a Sign off the sidecar marked continue_line, and for no other agent', () => {
-    expect(externalWriteDue([], 'build', false)).toBeNull();
-    expect(externalWriteDue(signOff('build', 'so-1', 'send_back'), 'build', false)).toBeNull();
-    expect(externalWriteDue([...signed, ...signOff('build', 'so-2', 'send_back')], 'build', false)).toBeNull();
-    expect(externalWriteDue(signed, 'review', false)).toBeNull();
+    expect(due([])).toBeNull();
+    expect(due(signOff('build', 'so-1', 'send_back'))).toBeNull();
+    expect(due([...signed, ...signOff('build', 'so-2', 'send_back')])).toBeNull();
+    expect(due(signed, { session_id: 'review', flow_agent: 'review' })).toBeNull();
     /* A Sign off that offered the next agent marks nothing, as an Anton writer's does. */
-    expect(externalWriteDue(signOff('build', 'so-1', 'sign_off'), 'build', false)).toBeNull();
+    expect(due(signOff('build', 'so-1', 'sign_off'))).toBeNull();
   });
 
   /* The writer opened sign-off B after the user signed A off, and B was
      withdrawn when the writer was interrupted: hand_off_due_after_sign_off
      reads B alone, so the route accepts Review. */
   it('holds for no newer sign-off ask that waits or closed with no answer', () => {
-    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', 'ask.withdrawn')], 'build', false)).toBeNull();
-    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', 'ask.expired')], 'build', false)).toBeNull();
-    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', null)], 'build', false)).toBeNull();
+    expect(due([...signed, ...unanswered('build', 'so-2', 'ask.withdrawn')])).toBeNull();
+    expect(due([...signed, ...unanswered('build', 'so-2', 'ask.expired')])).toBeNull();
+    expect(due([...signed, ...unanswered('build', 'so-2', null)])).toBeNull();
   });
 
   it("reads only hand-offs of the agent's own that opened after its newest sign-off ask", () => {
@@ -166,13 +175,34 @@ describe('externalWriteDue', () => {
        next-agent ask with no hand-off, such as a coordinator's proposal,
        hands nothing on after it. */
     const before = handoffAsk('build', 'next-0', 'build', 'next', null, 'not_now');
-    expect(externalWriteDue([...before, ...signOff('build', 'so-1', 'sign_off', true)], 'build', false)).toBe('draft_pr');
-    expect(externalWriteDue([...signed, ...handoffAsk('review', 'next-1', 'review', 'next', null, null)], 'build', false)).toBe('draft_pr');
-    expect(externalWriteDue([...signed, ...handoffAsk('build', 'ended-1', 'build', 'ended', null, 'not_now')], 'build', false)).toBe('draft_pr');
-    expect(externalWriteDue([...signed, event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })], 'build', false)).toBe('draft_pr');
+    expect(due([...before, ...signOff('build', 'so-1', 'sign_off', true)])).toBe('draft_pr');
+    expect(due([...signed, ...handoffAsk('review', 'next-1', 'review', 'next', null, null)])).toBe('draft_pr');
+    expect(due([...signed, ...handoffAsk('build', 'ended-1', 'build', 'ended', null, 'not_now')])).toBe('draft_pr');
+    expect(due([...signed, event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })])).toBe('draft_pr');
     /* A Sign off after a hand-off counts from its own sign-off ask. */
     const again = [...signed, ...handoffAsk('build', 'next-1', 'build', 'next', 'build', 'not_now'), ...signOff('build', 'so-2', 'sign_off', true)];
-    expect(externalWriteDue(again, 'build', false)).toBe('draft_pr');
+    expect(due(again)).toBe('draft_pr');
+  });
+});
+
+/* The next-agent route reads Plan's Sign off from the Sign off that counts
+   for it (approved_start_draft in cowork-server), which the snapshot
+   carries, and every other agent's from its own newest sign-off ask. */
+describe('handOffSignedOff', () => {
+  const plan: HandOffAgent = { session_id: 'plan', flow_agent: 'start_work' };
+
+  it("reads Plan's Sign off from the snapshot alone, for the session it names", () => {
+    const counted = workItem(12, { flow_step: 'start_work', start_sign_off: { session_id: 'plan', linear_ticket_due: false } });
+    expect(handOffSignedOff(counted, [], plan)).toBe(true);
+    expect(handOffSignedOff(counted, [], { ...plan, session_id: 'plan-2' })).toBe(false);
+    /* An answer the route doesn't count, such as Autopilot's on a draft, leaves Plan unsigned. */
+    expect(handOffSignedOff(workItem(12, { flow_step: 'start_work' }), ticketSignOff(), plan)).toBe(false);
+  });
+
+  it("reads any other agent's Sign off from its own history", () => {
+    const build: HandOffAgent = { session_id: 'build', flow_agent: 'build' };
+    expect(handOffSignedOff(workItem(12), signOff('build', 'so-1', 'sign_off'), build)).toBe(true);
+    expect(handOffSignedOff(workItem(12, { start_sign_off: { session_id: 'build', linear_ticket_due: false } }), [], build)).toBe(false);
   });
 });
 
@@ -253,8 +283,8 @@ describe('startCard', () => {
 
   /* The route refuses Build as linear_ticket_due until the ticket is recorded. */
   it("offers nothing while Plan's Linear ticket is due after its Sign off, whether Plan is idle, stopped or done", () => {
-    const planning = (state: 'idle' | 'stopped' | 'done') => entry({ flow_step: 'start_work', takes_linear_ticket: true },
-      [{ ...idlePlan, state, group: state === 'done' ? 'ended' : state }]);
+    const planning = (state: 'idle' | 'stopped' | 'done') => entry({ flow_step: 'start_work', takes_linear_ticket: true,
+      start_sign_off: { session_id: 'plan', linear_ticket_due: true } }, [{ ...idlePlan, state, group: state === 'done' ? 'ended' : state }]);
     for (const state of ['idle', 'stopped', 'done'] as const) expect(startCard(planning(state), ticketSignOff())).toBeNull();
   });
 
@@ -264,15 +294,18 @@ describe('startCard', () => {
     const recorded: InboxWorkItem['sources'] = [{ provider: 'linear', ref: 'ENG-12', url: 'https://linear.app/example/issue/ENG-12' }];
     const donePlan: InboxAgent = { ...idlePlan, state: 'done', group: 'ended' };
     for (const plan of [idlePlan, donePlan]) {
-      expect(startCard(entry({ flow_step: 'start_work', sources: recorded, takes_linear_ticket: false }, [plan]), ticketSignOff()))
+      expect(startCard(entry({ flow_step: 'start_work', sources: recorded, takes_linear_ticket: false,
+        start_sign_off: { session_id: 'plan', linear_ticket_due: false } }, [plan]), ticketSignOff()))
         .toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'plan' }), start: 'build', signedOff: true, pr: null });
     }
   });
 
   it("offers Build once the work item can't take a Linear ticket any more, as after its Project's team was removed", () => {
     const item = { flow_step: 'start_work' as const, sources: [] };
-    expect(startCard(entry({ ...item, takes_linear_ticket: true }, [idlePlan]), ticketSignOff())).toBeNull();
-    expect(startCard(entry({ ...item, takes_linear_ticket: false }, [idlePlan]), ticketSignOff()))
+    expect(startCard(entry({ ...item, takes_linear_ticket: true, start_sign_off: { session_id: 'plan', linear_ticket_due: true } }, [idlePlan]),
+      ticketSignOff())).toBeNull();
+    expect(startCard(entry({ ...item, takes_linear_ticket: false, start_sign_off: { session_id: 'plan', linear_ticket_due: false } }, [idlePlan]),
+      ticketSignOff()))
       .toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
   });
 
@@ -280,8 +313,8 @@ describe('startCard', () => {
     const history = [launching('plan', 'start_work'), ...ticketSignOff(), event('session.ended', 'plan', { reason: 'prompt_input_exit' }),
       ...handoffAsk('plan', 'ended-1', 'start_work', 'ended', null, null), event('ask.withdrawn', 'plan', { ask_id: 'ended-1', reason: 'gone' })];
     const donePlan: InboxAgent = { ...idlePlan, state: 'done', group: 'ended' };
-    expect(startCard(entry({ flow_step: 'start_work', takes_linear_ticket: true }, [donePlan]), history))
-      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'plan' }), start: 'start_work' });
+    expect(startCard(entry({ flow_step: 'start_work', takes_linear_ticket: true, start_sign_off: { session_id: 'plan', linear_ticket_due: true } },
+      [donePlan]), history)).toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'plan' }), start: 'start_work' });
   });
 
   it('offers the next agent once the current one is done, signed off or not', () => {
@@ -353,7 +386,8 @@ describe('startCard', () => {
 
 describe('waitsForTicket', () => {
   const planning = (openAsks: FactoryAsk[] = [], plan: InboxAgent = idlePlan, fields: Partial<InboxWorkItem> = {}) =>
-    entry({ flow_step: 'start_work', takes_linear_ticket: true, ...fields }, [plan], openAsks);
+    entry({ flow_step: 'start_work', takes_linear_ticket: true, start_sign_off: { session_id: 'plan', linear_ticket_due: true }, ...fields },
+      [plan], openAsks);
   const ticketAsk = (fields: Partial<FactoryAsk> = {}) => ask('ticket-1', { kind: 'reaches_people', session_id: 'plan', work_item_id: ID,
     linear_write: { kind: 'ticket', team: 'ENG', priority: 2, title: 'Fix the flaky login test', description: 'CI fails.' }, ...fields });
 
@@ -372,10 +406,11 @@ describe('waitsForTicket', () => {
   });
 
   it('names none before the Sign off, for a draft PR, or once the ticket can no longer be created', () => {
-    expect(waitsForTicket(planning(), [])).toBeNull();
-    expect(waitsForTicket(planning(), signOff('plan', 'so-1', 'sign_off'))).toBeNull();
+    expect(waitsForTicket(planning([], idlePlan, { start_sign_off: null }), ticketSignOff())).toBeNull();
+    expect(waitsForTicket(planning([], idlePlan, { start_sign_off: { session_id: 'plan', linear_ticket_due: false } }), ticketSignOff())).toBeNull();
     expect(waitsForTicket(entry({ takes_linear_ticket: true }, [startWork, idleBuild]), signOff('build', 'so-1', 'sign_off', true))).toBeNull();
-    expect(waitsForTicket(planning([], idlePlan, { takes_linear_ticket: false }), ticketSignOff())).toBeNull();
+    expect(waitsForTicket(planning([], idlePlan, { takes_linear_ticket: false, start_sign_off: { session_id: 'plan', linear_ticket_due: false } }),
+      ticketSignOff())).toBeNull();
     for (const state of ['done', 'dropped', 'combined'] as const) expect(waitsForTicket(planning([], idlePlan, { state }), ticketSignOff())).toBeNull();
   });
 });
@@ -443,13 +478,13 @@ describe("the Start card's run again", () => {
      draft off (agent_ended in cowork-server's handoffs.py), and the route
      refuses Build as sign_off_required, so the page offers Start work again. */
   it("starts Start work again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
-    const starting = (sessions: InboxAgent[]) => entry({ flow_step: 'start_work' }, sessions);
-    const signed = signOff('start', 'so-1', 'sign_off');
+    const starting = (sessions: InboxAgent[], signed = false) => entry({ flow_step: 'start_work',
+      start_sign_off: signed ? { session_id: 'start', linear_ticket_due: false } : null }, sessions);
     const history = [...endedWithNoHandoff('start', 'start_work', 'rerun'),
       ...handoffAsk('start', 'next-2', 'start_work', 'next', 'start', 'not_now')];
     expect(startCard(starting([startWork]), history))
       .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
-    expect(startCard(starting([startWork]), [...signed, ...history]))
+    expect(startCard(starting([startWork], true), [...signOff('start', 'so-1', 'sign_off'), ...history]))
       .toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
     /* With no end without a hand-off, a done Plan offers Build as before. */
     expect(startCard(starting([startWork]), [])).toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: false }));
@@ -604,5 +639,87 @@ describe("a signed-off agent's time and its Continue", () => {
     expect(continueAsk(events, review, null, [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: 'anton' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: null }, 'sign_off', [], false)).toBeNull();
+  });
+});
+
+/* Plan 1 signed off with the ticket due, then ended, and the user ran Plan
+   again from its ended card. Plan 2 goes on with Plan 1's signed draft and
+   opens no sign-off of its own (carried_start_draft in cowork-server's
+   cowork/factory/handoffs.py), so only the snapshot's start_sign_off says
+   that it is signed off and whether Build waits for the ticket. */
+describe('a Plan that runs again on the draft signed before it', () => {
+  const firstPlan = agent('plan-1', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+  const secondPlan = agent('plan-2', ID, { name: 'Start work', flow_agent: 'start_work', group: 'idle', state: 'idle' });
+  const history = (): WorkItemEvent[] => [launching('plan-1', 'start_work'),
+    event('ask.opened', 'plan-1', { ask_id: 'sign-1', kind: 'sign_off' }),
+    event('ask.answered', 'plan-1', { ask_id: 'sign-1', decision: 'sign_off', linear_ticket_due: true, continue_line: true }),
+    event('session.ended', 'plan-1', { reason: 'prompt_input_exit' }), ...handoffAsk('plan-1', 'ended-1', 'start_work', 'ended', null, 'rerun'),
+    ...handoffAsk('plan-1', 'again-1', 'start_work', 'next', 'plan-1', null),
+    event('ask.answered', 'plan-1', { ask_id: 'again-1', decision: 'start', pick: PICK }), launching('plan-2', 'start_work')];
+  const rerun = (ticketDue: boolean, plan: InboxAgent = secondPlan) => entry({ flow_step: 'start_work', takes_linear_ticket: ticketDue,
+    start_sign_off: { session_id: 'plan-2', linear_ticket_due: ticketDue } }, [firstPlan, plan]);
+
+  it('names Build as waiting for the ticket after a Not now, and offers no Start', () => {
+    expect(waitsForTicket(rerun(true), history())).toBe('build');
+    expect(startCard(rerun(true), history())).toBeNull();
+  });
+
+  /* A launch that started no agent, such as a Codex tab's trust step, ends
+     with no ended card, and the route still refuses Build. */
+  it('offers no Start Build for a run again that ended with no ended card while the ticket is due', () => {
+    const ended: InboxAgent = { ...secondPlan, group: 'ended', state: 'done' };
+    const events = [...history(), event('session.ended', 'plan-2', { reason: 'prompt_input_exit' })];
+    expect(startCard(rerun(true, ended), events)).toBeNull();
+    expect(waitsForTicket(rerun(true, ended), events)).toBe('build');
+  });
+
+  it("offers Build once the ticket can no longer be created, since the route counts the earlier Plan's Sign off", () => {
+    expect(startCard(rerun(false), history()))
+      .toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'plan-2' }), start: 'build', signedOff: true, pr: null });
+    expect(waitsForTicket(rerun(false), history())).toBeNull();
+  });
+
+  /* The snapshot names the session its Sign off counts for, so a newer
+     Plan that the sidecar doesn't count as current yet reads as unsigned. */
+  it('counts no Sign off the snapshot names for another session', () => {
+    const other = entry({ flow_step: 'start_work', takes_linear_ticket: true,
+      start_sign_off: { session_id: 'plan-1', linear_ticket_due: true } }, [firstPlan, secondPlan]);
+    expect(waitsForTicket(other, history())).toBeNull();
+    expect(startCard(other, history())).toBeNull();
+  });
+});
+
+/* Plan ended while its signed ticket was due, so its ended card offers Run
+   again alone (open_ended_card in cowork-server's handoffs.py). Once the
+   Project's team or connection is gone, the route settles that card through
+   its own Start when the page posts Build (_settle_ended_card). */
+describe("an ended Plan's card once its ticket can no longer be created", () => {
+  const donePlan = agent('plan', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+  const card = ask('ended-plan', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, opened_seq: 40, proposal: null,
+    summary: 'Plan ended without a hand-off.', handoff: { kind: 'ended', flow_agent: 'start_work', report_written: true, note: null } });
+  const history = () => [launching('plan', 'start_work'), ...ticketSignOff(), event('session.ended', 'plan', { reason: 'prompt_input_exit' }),
+    ...handoffAsk('plan', 'ended-plan', 'start_work', 'ended', null, null)];
+  const planning = (signOffFields: { linear_ticket_due: boolean } | null) => entry({ flow_step: 'start_work',
+    takes_linear_ticket: signOffFields?.linear_ticket_due ?? false,
+    start_sign_off: signOffFields && { session_id: 'plan', ...signOffFields } }, [donePlan], [card]);
+
+  it('offers Start Build beside the card, which the route settles with its own Start', () => {
+    expect(startCard(planning({ linear_ticket_due: false }), history()))
+      .toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'plan' }), start: 'build', signedOff: true, pr: null });
+  });
+
+  it('leaves the card its Run again while the ticket is due or the draft is not signed off', () => {
+    expect(startCard(planning({ linear_ticket_due: true }), history())).toBeNull();
+    expect(waitsForTicket(planning({ linear_ticket_due: true }), history())).toBe('build');
+    expect(startCard(planning(null), history())).toBeNull();
+  });
+
+  /* An ended card that proposes the agent after it offers that agent's
+     Start itself, so the page keeps it as its one Start. */
+  it('keeps the Start of an ended card that proposes the next agent', () => {
+    const offering = { ...card, proposal: { harness: 'claude_code', effort: 'high', flow_agent: 'build', launch_mode: 'own_login', model: null,
+      ultracode: false, start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null } } as FactoryAsk;
+    const source = entry({ flow_step: 'start_work', start_sign_off: { session_id: 'plan', linear_ticket_due: false } }, [donePlan], [offering]);
+    expect(startCard(source, history())).toBeNull();
   });
 });

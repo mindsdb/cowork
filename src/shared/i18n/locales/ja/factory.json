@@ -311,9 +311,10 @@
   },
   "trySample": {
     "title": "サンプルで試す",
-    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。Start をクリックするまで何も始まりません。",
+    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。Start をクリックするまで何も始まりません。",
     "cloning": "mindsdb/factory-sample を {folder} にクローンしています…",
     "ready": "サンプルは {folder} にあり、Start ボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら Start をクリックしてください。",
+    "account": "Cowork はサンプルプロジェクトに GitHub アカウント {account} を追加しました。プロジェクトのエージェントとタスクはこのアカウントで GitHub にアクセスします。アカウントはプロジェクト設定で変更できます。",
     "failed": "サンプルを準備できませんでした。プロジェクトは作成されていません。",
     "button": "試す",
     "cloningButton": "クローン中",
@@ -508,12 +509,11 @@
       "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。",
       "failed": {
         "connection": "PR は作成されませんでした。{repo}にはGitHub接続がありません。プロジェクト設定で選択してください。",
-        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「アプリとデータを接続」でGitHubを再接続してください。",
+        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「{page}」でGitHubを再接続してください。",
         "contents": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} にプッシュできません。アカウントにはリポジトリへの書き込みアクセス、トークンには Contents: Read and write または repo スコープが必要です。",
         "workflow": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} の GitHub Actions ワークフローファイルを変更できません。トークンには Workflows: Read and write または workflow スコープが必要です。",
         "pull_requests": "プッシュされましたが、PR は作成されませんでした。このプロジェクトのGitHub接続は {repo} で PR を作成できません。トークンには Pull requests: Read and write または repo スコープが必要です。",
-        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。",
-        "other": "PR は作成されませんでした: {reason}"
+        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
     "states": {
@@ -530,6 +530,7 @@
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
       "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
+      "linearTerminal": "エージェントのターミナルで呼び出しを通してください。ここで承認するまで、Linear には何も送られません。",
       "denied": "あなたが拒否しました",
       "create_ticket": "あなたがチケットを承認しました",
       "create_sub_issues": "あなたがサブ Issue を承認しました",
@@ -552,6 +553,7 @@
       "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
+      "workDone": "完了",
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
@@ -1406,7 +1408,8 @@
       "open_sends_limit": "未送信: {agent} への未解決の送信が多すぎます。送信元のページの「コメントとメモ」にある「送信済み」で、いくつかに「解決済みにする」か「トレイに戻す」を押してから、メモを送り直してください。",
       "removed_by_user": "キューから削除しました。メモはトレイに戻りました。",
       "restarted": "送信前に Cowork が再起動しました。",
-      "switched_accounts": "送信前に Cowork がアカウントを切り替えました。"
+      "switched_accounts": "送信前に Cowork がアカウントを切り替えました。",
+      "checkout_unavailable": "未送信: {agent} の保存済みの作業フォルダーを利用できません。メモをコーディネーターに送信してください。"
     },
     "screen": {
       "menuOrDialog": "未送信: Cowork は {agent} のタブにメニューかダイアログを検出しました。それを閉じ、入力が空になるまで Ctrl+U を押してから、メモを送り直してください。何も表示されていない場合、Cowork はまだこのタブを読み取れません。",

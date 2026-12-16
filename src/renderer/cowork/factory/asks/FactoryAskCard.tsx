@@ -10,7 +10,6 @@ import type { StartState } from '../start/HostedStartComposer';
 import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 import { DecisionTray } from '../../code/DecisionTray';
-import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -19,7 +18,7 @@ import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
 import {
-  LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
+  FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
@@ -191,6 +190,9 @@ const withdrawalLabels = new Map([
      covers the conversation the plan was reported in (cowork-server's
      withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
   ['Conversation changed', 'conversationChanged'],
+  /* The sidecar closes a flow's last agent's hand-off as it records it, so
+     its closing note asks nothing and waits only in History. */
+  [FINAL_HANDOFF_WITHDRAWAL, 'workDone'],
 ]);
 
 /* Why the card's answer didn't go through, by the message each shows. The
@@ -329,9 +331,12 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
-    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
-       the tool, which then takes the ask over and waits for Allow once here. */
-    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
+    /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
+       call reach the tool, which then takes the ask over and waits for the
+       approval here. */
+    if (tabOnly && !ask.secret && isDraftPrAsk(ask)) return 'draftPrTerminal';
+    if (tabOnly && !ask.secret && ask.linear_write) return 'linearTerminal';
+    if (tabOnly) return 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -579,7 +584,6 @@ const ROW_CHOICES_MAX = 4;
 
 export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
-  const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
@@ -763,8 +767,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     setFailure(null);
     try {
       await onAnswer(ask.ask_id, body);
-      /* The sidecar took Create the ticket or Not now, so the user's text is done. */
-      if (ticket) setEditedTicket(undefined);
     } catch (cause) {
       /* A refusal because the agent no longer waits is no failure to send.
          After hold_lost, the sidecar has left the ask to the agent's page or
@@ -951,11 +953,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
 
   if (open && handoff && !tabOnly && !ask.secret && openedSeq) {
-    if (handoff.kind === 'final' && handoff.flow_agent === 'answer' && ask.work_item_id && close) {
-      const id = ask.work_item_id;
-      actions.primary = { label: t('keys.close', { ns: 'factoryInbox' }),
-        onClick: () => close([id]) };
-    } else if (handoff.kind === 'next' && !proposal) {
+    if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (approvablePlan(ask, handoff)) {
@@ -1425,13 +1423,17 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone} title={answer.text}>{answer.text}</span>;
-    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p>
-      : draftPr?.failure ? <p className="factory-answer__note"><DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
+    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
+    /* Why an allowed draft PR didn't finish. The row keeps the reason's line
+       breaks and shows its first lines, and Details shows it in full in
+       place of the PR's last line (DraftPrLines), so its footer leaves it out. */
+    const failed = draftPr?.failure ? <p className="factory-answer__note factory-answer__note--reason">
+      <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
-       hand-off, a plan, a Linear write, several questions, or one of more
-       than one line. A permission or a Start's picks says all of it in the
-       row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText);
+       hand-off, a plan, a Linear write, several questions, one of more than
+       one line, or a draft PR that says why it didn't finish. A permission or
+       a Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <PastTime className="factory-answer__time" at={at} />
@@ -1441,7 +1443,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr || linear ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
-          {note}
+          {note ?? failed}
         </div>
         {chip}
         {hasDetails

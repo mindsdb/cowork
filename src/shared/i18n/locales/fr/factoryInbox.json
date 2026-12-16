@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Type",
       "start": "Démarrer le travail",
-      "failed": "Impossible de lancer « Planification ». Réessayez."
+      "failed": "Impossible de lancer « Planification ». Réessayez.",
+      "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
+      "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
+      "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez."
     }
   },
   "todoPage": {

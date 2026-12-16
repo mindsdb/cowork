@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Kind",
       "start": "Start work",
-      "failed": "Couldn’t start Plan. Try again."
+      "failed": "Couldn’t start Plan. Try again.",
+      "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
+      "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
+      "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again."
     }
   },
   "todoPage": {

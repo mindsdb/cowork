@@ -8,6 +8,8 @@ import { readFirstStart } from './firstStart';
 import { setUpSampleProject } from './sampleProject';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
 import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
+import { diagnostic } from '../../../../shared/diagnostics';
+import { SHORT_REQUEST_TIMEOUT_MS } from '../../api';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(),
@@ -17,7 +19,7 @@ const cliVersions = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ web: false }));
 const api = vi.hoisted(() => ({
   cloneResource: vi.fn(), projects: vi.fn(), project: vi.fn(), createProject: vi.fn(),
-  fetchDatasources: vi.fn(), fetchFactoryProjectConnections: vi.fn(), updateFactoryProjectConnections: vi.fn(),
+  fetchDatasources: vi.fn(), fetchFactoryProjectConnections: vi.fn(), updateFactoryProjectConnections: vi.fn(), fetchSavedConnection: vi.fn(),
 }));
 // The card shows only on the desktop, whose sidecar clones into the home folder.
 vi.mock('../../../platform/host', async importOriginal => {
@@ -30,7 +32,10 @@ vi.mock('../../code/api', () => ({
 }));
 vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), createProject: api.createProject,
   fetchDatasources: api.fetchDatasources, fetchFactoryProjectConnections: api.fetchFactoryProjectConnections,
-  updateFactoryProjectConnections: api.updateFactoryProjectConnections }));
+  updateFactoryProjectConnections: api.updateFactoryProjectConnections, fetchSavedConnection: api.fetchSavedConnection }));
+vi.mock('../../../../shared/diagnostics', async importActual => ({
+  ...await importActual<typeof import('../../../../shared/diagnostics')>(), diagnostic: vi.fn(),
+}));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
@@ -75,6 +80,8 @@ beforeEach(() => {
   api.projects.mockResolvedValue({ items: [] });
   api.fetchFactoryProjectConnections.mockResolvedValue(noAccount);
   api.fetchDatasources.mockResolvedValue({ connections: [] });
+  // An account's saved fields name no base URL, so it is on github.com.
+  api.fetchSavedConnection.mockResolvedValue({ fields: {} });
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
   vi.mocked(readFirstStart).mockResolvedValue(null as never);
 });
@@ -253,13 +260,21 @@ describe('Try it', () => {
   });
 
   describe("the sample project's GitHub account", () => {
-    const work = { engine: 'github', name: 'work', status: 'connected' };
+    /* The server leaves `status` null on a healthy account. */
+    const work = { engine: 'github', name: 'work', status: null, display_name: 'alex-at-work' };
+    const personal = { engine: 'github', name: 'personal', status: null };
+    const named = (account: string) => t('trySample.account', { account });
+    const added = (connections: unknown[], repository_connections = {}, expected_linear_connection: string | null = null) =>
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id,
+        { connections, repository_connections, expected_linear_connection }, { signal: expect.any(AbortSignal) });
     const trySample = async () => {
       api.cloneResource.mockResolvedValue(clonedRow);
       api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
-      render(<FactoryStartBox {...props} projects={[general]} />);
+      const view = render(<FactoryStartBox {...props} projects={[general]} />);
       await tryIt();
       await within(await card()).findByRole('status');
+      holding([sample, clonedRow]);
+      view.rerender(<FactoryStartBox {...props} projects={[general, sample]} />);
     };
     const openExisting = async () => {
       holding([sample, clonedRow]);
@@ -269,52 +284,127 @@ describe('Try it', () => {
       await examples();
     };
 
-    it('is the only GitHub account, on a new project, so a Build there can push', async () => {
-      api.fetchDatasources.mockResolvedValue({ connections: [work, { engine: 'linear', name: 'issues', status: 'connected' }] });
+    it('is the only one on github.com, given to a new project so its agents reach GitHub with it, and the card names it', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work, { engine: 'linear', name: 'issues', status: null }] });
       await trySample();
-      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
-        connections: [{ provider: 'github', name: 'work' }], expected_linear_connection: null,
-      });
+      added([{ provider: 'github', name: 'work' }]);
+      expect(api.fetchSavedConnection).toHaveBeenCalledExactlyOnceWith('github', 'work', { signal: expect.any(AbortSignal) });
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      expect(named('alex-at-work')).toContain('Project settings');
+      expect(within(await examples()).queryByText(named('alex-at-work'))).toBeNull();
     });
 
-    it('is added to an existing sample project that has none, beside its Linear account', async () => {
+    it('is added to an existing sample project that has none, beside its Linear account, and named above the examples', async () => {
       const linear = { provider: 'linear', name: 'issues' };
       api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [linear] });
-      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      api.fetchDatasources.mockResolvedValue({ connections: [personal] });
       await openExisting();
       expect(api.createProject).not.toHaveBeenCalled();
-      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
-        connections: [linear, { provider: 'github', name: 'work' }], expected_linear_connection: 'issues',
-      });
+      added([linear, { provider: 'github', name: 'personal' }], {}, 'issues');
+      expect(await within(await examples()).findByText(named('personal'))).toBeVisible();
     });
 
-    it('stays as it is when the project has one, with no read of the accounts', async () => {
-      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'personal' }] });
+    it('takes the place of an account that is gone from Connect Apps and Data, and frees the repository bound to it', async () => {
+      api.fetchFactoryProjectConnections.mockResolvedValue({
+        ...noAccount, connections: [{ provider: 'github', name: 'work' }], repository_connections: { [clonedRow.id]: 'work' },
+      });
+      api.fetchDatasources.mockResolvedValue({ connections: [personal] });
       await openExisting();
-      expect(api.fetchDatasources).not.toHaveBeenCalled();
+      added([{ provider: 'github', name: 'personal' }], { [clonedRow.id]: null });
+    });
+
+    it('stays as it is when the project has an account the user still has, even one that needs a reconnect', async () => {
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'work' }] });
+      api.fetchDatasources.mockResolvedValue({ connections: [{ ...work, status: 'needs_reconnect' }, personal] });
+      await openExisting();
+      expect(api.fetchDatasources).toHaveBeenCalledOnce();
+      expect(api.fetchSavedConnection).not.toHaveBeenCalled();
       expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+      expect(within(await examples()).queryByText(/^Cowork added/)).toBeNull();
+    });
+
+    /* Between the two setups the user changed the project's accounts in
+       Project settings, and connected a second account. */
+    it.each([
+      ['keeps naming it above the examples while the project still holds it', [{ provider: 'github', name: 'work' }], 1],
+      ['stops naming it once the project no longer holds it', [], 0],
+    ])('%s', async (_, connections, lines) => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      await trySample();
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections });
+      api.fetchDatasources.mockResolvedValue({ connections: [work, personal] });
+      await pickExample(t('trySample.examples.feature'));
+      await waitFor(() => expect(description()).toHaveValue(t('trySample.tasks.feature')));
+      expect(within(await examples()).queryAllByText(named('alex-at-work'))).toHaveLength(lines);
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledOnce();
     });
 
     it.each([
-      ['there is none', []],
-      ['there are two to pick from', [work, { ...work, name: 'personal' }]],
-      ['it needs a reconnect', [{ ...work, status: 'needs_reconnect' }]],
-      ['it is missing', [{ ...work, status: 'missing' }]],
-      ['someone else provides it', [{ ...work, managed: true, shared: true }]],
-    ])('is left for the user to pick when %s', async (_, connections) => {
+      ['there is none', [], {}],
+      ['there are two to pick from', [work, personal], {}],
+      ['it needs a reconnect', [{ ...work, status: 'needs_reconnect' }], {}],
+      ['it is missing', [{ ...work, status: 'missing' }], {}],
+      ['someone else provides it', [{ ...work, managed: true, shared: true }], {}],
+      ['it is on a GitHub Enterprise Server', [work], { base_url: 'https://github.acme.com/api/v3' }],
+      ['its base URL is not https', [work], { base_url: 'http://github.com' }],
+    ])('is left for the user to pick when %s', async (_, connections, fields) => {
       api.fetchDatasources.mockResolvedValue({ connections });
+      api.fetchSavedConnection.mockResolvedValue({ fields });
       await trySample();
+      expect(api.fetchDatasources).toHaveBeenCalledOnce();
       expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+      expect(await card()).not.toHaveTextContent(/Cowork added/);
     });
 
-    it('stops nothing when it could not be attached', async () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('picks the one on github.com when another is on a GitHub Enterprise Server', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work, personal] });
+      api.fetchSavedConnection.mockImplementation(async (_engine: string, name: string) =>
+        ({ fields: name === 'work' ? { base_url: 'https://GitHub.acme.com' } : { url: 'https://github.com/' } }));
+      await trySample();
+      added([{ provider: 'github', name: 'personal' }]);
+    });
+
+    it('stops nothing when it could not be attached, and logs why', async () => {
+      const refused = new Error('Reload Project settings');
       api.fetchDatasources.mockResolvedValue({ connections: [work] });
-      api.updateFactoryProjectConnections.mockRejectedValue(new Error('Reload Project settings'));
+      api.updateFactoryProjectConnections.mockRejectedValue(refused);
       await trySample();
       expect(description()).toHaveValue(t('trySample.task'));
-      expect(warn).toHaveBeenCalledOnce();
-      warn.mockRestore();
+      expect(diagnostic).toHaveBeenCalledWith('renderer.factory', 'WARNING', 'factory_sample_account_not_attached', refused);
+      expect(await card()).not.toHaveTextContent(/Cowork added/);
+    });
+
+    it('names the account when the save failed after the sidecar kept it, as a fresh read shows', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      api.updateFactoryProjectConnections.mockImplementation(async () => {
+        api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'work' }] });
+        throw new DOMException('The deadline passed', 'AbortError');
+      });
+      await trySample();
+      expect(api.fetchFactoryProjectConnections).toHaveBeenCalledTimes(2);
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      expect(diagnostic).not.toHaveBeenCalled();
+    });
+
+    it('gives up on the account when the server holds a read, and fills the box anyway', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        api.fetchDatasources.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })));
+        api.cloneResource.mockResolvedValue(clonedRow);
+        api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+        render(<FactoryStartBox {...props} projects={[general]} />);
+        await tryIt();
+        await waitFor(() => expect(api.fetchDatasources).toHaveBeenCalledOnce());
+        expect(within(await card()).queryByRole('status')).toBeNull();
+        await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+        expect(await within(await card()).findByRole('status')).toHaveTextContent(t('trySample.ready', { folder: '~/factory-sample' }));
+        expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+        expect(diagnostic).toHaveBeenCalledWith('renderer.factory', 'WARNING', 'factory_sample_account_not_attached', expect.anything());
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -559,7 +649,7 @@ describe('setUpSampleProject', () => {
       { id: sample.id, name: sample.name, resources: [clonedRow] },
     ] });
     api.cloneResource.mockResolvedValue(clonedRow);
-    await expect(setUpSampleProject([])).resolves.toBe(sample.id);
+    await expect(setUpSampleProject([])).resolves.toMatchObject({ projectId: sample.id });
     expect(api.projects).toHaveBeenCalledOnce();
     expect(api.createProject).not.toHaveBeenCalled();
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex' }));

@@ -116,6 +116,7 @@ import {
   type FactoryModelMenu,
   type FactoryModelMenuEntry,
   type WorkItemSuggestion,
+  type StartSignOff,
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
@@ -173,6 +174,7 @@ import {
   MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
+  FINAL_HANDOFF_WITHDRAWAL,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
   ERROR_SKILL_HEADER,
@@ -695,6 +697,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
     ]);
+  });
+
+  it("pins the reason the sidecar closes a last agent's hand-off with as cowork/factory/contract.py's FINAL_HANDOFF_WITHDRAWAL names it", () => {
+    expect(FINAL_HANDOFF_WITHDRAWAL).toBe('Work done');
   });
 
   it("pins the agents whose first start makes the branch as cowork/factory/work_item_contracts.py's CODE_FIRST_AGENTS names them", () => {
@@ -1792,7 +1798,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
       'done = SnapshotWorkItem(id="closed", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
       '    state="done", closed_reason="done", took_hours=4.5, first_estimate_high_hours=4,',
-      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False)',
+      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False, start_sign_off=None)',
       'print(FactoryState(as_of_seq=2, epoch=1, open_asks=[card], work_items=[done], today=TodayTotals(since=at)).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const state = parseInboxSnapshot(JSON.parse(output));
@@ -2866,6 +2872,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(ENGINE_WITHDRAWALS).toContain(sidecarWithdrawals.superseded);
   }, 30_000);
 
+  it.skipIf(!sidecar)('matches the paired sidecar’s final hand-off withdrawal', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import FINAL_HANDOFF_WITHDRAWAL',
+      'print(json.dumps(FINAL_HANDOFF_WITHDRAWAL))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FINAL_HANDOFF_WITHDRAWAL);
+  }, 30_000);
+
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
     const change = { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
       diff: '+outside', initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
@@ -3188,7 +3203,7 @@ describe('the factory launch contract with the sidecar', () => {
      the fields only SnapshotWorkItem adds, the coordinator's suggestion
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
-    ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true,
+    ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3198,7 +3213,8 @@ describe('the factory launch contract with the sidecar', () => {
       kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' },
         { work_item_id, ask_id: 'draft', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
-          draft_pr: CHECKED_DRAFT_PR }],
+          draft_pr: CHECKED_DRAFT_PR },
+        { work_item_id, ask_id: 'linear', summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
@@ -3239,31 +3255,36 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
   }, 30_000);
 
-  /* The sidecar's SnapshotWorkItem and CoordinatorSuggestion take the
-     window's snapshot work item and its suggestion with the same fields, and
-     the window's snapshot parser reads back what the sidecar serves: whether
-     the Linear ticket can still be created, and the suggestion, null for a
-     work item with none. */
+  /* The sidecar's SnapshotWorkItem, CoordinatorSuggestion and StartSignOff
+     take the window's snapshot work item, its suggestion and its Plan's Sign
+     off with the same fields, and the window's snapshot parser reads back
+     what the sidecar serves: whether the Linear ticket can still be created,
+     the Sign off that counts for the current Plan, and the suggestion, null
+     for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
-      suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, suggestion: null } satisfies Required<InboxWorkItem>;
+    const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.schemas import SnapshotWorkItem',
+      'from cowork.factory.schemas import SnapshotWorkItem, StartSignOff',
       'from cowork.factory.work_item_contracts import CoordinatorSuggestion',
       'items = json.load(sys.stdin)',
       'suggestion = items[0]["suggestion"]',
       'CoordinatorSuggestion.model_validate(suggestion)',
       'assert set(suggestion) == set(CoordinatorSuggestion.model_fields), (sorted(suggestion), sorted(CoordinatorSuggestion.model_fields))',
+      'sign_off = items[0]["start_sign_off"]',
+      'StartSignOff.model_validate(sign_off)',
+      'assert set(sign_off) == set(StartSignOff.model_fields), (sorted(sign_off), sorted(StartSignOff.model_fields))',
       'for item in items:',
       '    SnapshotWorkItem.model_validate(item)',
       '    assert set(item) == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null],
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null, null],
     ]);
   }, 30_000);
 });
