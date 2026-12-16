@@ -345,8 +345,9 @@ async function readPageList(projectId: string, params: URLSearchParams, signal: 
   return { pages: pages.filter(page => page.project_id === projectId && pageGroup(page.kind)), watcher_stopped };
 }
 
-/* One work item's listed pages, its description among them, as a work
-   item's page nests them under their writers. */
+/* One work item's listed pages, as a work item's page nests them under
+   their writers. The list leaves the work item's description out, because
+   a note page belongs to no Library group (pageGroup). */
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
   const params = new URLSearchParams({ project_id: projectId, work_item_id: workItemId });
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);

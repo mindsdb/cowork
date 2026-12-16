@@ -22,6 +22,7 @@ import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
+import type { AddedBlock } from './workItemView';
 
 /* The account line's read (useAccountLine) waits: WorkItemControls.test.tsx covers the line. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
@@ -146,8 +147,7 @@ describe("the work item page in Linear's layout", () => {
 
   /* The page over the Inbox's load, whose `fileRead` counts the reads after
      which any Library file may differ, and whose `libraryWrites` counts the
-     reads after a `report.written` event by the work item and the page it
-     named. */
+     reads after a `report.written` event (LibraryWrites). */
   function shown(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk],
     fileRead = 1, libraryWrites?: LibraryWrites) {
     const state: InboxSnapshot = snapshot({
@@ -169,6 +169,16 @@ describe("the work item page in Linear's layout", () => {
     vi.mocked(useWorkItemPages).mockReturnValue({ value: [finding], failed: false, retry: vi.fn() });
     return render(shown(...given));
   }
+
+  /* The Inbox's counts of the reads after `report.written` events: by the
+     work item a version names for a page other than a note, and by the page
+     it names (LibraryWrites). */
+  const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
+
+  /* The blocks a version added, each labeled at the start of its line, the
+     first copy of it in that version's body. */
+  const added = (...lines: string[]): AddedBlock[] => lines.map(line => ({ quote: line, spot: { line, occurrence: 0, place: 'line' as const } }));
+  const lineLabel = (line: string, label: string) => ({ line, occurrence: 0, place: 'line', label });
 
   /* A version of the work item's note that the session `id` saved `minutes` ago. */
   const version = (n: number, id: string, minutes: number, more: Partial<PageVersion> = {}): PageVersion => ({
@@ -521,22 +531,26 @@ describe("the work item page in Linear's layout", () => {
     expect(rows[1].querySelector('.factory-wi-event__more')).toBeNull();
   });
 
-  it('labels each block an agent added to the description with its agent and age, from its version', () => {
+  it('labels each block an agent added to the description with its agent and age, from its version, at its spot', () => {
+    /* A code block under the user's paragraph has no place for a label in the Markdown, so the reader draws it before the block. */
+    const outside = { quote: 'retry()', spot: { line: '```', occurrence: 0, place: 'block' as const } };
+    const above = { quote: '## Checks', spot: { line: '| Check | Result |', occurrence: 0, place: 'above' as const } };
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
-      { version: version(5, 'build', 12, { actor_name: 'build-3f9a' }), blocks: ['- Keep the timeout.', 'Log each wait.'] },
-      { version: version(4, 'gone', 30, { actor_name: 'Review' }), blocks: ['Older words.'] },
-      { version: version(3, 'build', 3 * 60 + 5), blocks: ['From this morning.'] },
+      { version: version(5, 'build', 12, { actor_name: 'build-3f9a' }), blocks: added('- Keep the timeout.', 'Log each wait.') },
+      { version: version(4, 'gone', 30, { actor_name: 'Review' }), blocks: [above, outside] },
+      { version: version(3, 'build', 3 * 60 + 5), blocks: added('From this morning.') },
       /* Yesterday, by an agent the snapshot no longer lists: its label is
          its flow agent's, not its launch name. */
-      { version: version(2, 'gone-review', 26 * 60, { actor_name: 'review-3f9a', actor_flow_agent: 'review' }), blocks: ['From yesterday.'] },
+      { version: version(2, 'gone-review', 26 * 60, { actor_name: 'review-3f9a', actor_flow_agent: 'review' }), blocks: added('From yesterday.') },
     ], failed: false, retry: vi.fn() });
     const labels = vi.fn();
     vi.mocked(WorkItemDescription).mockImplementation(props => { labels(props.blockLabels); return <></>; });
     page({}, { notes_page_id: 'note' });
     expect(labels).toHaveBeenLastCalledWith([
-      { line: '- Keep the timeout.', label: 'Build, 12 min ago:' }, { line: 'Log each wait.', label: 'Build, 12 min ago:' },
-      { line: 'Older words.', label: 'Review, 30 min ago:' }, { line: 'From this morning.', label: 'Build, 3 h ago:' },
-      { line: 'From yesterday.', label: 'Review, 1 d ago:' },
+      lineLabel('- Keep the timeout.', 'Build, 12 min ago:'), lineLabel('Log each wait.', 'Build, 12 min ago:'),
+      { ...above.spot, label: 'Review, 30 min ago:' }, { ...outside.spot, label: 'Review, 30 min ago:' },
+      lineLabel('From this morning.', 'Build, 3 h ago:'),
+      lineLabel('From yesterday.', 'Review, 1 d ago:'),
     ]);
   });
 
@@ -548,34 +562,36 @@ describe("the work item page in Linear's layout", () => {
       /* The project's coordinator is no agent of the work item, so no row of
          the work item's agents names it: the version's own launch does. */
       { version: version(5, 'coordinator-1', 2, { actor_name: 'coordinator-general', actor_flow_agent: 'coordinator' }),
-        blocks: ['Blocked on the schema change.'] },
+        blocks: added('Blocked on the schema change.') },
       /* One of the work item's agents, by its row among them. */
-      { version: version(4, 'build', 12, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }), blocks: ['- Keep the timeout.'] },
+      { version: version(4, 'build', 12, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }), blocks: added('- Keep the timeout.') },
       /* The draft the user signed off, whose version's actor is Start work's session. */
       { version: version(3, 'start', 40, { actor_name: 'start-work-3f9a', actor_flow_agent: 'start_work' }),
-        blocks: ['Add a retry with a backoff to the sync job.', '- Retry three times.'] },
+        blocks: added('Add a retry with a backoff to the sync job.', '- Retry three times.') },
       /* A coordinator the sidecar names only by its launch, with no flow
          agent, as a sidecar older than the field does: the launch's name. */
-      { version: version(2, 'coordinator-0', 50, { actor_name: 'coordinator-general' }), blocks: ['Split from the import work.'] },
+      { version: version(2, 'coordinator-0', 50, { actor_name: 'coordinator-general' }), blocks: added('Split from the import work.') },
       /* A session the sidecar has no name for. */
-      { version: version(1, 'unknown', 55), blocks: ['First words.'] },
+      { version: version(1, 'unknown', 55), blocks: added('First words.') },
     ], failed: false, retry: vi.fn() });
     const labels = vi.fn();
     vi.mocked(WorkItemDescription).mockImplementation(props => { labels(props.blockLabels); return <></>; });
     page({}, { notes_page_id: 'note' });
     expect(labels).toHaveBeenLastCalledWith([
-      { line: 'Blocked on the schema change.', label: 'Coordinator, 2 min ago:' },
-      { line: '- Keep the timeout.', label: 'Build, 12 min ago:' },
-      { line: 'Add a retry with a backoff to the sync job.', label: 'Plan, 40 min ago:' },
-      { line: '- Retry three times.', label: 'Plan, 40 min ago:' },
-      { line: 'Split from the import work.', label: 'coordinator-general, 50 min ago:' },
-      { line: 'First words.', label: 'An agent, 55 min ago:' },
+      lineLabel('Blocked on the schema change.', 'Coordinator, 2 min ago:'),
+      lineLabel('- Keep the timeout.', 'Build, 12 min ago:'),
+      lineLabel('Add a retry with a backoff to the sync job.', 'Plan, 40 min ago:'),
+      lineLabel('- Retry three times.', 'Plan, 40 min ago:'),
+      lineLabel('Split from the import work.', 'coordinator-general, 50 min ago:'),
+      lineLabel('First words.', 'An agent, 55 min ago:'),
     ]);
   });
 
   /* The page's own description reads and the Library's reader, in place of
-     this file's mocks, over a sidecar that holds the note and its versions. */
-  it("reads the description again when the Inbox reports a Library change, and shows an agent's append under its name", async () => {
+     this file's mocks, over a sidecar that holds the note and its versions.
+     An append to the note comes as a `report.written` event that names the
+     note, which the Inbox counts by its page (libraryWrites). */
+  it("reads the description again for a version saved to its note, and shows each agent's append under its name", async () => {
     const reads = await vi.importActual<typeof import('./useWorkItemReads')>('./useWorkItemReads');
     const library = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
     vi.mocked(useDescriptionChanges).mockImplementation(reads.useDescriptionChanges);
@@ -596,7 +612,7 @@ describe("the work item page in Linear's layout", () => {
       return new Response(JSON.stringify(answer));
     });
     const onOpenPage = vi.fn();
-    const view = page({ onOpenPage }, { notes_page_id: 'note' });
+    const view = page({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([]));
     const card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
     await waitFor(() => expect(noteReads).toEqual(expect.arrayContaining(['page', 'versions'])));
     expect(card.querySelector('strong')).toBeNull();
@@ -605,11 +621,11 @@ describe("the work item page in Linear's layout", () => {
     stored.push({ ...version(2, 'build', 2, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }),
       body_markdown: 'Retry the sync job.\n\nKeep the timeout at 30 seconds.' });
     const before = noteReads.length;
-    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1));
+    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
     expect(noteReads).toHaveLength(before);
     expect(within(card).queryByText('Keep the timeout at 30 seconds.')).toBeNull();
 
-    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 2));
+    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([], [['note', 1]])));
     const label = await within(card).findByText('Build, 2 min ago:');
     expect(label.tagName).toBe('STRONG');
     expect(label.closest('p')).toHaveTextContent('Build, 2 min ago: Keep the timeout at 30 seconds.');
@@ -618,6 +634,17 @@ describe("the work item page in Linear's layout", () => {
     /* The read after the change gets the page, the version list and the
        bodies of the append and of the version it added to. */
     expect(noteReads.slice(before).sort()).toEqual(['page', 'version 1', 'version 2', 'versions']);
+
+    /* Review appends the line Build appended. The append is Review's own
+       block, labeled on its own copy, and Build's label stays on Build's. */
+    stored.push({ ...version(3, 'review-1', 1, { actor_name: 'review-3f9a', actor_flow_agent: 'review' }),
+      body_markdown: 'Retry the sync job.\n\nKeep the timeout at 30 seconds.\n\nKeep the timeout at 30 seconds.' });
+    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([], [['note', 2]])));
+    const review = await within(card).findByText('Review, 1 min ago:');
+    expect(review.closest('p')).toHaveTextContent('Review, 1 min ago: Keep the timeout at 30 seconds.');
+    expect(review.closest('p')?.getAttribute('data-line')).toBe('5');
+    expect(within(card).getByText('Build, 2 min ago:').closest('p')?.getAttribute('data-line')).toBe('3');
+    expect(card.querySelectorAll('strong')).toHaveLength(2);
   });
 
   /* The page's own reads and the Library's reader, in place of this file's
@@ -649,11 +676,12 @@ describe("the work item page in Linear's layout", () => {
     return libraryReads;
   }
   const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
-  const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
 
   /* A version saved for another work item, such as an agent's append to
-     that work item's description, reads nothing here. */
-  it("reads its pages, versions and description again for a version saved for its work item or to its note, and none for another work item's", async () => {
+     that work item's description, reads nothing here. The Inbox counts a
+     note's version by its page only, and the page list leaves notes out, so
+     an append to this work item's note lists no pages again. */
+  it("reads its pages, versions and description again for a version saved for its work item, its versions and description for one saved to its note, and none for another work item's", async () => {
     const libraryReads = await libraryReadsOnPage();
     const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
     await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
@@ -669,10 +697,12 @@ describe("the work item page in Linear's layout", () => {
     view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2], [ID, 1]], [['other-note', 2]])));
     await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
 
-    /* So does one that names its note, whatever work item it names. */
+    /* One that names its note reads its versions and its description again, and lists no pages. */
     libraryReads.length = 0;
     view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 3], [ID, 1]], [['other-note', 2], ['note', 1]])));
-    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'versions']));
+    await act(async () => {});
+    expect([...libraryReads].sort()).toEqual(['page', 'versions']);
   });
 
   /* An agent started to update one of this work item's findings saves under

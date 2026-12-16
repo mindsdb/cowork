@@ -6,11 +6,16 @@ import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, labelBlocks, otherPane, pageAgent,
-  plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, blockLabelLines, costSummary, creatorAgent, inFilter, labelBlocks, otherPane,
+  pageAgent, plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry, type AddedBlock,
+  type LabelPlace,
 } from './workItemView';
 
 const ID = workItemUuid(12);
+
+/* A block an agent's version added, labeled at the start of `line`, the
+   first copy of it in that version's body. */
+const lineBlock = (line: string): AddedBlock => ({ quote: line, spot: { line, occurrence: 0, place: 'line' } });
 
 /* "Add retry to the sync job": Plan done, Build waiting on its plan
    review, an Anton agent idle. */
@@ -283,7 +288,7 @@ describe('the Activity timeline', () => {
 
   it('lists asks, launches, a finish, findings, agent description notes and the creation, newest first', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)],
-      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: ['The API client already has a timeout.'] }]);
+      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [lineBlock('The API client already has a timeout.')] }]);
     expect(entries.map(row => row.key)).toEqual([
       'ask:plan', 'finding:c', 'launch:anton', 'description:2', 'finish:start', 'launch:build', 'launch:start', 'created',
     ]);
@@ -421,7 +426,7 @@ describe('the Activity timeline', () => {
     expect(versionAgent(gone, agents)).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
     expect(versionAgent(version(3, { kind: 'session', id: 'build' }, 5), agents)).toBe(build);
     expect(versionAgent({ ...version(4, { kind: 'session', id: 'gone' }, 5), actor_name: 'review-3f9a' }, agents)).toBeUndefined();
-    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: ['Added.'] }]);
+    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: [lineBlock('Added.')] }]);
     const description = entries.find(row => row.type === 'description');
     expect(description && description.type === 'description' && description.agent).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
   });
@@ -503,29 +508,113 @@ describe('the Activity timeline', () => {
     expect(created && created.type === 'created' && created.agent?.session_id).toBe('start');
   });
 
-  it("names the first line of each block a version added that the version before it didn't hold", () => {
-    expect(addedBlocks('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
-    expect(addedBlocks('Same.', 'Same.')).toEqual([]);
-    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.'))
-      .toEqual(['Added first.', 'Added last.']);
+  /* An agent's version that starts with the version before it is an append,
+     so all the text after that version is one block. */
+  it('takes the text an append added after the version before it as one block, whichever lines it repeats', () => {
+    const quotes = (before: string, after: string) => addedBlocks(before, after).map(block => block.quote);
+    expect(quotes('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
+    expect(quotes('Same.', 'Same.')).toEqual([]);
+    expect(quotes('', 'First words.\n\nMore words.')).toEqual(['First words.']);
+    /* Appended text that goes on on the last line of the version before it counts that line. */
+    expect(quotes('Fix', 'Fix the login.')).toEqual(['Fix the login.']);
   });
 
-  it('names the first line of an added block that a label can go before, past a heading, a table, a fence or a task box', () => {
+  /* A save that is no append, such as Sign off replacing an earlier signed
+     draft, changes the lines between what both versions start with and what
+     both end with, and those lines are one block. */
+  it('takes the lines between the start and the end both versions share as one block, when a version is no append', () => {
+    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.').map(block => block.quote))
+      .toEqual(['Added first.']);
+    /* A replaced draft that shares its section headings with the old one is one block, with one label. */
+    const before = 'Fix login\n\n## Story\n\nOld story.\n\n## Scope\n\nOld scope.';
+    const after = 'Fix login\n\n## Story\n\nNew story.\n\n## Scope\n\nNew scope.';
+    expect(addedBlocks(before, after)).toEqual([{ quote: 'New story.', spot: { line: 'New story.', occurrence: 0, place: 'line' } }]);
+    /* A changed line the description also holds elsewhere is still labeled, on its own copy. */
+    expect(addedBlocks('- Tests pass.\n\nOld.\n\nEnd.', '- Tests pass.\n\n- Tests pass.\n\nEnd.'))
+      .toEqual([{ quote: '- Tests pass.', spot: { line: '- Tests pass.', occurrence: 1, place: 'line' } }]);
+    /* A save that only removes lines adds no block. */
+    expect(addedBlocks('One.\n\nTwo.\n\nThree.', 'One.\n\nThree.')).toEqual([]);
+  });
+
+  it('labels an added block on its first line that a label can go before, past a heading, a table or a fence, and after a task box', () => {
     const before = 'Retry the sync job.';
-    expect(addedBlocks(before, before + '\n\n## Review notes\n\nThe API retries twice.')).toEqual(['The API retries twice.']);
-    expect(addedBlocks(before, before + '\n\n| a | b |\n| - | - |\n\n- [ ] Check it\n- Keep the timeout.')).toEqual(['- Keep the timeout.']);
-    expect(addedBlocks(before, before + '\n\n```\nretry()\n```\n\nIt waits a second.')).toEqual(['It waits a second.']);
-    /* A block with no such line keeps its first line, which takes no label. */
-    expect(addedBlocks(before, before + '\n\n## Only a heading')).toEqual(['## Only a heading']);
+    const spot = (after: string) => addedBlocks(before, before + after).map(block => block.spot);
+    expect(spot('\n\n## Review notes\n\nThe API retries twice.')).toEqual([{ line: 'The API retries twice.', occurrence: 0, place: 'line' }]);
+    expect(spot('\n\n| a | b |\n| - | - |\n\n- Keep the timeout.')).toEqual([{ line: '- Keep the timeout.', occurrence: 0, place: 'line' }]);
+    expect(spot('\n\n```\nretry()\n```\n\nIt waits a second.')).toEqual([{ line: 'It waits a second.', occurrence: 0, place: 'line' }]);
+    expect(spot('\n\n- [ ] Check it\n- [x] Keep the timeout.')).toEqual([{ line: '- [ ] Check it', occurrence: 0, place: 'line' }]);
     const after = before + '\n\n## Review notes\n\nThe API retries twice.';
-    const labeled = labelBlocks(after, addedBlocks(before, after).map(line => ({ line, label: 'Build, 2 h ago:' })));
+    const labeled = labelBlocks(after, addedBlocks(before, after).map(block => ({ ...block.spot, label: 'Build, 2 h ago:' })));
     expect(labeled.split('\n')).toEqual(['Retry the sync job.', '', '## Review notes', '', '**Build, 2 h ago:** The API retries twice.']);
+  });
+
+  /* A table, a code block or a heading has no line a label can go before.
+     Its label goes on a blank line where it stands as a paragraph of its
+     own: one under a heading, a rule, a closed fence or the description's
+     start. Under a paragraph, a list or a quote, the label would run on
+     into it, so a table takes its label in its first cell instead. */
+  it('labels a block with no line that takes a label on the blank line above it, else in its first table cell', () => {
+    const labelOf = (before: string, after: string) => {
+      const blocks = addedBlocks(before, after);
+      const labels = blocks.map(block => ({ ...block.spot, label: 'Review, 2 min ago:' }));
+      return { blocks, labeled: labelBlocks(after, labels), lines: blockLabelLines(after, labels) };
+    };
+    const table = '| Check | Result |\n| - | - |\n| Unit tests | Pass |';
+    /* Under a heading of its own. */
+    const checks = labelOf('Retry the sync job.', 'Retry the sync job.\n\n## Checks\n\n' + table);
+    expect(checks.blocks).toEqual([{ quote: '## Checks', spot: { line: '| Check | Result |', occurrence: 0, place: 'above' } }]);
+    expect(checks.labeled.split('\n')).toEqual(['Retry the sync job.', '', '## Checks', '**Review, 2 min ago:**', ...table.split('\n')]);
+    /* Under a heading the description ends with. */
+    const headed = labelOf('## Checks', '## Checks\n\n' + table);
+    expect(headed.labeled.split('\n')).toEqual(['## Checks', '**Review, 2 min ago:**', ...table.split('\n')]);
+    /* Under a closed fence, a code block. */
+    const fenced = labelOf('```\nlog\n```', '```\nlog\n```\n\n```\nretry()\n```');
+    expect(fenced.blocks[0].spot).toEqual({ line: '```', occurrence: 2, place: 'above' });
+    expect(fenced.labeled.split('\n')).toEqual(['```', 'log', '```', '**Review, 2 min ago:**', '```', 'retry()', '```']);
+    /* At the description's start, a first version that is only a table. */
+    expect(labelOf('', table).labeled.split('\n')[0]).toBe('| **Review, 2 min ago:** Check | Result |');
+    /* Under a paragraph or a list item, a table takes the label in its first cell. */
+    for (const head of ['Retry the sync job.', '- Keep the timeout.', '> Quoted.']) {
+      const cell = labelOf(head, head + '\n\n' + table);
+      expect(cell.blocks).toEqual([{ quote: '| Check | Result |', spot: { line: '| Check | Result |', occurrence: 0, place: 'cell' } }]);
+      expect(cell.labeled.split('\n')).toEqual([head, '', '| **Review, 2 min ago:** Check | Result |', '| - | - |', '| Unit tests | Pass |']);
+    }
+    /* Under a paragraph or a list item, a code block or a lone heading has no place for a label in the
+       Markdown, so the reader draws it before the block's first line, and the Markdown keeps its words.
+       Activity quotes a code block's first line of code. */
+    for (const head of ['Retry the sync job.', '- Keep the timeout.']) {
+      const code = labelOf(head, head + '\n\n```\nretry()\n```');
+      expect(code.blocks).toEqual([{ quote: 'retry()', spot: { line: '```', occurrence: 0, place: 'block' } }]);
+      expect(code.labeled).toBe(head + '\n\n```\nretry()\n```');
+      expect(code.lines).toEqual(new Map([[3, 'Review, 2 min ago:']]));
+      const heading = labelOf(head, head + '\n\n## Only');
+      expect(heading.blocks).toEqual([{ quote: '## Only', spot: { line: '## Only', occurrence: 0, place: 'block' } }]);
+      expect(heading.labeled).toBe(head + '\n\n## Only');
+      expect(heading.lines).toEqual(new Map([[3, 'Review, 2 min ago:']]));
+    }
+    /* The spot that comes first in the block wins between the blank line above a line and a table's first cell. */
+    const tableFirst = 'Retry the sync job.\n\n' + table + '\n\n## X\n\n```\ncode\n```';
+    const first = labelOf('Retry the sync job.', tableFirst);
+    expect(first.blocks[0].spot).toEqual({ line: '| Check | Result |', occurrence: 0, place: 'cell' });
+    expect(first.labeled.split('\n')).toEqual(tableFirst.replace('| Check', '| **Review, 2 min ago:** Check').split('\n'));
+    expect(first.lines.size).toBe(0);
+  });
+
+  /* A line under the label that a paragraph takes in would join the label:
+     indented code runs on, and a `---` underline turns the label into a
+     heading. */
+  it('keeps a label off the blank line above indented code or a heading underline', () => {
+    const before = '## Log';
+    expect(addedBlocks(before, before + '\n\n    retry()').map(block => block.spot)).toEqual([{ line: 'retry()', occurrence: 0, place: 'block' }]);
+    expect(addedBlocks(before, before + '\n\n---').map(block => block.spot)).toEqual([{ line: '---', occurrence: 0, place: 'block' }]);
   });
 
   it("quotes an added line as its words, without Markdown marks or the label the entry already says", () => {
     expect(plainLine('- **Build, 12 min ago:** The API client already has a `timeout` setting.'))
       .toBe('The API client already has a timeout setting.');
     expect(plainLine('## Keep *every* retry')).toBe('Keep every retry');
+    expect(plainLine('- [ ] Check it')).toBe('Check it');
+    expect(plainLine('1. [x] **Build, 12 min ago:** Done it')).toBe('Done it');
     expect(plainLine('Plain words stay.')).toBe('Plain words stay.');
   });
 });
@@ -583,29 +672,74 @@ function send(id: string, sessionId: string, minutes: number, notes: TraySendRow
   };
 }
 
-describe("the description's block labels", () => {
-  const label = (line: string) => ({ line, label: 'Build, 12 min ago:' });
+/* Agents repeat short status lines, such as "- Tests pass.". */
+describe('an append whose lines the description already holds', () => {
+  it('is one block, labeled on its own copy of the line, and quoted in Activity', () => {
+    const v4 = 'Goal\n\n- Tests pass.';
+    const v5 = v4 + '\n\n- Tests pass.';
+    const blocks = addedBlocks(v4, v5);
+    expect(blocks).toEqual([{ quote: '- Tests pass.', spot: { line: '- Tests pass.', occurrence: 1, place: 'line' } }]);
+    expect(labelBlocks(v5, blocks.map(block => ({ ...block.spot, label: 'Review, 1 min ago:' }))))
+      .toBe('Goal\n\n- Tests pass.\n\n- **Review, 1 min ago:** Tests pass.');
+    const review: PageVersion = { page_id: 'note', version: 5, sha256: 'v5', base_version: 4, actor: { kind: 'session', id: 'build' },
+      summary: null, restored_from: null, created_at: minutesAgo(1) };
+    const entry = activityEntries(entryOf([], []), [], [{ version: review, blocks }]).find(row => row.type === 'description');
+    expect(entry && entry.type === 'description' && entry.added).toBe('- Tests pass.');
+  });
 
-  it('puts each label in bold at the start of its block, after the list and quote marks, on the same line', () => {
-    const body = 'Retry the sync job.\n\n- Keep the timeout.\n\n> 1. Log each wait.\n\n  Indented words.';
-    const labeled = labelBlocks(body, [label('- Keep the timeout.'), label('> 1. Log each wait.'), label('Indented words.')]);
+  it('stays one block, with one label, around a line the description holds', () => {
+    const before = 'Notes\n\n- Tests pass.';
+    const after = before + '\n\nBuild changed the retry.\n\n- Tests pass.\n\nAnd the backoff.';
+    expect(addedBlocks(before, after).map(block => block.quote)).toEqual(['Build changed the retry.']);
+  });
+});
+
+describe("the description's block labels", () => {
+  const label = (line: string, occurrence = 0, place: LabelPlace = 'line') => ({ line, occurrence, place, label: 'Build, 12 min ago:' });
+
+  it('puts each label in bold at the start of its block, after the list, quote and task marks, on the same line', () => {
+    const body = 'Retry the sync job.\n\n- Keep the timeout.\n\n> 1. Log each wait.\n\n  Indented words.\n\n- [ ] Deploy it.';
+    const labeled = labelBlocks(body, [label('- Keep the timeout.'), label('> 1. Log each wait.'), label('Indented words.'), label('- [ ] Deploy it.')]);
     expect(labeled.split('\n')).toEqual([
       'Retry the sync job.', '', '- **Build, 12 min ago:** Keep the timeout.', '', '> 1. **Build, 12 min ago:** Log each wait.', '',
-      '  **Build, 12 min ago:** Indented words.',
+      '  **Build, 12 min ago:** Indented words.', '', '- [ ] **Build, 12 min ago:** Deploy it.',
     ]);
     expect(labeled.split('\n')).toHaveLength(body.split('\n').length);
   });
 
   it("escapes the label's Markdown, so an agent's name reads as its words", () => {
-    expect(labelBlocks('Added.', [{ line: 'Added.', label: '*Build* [x](y), 2 h ago:' }]))
+    expect(labelBlocks('Added.', [{ line: 'Added.', occurrence: 0, place: 'line', label: '*Build* [x](y), 2 h ago:' }]))
       .toBe('**\\*Build\\* \\[x\\]\\(y\\), 2 h ago:** Added.');
+    expect(labelBlocks('| a | b |', [{ line: '| a | b |', occurrence: 0, place: 'cell', label: 'Build | Review:' }]))
+      .toBe('| **Build \\| Review:** a | b |');
   });
 
-  it('labels a line once, outside a fenced block, and never a heading, a table, HTML, a task box, a rule or code', () => {
-    const body = ['```', 'Added.', '```', 'Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.'].join('\n');
-    const labels = ['Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', 'Code.'].map(label);
+  /* Review appends a line Build appended before it: each label goes on its
+     own agent's copy, by how many copies come before it. */
+  it('labels the copy of a line its spot counts to, each copy with its own label', () => {
+    const body = 'Goal\n\n- Tests pass.\n\n- Tests pass.';
+    const labeled = labelBlocks(body, [
+      { line: '- Tests pass.', occurrence: 1, place: 'line', label: 'Review, 1 min ago:' },
+      { line: '- Tests pass.', occurrence: 0, place: 'line', label: 'Build, 5 min ago:' },
+    ]);
+    expect(labeled.split('\n')).toEqual(['Goal', '', '- **Build, 5 min ago:** Tests pass.', '', '- **Review, 1 min ago:** Tests pass.']);
+  });
+
+  it('labels a line once, outside a fenced block, and never a heading, a table, HTML, a lone task box, a rule or code', () => {
+    const body = ['```', 'Added.', '```', 'Added.', 'Added.', '## Heading', '| a | b |', '<div>', '[ ] Task', '---', '    Code.'].join('\n');
+    const labels = [label('Added.'), label('Added.', 1), label('Added.', 1), ...['## Heading', '| a | b |', '<div>', '[ ] Task', '---', 'Code.'].map(line => label(line))];
     expect(labelBlocks(body, labels).split('\n')).toEqual(
-      ['```', 'Added.', '```', '**Build, 12 min ago:** Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.']);
+      ['```', 'Added.', '```', '**Build, 12 min ago:** Added.', 'Added.', '## Heading', '| a | b |', '<div>', '[ ] Task', '---', '    Code.']);
     expect(labelBlocks(body, [])).toBe(body);
+  });
+
+  /* A user's edit since the version can move what stands above a line, so
+     a label goes above it only while it still stands as a paragraph of its
+     own there. */
+  it('puts a label above its line only where the blank line over it still starts a paragraph of its own', () => {
+    const table = '| a | b |\n| - | - |';
+    expect(labelBlocks('## Checks\n\n' + table, [label('| a | b |', 0, 'above')])).toBe('## Checks\n**Build, 12 min ago:**\n' + table);
+    expect(labelBlocks('Words.\n\n' + table, [label('| a | b |', 0, 'above')])).toBe('Words.\n\n' + table);
+    expect(labelBlocks('Words.\n' + table, [label('| a | b |', 0, 'above')])).toBe('Words.\n' + table);
   });
 });

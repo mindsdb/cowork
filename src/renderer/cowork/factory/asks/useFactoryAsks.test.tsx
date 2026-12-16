@@ -695,10 +695,12 @@ it('reads the Inbox again for an answered tray send', async () => {
 
 /* An agent's append to a work item's description comes as `report.written`
    with no state change, so the snapshot read the frame brings counts the
-   frame's work item and page (`libraryWrites`), which that work item's page
-   reads its files again on. `fileRead`, which every such page reads again
-   on, stays for the changes that come with no event. */
-it("counts a report.written frame's work item and page once the snapshot it brings lands, and moves fileRead for none", async () => {
+   frame's page, and its work item unless the page is a note
+   (`libraryWrites`), which that work item's page reads its files again on.
+   The work item's page list leaves notes out, so a note's version counts no
+   work item. `fileRead`, which every such page reads again on, stays for
+   the changes that come with no event. */
+it("counts a report.written frame's page, and its work item for a page other than a note, once the snapshot it brings lands, and moves fileRead for none", async () => {
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
   await openStream();
@@ -733,33 +735,76 @@ it("counts a report.written frame's work item and page once the snapshot it brin
   expect(fetch).toHaveBeenCalledTimes(++reads);
   expect(counts()).toEqual({ workItems: {}, pages: {} });
   await act(async () => { finishRead(json(snapshot([open], 15))); });
-  expect(counts()).toEqual({ workItems: { [item]: 1 }, pages: { pg_note: 1 } });
+  expect(counts()).toEqual({ workItems: {}, pages: { pg_note: 1 } });
   /* Saves inside one frame window share one read, which counts each work
-     item and page once: two of this work item's and another work item's. */
+     item and page once: two of this work item's and another work item's.
+     Only the finding counts its work item. */
   await act(async () => {
     stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: item });
     stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: item });
     stream.frame('report.written', { page_id: 'pg_other', report_kind: 'note', version: 2 }, 18, { work_item_id: other });
+    stream.frame('report.written', { page_id: 'pg_other_findings', report_kind: 'findings', version: 1 }, 19, { work_item_id: other });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(++reads);
-  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  const written = { workItems: { [item]: 1, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1, pg_other_findings: 1 } };
+  expect(counts()).toEqual(written);
   /* The read a later frame of another kind brings counts no further. */
   await act(async () => {
-    stream.frame('session.changed', { session_id: 's1' }, 19);
+    stream.frame('session.changed', { session_id: 's1' }, 20);
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(++reads);
-  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  expect(counts()).toEqual(written);
   /* A frame whose data names no page doesn't match ReportWritten, so it counts nothing. */
   await act(async () => {
-    stream.frame('report.written', { report_kind: 'note', version: 5 }, 20, { work_item_id: other });
+    stream.frame('report.written', { report_kind: 'findings', version: 5 }, 21, { work_item_id: other });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
-  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  expect(counts()).toEqual(written);
   /* No append moved the count every page reads its files again on. */
   expect(view.result.current.fileRead).toBe(opened);
+});
+
+/* A snapshot read that fails after a `report.written` frame keeps the
+   frame's page and work item for the retry's read, so the pages that show
+   them still read their files again, once. */
+it("counts a report.written frame's page and work item once when the read after it fails and the retry's read lands", async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  await waitFor(() => expect(view.result.current.live).toBe(true));
+  const stream = Stream.instances[0];
+  vi.useFakeTimers();
+  const counts = () => {
+    const { workItems, pages } = view.result.current.libraryWrites;
+    return { workItems: Object.fromEntries(workItems), pages: Object.fromEntries(pages) };
+  };
+  const item = open.work_item_id!;
+  fetch.mockImplementation(async () => json(snapshot([open], 13)));
+  fetch.mockRejectedValueOnce(new Error('offline'));
+  const reads = fetch.mock.calls.length;
+  await act(async () => {
+    stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 13, { work_item_id: item });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(reads + 1);
+  expect(view.result.current.live).toBe(false);
+  expect(counts()).toEqual({ workItems: {}, pages: {} });
+  /* The retry reads again a second later, and its snapshot counts the frame. */
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(fetch).toHaveBeenCalledTimes(reads + 2);
+  expect(counts()).toEqual({ workItems: { [item]: 1 }, pages: { pg_findings: 1 } });
+  /* The stream the retry opened reads again on its open, and counts the frame no further. */
+  const reopened = Stream.instances[1];
+  await act(async () => {
+    reopened.onopen?.();
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(reads + 3);
+  expect(view.result.current.live).toBe(true);
+  expect(counts()).toEqual({ workItems: { [item]: 1 }, pages: { pg_findings: 1 } });
 });
 
 it('publishes a waiting Inbox permission while newer tool events keep arriving', async () => {
@@ -2270,7 +2315,7 @@ describe("a refused Sign off of Start work's draft", () => {
     ['page_file_too_large', 'The work item’s description file is over 2 MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.'],
     ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
     ['page_file_unreadable', 'Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.'],
-    ['not_found', 'This work item has no description page, so Sign off can’t add the draft to it.'],
+    ['not_found', 'This work item has no description page, so Sign off can’t add the draft to it. Copy the draft, then start a new work item with it.'],
   ])('says what %s means and what to do, keeps the card open with Sign off on, and closes it once Sign off goes through', async (reason, sentence) => {
     const posts = await showRefused(draft, reason);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(sentence));

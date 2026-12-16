@@ -11,6 +11,7 @@
 import {
   LAUNCH_FAILED_REASONS, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
+import { normalizeLineBreaks } from '../../components/markdown/markdownEditorText';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
 import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
@@ -275,11 +276,11 @@ export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean 
   return filter === 'all' || FILTER_OF[entry.type] === filter;
 }
 
-/* A description version an agent saved, with the line of each block it
-   added that takes the block's label (addedBlocks). */
+/* A description version an agent saved, with each block it added
+   (addedBlocks). */
 export interface DescriptionChange {
   version: PageVersion;
-  blocks: string[];
+  blocks: AddedBlock[];
 }
 
 /* The work item's history as its page read it (useWorkItemHistory). */
@@ -467,7 +468,7 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
     ...findings.map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
       page, agent: pageAgent(page, agents) })),
     ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
-      at: version.created_at, version, added: blocks[0] ?? null, agent: versionAgent(version, agents) })),
+      at: version.created_at, version, added: blocks[0]?.quote ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },
   ];
   return entries
@@ -477,22 +478,39 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
 }
 
 /* A line's opening markers that a label goes after: indentation, quote
-   marks, and a list item's marker. */
-const LINE_MARKERS = /^ {0,3}(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/;
+   marks, a list item's marker, and a task's box after that marker. */
+const LINE_MARKERS = /^ {0,3}(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 /* What a label must not go before: a heading's hashes, whose text names the
-   heading's address, a table row, HTML, a task's box, and a thematic break. */
+   heading's address, a table row, HTML, a box with no list marker before
+   it, and a thematic break. */
 const UNLABELED = /^(?:#{1,6}(?:\s|$)|\||<|\[[ xX]\]\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 /* A line that opens or closes a fenced code or math block. */
 const FENCE = /^ {0,3}(`{3,}|~{3,}|\$\$)/;
+/* A line that ends its own block, so a line under it starts a new one: a
+   heading, or a thematic break, which `---` also is as a heading's
+   underline. */
+const ENDS_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+/* A line that a paragraph over it takes in: indented code, which can't
+   interrupt a paragraph, and a heading's underline, which turns the
+   paragraph into a heading. */
+const JOINS_ABOVE = /^(?: {4}|\t| {0,3}(?:=+|-+)[ \t]*$)/;
+/* A table's delimiter row, after its opening pipe. */
+const DELIMITER_CELLS = /^:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
-/* For each line, whether it sits outside every fenced code or math block.
-   A fence's own lines count as inside. */
+/* An opening marker with an info string inside a code sample is content. */
+function closesFence(line: string, fence: string): boolean {
+  const marker = FENCE.exec(line);
+  if (!marker || marker[1][0] !== fence[0] || marker[1].length < fence.length) return false;
+  return !line.slice(marker[0].length).trim();
+}
+
+/* A fence's own lines count as inside. */
 function outsideFences(lines: readonly string[]): boolean[] {
   let fence: string | null = null;
   return lines.map(line => {
     const opener = FENCE.exec(line)?.[1];
     if (fence !== null) {
-      if (opener && opener[0] === fence[0] && opener.length >= fence.length) fence = null;
+      if (closesFence(line, fence)) fence = null;
       return false;
     }
     if (opener) {
@@ -503,10 +521,22 @@ function outsideFences(lines: readonly string[]): boolean[] {
   });
 }
 
-/* Where a label goes in a line outside a fenced block: after its quote and
-   list marks. Null for a line that takes none: a blank one, an indented
-   code line, or one that starts a heading, a table, HTML, a task box or a
-   thematic break. */
+/* For each line, how many lines above it read the same, trimmed, so a label
+   finds its own copy of a line the description holds more than once. */
+function occurrences(lines: readonly string[]): number[] {
+  const counts = new Map<string, number>();
+  return lines.map(line => {
+    const trimmed = line.trim();
+    const count = counts.get(trimmed) ?? 0;
+    counts.set(trimmed, count + 1);
+    return count;
+  });
+}
+
+/* Where a label goes in a line outside a fenced block: after its quote,
+   list and task marks. Null for a line that takes none: a blank one, an
+   indented code line, or one that starts a heading, a table, HTML, a box
+   with no list marker or a thematic break. */
 function labelOffset(line: string): number | null {
   if (/^( {4}|\t)/.test(line)) return null;
   const at = LINE_MARKERS.exec(line)![0].length;
@@ -514,34 +544,124 @@ function labelOffset(line: string): number | null {
   return !rest.trim() || UNLABELED.test(rest) ? null : at;
 }
 
-/* For each block of `after` that `before` doesn't hold, the line, trimmed,
-   that takes the block's label: its first line outside a fenced block that
-   a label can go before, else its first line. A block is a run of lines
-   `before` lacks; a blank line neither starts nor ends one, so an append of
-   two paragraphs is one block, and a heading's block is labeled on the
-   paragraph under it. */
-export function addedBlocks(before: string, after: string): string[] {
-  const old = new Set(before.split('\n').map(line => line.trim()));
-  const lines = after.split('\n');
-  const outside = outsideFences(lines);
-  const blocks: { first: string; labeled: string | null }[] = [];
-  let open = false;
-  lines.forEach((line, index) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    const added = !old.has(trimmed);
-    if (added && !open) blocks.push({ first: trimmed, labeled: null });
-    const block = blocks.at(-1);
-    if (added && block && block.labeled === null && outside[index] && labelOffset(line) !== null) block.labeled = trimmed;
-    open = added;
-  });
-  return blocks.map(block => block.labeled ?? block.first);
+/* Where a label goes in a table row outside a fenced block: in its first
+   cell, after the row's opening pipe. Null for a line that is no such row,
+   and for a table's delimiter row. */
+function cellOffset(line: string): number | null {
+  if (/^( {4}|\t)/.test(line)) return null;
+  const marks = LINE_MARKERS.exec(line)![0].length;
+  const pipe = /^\|[ \t]*/.exec(line.slice(marks));
+  if (!pipe) return null;
+  const at = marks + pipe[0].length;
+  return DELIMITER_CELLS.test(line.slice(at)) ? null : at;
 }
 
-/* A label over the block whose labeled line, trimmed, is `line`
-   (addedBlocks). */
-export interface BlockLabel {
+/* Whether a label can go on the blank line above line `index` as a
+   paragraph of its own that leaves every block where it was: the line above
+   that blank line ends its own block, is blank, or is none, and line
+   `index` doesn't run on from a paragraph over it. A table, a fence, a
+   heading and HTML each start their own block under the label. */
+function labelGoesAbove(lines: readonly string[], outside: readonly boolean[], index: number): boolean {
+  const blank = index - 1;
+  if (blank < 0 || !outside[blank] || lines[blank].trim() || !lines[index].trim() || JOINS_ABOVE.test(lines[index])) return false;
+  const above = blank - 1;
+  /* A line inside a fence over a blank line outside every fence is the
+     fence's closing line. */
+  return above < 0 || !lines[above].trim() || !outside[above] || ENDS_BLOCK.test(lines[above]);
+}
+
+/* Where a block's label goes: at the start of a line, after its quote, list
+   and task marks ('line'); in the first cell of a table row ('cell'); on
+   the blank line above a line ('above'); or outside the Markdown, where the
+   reader draws it before the block that starts on a line ('block',
+   blockLabelLines). */
+export type LabelPlace = 'line' | 'cell' | 'above' | 'block';
+
+/* Where a block's label goes in a body: the line, trimmed, that the label
+   goes on, or under for a label on the blank line above it; how many lines
+   above that line in the body read the same, trimmed; and the label's
+   place. An append leaves every line above it where it was, so the spot
+   finds the same line in each later version. */
+export interface LabelSpot {
   line: string;
+  occurrence: number;
+  place: LabelPlace;
+}
+
+/* A block a version added: the line Activity quotes, and where its label
+   goes (labelSpot). */
+export interface AddedBlock {
+  quote: string;
+  spot: LabelSpot;
+}
+
+/* Where the label of the block on lines `first` to `last` goes: before its
+   first line outside a fenced block that a label can go before, so a
+   heading's block is labeled on the paragraph under it. Else, whichever
+   comes first in the block: the blank line above a line of it, where the
+   label stands as a paragraph of its own (labelGoesAbove), as over a table
+   or a code block, or the first cell of a table row. Else, as for a code
+   block or a lone heading under a paragraph, before the block's first line,
+   outside its Markdown. */
+function labelSpot(lines: readonly string[], outside: readonly boolean[], seen: readonly number[], first: number,
+  last: number): LabelSpot {
+  const spot = (index: number, place: LabelPlace): LabelSpot => ({ line: lines[index].trim(), occurrence: seen[index], place });
+  const indexes = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
+  const start = indexes.find(index => outside[index] && labelOffset(lines[index]) !== null);
+  if (start !== undefined) return spot(start, 'line');
+  const above = indexes.find(index => labelGoesAbove(lines, outside, index)) ?? Infinity;
+  const cell = indexes.find(index => outside[index] && cellOffset(lines[index]) !== null) ?? Infinity;
+  if (above < Infinity && above <= cell) return spot(above, 'above');
+  return cell < Infinity ? spot(cell, 'cell') : spot(first, 'block');
+}
+
+/* The first and last lines of each block of `after` that `before` doesn't
+   hold. When `after` starts with `before`, as an append leaves it, the
+   appended text is one block, whichever lines it repeats. Otherwise, as
+   when Sign off replaces an earlier signed draft, the lines between the
+   lines both versions start with and the lines both end with are one
+   block, from its first line with words to its last. */
+function addedRanges(before: string, after: string, lines: readonly string[]): [number, number][] {
+  if (after.startsWith(before)) {
+    /* The line `before` ends on holds appended text when `before` ends a
+       line, or when the appended text goes on on that line. */
+    const end = before.split('\n').length - 1;
+    const from = before === '' || before.endsWith('\n') || after[before.length] !== '\n' ? end : end + 1;
+    const filled = after.length === before.length ? [] : lines.flatMap((line, index) => (index >= from && line.trim() ? [index] : []));
+    return filled.length ? [[filled[0], filled[filled.length - 1]]] : [];
+  }
+  const old = before.split('\n');
+  let head = 0;
+  while (head < old.length && head < lines.length && old[head] === lines[head]) head += 1;
+  let tail = 0;
+  while (tail < old.length - head && tail < lines.length - head && old[old.length - 1 - tail] === lines[lines.length - 1 - tail]) tail += 1;
+  const filled = lines.flatMap((line, index) => (index >= head && index < lines.length - tail && line.trim() ? [index] : []));
+  return filled.length ? [[filled[0], filled[filled.length - 1]]] : [];
+}
+
+/* Each block of `after` that `before` doesn't hold (addedRanges), with the
+   line Activity quotes and where its label goes (labelSpot). Activity
+   quotes the line the label goes before, else the block's first line, or,
+   for a block that opens a fence, the fence's first line with words. */
+export function addedBlocks(before: string, after: string): AddedBlock[] {
+  before = normalizeLineBreaks(before, '\n');
+  after = normalizeLineBreaks(after, '\n');
+  const lines = after.split('\n');
+  const outside = outsideFences(lines);
+  const seen = occurrences(lines);
+  return addedRanges(before, after, lines).map(([first, last]) => {
+    const spot = labelSpot(lines, outside, seen, first, last);
+    if (spot.place === 'line') return { quote: spot.line, spot };
+    const marker = FENCE.exec(lines[first])?.[1];
+    const fenced = marker ? lines.slice(first + 1, last + 1) : [];
+    const close = marker ? fenced.findIndex(line => closesFence(line, marker)) : -1;
+    const inFence = fenced.slice(0, close < 0 ? undefined : close).find(line => line.trim());
+    return { quote: (inFence ?? lines[first]).trim(), spot };
+  });
+}
+
+/* A label over the block whose spot it names (addedBlocks). */
+export interface BlockLabel extends LabelSpot {
   label: string;
 }
 
@@ -549,33 +669,67 @@ function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_{}[\]()#+\-.!|<>~$&]/g, '\\$&');
 }
 
-/* The description's Markdown with each label, in bold, at the start of its
-   block's labeled line, after the line's quote and list marks, so the reader
-   draws "Build, 12 min ago:" before the words. A label goes on the first
-   line outside a fenced block that matches and can take one (labelOffset).
-   Every line stays on its own line number, so the reader's line addresses
-   still hold. */
-export function labelBlocks(body: string, labels: readonly BlockLabel[]): string {
-  if (!labels.length) return body;
-  const pending = new Map<string, string>();
-  for (const { line, label } of labels) if (!pending.has(line)) pending.set(line, label);
-  const lines = body.split('\n');
-  const outside = outsideFences(lines);
-  return lines.map((line, index) => {
-    const label = outside[index] ? pending.get(line.trim()) : undefined;
-    const at = label === undefined ? null : labelOffset(line);
-    if (label === undefined || at === null) return line;
-    pending.delete(line.trim());
-    return line.slice(0, at) + '**' + escapeMarkdown(label) + '** ' + line.slice(at);
-  }).join('\n');
+/* For each line of `body`, the label whose spot is that line, where the
+   first label for a spot wins. */
+function labelsByLine(body: string, labels: readonly BlockLabel[]): (BlockLabel | undefined)[] {
+  const spotKey = (line: string, occurrence: number) => occurrence + '\n' + line;
+  const pending = new Map<string, BlockLabel>();
+  for (const label of labels) {
+    const key = spotKey(label.line, label.occurrence);
+    if (!pending.has(key)) pending.set(key, label);
+  }
+  const lines = normalizeLineBreaks(body, '\n').split('\n');
+  const seen = occurrences(lines);
+  return lines.map((line, index) => (line.trim() ? pending.get(spotKey(line.trim(), seen[index])) : undefined));
 }
 
-/* A Markdown line as its words: no list marker, quote mark or heading
-   hashes, no emphasis or code marks, and no bold label such as
+/* The description's Markdown with each label, in bold, at its spot: at the
+   start of its line after the line's quote, list and task marks, in a table
+   row's first cell, or on the blank line above its line, so the reader
+   draws "Build, 12 min ago:" before the words. A label goes only where its
+   spot still takes one in this body, and the first label for a spot wins.
+   A label that goes outside the Markdown waits for blockLabelLines. Every
+   line stays on its own line number, so the reader's line addresses still
+   hold. */
+export function labelBlocks(body: string, labels: readonly BlockLabel[]): string {
+  if (!labels.length) return body;
+  const lines = normalizeLineBreaks(body, '\n').split('\n');
+  const outside = outsideFences(lines);
+  const labeled = [...lines];
+  labelsByLine(body, labels).forEach((label, index) => {
+    if (!label || label.place === 'block') return;
+    const line = lines[index];
+    const bold = '**' + escapeMarkdown(label.label) + '**';
+    if (label.place === 'above') {
+      if (labelGoesAbove(lines, outside, index)) labeled[index - 1] = bold;
+      return;
+    }
+    const at = !outside[index] ? null : label.place === 'line' ? labelOffset(line) : cellOffset(line);
+    if (at !== null) labeled[index] = line.slice(0, at) + bold + ' ' + line.slice(at);
+  });
+  return labeled.join('\n');
+}
+
+/* The labels that go outside the description's Markdown ('block'), each by
+   the number of its line in `body`, counted from 1 as the reader's
+   `data-line` counts, for the reader to draw before the block that starts
+   on that line (MarkdownContent's lineLabels). labelBlocks moves no line, so
+   the numbers hold in its Markdown too. */
+export function blockLabelLines(body: string, labels: readonly BlockLabel[]): Map<number, string> {
+  const found = new Map<number, string>();
+  if (!labels.length) return found;
+  labelsByLine(body, labels).forEach((label, index) => {
+    if (label?.place === 'block') found.set(index + 1, label.label);
+  });
+  return found;
+}
+
+/* A Markdown line as its words: no list marker, task box, quote mark or
+   heading hashes, no emphasis or code marks, and no bold label such as
    "**Build, 12 min ago:**" that the entry already says. */
 export function plainLine(line: string): string {
   return line
-    .replace(/^(?:[-*+]|\d+[.)]|>|#{1,6})\s+/, '')
+    .replace(/^(?:[-*+]|\d+[.)]|>|#{1,6})\s+(?:\[[ xX]\]\s+)?/, '')
     .replace(/^\*\*[^*]+:\*\*\s*/, '')
     .replace(/(\*\*|__|\*|_|`)(.+?)\1/g, '$2')
     .trim();

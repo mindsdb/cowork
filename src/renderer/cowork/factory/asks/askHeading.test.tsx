@@ -56,7 +56,7 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
   it('says a Claude Code question without texts asks in its Terminal, on a row with its kind or without one', () => {
     expect(closeCheckAskLine({ kind: 'question', summary: 'AskUserQuestion' }, agents)).toBe('Claude Code asks a question in its Terminal');
     expect(closeCheckAskLine({ summary: 'AskUserQuestion' }, agents)).toBe('Claude Code asks a question in its Terminal');
-    expect(closeCheckAskLine({ kind: 'permission', summary: 'AskUserQuestion' }, agents)).toBe('AskUserQuestion');
+    expect(line({ kind: 'permission', summary: 'AskUserQuestion' })).toBe('AskUserQuestion');
   });
 
   it("keeps a draft PR's question, a Codex tab's Plan mode question and any other summary as they read", () => {
@@ -64,7 +64,25 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
       .toBe('Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
     expect(closeCheckAskLine({ kind: 'question', summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
     expect(closeCheckAskLine({ summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
-    expect(closeCheckAskLine({ kind: 'question', summary: 'Which branch?' }, agents)).toBe('Which branch?');
+    expect(line({ kind: 'question', summary: 'Which branch?' })).toBe('Which branch?');
+  });
+
+  /* A Plan draft of up to 65,536 characters waits as a sign-off, and its
+     next-agent card carries it too: each takes one line of the list, as
+     its row does. */
+  it('reads a summary of many lines by its one line, on a row with its kind or without one', () => {
+    const draft = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n- The job retries three times.';
+    expect(line({ kind: 'sign_off', summary: draft })).toBe('Add retry to the sync job');
+    expect(line({ kind: 'next_agent', summary: draft })).toBe('Add retry to the sync job');
+    expect(line({ summary: draft })).toBe('Add retry to the sync job');
+    const { container } = render(<p>{closeCheckAskLine({ kind: 'sign_off', summary: 'TLDR; Run `npm test` first.\n\nThen ship.' }, agents)}</p>);
+    expect(container.textContent).toBe('Run npm test first.');
+    expect(container.querySelector('code')).toHaveTextContent(/^npm test$/);
+  });
+
+  it('leaves an empty summary empty, so the Done dialog names the ask by its id', () => {
+    expect(closeCheckAskLine({ kind: 'sign_off', summary: '' }, agents)).toBe('');
+    expect(closeCheckAskLine({ summary: '' }, agents) || 'ask-1').toBe('ask-1');
   });
 });
 
@@ -111,6 +129,10 @@ describe("a hand-off's question", () => {
     ['a TLDR line', 'TLDR; Start work wrote the plan.\n\n## What Build does\n1. Add `fee(amount)`.', 'Start work wrote the plan.',
       '\n## What Build does\n1. Add `fee(amount)`.'],
     ["a paragraph's first line", '\nThe parser is fixed.\r\nAll tests pass.', 'The parser is fixed.', 'All tests pass.'],
+    /* A TLDR label alone on its line names nothing, so it goes with the first line with words, which names the summary. */
+    ['a TLDR label alone on its line, and the line under it', 'TLDR;\n\nThe parser is fixed.\n\nMore.', 'The parser is fixed.', '\nMore.'],
+    ['a bold TLDR label alone on its line, and the heading under it', '**TLDR:**\n# Add retry\n\nIt retries three times.', 'Add retry',
+      '\nIt retries three times.'],
   ])('leaves %s out of the text under the one line that says it', (_first, summary, line, under) => {
     const headings = askHeadings(signOff(summary), factory);
     expect(words(headings.question)).toBe(line);
@@ -125,7 +147,23 @@ describe("a hand-off's question", () => {
     ['the first line opens a code fence', '```python\nretry(3)\n```', '```python'],
     ['the first line opens a table', '| Step | Owner |\n| --- | --- |\n| Build | Ada |', '| Step | Owner |'],
     ['the first line opens a table with no | at its edges', 'Step | Owner\n--- | ---\nBuild | Ada', 'Step | Owner'],
+    /* The card draws these lines as written, not as HTML (FactoryAskCards.test.tsx, a draft's every character). */
     ['the first line opens an HTML block', '<details>\nThe job retries.\n</details>', '<details>'],
+    ['the first line is a rule', '---\n# Add retry\n\nIt retries three times.', 'Add retry'],
+    ['the first line opens a math block', '$$\nE = mc^2\n$$\n\nThe formula holds.', 'E = mc^2'],
+    /* The one line draws a link, an image and a strike as plain text, so the text keeps the line that holds them. */
+    ['the first line holds a link', '# [NW-128](https://linear.app/acme/issue/NW-128) Add retry\n\nIt retries three times.', 'NW-128 Add retry'],
+    ['the TLDR line holds a link', 'TLDR; [PR #12](https://github.com/acme/app/pull/12) is ready.\n\nTests pass.', 'PR #12 is ready.'],
+    ['the first line holds an image', '![Retry flow](flow.png) Add retry\n\nIt retries three times.', 'Retry flow Add retry'],
+    ['the first line holds an autolink', '# <https://linear.app/acme/issue/NW-128> Add retry\n\nIt retries three times.',
+      '<https://linear.app/acme/issue/NW-128> Add retry'],
+    ['the first line holds a reference link', '# [NW-128][1] Add retry\n\nIt retries three times.\n\n[1]: https://linear.app/acme/issue/NW-128',
+      '[NW-128][1] Add retry'],
+    /* The one line keeps a strike's tildes, so struck words never read as kept ones. */
+    ['the first line holds struck words', 'Delete ~~all~~ stale rows.\n\nKeep the last 30 days.', 'Delete ~~all~~ stale rows.'],
+    ['the first line holds words struck with one tilde', 'Delete ~all~ stale rows.\n\nKeep the last 30 days.', 'Delete ~all~ stale rows.'],
+    /* Under a lone TLDR label, the line with words keeps the label when it keeps its own place. */
+    ['a TLDR label stands alone over a list', 'TLDR;\n\n- The parser is fixed.\n- Tests pass.', 'The parser is fixed.'],
   ])('keeps every line under the one line when %s', (_why, summary, line) => {
     const headings = askHeadings(signOff(summary), factory);
     expect(words(headings.question)).toBe(line);
@@ -184,10 +222,16 @@ describe("a hand-off's question", () => {
     expect(question.handoffText).toBeNull();
   });
 
-  it('keeps the summary as the question when its one line holds no words, so the card never asks an empty line', () => {
-    const summary = 'TLDR;\n\nThe parser is fixed.';
-    const headings = askHeadings(signOff(summary), factory);
-    expect(headings.question).toBe(summary);
-    expect(headings.handoffText).toBeNull();
+  it('keeps the summary as the question when no line of it holds words, so the card never asks an empty line', () => {
+    for (const summary of ['TLDR;\n\n---', '**TLDR:**\n\n***']) {
+      const headings = askHeadings(signOff(summary), factory);
+      expect(headings.question).toBe(summary);
+      expect(headings.handoffText).toBeNull();
+    }
+  });
+
+  it('names a row by its first line with a letter or a digit, past a rule or a lone TLDR label', () => {
+    expect(words(askCardHeading(signOff('***\n\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
+    expect(words(askCardHeading(signOff('TLDR;\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
   });
 });

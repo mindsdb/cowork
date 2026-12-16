@@ -137,11 +137,12 @@ export interface AskHeadings {
      card asks the one line alone, so its Start box stays right under the
      question, and `handoffFold` holds the same text. */
   handoffText: string | null;
-  /* What the card of a hand-off that proposes its next agent folds under
-     its Start box, closed until the user opens it, when its question is the
-     summary's one line: the summary without the line the question says
-     (textUnderOneLine), as `handoffText` holds it on a card with no
-     proposal. Null on every other ask, so a one-line summary has no fold. */
+  /* What the card of a hand-off that proposes its next agent shows under
+     its Start box in a fold, open until the user closes it, when its
+     question is the summary's one line: the summary without the line the
+     question says (textUnderOneLine), as `handoffText` holds it on a card
+     with no proposal. Null on every other ask, so a one-line summary has no
+     fold. */
   handoffFold: string | null;
 }
 
@@ -286,23 +287,29 @@ export interface CloseCheckAskRow {
  * isHookQuestion or isCodexTabQuestion, so a question without texts is told
  * by its summary, the name of the tool its agent asks it with: a Claude Code
  * one (CLAUDE_QUESTION_TOOL) says it asks in its Terminal, and a Codex tab's
- * Plan mode question (CODEX_QUESTION_TOOL) reads as its card does.
+ * Plan mode question (CODEX_QUESTION_TOOL) reads as its card does. Any other
+ * ask reads its summary's one line (oneLine), as its row does, so a draft
+ * of many lines takes one line of the list. A summary whose one line holds
+ * nothing stays as written, so an empty one lets the Done dialog fall back
+ * to the ask's id.
  */
 export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNode {
   if (ask.draft_pr) return draftPrQuestion(ask.draft_pr, t);
   if (ask.question_texts) return claudeQuestionHeading(ask.question_texts, t);
-  if (ask.kind !== undefined && ask.kind !== 'question') return ask.summary;
+  const summaryLine = oneLineText(ask.summary) ? oneLine(ask.summary) : ask.summary;
+  if (ask.kind !== undefined && ask.kind !== 'question') return summaryLine;
   if (ask.summary === CLAUDE_QUESTION_TOOL) return claudeQuestionHeading([], t);
-  return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : ask.summary;
+  return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : summaryLine;
 }
 
 /* A summary's `TLDR;` line, the way agents open a hand-off. The label ends
    where a letter or digit can't follow it, so "TLDRs" is a word, not a label. */
 const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?![a-z0-9])(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
 /* Inline Markdown a one-line row reads as plain text: links keep their
-   words, emphasis loses its marks, and a heading or list loses its marker. */
+   words, emphasis loses its marks, and a heading or list loses its marker.
+   A strike keeps its tildes, so struck words never read as kept ones. */
 const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;
-const EMPHASIS = /(\*\*|\*|~~)(?=\S)([^\n]*?\S)\1/g;
+const EMPHASIS = /(\*\*|\*)(?=\S)([^\n]*?\S)\1/g;
 /* Underscores mark emphasis only at a word's edge, so snake_case keeps them. */
 const UNDERSCORE_EMPHASIS = /(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g;
 const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
@@ -310,11 +317,18 @@ const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
 const LINE_END = /\r\n|\r|\n/;
 /* A trimmed line that stays in the text under the one line that says it: a
    quote or a list item, which its mark draws, and a line that opens a code
-   fence or an HTML block or holds a table's |, each of which loses its
-   shape without it. */
-const KEEPS_ITS_LINE = /^(?:>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|<|.*\|)/;
+   fence, a math block or an HTML block, draws a rule or holds a table's |,
+   each of which loses its shape without it. */
+const KEEPS_ITS_LINE = /^(?:>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|\$\$|(?:-{3,}|\*{3,}|_{3,})\s*$|<|.*\|)/;
+/* What the one line draws as plain text and the card can't lose: a link or
+   an image, inline, by reference or as an autolink, whose address or link
+   the one line leaves out, and struck words, whose strike it doesn't draw.
+   Not global, so `test` keeps no place. */
+const KEEPS_ITS_MARKS = /\[[^\]]*\]|<[a-z][a-z0-9+.-]*:|\b(?:https?:\/\/|www\.)|~.*~/i;
 /* A row of = or -, which draws the line of text right over it as a heading. */
 const HEADING_UNDERLINE = /^\s{0,3}(?:=+|-+)\s*$/;
+/* A letter or a digit, which a line needs to name the text. */
+const WORD = /[\p{L}\p{N}]/u;
 
 /* The lines of `text` that hold words, each trimmed. */
 function wordLines(text: string): string[] {
@@ -323,13 +337,17 @@ function wordLines(text: string): string[] {
 
 /**
  * What a row says an ask asks, in one line: the summary's `TLDR;` line
- * without its label, else its first line that holds words, as plain text
- * with each `code` span kept apart, so the row draws it as code.
+ * without its label, where words follow the label, else its first line that
+ * holds a letter or a digit past any such label, so neither a label alone,
+ * a rule nor a math block's `$$` names it, else its first line. It is plain
+ * text without a `TLDR;` label, with each `code` span kept apart, so the row
+ * draws it as code.
  */
 export function oneLineParts(text: string): { text: string; code: boolean }[] {
   const lines = wordLines(text);
-  const tldr = lines.find(line => TLDR_LINE.test(line));
-  const line = (tldr ? tldr.replace(TLDR_LINE, '') : lines[0] ?? '').replace(BLOCK_MARK, '');
+  const named = (line: string) => WORD.test(line.replace(TLDR_LINE, ''));
+  const tldr = lines.find(line => TLDR_LINE.test(line) && named(line));
+  const line = (tldr ?? lines.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
   return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
     ? { text: part.slice(1, -1), code: true }
     : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
@@ -339,14 +357,16 @@ export function oneLineParts(text: string): { text: string; code: boolean }[] {
    of `text`, without its first line that holds words when the one line says
    that line, so the card says it once. A heading's line goes and so does a
    paragraph's first line, each with any `TLDR;` label, and a row of = or -
-   right under the line goes with it. Every line stays when a later `TLDR;`
-   line names the text, and when the first line keeps its place
-   (KEEPS_ITS_LINE). */
+   right under the line goes with it. A `TLDR;` label alone on the lines
+   above it goes too. Every line stays when a later `TLDR;` line or a later
+   line with words names the text, when the first line keeps its place
+   (KEEPS_ITS_LINE), and when it holds what the one line drops
+   (KEEPS_ITS_MARKS). */
 function textUnderOneLine(text: string): string {
   const lines = text.split(LINE_END);
-  const at = lines.findIndex(line => line.trim());
+  const at = lines.findIndex(line => line.trim() && line.trim().replace(TLDR_LINE, ''));
   const first = (lines[at] ?? '').trim();
-  if (KEEPS_ITS_LINE.test(first) || oneLineText(first) !== oneLineText(text)) return text;
+  if (KEEPS_ITS_LINE.test(first) || KEEPS_ITS_MARKS.test(first) || oneLineText(first) !== oneLineText(text)) return text;
   return lines.slice(at + (HEADING_UNDERLINE.test(lines[at + 1] ?? '') ? 2 : 1)).join('\n');
 }
 

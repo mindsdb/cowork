@@ -20,6 +20,7 @@ import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, record } from '../health/parseHelpers';
 import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import type { PageKind } from '../library/pages';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
@@ -403,16 +404,23 @@ interface FactoryAsksOptions {
 
 /* For each work item and each Library page that a `report.written` frame
    named, how many snapshot reads landed after such a frame: one read counts
-   each of them once, however many frames named it. A work item's page reads
-   its Library files again when the count of its work item or of its note
-   page moves (workItemFileRead), so a version saved to another work item's
-   page reads nothing there. */
+   each of them once, however many frames named it. A frame for a work item's
+   note counts its page and not its work item, since the work item's page
+   list leaves notes out. A work item's page lists its pages again when the
+   count of its work item moves (workItemPagesRead), and reads its
+   description again when that count or the count of its note page moves
+   (workItemFileRead), so a version saved to another work item's page reads
+   nothing there. */
 export interface LibraryWrites {
   readonly workItems: ReadonlyMap<string, number>;
   readonly pages: ReadonlyMap<string, number>;
 }
 
 const NO_LIBRARY_WRITES: LibraryWrites = { workItems: new Map(), pages: new Map() };
+
+/* The kind of a work item's note page, as a `report.written` frame's
+   `report_kind` names it. */
+const NOTE_KIND: PageKind = 'note';
 
 /* `counts` with each of `ids` counted once more. */
 function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<string>): ReadonlyMap<string, number> {
@@ -433,7 +441,8 @@ function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<strin
  * tray send's and a comment's included, but not a model request's telemetry
  * (WorkItemFrameCounter). `fileRead` counts the snapshot reads after which
  * any Library file may differ, and `libraryWrites` the reads after a
- * `report.written` frame, by the work item and the page it named. */
+ * `report.written` frame, by the page it named and by the work item it
+ * named for a page other than a note (LibraryWrites). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
@@ -713,10 +722,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
              append to a work item's description, changes a file that no
              Inbox row holds. The snapshot read this frame brings counts its
              work item and its page (`libraryWrites`), so the pages that show
-             them read their files again, and no other page does. A frame
-             whose fields don't match ReportWritten counts nothing. */
+             them read their files again, and no other page does. A note's
+             version counts its page only (LibraryWrites). A frame whose
+             fields don't match ReportWritten counts nothing. */
           if (frame.written) {
-            if (frame.written.work_item_id !== null) writtenItems.add(frame.written.work_item_id);
+            const { work_item_id: writtenItem, report_kind: writtenKind } = frame.written;
+            if (writtenItem !== null && writtenKind !== NOTE_KIND) writtenItems.add(writtenItem);
             writtenPages.add(frame.written.page_id);
           }
           const usage = frame.kind === 'usage.request';

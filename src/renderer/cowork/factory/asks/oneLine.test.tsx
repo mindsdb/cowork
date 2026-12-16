@@ -22,9 +22,9 @@ describe("a row's one line", () => {
     expect(oneLineText('')).toBe('');
   });
 
-  it('keeps a link’s words and drops emphasis marks, but leaves snake_case and lone stars alone', () => {
+  it('keeps a link’s words and drops emphasis marks, but leaves snake_case, lone stars and a strike’s tildes alone', () => {
     expect(oneLineText('See [the PR](https://example.com/pr/1) and ![a shot](shot.png).')).toBe('See the PR and a shot.');
-    expect(oneLineText('Run fix_the_parser now, __really__ _now_, ~~later~~.')).toBe('Run fix_the_parser now, really now, later.');
+    expect(oneLineText('Run fix_the_parser now, __really__ _now_, ~~later~~.')).toBe('Run fix_the_parser now, really now, ~~later~~.');
     expect(oneLineText('Keep 2 * 3 * 4 as is.')).toBe('Keep 2 * 3 * 4 as is.');
   });
 

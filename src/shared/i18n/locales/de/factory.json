@@ -437,7 +437,7 @@
       "page_file_too_large": "Die Datei der Beschreibung dieses Arbeitselements ist größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie dann erneut frei.",
       "invalid_argument": "Mit dem Entwurf wäre die Beschreibung dieses Arbeitselements größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie erneut frei, oder geben Sie den Entwurf für eine kürzere Fassung zurück.",
       "page_file_unreadable": "Cowork kann die Datei der Beschreibung dieses Arbeitselements nicht lesen, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
-      "not_found": "Dieses Arbeitselement hat keine Beschreibungsseite, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen."
+      "not_found": "Dieses Arbeitselement hat keine Beschreibungsseite, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kopieren Sie den Entwurf und beginnen Sie damit ein neues Arbeitselement."
     },
     "anton": {
       "asks": "Anton fragt: {question}",
