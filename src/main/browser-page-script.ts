@@ -89,8 +89,9 @@ export type PageWorldRequest =
   | { kind: 'watch' }
   /* Resolves once the page's nodes and text stop changing (QuietResult).
      `again`: the page went quiet once already in this wait, so the minimum
-     for a debounced fetch has passed. */
-  | { kind: 'quiet'; again: boolean };
+     for a debounced fetch has passed. `maxMs`: a shorter limit, for a wait
+     inside a step. */
+  | { kind: 'quiet'; again: boolean; maxMs?: number };
 
 export interface RawSnapshot {
   url: string;
@@ -123,6 +124,8 @@ export type LocateResult =
     box: Box;
     shown: boolean;
     inViewport: boolean;
+    /** Something else is on top of its visible part (B), as `covered` finds. */
+    covered: boolean;
     secret: boolean;
     disabled: boolean;
     tag: string;
@@ -872,9 +875,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* Attribute changes don't count: CSS and style-only animations would hold
      every step. Open shadow roots count, those added on the way too: a
      component renders its results there. */
-  const quiet = (again: boolean): Promise<QuietResult> => new Promise((resolve) => {
+  const quiet = (again: boolean, limitMs: number): Promise<QuietResult> => new Promise((resolve) => {
     const started = Date.now();
     const minMs = again ? 0 : QUIET_MIN_MS;
+    const maxMs = Math.min(limitMs, QUIET_MAX_MS);
     let last = started;
     const observed = new WeakSet<Node>();
     /* Whether `root` is new to the wait. */
@@ -903,16 +907,16 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       /* A shadow root attached to an element already in the page leaves no
          mutation record: one found now is a change. */
       if (observeShadows(doc)) last = now;
-      const capped = now - started >= QUIET_MAX_MS;
+      const capped = now - started >= maxMs;
       if (capped || (now - started >= minMs && now - last >= QUIET_SILENCE_MS)) {
         observer.disconnect();
         resolve({ capped });
         return;
       }
-      const next = Math.min(Math.max(started + minMs, last + QUIET_SILENCE_MS), started + QUIET_MAX_MS);
+      const next = Math.min(Math.max(started + minMs, last + QUIET_SILENCE_MS), started + maxMs);
       setTimeout(check, next - now);
     };
-    setTimeout(check, Math.max(minMs, QUIET_SILENCE_MS));
+    setTimeout(check, Math.min(Math.max(minMs, QUIET_SILENCE_MS), maxMs));
   });
 
   switch (request.kind) {
@@ -924,11 +928,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const drawn = drawnBy(el);
       if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
       const box = boxOf(drawn);
+      const isShown = shown(drawn, box);
       return {
         found: true,
         box,
-        shown: shown(drawn, box),
+        shown: isShown,
         inViewport: box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+        covered: isShown && inView(box) && covered(drawn, box),
         secret: isSecret(el),
         disabled: isDisabled(el),
         tag: tagOf(el),
@@ -996,7 +1002,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       markSecrets(doc);
       return { ok: true };
     case 'quiet':
-      return quiet(request.again);
+      return quiet(request.again, request.maxMs ?? QUIET_MAX_MS);
   }
 }
 

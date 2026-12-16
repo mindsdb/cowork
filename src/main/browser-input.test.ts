@@ -49,6 +49,7 @@ function located(over: Partial<Extract<LocateResult, { found: true }>> = {}): Lo
     box: { x: 100, y: 100, width: 200, height: 40 },
     shown: true,
     inViewport: true,
+    covered: false,
     secret: false,
     disabled: false,
     tag: 'input',
@@ -61,6 +62,7 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
   const dbg = fakeDebugger();
   const page: PageReader = {
     locate: vi.fn(async () => located()),
+    quiet: vi.fn(async () => {}),
     focusedSecret: vi.fn(async () => false),
     typingFocus: vi.fn(async (): Promise<TypingFocus> => ({ secret: false, inField: true })),
     focusField: vi.fn(async () => ({ ok: true as const, selected: true })),
@@ -242,7 +244,8 @@ describe('runStep', () => {
     const { dbg, page, stepHost } = host();
     await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
     expect(page.focusField).toHaveBeenCalledWith(7, false);
-    expect(page.locate).not.toHaveBeenCalled();
+    // Read only to see whether it is in view; nothing scrolled or clicked.
+    expect(page.locate).not.toHaveBeenCalledWith(7, true);
     expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(typedText(dbg.sent)).toBe('x');
   });
@@ -384,6 +387,47 @@ describe('runStep', () => {
     expect(wheel.length).toBeGreaterThan(1);
     expect(wheel.reduce((sum, e) => sum + Number(e.deltaY), 0)).toBeCloseTo(2015 - 450);
     expect(locate).not.toHaveBeenCalledWith(4, true);
+  });
+
+  it('lets the page settle after scrolling to an element, then clicks it', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const { dbg, page, stepHost } = host({ locate });
+    await runStep(stepHost, step({ action: 'click', element: 4 }));
+    expect(page.quiet).toHaveBeenCalledWith(1_000);
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(true);
+  });
+
+  it('refuses to click an element a sticky header covers once scrolled to', async () => {
+    const locate = vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located({ covered: true }));
+    const { dbg, stepHost } = host({ locate });
+    await expect(runStep(stepHost, step({ action: 'click', element: 4 }))).rejects.toMatchObject({
+      code: 'stale_element', message: 'element 4 is covered after scrolling to it',
+    });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed')).toBe(false);
+  });
+
+  it('neither waits nor checks covering for an element already in view', async () => {
+    const { page, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
+    await runStep(stepHost, step({ action: 'hover', element: 4 }));
+    expect(page.quiet).not.toHaveBeenCalled();
+  });
+
+  it('scrolls a field below the screen into view before typing into it or selecting in it', async () => {
+    const below = () => vi.fn()
+      .mockResolvedValueOnce(located({ box: { x: 100, y: 2000, width: 100, height: 30 }, inViewport: false }))
+      .mockResolvedValue(located());
+    const typing = host({ locate: below() });
+    await runStep(typing.stepHost, step({ action: 'type', element: 4, text: 'Naples' }));
+    expect(typing.page.locate).toHaveBeenCalledWith(4, true);
+    expect(typing.page.quiet).toHaveBeenCalledWith(1_000);
+    const selecting = host({ locate: below() });
+    await runStep(selecting.stepHost, step({ action: 'select', element: 9, value: 'Blue' }));
+    expect(selecting.page.locate).toHaveBeenCalledWith(9, true);
+    expect(selecting.page.select).toHaveBeenCalled();
   });
 
   it('drags from an element to a point with the button held on the way', async () => {

@@ -383,6 +383,8 @@ export class ElectronTab implements TabView {
       pacing,
       page: {
         locate: (id, reveal) => inStep<LocateResult>({ kind: 'locate', id, reveal }),
+        // Its own short wait: the wait after the step (settleAfterStep) still runs as it does.
+        quiet: async (maxMs) => { await inStep<QuietResult>({ kind: 'quiet', again: true, maxMs }); },
         focusedSecret: async () => (await inStep<{ secret: boolean }>({ kind: 'focusedSecret' })).secret,
         typingFocus: (id) => inStep<TypingFocus>({ kind: 'typingFocus', id }),
         focusField: (id, select) => inStep<FocusFieldResult>({ kind: 'focusField', id, select }),

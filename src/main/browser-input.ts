@@ -382,6 +382,9 @@ export async function withAgentInput<T>(
 /** The isolated-world reads a step needs (browser-page-script.ts). */
 export interface PageReader {
   locate(id: number, reveal: boolean): Promise<LocateResult>;
+  /** Waits for the page to stop changing, at most `maxMs`: inside a step,
+      after scrolling to its element. */
+  quiet(maxMs: number): Promise<void>;
   focusedSecret(): Promise<boolean>;
   /** Where the focus is while a type step types into element `id`. */
   typingFocus(id: number): Promise<TypingFocus>;
@@ -427,19 +430,40 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
   }
 }
 
+/* How long a step waits for the page to settle after scrolling to its
+   element: a sticky header or lazy content can land on it. */
+const SCROLLED_QUIET_MS = 1_000;
+
+/* After a step scrolled to element `id`: waits for the page to settle, reads
+   the element again, and refuses one now covered, when `refuseCovered`. */
+async function afterScroll(host: StepHost, id: number, refuseCovered: boolean): Promise<LocateResult> {
+  await host.page.quiet(SCROLLED_QUIET_MS);
+  const located = await host.page.locate(id, false);
+  if (refuseCovered && located.found && located.covered) throw stale(id, 'is covered after scrolling to it');
+  return located;
+}
+
 /* A point inside the element, scrolled into view first. The scroll is wheel
    ticks over the page, as a person scrolls; a box that is still out of view
    after that (a scrolled container) is brought in by the page itself. */
-async function elementPoint(host: StepHost, input: AgentInput, id: number): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
+async function elementPoint(
+  host: StepHost, input: AgentInput, id: number, refuseCovered = false,
+): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
+  let scrolled = false;
   for (let round = 0; round < 3 && located.found && located.shown && !located.inViewport; round += 1) {
     const { box, viewport } = located;
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
     await input.wheel(center, box.x + box.width / 2 - center.x, box.y + box.height / 2 - center.y);
+    scrolled = true;
     await host.pacing.sleep(150);
     located = await host.page.locate(id, false);
   }
-  if (located.found && located.shown && !located.inViewport) located = await host.page.locate(id, true);
+  if (located.found && located.shown && !located.inViewport) {
+    located = await host.page.locate(id, true);
+    scrolled = true;
+  }
+  if (scrolled) located = await afterScroll(host, id, refuseCovered);
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
   const { box, viewport } = located;
@@ -457,8 +481,10 @@ async function elementPoint(host: StepHost, input: AgentInput, id: number): Prom
    holds nothing, so the agent's gate is the only check, and it reads the
    element a step names, not what lies under a point. Named, a Place order a
    page steered the agent's click onto waits for the person's approval. */
-async function targetPoint(host: StepHost, input: AgentInput, target: StepTarget, coords: 'page' | 'screenshot'): Promise<Point> {
-  if ('element' in target) return (await elementPoint(host, input, target.element)).at;
+async function targetPoint(
+  host: StepHost, input: AgentInput, target: StepTarget, coords: 'page' | 'screenshot', refuseCovered = false,
+): Promise<Point> {
+  if ('element' in target) return (await elementPoint(host, input, target.element, refuseCovered)).at;
   const viewport = await host.page.viewport();
   const scale = coords === 'screenshot' ? screenshotScale(viewport.width) : 1;
   const at = { x: target.x * scale, y: target.y * scale };
@@ -479,6 +505,16 @@ async function targetPoint(host: StepHost, input: AgentInput, target: StepTarget
 const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
 /** Runs one checked step. */
+/* Brings a field the step types into or selects in into view, as a click's
+   element is, so the person sees it change; a field covered there is
+   refused. One not found or hidden is left to the step's own answer. */
+async function intoView(host: StepHost, id: number): Promise<void> {
+  const located = await host.page.locate(id, false);
+  if (!located.found || !located.shown || located.inViewport) return;
+  await host.page.locate(id, true);
+  await afterScroll(host, id, true);
+}
+
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
   switch (step.action) {
@@ -493,6 +529,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'wait':
       return host.pacing.sleep(step.ms);
     case 'select': {
+      await intoView(host, step.element);
       const chosen = await host.page.select(step.element, step.values);
       if (chosen.ok) return;
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');
@@ -508,7 +545,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       if (step.button === 'middle' && platform !== 'darwin' && platform !== 'win32') {
         throw new BridgeError('bad_request', "the agent can't paste the person's selection, which a middle click does on Linux; click with the left or right button");
       }
-      return host.withInput(async (input) => input.click(await targetPoint(host, input, step.target, coords), step.button, step.clicks));
+      return host.withInput(async (input) => input.click(await targetPoint(host, input, step.target, coords, true), step.button, step.clicks));
     case 'hover':
       return host.withInput(async (input) => input.hover(await targetPoint(host, input, step.target, coords)));
     case 'drag':
@@ -531,6 +568,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       });
     case 'type':
       return host.withInput(async (input) => {
+        await intoView(host, step.element);
         const field = await host.page.focusField(step.element, step.clear);
         if (!field.ok) throw focusRefused(step.element, field.reason);
         /* Before every key: typing stops once the focus is on a secret field

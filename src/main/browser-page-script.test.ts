@@ -701,6 +701,16 @@ describe('covered elements', () => {
   const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
   const boxed = (page: RawSnapshot, name: string) => page.boxes.some((b) => b.id === entry(page, name).id);
 
+  it('tells a step that a sticky header covers the element it located', () => {
+    document.body.innerHTML = '<button id="filter">Superb: 9+</button><div id="header"></div>';
+    place(byId('filter'), 10, 10, 80, 20);
+    place(byId('header'), 0, 0, 800, 60);
+    stackOf(byId('filter'), byId('header'));
+    const world = freshWorld();
+    const id = entry(snapshot(world), 'Superb: 9+').id;
+    expect(pageWorld(document, world, { kind: 'locate', id, reveal: false })).toMatchObject({ found: true, covered: true });
+  });
+
   it('marks a button under an overlay offscreen with no box, and lists the overlay\'s controls with boxes', () => {
     document.body.innerHTML = `
       <button id="buy">Buy</button>
@@ -860,6 +870,18 @@ describe('the quiet wait', () => {
     expect(outcome()).toBe('waiting');
     await vi.advanceTimersByTimeAsync(1);
     expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('ends at a shorter limit when a step asks for one, capped, while the text keeps changing', async () => {
+    vi.useFakeTimers();
+    let outcome: QuietResult | 'waiting' = 'waiting';
+    void (pageWorld(document, freshWorld(), { kind: 'quiet', again: true, maxMs: 1_000 }) as Promise<QuietResult>).then((result) => { outcome = result; });
+    const ticker = setInterval(() => document.body.append(document.createElement('i')), 100);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(outcome).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    clearInterval(ticker);
+    expect(outcome).toEqual({ capped: true });
   });
 
   it('asked again in the same wait, ends after 300 ms unchanged with no 500 ms minimum', async () => {

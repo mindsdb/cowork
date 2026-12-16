@@ -55,7 +55,7 @@ const electron = vi.hoisted(() => {
       const code = scripts[0].code;
       if (code.includes('"kind":"viewport"')) return { width: 800, height: 600 };
       if (code.includes('"kind":"locate"')) {
-        return { found: true, box: { x: 10, y: 10, width: 100, height: 20 }, shown: true, inViewport: true, secret: false, disabled: false, tag: 'button', viewport: { width: 800, height: 600 } };
+        return { found: true, box: { x: 10, y: 10, width: 100, height: 20 }, shown: true, inViewport: true, covered: false, secret: false, disabled: false, tag: 'button', viewport: { width: 800, height: 600 } };
       }
       if (code.includes('"kind":"focusedSecret"')) return { secret: false };
       if (code.includes('"kind":"watch"')) return { ok: true };
@@ -490,6 +490,31 @@ describe('the wait after a step', () => {
   afterEach(() => {
     vi.useRealTimers();
     diagnostics.diagnostic.mockClear();
+  });
+
+  it('still waits after a click whose element it scrolled to and waited for mid-step', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    let locates = 0;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      if (!scripts[0].code.includes('"kind":"locate"')) return original(world, scripts);
+      locates += 1;
+      const inViewport = locates > 1;
+      return original(world, scripts).then((answer) => ({ ...answer, inViewport, box: { x: 10, y: inViewport ? 10 : 2000, width: 100, height: 20 } })) as ReturnType<typeof original>;
+    });
+    vi.useFakeTimers();
+    await step(tab);
+    const midStep = worldCalls(contents, 'quiet');
+    expect(midStep).toHaveLength(1);
+    expect(midStep[0][1][0].code).toContain('"maxMs":1000');
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    // The wait after the step runs its own first round, minimum included.
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    expect(quiets[1][1][0].code).toContain('"again":false');
+    expect(ended()).toBe(true);
   });
 
   it("waits for the new document's dom-ready, then for a quiet page", async () => {
