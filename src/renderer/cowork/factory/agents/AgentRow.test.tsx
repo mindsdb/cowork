@@ -984,6 +984,17 @@ describe("the coordinator's row", () => {
     expect(document.querySelector('[data-session-id="coord"]')).not.toHaveTextContent(/open 2 h/);
   });
 
+  it('asks to continue on a second line for a restored coordinator whose quit cut its step', () => {
+    const since = { state_since: minutesAgo(2) };
+    const restored = show(coordinator({ group: 'idle', state: 'idle', line_code: 'interrupted_step', action_code: 'resume', ...since }));
+    expectLine('The general project', 'Claude Code · Opus 5.5', /^Idle · 2 min$/);
+    expect(detail()).toHaveTextContent(/^It was mid-turn\. Continue\?$/);
+    restored.unmount();
+
+    show(coordinator({ group: 'idle', state: 'idle', line_code: 'idle', ...since }));
+    expect(detail()).toBeNull();
+  });
+
   it('says how a stopped coordinator stopped on a second line, under its state and time', () => {
     const since = { state_since: minutesAgo(20) };
     const interrupted = show(coordinator({ group: 'stopped', state: 'interrupted', line_code: 'interrupted', ...since }));

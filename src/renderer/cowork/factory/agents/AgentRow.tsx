@@ -511,8 +511,10 @@ export function CoordinatorRow({
   const time = rowStateTime(t, inbox, agent, now, i18n.language);
   const state: StateTime = changeWaits ? { ...time, word: stateWord(t, { state: agent.state, group: 'needs_you' }) } : time;
   /* A stopped coordinator's own line, such as how it was interrupted or that
-     it wrote its note, which its state's word alone doesn't say. */
-  const line = agent.group === 'stopped' ? stateLine(t, inbox, agent, now, i18n.language) : null;
+     it wrote its note, which its state's word alone doesn't say. A restored
+     coordinator whose quit cut its step reads Idle and asks to continue. */
+  const line = agent.group === 'stopped' || agent.line_code === 'interrupted_step'
+    ? stateLine(t, inbox, agent, now, i18n.language) : null;
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
   const projectWords = project ? t('coordinator.project', { name: project }) : null;
