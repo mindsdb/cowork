@@ -1,4 +1,4 @@
-import { START_HARNESSES, type FactoryFirstStart, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
+import { START_HARNESSES, type FactoryFirstStart, type FactoryStartPick, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
@@ -2706,7 +2706,7 @@ describe('Start while the project’s coordinator prepares new work', () => {
     const id = document.querySelector('[data-factory-start]')?.getAttribute('aria-describedby');
     return (id && document.getElementById(id)?.textContent) || '';
   };
-  const sentBody = () => vi.mocked(createStartWorkItem).mock.calls[0][0];
+  const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
   const openItem = vi.fn();
   const prepareAsk = (sessionId: string) => ({ sessionId, box: 'coordinator_prepare', workItemId: WORK_ITEM_ID });
 
@@ -2761,6 +2761,117 @@ describe('Start while the project’s coordinator prepares new work', () => {
     await userEvent.click(start());
     await expectPrepared(idle.session_id);
     expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  /* The request's `pick` also holds the defaults the box filled in, so the
+     box says which picks the user made, and Plan's card keeps those. */
+  describe('the picks the user made', () => {
+    async function pickHarness(name: string) {
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+    }
+    async function pickModel(name: RegExp) {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(await screen.findByRole('option', { name }));
+    }
+    async function pickEffort(name: string) {
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+    }
+    const codexTab: ResolvedStartPrefill = { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null } };
+    beforeEach(() => {
+      coordinatorOn(idle);
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? codexTab : docsRow);
+    });
+
+    it.each([
+      ['Codex on the user’s sign-in', () => pickHarness('Codex · your sign-in'), { harness: true, model: false, effort: false }, { harness: 'codex_tab' }],
+      ['Claude on MindsHub', () => pickHarness('Claude · MindsHub'), { harness: true, model: false, effort: false }, { launch_mode: 'mindshub' }],
+      ['a model, with the harness whose menu it came from', () => pickModel(/^opus$/i), { harness: true, model: true, effort: false }, { model: 'opus', effort: 'low' }],
+      ['an effort alone', () => pickEffort('High'), { harness: false, model: false, effort: true }, { model: 'claude-sonnet-5-5', effort: 'high' }],
+    ])('go with a Start the coordinator prepares: %s', async (_label, pick, own, sent) => {
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pick();
+      await waitFor(() => expect(startTip()).toContain(prepares));
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).toMatchObject({ own_picks: own, pick: sent });
+    });
+
+    it('go with no Start whose picks are the box’s own, and with none that starts at once', async () => {
+      const view = renderBox();
+      await fill('Fix the flaky login test');
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).not.toHaveProperty('own_picks');
+      view.unmount();
+      openItem.mockReset();
+      vi.mocked(askCoordinator).mockClear();
+      vi.mocked(readCoordinator).mockRejectedValue(new Error('no coordinator read'));
+      vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+      expect(sentBody(1)).not.toHaveProperty('own_picks');
+    });
+
+    it('count an effort picked alone as no harness after a reload', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
+      const view = renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      view.unmount();
+      renderBox();
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).toMatchObject({ own_picks: { harness: false, model: false, effort: true }, pick: { harness: 'codex_engine', effort: 'high' } });
+    });
+
+    it('drop from the new request when the sidecar finds no coordinator', async () => {
+      const made = vi.mocked(createStartWorkItem).getMockImplementation()!;
+      vi.mocked(createStartWorkItem).mockImplementation(async (request, signal, label) => {
+        if (request.coordinator_prepares) throw new NoCoordinatorRefused(label);
+        return made(request, signal, label);
+      });
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+      const [refused, sent] = vi.mocked(createStartWorkItem).mock.calls.map(([body]) => body);
+      expect(refused).toHaveProperty('own_picks');
+      expect(sent).not.toHaveProperty('own_picks');
+      expect(sent.pick).toEqual(refused.pick);
+    });
+
+    /* Beta's row is Opus 5.5 at Xhigh. Every harness the box offers starts in every project, so each pick stays. */
+    it.each<[string, () => Promise<void>, Partial<FactoryStartPick>, StartHarness | undefined]>([
+      ['a harness', () => pickHarness('Codex · your sign-in'), { harness: 'codex_tab', model: null, effort: null }, 'codex_tab'],
+      ['a sign-in', () => pickHarness('Claude · MindsHub'), { launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'xhigh' }, 'claude_code'],
+      ['a model, with its harness', () => pickModel(/^opus$/i), { model: 'opus', effort: 'xhigh' }, 'claude_code'],
+      ['an effort', () => pickEffort('High'), { model: 'claude-opus-5-5', effort: 'high' }, undefined],
+      ['nothing, so the new project’s row fills all', async () => {}, { model: 'claude-opus-5-5', effort: 'xhigh' }, undefined],
+    ])('stay through a change of project, and the new project fills the rest: %s', async (_label, pick, sent, readFor) => {
+      const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+      const betaRow: ResolvedStartPrefill = { ...docsRow, prefill: { ...docsRow.prefill, model: 'claude-opus-5-5', effort: 'xhigh' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (project, _kind, _signal, harness) => harness === 'codex_tab' ? codexTab
+        : project === beta.id ? betaRow : docsRow);
+      render(<FactoryStartBox {...props} projects={[alpha, beta]} onOpenItem={openItem} />, { wrapper: ToastProvider });
+      await fill('Fix the flaky login test');
+      await pick();
+      await waitFor(() => expectTurnedOn(start()));
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+      await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith(beta.id, 'small_fix', expect.any(AbortSignal), readFor));
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      expect(sentBody()).toMatchObject({ project_id: beta.id, pick: sent });
+    });
   });
 
   it('with no coordinator running: starts it, then types the line once, after it starts', async () => {

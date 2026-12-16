@@ -17,7 +17,7 @@ import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
-import { isAwaitedReopen, isPreparedStart, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
+import { isAwaitedReopen, isPreparedStart, openingBetween, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
 import type { InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
@@ -140,9 +140,10 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   ];
   /* Start work's first start, open with no go while the coordinator
      prepares the work item, shows as its own card, not a row, and so does
-     the opening that card's own Start waits for. */
+     the opening that card's own Start waits for. The card stays on its own
+     opening between that one's close and the new one. */
   const prepared = workItem?.id === workItemId
-    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isAwaitedReopen(ask, awaited))) : undefined;
+    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isAwaitedReopen(ask, awaited))) ?? openingBetween(asks, awaited) : undefined;
   return <>
     {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} workItemMode={workItemMode} live={live}
       revealed={prepared === notifiedAsk}

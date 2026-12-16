@@ -3955,6 +3955,18 @@ export const PR_FIX_REFUSALS = [
 ] as const;
 export type PrFixRefusal = (typeof PR_FIX_REFUSALS)[number];
 
+/* Mirrored as StartOwnPicks in cowork-server's cowork/factory/ask_records.py.
+   Which of a Start's picks the user made in the Start box. The picks also
+   hold the defaults the box filled in, so their values can't say. */
+export interface StartOwnPicks {
+  /** The harness, with Claude Code's sign-in. */
+  readonly harness: boolean;
+  /** The model, which comes from its harness's menu, so it goes with `harness`. */
+  readonly model: boolean;
+  /** The effort, with Ultracode. */
+  readonly effort: boolean;
+}
+
 export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
@@ -3985,6 +3997,10 @@ export interface FactoryStartRequest {
    *  records the click as the go, and Start work starts at once. A request
    *  saved before the field reads as false. */
   readonly coordinator_prepares?: boolean;
+  /** Which of `pick`'s picks the user made. Start work's card opens on them
+   *  and keeps them over the coordinator's suggestion. Sent only with
+   *  `coordinator_prepares`, and only when the user made one. */
+  readonly own_picks?: StartOwnPicks;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.

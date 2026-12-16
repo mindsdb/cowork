@@ -18,7 +18,7 @@
  * start on the picks the box opened on reads as the suggestion taken.
  */
 import {
-  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick,
+  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, harnessOffers, type FactoryStartPick,
   type StartHarness, type SuggestionDepth, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -109,15 +109,30 @@ export function switchedPicks(next: FactoryStartPick): OwnPicks | undefined {
   return next.model ? { model: true, effort: true } : undefined;
 }
 
+/* The user's own picks that hold on `row`'s harness: each one on the harness
+   the user picked it on, and on another only an effort that harness offers,
+   with Ultracode on Claude Code alone. `picked` holds the user's picks, which
+   `own` names. The sidecar keeps the same ones when a Draft's kind changes
+   (`_proposal_on_row` in cowork-server's cowork/factory/first_start.py). */
+export function heldPicks(row: FactoryStartPick, own: OwnPicks | undefined, picked: FactoryStartPick): OwnPicks | undefined {
+  const harness = row.harness ?? 'claude_code';
+  if ((picked.harness ?? 'claude_code') === harness) return own;
+  return own?.effort && harnessOffers({ harness, effort: picked.effort }) && (!picked.ultracode || harness === 'claude_code')
+    ? { effort: true } : undefined;
+}
+
 /* The picks a start shows on the row's harness: the kind's row, the user's
    own model, the suggestion over the rest with its depth mapped on the model
-   the start shows, then the user's own effort. `picked` holds the user's
-   picks, which `own` names. */
+   the start shows, then the user's own effort. A suggested model that can't
+   run at that effort would drop it, so the row's model stays. `picked` holds
+   the user's picks, which `own` names. */
 export function layeredPick(row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'> | null, own: OwnPicks | undefined,
   picked: FactoryStartPick | undefined, levelsFor: (pick: FactoryStartPick) => readonly string[]): FactoryStartPick {
   const ownModel = own?.model === true && picked !== undefined;
   const base = ownModel ? { ...row, model: picked.model } : row;
-  const suggested = suggestion ? suggestedPick(base, ownModel ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
+  const dropsEffort = own?.effort === true && picked?.effort != null && suggestion !== null && suggestion.model !== null
+    && !levelsFor({ ...base, model: suggestion.model }).includes(picked.effort);
+  const suggested = suggestion ? suggestedPick(base, ownModel || dropsEffort ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
   return own?.effort && picked ? { ...suggested, effort: picked.effort, ultracode: picked.ultracode } : suggested;
 }
 
