@@ -121,6 +121,8 @@ import {
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
+  type FactoryClaudeAskFirst,
+  FACTORY_CLAUDE_ASK_FIRST_PATH,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -656,6 +658,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
+    expect(FACTORY_CLAUDE_ASK_FIRST_PATH).toBe('/api/v1/factory/claude-ask-first');
+    expectTypeOf<FactoryClaudeAskFirst>().toEqualTypeOf<{ readonly on: boolean }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -2604,6 +2608,22 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([FACTORY_WORK_SETTINGS_PATH, list(get_args(WorkItemMode))]))',
     ].join('\n')], { input: JSON.stringify([settings, patch]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([FACTORY_WORK_SETTINGS_PATH, [...WORK_ITEM_MODES]]);
+  }, 30_000);
+
+  /* The paired sidecar's remembered "Ask in the Inbox for this agent" takes
+     the body this window sends, at the path this window calls. */
+  it.skipIf(!sidecar)("accepts the remembered Ask in the Inbox in the paired sidecar", () => {
+    const setting = { on: false } satisfies FactoryClaudeAskFirst;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.contract import FACTORY_CLAUDE_ASK_FIRST_PATH',
+      'from cowork.factory.work_settings import FactoryClaudeAskFirst',
+      'setting = json.load(sys.stdin)',
+      'FactoryClaudeAskFirst.model_validate(setting)',
+      'assert set(setting) == set(FactoryClaudeAskFirst.model_fields), (setting, tuple(FactoryClaudeAskFirst.model_fields))',
+      'print(json.dumps(FACTORY_CLAUDE_ASK_FIRST_PATH))',
+    ].join('\n')], { input: JSON.stringify(setting), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FACTORY_CLAUDE_ASK_FIRST_PATH);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's
