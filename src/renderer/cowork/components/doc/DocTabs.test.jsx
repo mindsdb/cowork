@@ -1,6 +1,6 @@
 // The doc's tabs: one tab stop, arrows between tabs, and the rename box and
 // options beside a tab rather than inside it.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -139,7 +139,7 @@ describe('TabRail', () => {
     function Added() {
       const [all, setAll] = useState(tabs);
       const [active, setActive] = useState('t_1');
-      addTab = () => setAll([...tabs, added]);
+      useEffect(() => { addTab = () => setAll([...tabs, added]); });
       return <TabRail tabs={all} activeId={active} unseen={new Set()} editable onSelect={setActive} apply={apply} idBase="d" />;
     }
     render(<Added />);

@@ -2218,8 +2218,10 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   color: var(--ink-2);
   background: var(--surface-3);
 }
+.usage-gauge__badge.is-quiet { background: var(--ink-3); }
 .usage-gauge__badge.is-warn { background: var(--warning); }
 .usage-gauge__badge.is-danger { background: var(--danger); }
+.usage-gauge__coin.is-quiet { border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
 .usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
 .usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
 .usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
@@ -2531,6 +2533,11 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
+/* New task has no panel button in that corner; its own actions sit there
+   (.home-upgrade-actions, HomeView.jsx). The row takes the corner on their
+   line and they start past it, so neither covers the other. */
+body:has(.home-upgrade-actions) .floating-toggle-row--top-right { top: 12px; right: 14px; }
+body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 /* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
 .code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
@@ -4563,6 +4570,7 @@ body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 
 .channels-input:hover { border-color: var(--line-2); }
 .channels-input:focus { border-color: var(--accent); box-shadow: var(--ring); }
 .channels-input:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--accent); }
+.channels-input:disabled { opacity: 0.55; cursor: not-allowed; }
 .channels-hook { font-size: 12px; color: var(--ink-3); margin: 12px 0 0; }
 .channels-hook code { font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; }
 .channels-note { font-size: 12px; color: var(--ink-4); margin: 8px 0 0; }

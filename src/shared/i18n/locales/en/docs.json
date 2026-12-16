@@ -210,10 +210,16 @@
       "area": "Area",
       "donut": "Donut"
     },
+    "view": {
+      "label": "View",
+      "chart": "Chart",
+      "data": "Data"
+    },
+    "labelColumn": "Label",
     "inUnit": "In {unit}",
     "followsTable": "Updates with its table",
     "showTable": "Show its table",
-    "makeTable": "Turn data into a table",
+    "editsTable": "Edits here change the table in this doc.",
     "tableGone": "This chart’s table isn’t in this tab any more.",
     "noColumn": "Its table has no “{column}” column.",
     "noNumbers": "No numbers to draw yet.",

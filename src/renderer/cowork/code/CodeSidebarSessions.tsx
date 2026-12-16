@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import i18n, { useTranslation } from '../../lib/i18n';
 import Ico from '../components/Icons';
@@ -73,7 +73,7 @@ export function CodeSidebarSessions({
   showCounters?: boolean;
 }) {
   const { t } = useTranslation('code');
-  const preferences = useMemo(initialPreferences, []);
+  const preferences = useMemo(() => initialPreferences(), []);
   const isUnread = useTaskSeen(sessions, selectedId);
   const [organization, setOrganization] = useState<Organization>(preferences.organization);
   const [sortOrder, setSortOrder] = useState<SortOrder>(preferences.sortOrder);
@@ -82,7 +82,9 @@ export function CodeSidebarSessions({
   const [pinBusy, setPinBusy] = useState<Set<string>>(() => new Set());
   const [rowError, setRowError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [syncedSessions, setSyncedSessions] = useState(sessions);
+  if (syncedSessions !== sessions) {
+    setSyncedSessions(sessions);
     setPinOverrides((current) => {
       const next = { ...current };
       let changed = false;
@@ -94,7 +96,7 @@ export function CodeSidebarSessions({
       });
       return changed ? next : current;
     });
-  }, [sessions]);
+  }
 
   const updatePreference = (nextOrganization: Organization, nextSortOrder: SortOrder) => {
     setOrganization(nextOrganization);
@@ -124,9 +126,11 @@ export function CodeSidebarSessions({
   // Archived stays folded until you open it, or until the selected task is one of them.
   const selectedArchived = archived.some((session) => session.id === selectedId);
   const [archivedOpen, setArchivedOpen] = useState(selectedArchived);
-  useEffect(() => {
+  const [wasSelectedArchived, setWasSelectedArchived] = useState(selectedArchived);
+  if (wasSelectedArchived !== selectedArchived) {
+    setWasSelectedArchived(selectedArchived);
     if (selectedArchived) setArchivedOpen(true);
-  }, [selectedArchived]);
+  }
 
   const projectGroups = new Map<string, CodingSession[]>();
   unpinned.forEach((session) => {

@@ -210,10 +210,16 @@
       "area": "面",
       "donut": "ドーナツ"
     },
+    "view": {
+      "label": "表示",
+      "chart": "グラフ",
+      "data": "データ"
+    },
+    "labelColumn": "ラベル",
     "inUnit": "単位：{unit}",
     "followsTable": "表に合わせて更新",
     "showTable": "元の表を表示",
-    "makeTable": "データを表に変換",
+    "editsTable": "ここでの編集は、このドキュメントの表に反映されます。",
     "tableGone": "このグラフの表は、このタブにはもうありません。",
     "noColumn": "表に「{column}」列がありません。",
     "noNumbers": "表示する数値がまだありません。",

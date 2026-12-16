@@ -210,10 +210,16 @@
       "area": "面积图",
       "donut": "圆环图"
     },
+    "view": {
+      "label": "视图",
+      "chart": "图表",
+      "data": "数据"
+    },
+    "labelColumn": "标签",
     "inUnit": "单位：{unit}",
     "followsTable": "随源表格更新",
     "showTable": "显示源表格",
-    "makeTable": "将数据转为表格",
+    "editsTable": "此处的编辑会更改本文档中的表格。",
     "tableGone": "此图表的源表格已不在此标签页中。",
     "noColumn": "源表格中没有“{column}”列。",
     "noNumbers": "暂无可绘制的数值。",
