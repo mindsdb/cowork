@@ -15,7 +15,7 @@ vi.mock('../workPicks/api', async (original) => ({
   ...await original<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(async () => []),
 }));
 
-import { FactoryProjectKindsRow } from './FactoryProjectKindsRow';
+import { KindsRow } from './factoryCardTesting';
 import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
 
 const URL_ALPHA = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', 'alpha');
@@ -274,7 +274,7 @@ describe('FactoryProjectExtraFoldersRow', () => {
 
   it("sits in the Factory group under Worktrees, in each of the project's dialogs", async () => {
     sidecar({ get: () => answer([]) });
-    render(<FactoryProjectKindsRow projectId="alpha" onEdit={() => {}} />);
+    render(<KindsRow projectId="alpha" onEdit={() => {}} />);
     await screen.findByText('No extra folders. Agents get only their worktrees.');
     const titles = screen.getAllByText((_, element) => element?.tagName === 'STRONG').map((element) => element.textContent);
     expect(titles.indexOf('Extra folders')).toBe(titles.indexOf('Worktrees') + 1);

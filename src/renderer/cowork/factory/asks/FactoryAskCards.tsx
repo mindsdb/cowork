@@ -15,7 +15,7 @@ import { useOpening } from '../start/useFirstStart';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, openedAhead, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
@@ -77,11 +77,11 @@ function openingOrder(a: FactoryAsk, b: FactoryAsk) {
    closes, as queues_inbox_answers in cowork-server's
    cowork/factory/ask_broker.py reads it: an ask of WAITING_ASK_KINDS that
    the Inbox can answer, never a secret one or a Library page's question.
-   The Inbox answers a Codex tab's hook ask in any order, and a Codex ·
-   MindsHub ask or a Claude Code hook ask whose answer its harness took
-   holds nothing more. */
+   The Inbox answers a Codex tab's hook ask in any order, Build works on
+   beside the sub-issues' card (openedAhead), and a Codex · MindsHub ask or a
+   Claude Code hook ask whose answer its harness took holds nothing more. */
 function holdsLaterAsks(ask: FactoryAsk) {
-  if (ask.harness === 'codex_tab' && ask.source === 'hook') return false;
+  if ((ask.harness === 'codex_tab' && ask.source === 'hook') || openedAhead(ask)) return false;
   if (ask.sent_at && ((ask.harness === 'codex_engine' && ask.source === 'engine') || (ask.harness === 'claude_code' && ask.source === 'hook'))) return false;
   return WAITING_ASK_KINDS.has(ask.kind) && ask.answerable_in.includes('inbox') && !ask.secret && !isPageQuestion(ask);
 }
@@ -300,10 +300,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      its failure clears, and a saved go that waits for its Start or Retry.
      A go whose agent started, claimed or used, is done unless its setup then
      failed, so it leaves with any other closed ask for the page's History.
-     An open draft PR ask is a card above the rows, the clicked one first:
-     the card shows in full the push and the PR that Allow once may open
-     (DraftPrLines), which a row can't hold, and the agent's call waits on
-     it. */
+     An open draft PR or Linear ask is a card above the rows, the clicked one
+     first (isExternalWriteAsk): the card shows in full the push and the PR
+     that Allow once may open (DraftPrLines), or what goes to Linear
+     (LinearWritePreview), which a row can't hold, and the agent's call waits
+     on it. */
   const isRow = (ask: FactoryAsk) => !isExternalWriteAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
       && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));

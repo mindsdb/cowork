@@ -195,6 +195,7 @@ class FakeTerminal implements TypingTerminal {
   private marks = 0;
   private lastKey = 0;
   private lastStop = 0;
+  private lastUserKey = 0;
   async write(data: string): Promise<TerminalWriteReceipt> {
     if (!this.live) return false;
     this.written.push(data);
@@ -256,7 +257,10 @@ class FakeTerminal implements TypingTerminal {
   inputMark(): number { return this.marks; }
   typedSince(mark: number): boolean { return this.lastKey > mark; }
   stoppedSince(mark: number): boolean { return this.lastStop > mark; }
-  userKey(): void { this.lastKey = ++this.marks; }
+  userKeysSince(mark: number): boolean { return this.lastUserKey > mark; }
+  userKey(): void { this.lastKey = this.lastUserKey = ++this.marks; }
+  /* A dialog's open, which the counter counts as a key. */
+  dialogOpened(): void { this.lastKey = ++this.marks; }
   /* Cowork's Stop for the writer pressed its stop key. */
   coworkStop(): void { this.lastKey = this.lastStop = ++this.marks; }
 }
@@ -695,6 +699,7 @@ describe('a send to type', () => {
       editorMode: 'vim',
       /* Vim's footer shows no idle sign. */
       screenIdleClear: false,
+      screenGated: true,
       recentPrompts: [
         { at: new Date('2026-12-05T15:00:01.123Z'), digest: DIGEST, queued: true, drainedAt: null },
         { at: new Date('2026-12-05T15:00:00.000Z'), digest: '0'.repeat(64), queued: true, drainedAt: new Date('2026-12-05T15:00:04.500Z') },
@@ -707,7 +712,7 @@ describe('a send to type', () => {
     const terminal = new FakeTerminal();
     const { send } = sidecar({ terminal, send: () => json(200, answer({ recent_prompts: [] })) });
     await send(REQUEST);
-    expect(terminal.contexts).toEqual([{ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true }]);
+    expect(terminal.contexts).toEqual([{ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true, screenGated: true }]);
   });
 
   it("tells the prompt the screen reads the box clear while the writer is idle: the screen's turn reads idle, or the screen can't tell and the sidecar answers idle", async () => {
@@ -728,6 +733,20 @@ describe('a send to type', () => {
     expect(await contexts(inputScreen('my draft'))).toEqual([false]);
     expect(await contexts(interruptedScreen(autoFooter, 'my draft'))).toEqual([false]);
     expect(await contexts(null)).toEqual([false]);
+  });
+
+  /* Every screen a Claude Code tab's read gives that isn't clear holds the
+     send, an unread one included, so the prompt leaves to that check what
+     the screen shows. */
+  it.each<[string, ScreenSnapshot | null]>([
+    ['an empty box', inputScreen('')],
+    ['a draft', inputScreen('my draft')],
+    ['no screen', null],
+  ])("tells the prompt a screen check follows its read in a Claude Code tab: %s", async (_name, screen) => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => screen;
+    await sidecar({ terminal }).send(REQUEST);
+    expect(terminal.contexts.map((context) => context.screenGated)).toEqual([true]);
   });
 
   it(`reads up to ${TRAY_RECENT_PROMPTS} recent prompts, with an offset other than Z`, () => {
@@ -1426,6 +1445,14 @@ describe("a released item's typing", () => {
       expect(await text(typed, { harness: 'codex_tab' })).toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
       expect(typed.terminal?.written).toEqual(['run the tests again', '\r']);
       expect(typed.agentReads).toEqual([]);
+    });
+
+    /* No screen shows what keys a dialog took left in the input, so the
+       prompt log holds them. */
+    it('tells the prompt no screen check follows its read', async () => {
+      const tray = sidecar({ terminal: codex() });
+      await release(tray, { harness: 'codex_tab' });
+      expect(tray.terminal?.contexts.map((context) => context.screenGated)).toEqual([false]);
     });
 
     it.each<[string, (terminal: FakeTerminal) => void, 'unsent_text' | 'input_not_clear' | 'writer_paused']>([
@@ -2722,6 +2749,117 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(typing.terminal.written).not.toContain('\x15');
   });
 
+  /* Claude Code 2.1.348's permission dialog over a box that holds text, as
+     askOverTextScreen recorded it: the dialog takes no answer until the box
+     is empty, then takes the box's place. */
+  const overText = (shown: string): ScreenSnapshot => (shown === '' ? dialogScreen() : transcriptScreen(
+    [' Bash command', ' touch q4-ran.txt', ' Do you want to proceed?', '   1. Yes', '   2. No', '', '  Send or clear your message to answer · ctrl+s to stash', ''],
+    shown, 120,
+  ));
+  /* Claude Code 2.1.337's dialog, which hides the box until the user
+     answers it, after `answeredAt` reads. */
+  const hidesBox = (answeredAt: number) => (shown: string, reads: number): ScreenSnapshot => (
+    reads < answeredAt ? dialogScreen() : inputScreen(shown, 120)
+  );
+
+  /* A writer whose Enter holds for a pending tool until a dialog opens at
+     the third screen read at the Enter. The dialog's open counts as a key
+     there (`hook`), and the dialog draws from the next read with `draw`,
+     given the box's text and the reads since it drew. With no hook, as on
+     the cold path, the dialog draws at that read. Each Ctrl+U changes the
+     box as `ctrlU` says, as Claude Code's does by default, and `atOpen`
+     runs at the open. */
+  function dialogDuringHold(
+    draw: (shown: string, reads: number) => ScreenSnapshot,
+    options: { hook?: boolean; atOpen?: (terminal: FakeTerminal) => void; ctrlU?: (shown: string) => string } = {},
+  ) {
+    const { clock, now } = clocked();
+    const terminal = new FakeTerminal();
+    terminal.pending = () => true;
+    let shown = '';
+    let atEnter = 0;
+    let drawn = -1;
+    const ctrlU = options.ctrlU ?? afterCtrlU;
+    terminal.afterWrite = () => { shown = terminal.written.at(-1) === '\x15' ? ctrlU(shown) : boxText(terminal.written); };
+    terminal.screenFor = (written) => {
+      if (drawn >= 0) return draw(shown, drawn++);
+      if (written.length < 2 || (atEnter += 1) < 3) return inputScreen(shown, 120);
+      options.atOpen?.(terminal);
+      if (options.hook === false) return draw(shown, drawn = 0);
+      terminal.dialogOpened();
+      drawn = 0;
+      return inputScreen(shown, 120);
+    };
+    return { clock, now, terminal, shown: () => shown };
+  }
+
+  it.each([
+    ["Claude Code 2.1.348's dialog over the words", overText, true],
+    ["Claude Code 2.1.348's dialog over the words, drawn with no hook", overText, false],
+    ["Claude Code 2.1.337's dialog, which hides the box until it's answered", hidesBox(5), true],
+  ] as const)("takes Cowork's words back out once a dialog opens while the Enter holds, and holds the send again: %s", async (_name, draw, hook) => {
+    const { clock, now, terminal, shown } = dialogDuringHold((box, reads) => {
+      if (reads === 2) terminal.userKey();
+      return draw(box, reads);
+    }, { hook });
+    const { send, deliveries } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toMatchObject({ kind: 'queued', reason: 'input_not_clear', detail: 'screen' });
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\x15']);
+    expect(shown()).toBe('');
+    expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
+    expect(now()).toBeLessThan(10_000);
+  });
+
+  it("holds as input_not_clear, not as the user's text, when a dialog opens before Cowork's first write", async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = (written) => {
+      if (written.length === 0) terminal.dialogOpened();
+      return inputScreen(boxText(written), 120);
+    };
+    const { send, deliveries } = sidecar({ terminal });
+    expect(await send(REQUEST)).toEqual(held('input_not_clear'));
+    expect(terminal.written).toEqual([]);
+    expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
+  });
+
+  it("presses again while Claude Code 2.1.348's box under the dialog still holds a line of the words", async () => {
+    const { clock, terminal, shown } = dialogDuringHold(overText, {
+      ctrlU: (box) => (box.includes('[Pasted') ? 'Notes on the intro (ts_1):' : ''),
+    });
+    const { send } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
+    expect(terminal.written.slice(2)).toEqual(['\x15', '\x15']);
+    expect(shown()).toBe('');
+  });
+
+  it("names the dialog over Claude Code 2.1.348's box as the held send's blocker", async () => {
+    const { clock, terminal } = dialogDuringHold(overText);
+    const { send } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toEqual(screened(held('input_not_clear'), 'dialog'));
+  });
+
+  it("leaves the words and says so when the user's key came with the dialog, or the dialog that hides the box outlasts the Enter's bound", async () => {
+    const keyed = dialogDuringHold(overText, { atOpen: (terminal) => terminal.userKey() });
+    const first = sidecar({ terminal: keyed.terminal, clock: keyed.clock });
+    expect(await first.send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
+    expect(keyed.terminal.written).not.toContain('\x15');
+    expect(first.deliveries()).toEqual(AFTER_KEYS);
+
+    /* The user's key came before the dialog that hides the box drew, so the
+       box may hold it once the dialog goes. */
+    const hidden = dialogDuringHold(hidesBox(3), { atOpen: (terminal) => terminal.userKey() });
+    const second = sidecar({ terminal: hidden.terminal, clock: hidden.clock });
+    expect(await second.send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
+    expect(hidden.terminal.written).not.toContain('\x15');
+
+    const outlasts = dialogDuringHold(hidesBox(Number.POSITIVE_INFINITY));
+    const late = sidecar({ terminal: outlasts.terminal, clock: outlasts.clock });
+    expect(await late.send(REQUEST)).toMatchObject({ kind: 'returned', reason: 'input_not_clear', leftover: true });
+    expect(outlasts.terminal.written).not.toContain('\x15');
+    expect(outlasts.now()).toBeGreaterThan(90_000);
+    expect(outlasts.now()).toBeLessThan(110_000);
+  });
+
   it("leaves a Send anyway's words, typed after the user's draft, when the Enter holds past its bound, and says words may be left", async () => {
     const { clock } = clocked();
     const terminal = new FakeTerminal();
@@ -3676,7 +3814,7 @@ describe("the reopen send route", () => {
     expect(h.terminal?.written).toEqual([]);
   });
 
-  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable'] as const)(
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable'] as const)(
     'answers reopen_refused for a 409 %s, and types nothing',
     async (detail) => {
       const h = sidecar({ retry: () => json(409, { detail }) });

@@ -268,7 +268,7 @@
       "debug": "Depurar um teste que falha"
     },
     "tasks": {
-      "feature": "Adicione a notes.py um comando search que liste as notas que contêm uma palavra, em maiúsculas ou minúsculas.",
+      "feature": "Adicione a notes.py um comando search que liste as notas que contêm uma palavra, sem diferenciar maiúsculas de minúsculas.",
       "general": "O que slugify em sample.py faz com letras acentuadas, como o é de Café? Mostre a linha que decide isso.",
       "prReview": "Revise https://github.com/mindsdb/factory-sample/pull/3, que adiciona um comando delete a notes.py.",
       "debug": "python3 -m unittest discover reading_time falha. Encontre a causa e corrija-a."
@@ -354,26 +354,40 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Visível para outras pessoas · rascunho do tíquete",
-        "sub_issues": "Criar os subtíquetes das partes no Linear?",
+        "ticket": "Chega a outras pessoas · rascunho do ticket",
+        "sub_issues": "Criar os subtickets das partes no Linear?",
         "update": "Aplicar estas alterações no Linear?"
       },
       "action": {
-        "ticket": "Criar o tíquete",
-        "sub_issues": "Criar os subtíquetes",
-        "update": "Atualizar o tíquete"
+        "ticket": "Criar o ticket",
+        "sub_issues": "Criar os subtickets",
+        "update": "Atualizar o ticket"
       },
       "edit": "Editar o rascunho",
+      "agentDraft": "Usar o rascunho do agente",
       "title": "Título",
+      "titleLimit": "Use no máximo {limit, number} caracteres no título.",
       "description": "Descrição",
+      "descriptionLimit": "Use no máximo {limit, number} caracteres na descrição.",
       "status": "Status",
       "relation": "Relação",
+      "relations": {
+        "blocks": "{left} bloqueia {right}",
+        "related": "{left} se relaciona com {right}"
+      },
       "before": "Antes",
       "after": "Depois",
-      "empty": "Nenhum",
+      "added": "Adição",
+      "removed": "Remoção",
+      "empty": "Nenhuma",
       "teamPriority": "Equipe: {team} · Prioridade: {priority}",
-      "target": "Equipe: {team} · Tíquete: {issue}",
-      "waits": "O tíquete ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático."
+      "target": "Equipe: {team} · Ticket: {issue}",
+      "parent": "Ticket principal: {issue}",
+      "waits": "O ticket ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático.",
+      "refusals": {
+        "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
+        "linear_text_refused": "O Cowork não pode enviar este texto ao Linear. Encurte-o ou remova tudo o que pareça uma senha ou uma chave de acesso e tente novamente."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# aguardando você} other {# aguardando você}}",
@@ -452,7 +466,12 @@
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
       "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
+      "linearTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao Linear até você aprovar aqui.",
       "denied": "Negado por você",
+      "create_ticket": "Ticket aprovado por você",
+      "create_sub_issues": "Subtickets aprovados por você",
+      "update_issue": "Atualização aprovada por você",
+      "not_now": "Você escolheu “Agora não”",
       "remembered": "Regra aprovada por você",
       "timeUp": "Tempo esgotado",
       "conversationEnded": "Conversa encerrada",
@@ -463,12 +482,14 @@
       "holdLost": "O agente parou de aguardar",
       "pageSuperseded": "Há uma versão mais recente da página",
       "onAgentPage": "Responda na página do agente",
+      "agentWithdrew": "O agente retirou a solicitação",
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
       "superseded": "Substituída por uma solicitação mais recente",
       "planRevised": "O plano foi revisado",
       "conversationChanged": "A conversa mudou",
+      "workDone": "Concluído",
       "notStarted": "Não iniciado",
       "workItemChanged": "Não iniciado: o item de trabalho mudou",
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
@@ -730,6 +751,13 @@
         "link": "Esta pasta agora é um link. Substitua o link pela pasta e procure arquivos novos outra vez.",
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la e procure arquivos novos outra vez."
       }
+    },
+    "sharedContext": {
+      "title": "Contexto compartilhado",
+      "lead": "Os agentes podem ler as páginas deste projeto e as notas e descobertas dos outros agentes.",
+      "loading": "Carregando o contexto compartilhado…",
+      "loadFailed": "Não foi possível carregar a configuração Contexto compartilhado deste projeto.",
+      "saveFailed": "Não foi possível salvar Contexto compartilhado. Tente novamente."
     },
     "teamSources": {
       "title": "Fontes da equipe",
@@ -1316,7 +1344,8 @@
       "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Em Enviados, dentro de Comentários e notas das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
       "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
       "restarted": "O Cowork reiniciou antes de isto ser enviado.",
-      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado.",
+      "checkout_unavailable": "Não enviado: a pasta de trabalho salva de {agent} não está disponível. Envie suas notas ao coordenador."
     },
     "screen": {
       "menuOrDialog": "Não enviado: o Cowork viu um menu ou diálogo na aba de {agent}. Feche-o, pressione Ctrl+U até esvaziar a entrada e reenvie as notas. Se não houver nenhum, o Cowork ainda não consegue ler esta aba.",
@@ -1864,7 +1893,10 @@
       "keep_running": "Continua rodando",
       "save": "Salvo",
       "edit": "Editado e salvo",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "create_ticket": "Ticket aprovado",
+      "create_sub_issues": "Subtickets aprovados",
+      "update_issue": "Atualização aprovada"
     }
   },
   "skillLayers": {

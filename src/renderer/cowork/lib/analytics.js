@@ -929,7 +929,7 @@ export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_
 
 export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } = {}) {
   const props = { ...artifactProps(ref), kind };
-  if (kind === 'export' && format) props.format = format;
+  if ((kind === 'export' || kind === 'deck_export') && format) props.format = format;
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 

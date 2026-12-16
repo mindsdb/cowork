@@ -9,7 +9,7 @@ import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
 import type { EditorMode, SendContext } from './redirects';
 import {
-  clearAfterRefusedEnter, clearCoworkWordsNow, readRecentPrompts, recentPromptsOf, type TurnSlot, type TypingTurns,
+  clearOnceBoxShows, clearCoworkWordsNow, readRecentPrompts, recentPromptsOf, type TurnSlot, type TypingTurns,
 } from './tray-send';
 import {
   typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart,
@@ -231,7 +231,7 @@ export async function typeStopPrompt(
   const claude = harness === 'claude_code';
   const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : null;
   if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear' });
+  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear', screenGated: verdict !== null });
   if (input.kind !== 'clear') return STOP_PROMPT_DRAFT;
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
@@ -244,7 +244,7 @@ export async function typeStopPrompt(
   if (result.kind === 'refused' || !result.wrote) return draft;
   /* The box read empty before the typing, so its start is ''. */
   const emptied = claude && (result.cause === 'enter_refused'
-    ? (await clearAfterRefusedEnter(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil)).cleared
+    ? (await clearOnceBoxShows(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil)).cleared
     : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written));
   return emptied ? draft : { kind: 'typed_not_sent' };
 }

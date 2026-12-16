@@ -146,7 +146,7 @@ export function createTrayReopen(deps: TrayReopenDeps): TrayReopenCalls {
     if (result.reason === 'skill_missing' || result.reason === 'skill_cycle') {
       return { kind: 'not_reopened', reason: result.reason, slug: result.slug ?? null, chain: result.chain ?? [] };
     }
-    if (result.reason === 'reopen_unavailable' || result.reason === 'go_used' || result.reason === 'branch_not_held') {
+    if (result.reason === 'reopen_unavailable' || result.reason === 'go_used' || result.reason === 'branch_not_held' || result.reason === 'checkout_unavailable') {
       return { kind: 'reopen_refused', reason: result.reason };
     }
     return { kind: 'not_reopened', reason: result.reason };

@@ -552,7 +552,7 @@
       "goPending": "{agent} ya se está iniciando.",
       "running": "{agent} sigue en ejecución.",
       "signOffRequired": "Da el visto bueno al borrador de {first} antes de que se inicie {agent}.",
-      "linearTicketDue": "Crea el ticket de Linear antes de iniciar el siguiente agente.",
+      "linearTicketDue": "{agent} espera el ticket de Linear. Pídele a {first} que vuelva a mostrar el ticket, en su pestaña o chat, o vuelve a ejecutar {first}.",
       "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
       "refused": "Cowork no inició {agent}."
     },
@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Tipo",
       "start": "Iniciar trabajo",
-      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo."
+      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo.",
+      "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
+      "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
+      "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo."
     }
   },
   "todoPage": {
@@ -732,7 +735,10 @@
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "sign_off": "{agent} pide tu visto bueno",
       "reaches_people": "{agent} pide: {target}",
-      "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}"
+      "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",
+      "linear_ticket": "{agent} pide crear el ticket de Linear de este elemento de trabajo",
+      "linear_sub_issues": "{agent} pide crear las subtareas de {target} en Linear",
+      "linear_update": "{agent} pide actualizar {target} en Linear"
     },
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
     "waiting": "{agent} te está esperando",

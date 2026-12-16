@@ -29,7 +29,7 @@ import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
   parseReportWritten, type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
-  type FactoryAskSnapshot, type LaunchAnswer, type ReportWritten,
+  type FactoryAskSnapshot, type LaunchAnswer, type LinearTicketDraft, type ReportWritten,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -561,6 +561,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        `ask.answered` frame and a snapshot read that no longer lists the ask
        can come in any order, so whichever closes the card adds the text. */
     const sentText = new Map<string, string>();
+    /* The title and description each ticket this window created was sent
+       with, by its projection key, which the sidecar stores as the ticket's
+       `published` text. No receipt or event carries it back either, so it
+       closes the card the same way. */
+    const sentTickets = new Map<string, LinearTicketDraft>();
     sending.current = new Set();
     movedOn.current = new Set();
     antonSent.current = new Map();
@@ -580,10 +585,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (map.size > 50) map.delete(map.keys().next().value!);
     }
 
-    /* Closes a card, with the text the user sent when it is a page question this window answered. */
+    /* Closes a card, with the text the user sent when it is a page question
+       this window answered or a ticket this window created. */
     function rememberClosed(ask: FactoryAsk) {
-      const text = ask.state === 'answered' && isPageQuestion(ask) ? sentText.get(askProjectionKey(ask)) : undefined;
-      remember(closed, text === undefined ? ask : { ...ask, answer_text: text });
+      const rowKey = askProjectionKey(ask);
+      const text = ask.state === 'answered' && isPageQuestion(ask) ? sentText.get(rowKey) : undefined;
+      const ticket = ask.state === 'answered' && ask.linear_write?.kind === 'ticket' ? ask.linear_write : null;
+      const published = ticket && sentTickets.get(rowKey);
+      remember(closed, { ...ask, ...(text !== undefined && { answer_text: text }), ...(published && { linear_write: { ...ticket, published } }) });
     }
 
     function legacyCloseKey(askId: string) {
@@ -821,6 +830,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             resetUntypedNotes(store.key, snapshot.epoch, epoch === snapshot.epoch);
             closed.clear();
             sentText.clear();
+            sentTickets.clear();
             previews.clear();
             announcements.clear();
             disappeared.clear();
@@ -929,6 +939,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (answerText !== null && isPageQuestion(row)) {
         sentText.set(rowKey, answerText);
         if (sentText.size > 50) sentText.delete(sentText.keys().next().value!);
+      }
+      if (result.state === 'answered' && 'title' in body && row.linear_write?.kind === 'ticket') {
+        sentTickets.set(rowKey, { title: body.title, description: body.description });
+        if (sentTickets.size > 50) sentTickets.delete(sentTickets.keys().next().value!);
       }
       if (!seen.has(rowKey)) {
         const shut = closed.get(rowKey);

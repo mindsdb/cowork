@@ -94,7 +94,8 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
  *   between them, `/` and `!` drafts, shell mode, recalled and undone lines,
  *   words a stopped send left, vim mode, prompts queued before a menu or still
  *   queued at an Esc, lines Ctrl+S put aside, dialogs the writer's hooks
- *   opened and the hooks that close them, a digit that answered a dialog,
+ *   opened and the hooks that close them, the keys a dialog took once it
+ *   closes, a digit that answered a dialog,
  *   keys typed while a tool the user allowed runs, the transcript view,
  *   Shift+Tab and Ctrl+T, Esc while the writer's turn still runs and after an
  *   Esc stopped it, and a StopFailure, each with cases that must hold and
@@ -235,26 +236,10 @@ const RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
     reason: 'input_not_clear',
     why: 'Up recalls a line the counter never saw, with its entry\'s mode, which a double Esc may leave on',
   },
-  G3: {
-    reason: 'input_not_clear',
-    why: 'while the hooks say a dialog is open, a key other than a lone digit, Enter or Esc may have reached the input instead, since no hook says when the answer came; Down there moves the dialog\'s selection or steps through history',
-  },
 };
 
 /* The prompt states' false holds. */
 const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
-  F3: {
-    reason: 'input_not_clear',
-    why: 'a / command\'s picker may take Esc as a pick, a step back or a close, which the counter can\'t see, and a command reports no prompt',
-  },
-  F4: {
-    reason: 'input_not_clear',
-    why: 'the rewind list Esc Esc opens may put an earlier prompt back in the input, and the counter can\'t see whether the third Esc closed it',
-  },
-  F5: {
-    reason: 'input_not_clear',
-    why: 'history search shows a match the counter never saw, and Ctrl+C may keep it or the line before the search',
-  },
   F14: {
     reason: 'input_not_clear',
     why: 'the counter doesn\'t follow shell mode, which a leading ! turns on and Backspace on the empty input turns off',
@@ -266,10 +251,6 @@ const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
   F7: {
     reason: 'input_not_clear',
     why: 'Claude Code\'s word delete stops at punctuation, which the counter doesn\'t follow, so after Ctrl+W it can\'t tell what the line holds',
-  },
-  W4: {
-    reason: 'input_not_clear',
-    why: 'two Escs 400 ms to 1 s apart may be Claude Code\'s Esc Esc, whose 800 ms window the counter times only by when each chunk reached desktop main, so on an empty line the rewind list may be open',
   },
   TR5: {
     reason: 'unsent_text',
@@ -962,6 +943,7 @@ class ReplayTerminal implements TypingTerminal {
   inputMark(): number { return this.counter.inputMark(); }
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
+  userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   async inputHold(): Promise<InputHold | null> { return null; }

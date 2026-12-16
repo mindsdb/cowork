@@ -492,11 +492,17 @@
   line-height: 1.55;
 }
 
-/* Most set-ups answer at once, so the line waits before it shows. */
+/* The status line stays in the page with no height while it is empty. Most
+   set-ups answer at once, so its text waits before it shows. */
 .factory-examples__wait {
-  margin: 6px 4px 0;
+  margin: 0;
   color: var(--ink-3);
   font-size: 12.5px;
+}
+
+.factory-examples__wait > span {
+  display: block;
+  margin: 6px 4px 0;
   animation: fadein-up var(--dur-layout) var(--ease-out) 500ms both;
 }
 

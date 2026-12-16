@@ -674,6 +674,7 @@ export interface SavedConnectorConnection {
 }
 
 export function fetchDatasources(options?: { signal?: AbortSignal }): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 /** Deprecated stub: saves nothing and ignores its arguments. */
 export function saveDatasource(): Promise<{ ok: true }>;
 /** Deprecated stub: validates nothing and ignores its arguments. */

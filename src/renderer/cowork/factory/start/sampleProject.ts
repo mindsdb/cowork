@@ -8,7 +8,7 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import {
   createProject, fetchDatasources, fetchFactoryProjectConnections, SHORT_REQUEST_TIMEOUT_MS, updateFactoryProjectConnections,
 } from '../../api';
-import { codingApi } from '../../code/api';
+import { codingApi, type CodeProject } from '../../code/api';
 import { connectionUnavailable } from '../../code/developerTools';
 import { repositoryKey } from '../../code/RepositoryPicker';
 import type { ProjectResource } from '../../code/resourceModels';
@@ -25,16 +25,17 @@ const SAMPLE_NAME = 'factory-sample';
 /* The server names a second project `factory-sample-2`, and so on. */
 const SAMPLE_PROJECT_NAME = /^factory-sample(?:-\d+)?$/;
 
-interface ProjectChoice { id: string; name: string }
+/** A project the Start box can pick. */
+export interface ProjectChoice { id: string; name: string }
 
 interface SampleProject { id: string; checkout: string | null }
 
-/** Each of `projects` that holds the sample repository, with the sample's
- *  checkout path. A project named for the sample comes first, and a renamed
- *  one still counts. A failed read raises. */
-export async function findSampleProjects(projects: readonly ProjectChoice[]): Promise<SampleProject[]> {
+/* Each of `projects` that holds the sample repository in the sidecar's
+   `rows`, with the sample's checkout path. A project named for the sample
+   comes first, and a renamed one still counts. */
+function holdingSample(rows: readonly CodeProject[], projects: readonly ProjectChoice[]): SampleProject[] {
   const sample = repositoryKey(SAMPLE_REPOSITORY_URL);
-  const resources = new Map((await codingApi.projects()).items.map(row => [row.id, row.resources]));
+  const resources = new Map(rows.map(row => [row.id, row.resources]));
   const named = (project: ProjectChoice) => Number(SAMPLE_PROJECT_NAME.test(project.name));
   return [...projects].sort((one, other) => named(other) - named(one)).flatMap(project => {
     const held = resources.get(project.id)?.find(resource => resource.kind === 'repository'
@@ -43,11 +44,19 @@ export async function findSampleProjects(projects: readonly ProjectChoice[]): Pr
   });
 }
 
+/** Each of `projects` that holds the sample repository, with the sample's
+ *  checkout path. A project named for the sample comes first, and a renamed
+ *  one still counts. A failed read raises. */
+export async function findSampleProjects(projects: readonly ProjectChoice[]): Promise<SampleProject[]> {
+  return holdingSample((await codingApi.projects()).items, projects);
+}
+
 /* The folder that holds a checkout named for the sample, so a removed one
-   comes back in the same place. Null for a checkout under another name. */
+   comes back in the same place. Null for a checkout under another name. The
+   sidecar answers a Windows path with backslashes. */
 function checkoutParent(checkout: string | null): string | null {
-  const path = checkout?.replace(/\/+$/, '') ?? '';
-  const at = path.lastIndexOf('/');
+  const path = checkout?.replace(/[\\/]+$/, '') ?? '';
+  const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return at >= 0 && path.slice(at + 1) === SAMPLE_NAME ? path.slice(0, at) || '/' : null;
 }
 
@@ -146,13 +155,16 @@ export interface SampleSetUp extends SampleAccounts {
 
 /**
  * Sets up the sample project. An existing sample project answers, and its
- * checkout comes back in the same place when it was removed. Otherwise the
- * sample is cloned into `~/factory-sample` and a new project is made from the
- * clone's row. A failed clone makes no project. Either project gets the
- * user's only github.com account when it has none.
+ * checkout comes back in the same place when it was removed. One of
+ * `projects` comes first, and then any other project the sidecar has, so a
+ * project list that hasn't caught up never makes a second sample project.
+ * Otherwise the sample is cloned into `~/factory-sample` and a new project is
+ * made from the clone's row. A failed clone makes no project. Either project
+ * gets the user's only github.com account when it has none.
  */
 export async function setUpSampleProject(projects: readonly ProjectChoice[]): Promise<SampleSetUp> {
-  const [existing] = await findSampleProjects(projects);
+  const rows = (await codingApi.projects()).items;
+  const existing = holdingSample(rows, projects)[0] ?? holdingSample(rows, rows)[0];
   if (!existing) {
     const cloned = await cloneSample(SAMPLE_PARENT);
     const { id } = await createProject(SAMPLE_NAME, undefined, [cloned]);

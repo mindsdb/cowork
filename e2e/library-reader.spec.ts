@@ -451,9 +451,9 @@ const MAX_REASON_LINES = 5;
 const KANA_OR_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 /* The reasons a send comes back to the tray with. A `needs_attention`
    send's own reasons show on its Sent row (stalledLine), never in the
-   footer, and `tab_gone` is both. */
+   footer, and `tab_gone` is both. A missing checkout keeps the send Proposed. */
 const NOTICE_REASONS = TRAY_REASONS.filter(reason =>
-  reason === 'tab_gone' || !(TRAY_ATTENTION_REASONS as readonly TrayReason[]).includes(reason));
+  reason !== 'checkout_unavailable' && (reason === 'tab_gone' || !(TRAY_ATTENTION_REASONS as readonly TrayReason[]).includes(reason)));
 /* Desktop main's failures with words of their own, and those words' key. */
 const FAILURES = [['unavailable', 'failed'], ['page_check_failed', 'page_check_failed']] as const;
 /* The reasons whose send gets a row under Sent, and that row's words. */
@@ -493,6 +493,18 @@ const named = (text: string) => text.replaceAll('{agent}', 'Start work');
 const footerWords = (tray: Locator) => tray.locator('.library-tray-footer [role="status"] span');
 
 for (const locale of SUPPORTED_LOCALES) {
+  test(`a proposed send with a missing checkout explains why Reopen is disabled in ${locale}`, async ({ page }) => {
+    const file = path.join(__dirname, '../src/shared/i18n/locales', locale, 'factoryLibrary.json');
+    const words = JSON.parse(readFileSync(file, 'utf8')).traySent.reopenOff.checkout_unavailable as string;
+    await page.goto(`/?tray=delivery&checkout=missing&lang=${locale}`);
+    const tray = await openTray(page);
+    await unfoldSent(tray);
+    const row = tray.locator('[data-send-id="send-proposed"]');
+    await fitsTheTray(row.locator('[data-reopen-off="checkout_unavailable"]'), named(words), 'missing checkout in Proposed');
+    await expect(row.locator('[data-reopen]')).toBeDisabled();
+    await expect(row.locator('[data-transfer]')).toBeEnabled();
+  });
+
   test(`every reason a send comes back with wraps to ${MAX_REASON_LINES} lines or fewer in ${locale}`, async ({ page }) => {
     const words = trayWords(locale);
     for (const reason of NOTICE_REASONS) {

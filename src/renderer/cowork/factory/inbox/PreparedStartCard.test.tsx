@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WORK_KINDS, type FactorySkillPreview, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
+import { WORK_KINDS, type FactorySkillPreview, type StartOwnPicks, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
@@ -52,7 +52,7 @@ import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { patchWorkItem } from '../workItems';
 import { ask } from './inboxFixtures';
 import type { FactoryAsk } from '../asks/types';
-import { isPreparedStart } from './PreparedStartCard';
+import { isPreparedStart, REOPEN_WAIT_MS } from './PreparedStartCard';
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
 const row = (model: string, effort: string, ultracode = false): ResolvedStartPrefill => ({
@@ -382,6 +382,117 @@ describe('Start work’s card on a prepared work item', () => {
     expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
   });
 
+  /* The sidecar closes the ask and opens it again in one write, as two
+     events, and the window draws the close before it reads the new opening.
+     The card, its picks and its Start stay through that. */
+  describe('while the kind its Start saved closes and reopens the ask', () => {
+    const page = (asks: FactoryAsk[], kind: WorkKind | null) => <WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a"
+      workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: suggestion() }} live />;
+    const closed = (fields: Partial<FactoryAsk> = {}) => firstStart(null, { state: 'withdrawn', withdrawal_reason: 'work_kind_changed', ...fields });
+
+    it.each([
+      ['closed in the list', [closed()]],
+      ['gone from the list', []],
+    ])('sends one click’s go on the picks it showed, with the ask %s between its openings', async (_label, between) => {
+      const view = render(page([firstStart(null)], null));
+      await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
+      await userEvent.click(effort());
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { work_kind: 'small_fix' }));
+      const shown = card();
+      view.rerender(page(between, null));
+      expect(card()).toBe(shown);
+      expect(effort()).toHaveTextContent(/^High$/);
+      expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
+      view.rerender(page([firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })], 'small_fix'));
+      await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
+        pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, ask_first: true } }, checked));
+      expect(card()).toBe(shown);
+    });
+
+    it('names the new kind, shows it, and starts nothing when the ask reopens on another kind', async () => {
+      const view = render(page([firstStart(null)], null));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(kindPill());
+      await userEvent.click(await screen.findByRole('option', { name: 'Small fix' }));
+      await userEvent.click(startButton());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      view.rerender(page([closed()], null));
+      view.rerender(page([firstStart('debug', { opened_seq: 14, launch_failure_reason: 'work_kind_changed' })], 'debug'));
+      expect(await within(card()).findByRole('alert'))
+        .toHaveTextContent('The kind of work changed to Debug, so nothing started. Check the picks, then click Start work.');
+      /* The kind the user picked gives way to the work item's, which the alert names. */
+      expect(kindPill()).toHaveTextContent(/^Debug$/);
+      expect(answer).not.toHaveBeenCalled();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+    });
+
+    it('stays, and says so, when the ask reopens for PR review, which starts its own agent', async () => {
+      const view = render(page([firstStart(null)], null));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      const review = firstStart('pr_review', { opened_seq: 14, launch_failure_reason: 'work_kind_changed' });
+      view.rerender(page([{ ...review, proposal: { ...review.proposal!, flow_agent: 'pr_review' } }], 'pr_review'));
+      const region = await screen.findByRole('region', { name: 'PR review' });
+      expect(await within(region).findByRole('alert'))
+        .toHaveTextContent('The kind of work changed to PR review, so nothing started. Check the picks, then click Start work.');
+      expect(answer).not.toHaveBeenCalled();
+    });
+
+    it('ends a Start whose ask doesn’t reopen once the kind saved, and says so', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        render(page([firstStart(null)], null));
+        await waitFor(() => expect(startButton()).toBeEnabled());
+        await userEvent.click(startButton());
+        await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+        await act(async () => { await vi.advanceTimersByTimeAsync(REOPEN_WAIT_MS); });
+        expect(await within(card()).findByRole('alert'))
+          .toHaveTextContent('The card didn’t reopen on the new kind of work, so nothing started. Try again.');
+        await waitFor(() => expect(startButton()).toBeEnabled());
+        expect(answer).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('sends the go to the ask at once when it is already on the kind the user picked', async () => {
+      /* Another window saved Debug, which reopened the ask, before this page's work item read again. */
+      render(page([firstStart('debug', { opened_seq: 14, launch_failure_reason: 'work_kind_changed' })], 'small_fix'));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(kindPill());
+      await userEvent.click(await screen.findByRole('option', { name: 'Debug' }));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ opened_seq: 14 }), checked));
+      expect(patchWorkItem).not.toHaveBeenCalled();
+    });
+
+    it('leaves once its go is answered and the ask leaves the list', async () => {
+      const view = render(page([firstStart(null)], null));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      view.rerender(page([firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })], 'small_fix'));
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      view.rerender(page([], 'small_fix'));
+      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+    });
+
+    it('leaves when the ask closes for another reason, as when another window started it', async () => {
+      const view = render(page([firstStart(null)], null));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      view.rerender(page([closed({ state: 'answered', withdrawal_reason: undefined })], 'small_fix'));
+      expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull();
+      expect(answer).not.toHaveBeenCalled();
+    });
+  });
+
   /* Each kind the card lists, suggested for a work item with none, on a page
      opened directly and from the ask's own notification. Start saves the kind,
      which reopens the ask, and the go must reach that opening every time. */
@@ -547,6 +658,126 @@ describe('Start work’s card on a prepared work item', () => {
     ['the first start reopened on a new kind', { launch_failure_reason: 'work_kind_changed' as const }, true],
   ])('takes %s as a prepared Start: %s', (_label, fields, prepared) => {
     expect(isPreparedStart(firstStart(null, fields))).toBe(prepared);
+  });
+});
+
+/* The picks the user made in the Start box, which the sidecar keeps on the
+   proposal (`own_picks`) beside the defaults the box filled in. */
+describe('the Start box’s own picks on Start work’s card', () => {
+  const codexRow = (fields = {}): ResolvedStartPrefill => ({ prefill_source: 'harness_default',
+    prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual', ...fields } });
+  const harnessPill = () => within(card()).getByRole('button', { name: /^Agents / });
+  function opened(own_picks: StartOwnPicks | undefined, picks: Partial<NonNullable<FactoryAsk['proposal']>>, held: WorkItemSuggestion | null = suggestion(),
+    kind: WorkKind | null = null, fields: Partial<FactoryAsk> = {}, modelMeta?: StartCatalog['modelMeta']) {
+    const opening = firstStart(kind, fields);
+    const ask = { ...opening, proposal: { ...opening.proposal!, ...picks, ...(own_picks && { own_picks }) } as FactoryAsk['proposal'] };
+    return <WorkItemStartAsks asks={[ask]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
+      modelMeta={modelMeta} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />;
+  }
+  beforeEach(() => {
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, kind, _signal, harness) => harness === 'codex_tab' ? codexRow() : ROWS[kind ?? 'none']);
+    host.supportsEngine.mockReturnValue(true);
+    codexModels.mockResolvedValue({ kind: 'models', models: [] });
+  });
+
+  it('opens on Codex, tags the suggested kind and effort alone, and one click starts Codex', async () => {
+    const picks = { harness: 'codex_tab' as const, launch_mode: null, effort: null };
+    const own = { harness: true, model: false, effort: false };
+    const view = render(opened(own, picks));
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Codex · your sign-in'));
+    expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/);
+    expect(effort()).toHaveTextContent(/^LowSuggested$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { work_kind: 'small_fix' }));
+    view.rerender(opened(own, picks, suggestion(), 'small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' }));
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1]).toMatchObject({ opened_seq: 13, pick: { harness: 'codex_tab', model: null, effort: 'low', ultracode: false } });
+  });
+
+  /* The suggestion is Small fix on Opus 5.5 at Lean, over a row of Sonnet 5.5 at Medium. */
+  it.each([
+    ['a model', { harness: true, model: true, effort: false }, { model: 'claude-sonnet-5-5', effort: 'high' }, /^Sonnet 5\.5$/, /^LowSuggested$/],
+    ['an effort', { harness: false, model: false, effort: true }, { model: 'claude-sonnet-5-5', effort: 'xhigh' }, /^Opus 5\.5Suggested$/, /^Xhigh$/],
+    ['a model and an effort', { harness: true, model: true, effort: true }, { model: 'claude-sonnet-5-5', effort: 'max' }, /^Sonnet 5\.5$/, /^Max$/],
+    /* Negative: the box's defaults are no pick of the user's, so the suggestion fills the card. */
+    ['nothing', undefined, { model: 'claude-sonnet-5-5', effort: 'high' }, /^Opus 5\.5Suggested$/, /^LowSuggested$/],
+  ] as const)('keeps %s the user picked, and the suggestion fills the rest', async (_label, own, picks, modelText, effortText) => {
+    render(opened(own, { harness: 'claude_code', launch_mode: 'own_login', ...picks }, suggestion({ model: 'claude-opus-5-5' })));
+    await waitFor(() => expect(model()).toHaveTextContent(modelText));
+    expect(effort()).toHaveTextContent(effortText);
+  });
+
+  it('keeps an effort the suggested model doesn’t take, on the kind’s own model', async () => {
+    /* Haiku takes Medium and High alone, and Sonnet takes Max. */
+    const every = { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] };
+    const modelEfforts = { 'claude-haiku-5-5': { efforts: ['medium', 'high'] }, 'claude-sonnet-5-5': every, 'claude-opus-5-5': every };
+    render(opened({ harness: false, model: false, effort: true }, { effort: 'max' }, suggestion({ model: 'claude-haiku-5-5' }), null, {}, { modelEfforts }));
+    await waitFor(() => expect(effort()).toHaveTextContent(/^Max$/));
+    expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
+  });
+
+  it('tags no pick of the user’s that equals the suggestion', async () => {
+    render(opened({ harness: true, model: true, effort: true }, { model: 'claude-opus-5-5', effort: 'low' }, suggestion({ model: 'claude-opus-5-5' })));
+    await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5$/));
+    expect(effort()).toHaveTextContent(/^Low$/);
+    expect(tagged(kindPill())).toBe(true);
+  });
+
+  /* The kind's own sign-in or harness stays with an effort the user picked alone, where it offers that level. */
+  it.each([
+    ['moves to a Codex row that offers it', codexRow({ effort: 'medium' }), { effort: 'xhigh', ultracode: false }, 'Codex · your sign-in', /^Xhigh$/],
+    ['moves without Ultracode, which Codex lacks', codexRow({ effort: 'medium' }), { effort: 'xhigh', ultracode: true }, 'Codex · your sign-in', /^Xhigh$/],
+    ['keeps the row’s MindsHub', { ...ROWS.small_fix, prefill: { ...ROWS.small_fix.prefill, launch_mode: 'mindshub' as const } },
+      { effort: 'max', ultracode: false }, 'Claude · MindsHub', /^Max$/],
+  ] as const)('an effort picked alone %s', async (_label, kindRow, picks, harnessText, effortText) => {
+    vi.mocked(readStartPrefill).mockResolvedValue(kindRow as ResolvedStartPrefill);
+    render(opened({ harness: false, model: false, effort: true }, picks, null, 'small_fix'));
+    await waitFor(() => expect(harnessPill()).toHaveTextContent(harnessText));
+    expect(effort()).toHaveTextContent(effortText);
+  });
+
+  it('keeps them through a kind the user picks here, as the sidecar keeps them when the kind saves', async () => {
+    render(opened({ harness: true, model: false, effort: false }, { harness: 'codex_tab', launch_mode: null }));
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Codex · your sign-in'));
+    await userEvent.click(kindPill());
+    await userEvent.click(await screen.findByRole('option', { name: 'Debug' }));
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Debug$/));
+    expect(harnessPill()).toHaveTextContent('Codex · your sign-in');
+    /* The suggested depth still fills the effort the user left alone. */
+    expect(effort()).toHaveTextContent(/^LowSuggested$/);
+    expect(readStartPrefill).toHaveBeenLastCalledWith('p1', 'debug', expect.anything(), 'codex_tab');
+  });
+
+  it('opens on the new harness’s own row when the user switches the harness picked in the Start box', async () => {
+    render(opened({ harness: true, model: false, effort: false }, { harness: 'codex_tab', launch_mode: null }));
+    await waitFor(() => expect(harnessPill()).toHaveTextContent('Codex · your sign-in'));
+    await userEvent.click(harnessPill());
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    /* Small fix's row is Sonnet 5.5 at Medium, and the suggestion's Lean takes Low. */
+    await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5$/));
+    expect(effort()).toHaveTextContent(/^LowSuggested$/);
+  });
+
+  it('keeps the user’s picks and says why when the kind change fails', async () => {
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('offline'));
+    render(opened({ harness: true, model: false, effort: false }, { harness: 'codex_tab', launch_mode: null }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Plan. Try again.');
+    expect(harnessPill()).toHaveTextContent('Codex · your sign-in');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+  });
+
+  it('keeps the user’s picks and shows the refusal when the launch is refused', async () => {
+    answer.mockResolvedValue({ ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } });
+    render(opened({ harness: true, model: false, effort: false }, { harness: 'codex_tab', launch_mode: null }, suggestion(), 'small_fix'));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toMatchObject({ harness: 'codex_tab' });
+    expect((await within(card()).findAllByText(/didn.t start/))[0]).toBeVisible();
+    expect(harnessPill()).toHaveTextContent('Codex · your sign-in');
   });
 });
 

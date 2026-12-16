@@ -17,7 +17,7 @@ import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
-import { isAwaitedReopen, isPreparedStart, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
+import { isKindReopen, isPreparedStart, openingBetween, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
 import type { InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
@@ -70,7 +70,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     /* A newer opening of the notified ask is another ask to answer, except
        the one a new kind made of a first start, as the card's own Start does. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN) && !(awaited && isAwaitedReopen(ask, awaited))) return false;
+      && !(isPreparedStart(ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN) && !(awaited && isKindReopen(ask, awaited))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -140,9 +140,11 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   ];
   /* Start work's first start, open with no go while the coordinator
      prepares the work item, shows as its own card, not a row, and so does
-     the opening that card's own Start waits for. */
+     its ask that reopens for a change of kind while that card's own Start
+     waits, on any kind. The card stays on its own opening between that
+     one's close and the new one. */
   const prepared = workItem?.id === workItemId
-    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isAwaitedReopen(ask, awaited))) : undefined;
+    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isKindReopen(ask, awaited))) ?? openingBetween(asks, awaited) : undefined;
   return <>
     {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} workItemMode={workItemMode} live={live}
       revealed={prepared === notifiedAsk}

@@ -552,7 +552,7 @@
       "goPending": "{agent} est déjà en train de démarrer.",
       "running": "{agent} est toujours en cours d’exécution.",
       "signOffRequired": "Validez le brouillon de {first} avant que {agent} ne démarre.",
-      "linearTicketDue": "Créez le ticket Linear avant de démarrer l’agent suivant.",
+      "linearTicketDue": "{agent} attend le ticket Linear. Demandez à {first} d’afficher à nouveau le ticket, dans son onglet ou son chat, ou relancez {first}.",
       "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
       "refused": "Cowork n’a pas démarré {agent}."
     },
@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "Type",
       "start": "Démarrer le travail",
-      "failed": "Impossible de lancer « Planification ». Réessayez."
+      "failed": "Impossible de lancer « Planification ». Réessayez.",
+      "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
+      "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
+      "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez."
     }
   },
   "todoPage": {
@@ -732,7 +735,10 @@
       "next_agent_ended": "{agent} a terminé sans passer le relais",
       "sign_off": "{agent} demande votre validation",
       "reaches_people": "{agent} demande à : {target}",
-      "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}"
+      "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}",
+      "linear_ticket": "{agent} demande à créer le ticket Linear de cet élément de travail",
+      "linear_sub_issues": "{agent} demande à créer les sous-tickets de {target} dans Linear",
+      "linear_update": "{agent} demande à mettre à jour {target} dans Linear"
     },
     "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
     "waiting": "{agent} vous attend",

@@ -40,6 +40,16 @@ describe("a next-agent ask's proposal", () => {
     expect(parseAskProposal(undefined)).toBeNull();
   });
 
+  it('reads which picks the user made in the Start box, and none from a proposal without them', () => {
+    const own = { harness: true, model: false, effort: true };
+    expect(parseAskProposal({ ...stored, own_picks: own })?.own_picks).toEqual(own);
+    expect(parseAskProposal({ ...stored, own_picks: null })).not.toHaveProperty('own_picks');
+    expect(parseAskProposal(stored)).not.toHaveProperty('own_picks');
+    for (const own_picks of [{ ...own, model: 'yes' }, { harness: true }, 'harness']) {
+      expect(() => parseAskProposal({ ...stored, own_picks })).toThrow(MalformedBody);
+    }
+  });
+
   /* A hand-off's proposal with the setting on names the agent that
      suggested its picks, and holds the picks in its recommended_* fields. */
   it('reads who suggested the picks and the picks, and no suggestion without suggested_by', () => {

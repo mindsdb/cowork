@@ -377,7 +377,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
      width in every state. */
   return <div className="flex items-center py-3">
     <div className="min-w-0 flex-1">
-      <strong className="font-body text-sm text-ink">{rowTitle}</strong>
+      <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
       {saved && <FolderLine folder={picked ?? saved.folder} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
       {/* The live region stays in the document, so the read's progress, a

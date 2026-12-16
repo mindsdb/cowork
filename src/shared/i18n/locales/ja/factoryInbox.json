@@ -552,7 +552,7 @@
       "goPending": "{agent}はすでに開始中です。",
       "running": "{agent}はまだ実行中です。",
       "signOffRequired": "{agent}を開始する前に、{first}の下書きを最終承認してください。",
-      "linearTicketDue": "次のエージェントを開始する前に Linear のチケットを作成してください。",
+      "linearTicketDue": "{agent}は Linear チケットを待っています。{first}のタブまたはチャットでチケットの再表示を依頼するか、{first}をもう一度実行してください。",
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },
@@ -586,7 +586,10 @@
     "startCard": {
       "kind": "種類",
       "start": "作業開始",
-      "failed": "「計画」を開始できませんでした。もう一度お試しください。"
+      "failed": "「計画」を開始できませんでした。もう一度お試しください。",
+      "kindChanged": "作業の種類が{kind}に変わったため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
+      "kindCleared": "作業の種類が解除されたため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
+      "noReopen": "カードが新しい作業の種類で開き直されなかったため、何も開始されませんでした。もう一度お試しください。"
     }
   },
   "todoPage": {
@@ -732,7 +735,10 @@
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
       "sign_off": "{agent} があなたの最終承認を求めています",
       "reaches_people": "{agent} が次の操作を求めています: {target}",
-      "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています"
+      "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています",
+      "linear_ticket": "{agent} がこの作業項目の Linear チケットの作成を求めています",
+      "linear_sub_issues": "{agent} が Linear での {target} のサブ Issue の作成を求めています",
+      "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
     "waiting": "{agent} があなたを待っています",

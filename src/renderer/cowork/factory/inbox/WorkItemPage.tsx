@@ -69,7 +69,7 @@ import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
 import { WorkItemFindings, type OpenFinding } from './WorkItemFindings';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
 import {
-  AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, WorkItemMoreMenu, startSubject, useWorkItemControlCalls,
+  AccountLine, DraftStartFrame, NoticeLine, RemindLaterButton, StartCard, TicketDueLine, WorkItemMoreMenu, startSubject, useWorkItemControlCalls,
   type WorkItemControl,
 } from './WorkItemControls';
 import { CostCard, StepsCard } from './WorkItemPanel';
@@ -81,7 +81,7 @@ import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
-import { currentAgent, showsDraftFrame, signOffAgent, startCard } from './workItemControlView';
+import { currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import {
   activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
@@ -329,8 +329,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const live = load?.live ?? false;
   const calls = useWorkItemControlCalls({ workItemId: item.id, live, snapshot, scope: root, frame: savedStarts });
   /* Before the history's first read, its events are empty, which would read
-     as an agent with no end, sign-off or Start, so the Start card waits. */
+     as an agent with no end, sign-off or Start, so the Start card waits, and
+     so does the line in its place while the Linear ticket is due. */
   const start = useMemo(() => (timeline.loaded ? startCard(entry, events) : null), [timeline.loaded, entry, events]);
+  const ticketWaiter = useMemo(() => (timeline.loaded ? waitsForTicket(entry, events) : null), [timeline.loaded, entry, events]);
   const signOffBy = signOffAgent(entry, events);
   const draftFrame = showsDraftFrame(entry);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
@@ -423,6 +425,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {asks}
             {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
               onStart={() => calls.startNext(start)} />}
+            {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
             {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
               onStart={() => calls.startDraft(item.work_kind)} />}
             {children}

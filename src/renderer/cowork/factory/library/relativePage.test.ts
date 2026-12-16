@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { isRelativeSource, pagePathKey, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
 
+/* The sidecar's library_read follows a page's links by the same rule, and
+   its tests carry the same cases: cowork-server's
+   tests/factory/test_library_links.py. A case added here belongs there too. */
+
 const ID = 'pg_0123456789abcdef0123456789abcdef';
 const SOURCE = 'findings/2026-12-03-trace-pg_ffffffffffffffffffffffffffffffff.md';
 
@@ -22,6 +26,9 @@ describe('relativePageTarget', () => {
     ['a file in another folder', '../plan/notes.md', 'plan/notes.md'],
     ['a nested file with an encoded space', '../design/2026/Session%20store.md', 'design/2026/Session store.md'],
     ['a file whose name ends in .MD', '../README.MD', 'README.MD'],
+    ['a path with empty and dot segments', '..//plan/./notes.md', 'plan/notes.md'],
+    ['an encoded dot pair', '%2e%2e/plan/notes.md', 'plan/notes.md'],
+    ['an encoded accented name', 'r%C3%A9sum%C3%A9.md', 'findings/r\u00e9sum\u00e9.md'],
   ])('resolves %s to its stored path alone', (_label, href, path) => {
     expect(relativePageTarget(SOURCE, href)).toEqual({ id: null, path });
   });
@@ -45,6 +52,14 @@ describe('relativePageTarget', () => {
     ['a folder', '../plan/'],
     ['a page name followed by a dot segment', `../plan/2026-12-03-linked-${ID}.md/.`],
     ['a page name followed by a slash', `../plan/2026-12-03-linked-${ID}.md/`],
+    ['a page name followed by a dot pair', '../plan/notes.md/..'],
+    ['a protocol-relative URL', '//host/notes.md'],
+    ['a leading backslash', '\\notes.md'],
+    ['a scheme without slashes', 'file:notes.md'],
+    ['a backslash inside the path', 'plan\\notes.md'],
+    ['a C1 control character', '../plan/notes%C2%85.md'],
+    ['a short escape', '../plan/notes%2.md'],
+    ['bytes that are not UTF-8', '../plan/%ff.md'],
   ])('refuses %s', (_label, href) => {
     expect(relativePageTarget(SOURCE, href)).toBeNull();
   });

@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork 从未获知 {agent} 的 Codex 对话，无法重新打开。请把笔记发送给协调员。",
       "transcript_missing": "{agent} 的会话记录已丢失。记录恢复后，“重新打开 {agent}”会再次检查；你也可以把笔记发送给协调员。",
       "branch_folder_removed": "{agent} 的分支文件夹已被删除，无法重新打开。请把笔记发送给协调员。",
+      "checkout_unavailable": "{agent} 保存的工作文件夹不可用。请把笔记发送给协调员。",
       "branch_held": "{holder} 正在使用 {agent} 的分支，无法重新打开 {agent}。请把笔记发送给协调员。",
       "branch_held_unnamed": "另一个智能体正在使用 {agent} 的分支，无法重新打开 {agent}。请把笔记发送给协调员。",
       "harness_missing": "这台笔记本上没有 {agent} 的运行环境，无法重新打开。请把笔记发送给协调员。"
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork 从未获知 {agent} 的 Codex 对话，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
       "transcript_missing": "{agent} 的会话记录已丢失。记录恢复后，“重新打开 {agent}”会再次检查；你也可以将此发送标为已解决，或把笔记放回托盘。",
       "branch_folder_removed": "{agent} 的分支文件夹已被删除，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "checkout_unavailable": "{agent} 保存的工作文件夹不可用。请将此发送标为已解决，或把笔记放回托盘。",
       "branch_held": "{holder} 正在使用 {agent} 的分支，无法重新打开 {agent}。请将此发送标为已解决，或把笔记放回托盘。",
       "branch_held_unnamed": "另一个智能体正在使用 {agent} 的分支，无法重新打开 {agent}。请将此发送标为已解决，或把笔记放回托盘。",
       "harness_missing": "这台笔记本上没有 {agent} 的运行环境，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。"

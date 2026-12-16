@@ -184,7 +184,7 @@ describe("desktop main's hosted reopen", () => {
     expect(h.tray.reopenSend).not.toHaveBeenCalled();
   });
 
-  it.each(['reopen_unavailable', 'go_used', 'branch_not_held'] as const)(
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'checkout_unavailable'] as const)(
     "gives the route's %s refusal of the go as reopen_refused, as the reopen send route does, and sends nothing",
     async (reason) => {
       const h = deps({ relaunch: { ok: false, reason } });

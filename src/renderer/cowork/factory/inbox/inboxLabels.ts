@@ -231,6 +231,8 @@ const UNNAMED: Partial<Record<InboxNewLineCode, { needs: NamedValue; key: string
   'ask.permission.tool': { needs: 'target', key: 'unnamed.permission' },
   'ask.reaches_people': { needs: 'target', key: 'unnamed.reachesPeople' },
   'ask.draft_pr': { needs: 'target', key: 'unnamed.reachesPeople' },
+  'ask.linear_sub_issues': { needs: 'target', key: 'unnamed.reachesPeople' },
+  'ask.linear_update': { needs: 'target', key: 'unnamed.reachesPeople' },
   'report.findings': { needs: 'summary', key: 'unnamed.findings' },
   'report.plan': { needs: 'summary', key: 'unnamed.plan' },
   'report.answer': { needs: 'summary', key: 'unnamed.answer' },

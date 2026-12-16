@@ -29,6 +29,7 @@ interface AskShape {
   session_id?: string;
   page_id?: string | null;
   proposal?: Record<string, unknown> | null;
+  source?: string;
 }
 
 describe('an open send', () => {
@@ -162,6 +163,18 @@ describe('who Send reaches', () => {
     expect(writerOpenAsk(asks('permission', { state: 'answered' }), 'build-1')).toBe(false);
     expect(writerOpenAsk(asks('permission', { session_id: 'debug-1' }), 'build-1')).toBe(false);
     expect(writerOpenAsk(null, 'build-1')).toBe(false);
+  });
+
+  /* session_state._ask skips the sub-issues' card, which Cowork opens when
+     the user approves Build's split (opened_ahead in cowork-server's
+     cowork/factory/ask_records.py), so a send to a working Build types. A
+     Linear card that Build's own call opens still holds it. */
+  it('holds no send for the sub-issues’ card that Cowork opened ahead of Build', () => {
+    const asked = (source: string) => inbox('working', 'full', 'Snapshot name', null, 'build', [{ kind: 'reaches_people', source }]);
+    expect(writerOpenAsk(asked('sidecar'), 'build-1')).toBe(false);
+    expect(trayRecipient(page, listed('claude_code'), asked('sidecar'))).toMatchObject({ state: 'working', openAsk: false });
+    expect(writerOpenAsk(asked('mcp'), 'build-1')).toBe(true);
+    expect(trayRecipient(page, listed('claude_code'), asked('mcp'))).toMatchObject({ state: 'needs_you', openAsk: true });
   });
 
   /* At full watch the sidecar answers needs_you for a working writer with

@@ -2135,6 +2135,19 @@ describe("an agent's sign-off on its page", () => {
     expect(go).not.toHaveAttribute('aria-disabled', 'true');
   });
 
+  /* The Sign off itself moves a Plan whose Linear ticket is due to Create the ticket. */
+  it.each([true, false])('offers Continue to a signed-off Plan at Create the ticket only while the ticket can be created (%s)', async possible => {
+    const [opened, answered] = signedOff();
+    historyEvents = [opened, { ...answered, data: { ...answered.data, linear_ticket_due: true } }];
+    const plan: InboxAgent = { ...idleReview, name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine' };
+    renderPage(plan, { ...item, flow_step: 'start_work', agent_step: 'create_ticket', takes_linear_ticket: possible }, [], { section: 'chat' });
+    expect(await screen.findByText(signedLabel())).toBeVisible();
+    if (possible) expect(await screen.findByRole('group', { name: 'Continue Plan' })).toBeVisible();
+    await act(async () => {});
+    expect(screen.queryAllByRole('group', { name: 'Continue Plan' })).toHaveLength(possible ? 1 : 0);
+    expect(continueReads()).toHaveLength(possible ? 1 : 0);
+  });
+
   it('offers no Continue once the sidecar says a turn of Review started since the answer', async () => {
     historyEvents = signedOff();
     continueDue = { due: false, ask_id: 'so-1' };

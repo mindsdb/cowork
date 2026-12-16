@@ -268,7 +268,7 @@
       "debug": "Depurar una prueba que falla"
     },
     "tasks": {
-      "feature": "Añade a notes.py un comando search que muestre las notas que contienen una palabra, en mayúsculas o minúsculas.",
+      "feature": "Añade a notes.py un comando search que muestre las notas que contienen una palabra, sin distinguir entre mayúsculas y minúsculas.",
       "general": "¿Qué hace slugify en sample.py con las letras acentuadas, como la é de Café? Muestra la línea que lo decide.",
       "prReview": "Revisa https://github.com/mindsdb/factory-sample/pull/3, que añade un comando delete a notes.py.",
       "debug": "python3 -m unittest discover reading_time falla. Encuentra la causa y corrígela."
@@ -354,7 +354,7 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Visible para otras personas · borrador del ticket",
+        "ticket": "Llega a otras personas · borrador del ticket",
         "sub_issues": "¿Crear las subtareas de las partes en Linear?",
         "update": "¿Aplicar estos cambios en Linear?"
       },
@@ -364,16 +364,30 @@
         "update": "Actualizar el ticket"
       },
       "edit": "Editar el borrador",
+      "agentDraft": "Usar el borrador del agente",
       "title": "Título",
+      "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
+      "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
       "status": "Estado",
       "relation": "Relación",
+      "relations": {
+        "blocks": "{left} bloquea {right}",
+        "related": "{left} se relaciona con {right}"
+      },
       "before": "Antes",
       "after": "Después",
-      "empty": "Ninguno",
+      "added": "Se añade",
+      "removed": "Se quita",
+      "empty": "Ninguna",
       "teamPriority": "Equipo: {team} · Prioridad: {priority}",
       "target": "Equipo: {team} · Ticket: {issue}",
-      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático."
+      "parent": "Ticket principal: {issue}",
+      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático.",
+      "refusals": {
+        "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
+        "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
@@ -452,7 +466,12 @@
       "expired": "Caducada",
       "terminal": "Responde en su terminal",
       "draftPrTerminal": "Deja pasar la llamada en su terminal; nada llega a GitHub hasta que elijas «Permitir una vez» aquí.",
+      "linearTerminal": "Deja pasar la llamada en su terminal; nada llega a Linear hasta que lo apruebes aquí.",
       "denied": "Rechazado por ti",
+      "create_ticket": "Ticket aprobado por ti",
+      "create_sub_issues": "Subtareas aprobadas por ti",
+      "update_issue": "Actualización aprobada por ti",
+      "not_now": "Elegiste «Ahora no»",
       "remembered": "Regla aprobada por ti",
       "timeUp": "Se acabó el tiempo",
       "conversationEnded": "La conversación terminó",
@@ -463,12 +482,14 @@
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
       "onAgentPage": "Responde a esto en la página del agente",
+      "agentWithdrew": "El agente retiró la solicitud",
       "engineWithdrew": "El motor retiró la solicitud",
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
       "superseded": "Reemplazada por una solicitud más reciente",
       "planRevised": "Se revisó el plan",
       "conversationChanged": "La conversación cambió",
+      "workDone": "Hecho",
       "notStarted": "No iniciado",
       "workItemChanged": "No iniciado: el elemento de trabajo cambió",
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",
@@ -730,6 +751,13 @@
         "link": "Esta carpeta ahora es un enlace. Sustituye el enlace por la carpeta y busca archivos nuevos otra vez.",
         "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla y busca archivos nuevos otra vez."
       }
+    },
+    "sharedContext": {
+      "title": "Contexto compartido",
+      "lead": "Los agentes pueden leer las páginas de este proyecto y las notas y hallazgos de sus otros agentes.",
+      "loading": "Cargando el contexto compartido…",
+      "loadFailed": "No se pudo cargar la opción Contexto compartido de este proyecto.",
+      "saveFailed": "No se pudo guardar Contexto compartido. Inténtalo de nuevo."
     },
     "teamSources": {
       "title": "Fuentes del equipo",
@@ -1316,7 +1344,8 @@
       "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En Enviados, dentro de Comentarios y notas de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
       "removed_by_user": "Quitado de la cola. Tus notas han vuelto a la bandeja.",
       "restarted": "Cowork se reinició antes de enviar esto.",
-      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto."
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto.",
+      "checkout_unavailable": "No enviado: la carpeta de trabajo guardada de {agent} no está disponible. Envía tus notas al coordinador."
     },
     "screen": {
       "menuOrDialog": "No enviado: Cowork vio un menú o un diálogo en la pestaña de {agent}. Ciérralo, pulsa Ctrl+U hasta vaciar la entrada y reenvía tus notas. Si no hay ninguno, Cowork aún no puede leer esta pestaña.",
@@ -1864,7 +1893,10 @@
       "keep_running": "Sigue en marcha",
       "save": "Guardado",
       "edit": "Editado y guardado",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "create_ticket": "Ticket aprobado",
+      "create_sub_issues": "Subtareas aprobadas",
+      "update_issue": "Actualización aprobada"
     }
   },
   "skillLayers": {

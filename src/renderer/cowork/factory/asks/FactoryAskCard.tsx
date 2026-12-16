@@ -10,7 +10,6 @@ import type { StartState } from '../start/HostedStartComposer';
 import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 import { DecisionTray } from '../../code/DecisionTray';
-import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -18,13 +17,16 @@ import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
-import { LIBRARY_MAX_BODY_BYTES, PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode } from '../../../../shared/factory-contract';
+import {
+  FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
+  PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
+} from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
-import { LinearWritePreview } from './LinearWritePreview';
+import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
 import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -188,6 +190,9 @@ const withdrawalLabels = new Map([
      covers the conversation the plan was reported in (cowork-server's
      withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
   ['Conversation changed', 'conversationChanged'],
+  /* The sidecar closes a flow's last agent's hand-off as it records it, so
+     its closing note asks nothing and waits only in History. */
+  [FINAL_HANDOFF_WITHDRAWAL, 'workDone'],
 ]);
 
 /* Why the card's answer didn't go through, by the message each shows. The
@@ -202,7 +207,9 @@ const withdrawalLabels = new Map([
    answer's own write, and the sidecar refuses it with the Library's code when
    the description can't take the draft (`_add_signed_draft` in
    cowork-server's cowork/factory/handoff_answers.py). Each such code has its
-   own message, under the code's name (START_DRAFT_SIGN_OFF_REFUSALS). */
+   own message, under the code's name (START_DRAFT_SIGN_OFF_REFUSALS). So
+   does each code with which the sidecar refuses a Linear card's approval
+   (LINEAR_ANSWER_REFUSALS). */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -216,6 +223,8 @@ const failureMessages = {
   invalid_argument: 'asks.draftRefusals.invalid_argument',
   page_file_unreadable: 'asks.draftRefusals.page_file_unreadable',
   not_found: 'asks.draftRefusals.not_found',
+  linear_changed: 'asks.linear.refusals.linear_changed',
+  linear_text_refused: 'asks.linear.refusals.linear_text_refused',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
 /* The failures the same answer can get past when sent again. The others are
@@ -240,9 +249,12 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
   }
-  /* The type checker holds each code of START_DRAFT_SIGN_OFF_REFUSALS to a message here. */
+  /* The type checker holds each code of START_DRAFT_SIGN_OFF_REFUSALS and of
+     LINEAR_ANSWER_REFUSALS to a message here. */
   const draftRefusal = startDraftRefusal(ask, body, cause);
   if (draftRefusal) return draftRefusal;
+  const linearRefusal = ask.linear_write ? LINEAR_ANSWER_REFUSALS.find(code => code === cause.bodyReason) : undefined;
+  if (linearRefusal) return linearRefusal;
   if (!isPageQuestion(ask) || cause.status !== 409) return 'notSent';
   if (cause.bodyReason === 'ask_closed') return 'closed';
   return cause.bodyReason && PAGE_FILE_REASONS.has(cause.bodyReason) ? 'pageFile' : 'notSent';
@@ -285,9 +297,24 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
     || ((ask.harness === 'codex_engine' || ask.harness === 'codex_tab') && writesCode(handoff.flow_agent)));
 }
 
+/* A Linear ask's decision as the sidecar records it, or null for any other
+   ask. This window closes its own answer before it reads that record, with
+   the decision it sent, allow_once or deny. */
+function linearDecision({ linear_write: write, decision }: FactoryAsk) {
+  if (!write) return null;
+  const approved = LINEAR_DECISIONS[write.kind];
+  if (decision === 'allow_once' || decision === approved) return approved;
+  return decision === 'deny' || decision === 'not_now' ? 'not_now' : null;
+}
+
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
-  if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
-  if (ask.state === 'answered' && ask.linear_write) return ask.decision === 'not_now' || ask.decision === 'deny' ? 'denied' : 'allowed';
+  if (ask.state === 'withdrawn') {
+    /* No engine is involved when a Linear ask's agent stops its call. The
+       sidecar closes both with one reason. */
+    if (ask.linear_write && ask.withdrawal_reason === 'Agent withdrew the request') return 'agentWithdrew';
+    return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
+  }
+  if (ask.state === 'answered' && ask.linear_write) return linearDecision(ask) ?? 'answered';
   if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (ask.decision === 'allow_rule') return 'remembered';
@@ -304,9 +331,12 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
-    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
-       the tool, which then takes the ask over and waits for Allow once here. */
-    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
+    /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
+       call reach the tool, which then takes the ask over and waits for the
+       approval here. */
+    if (tabOnly && !ask.secret && isDraftPrAsk(ask)) return 'draftPrTerminal';
+    if (tabOnly && !ask.secret && ask.linear_write) return 'linearTerminal';
+    if (tabOnly) return 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -320,6 +350,7 @@ const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   plan_accepted: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
+  create_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
 };
 export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
 
@@ -349,7 +380,7 @@ function ruleCardDecision(rules: readonly RuleItem[] | undefined): string {
  * reported its option (an Anton label) or its typed length; with neither, it
  * reads as its state. Auto's answer says so. */
 export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardProps['models']): { text: string; tone: AnswerTone } {
-  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules) : ask.decision ?? '';
+  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules) : linearDecision(ask) ?? ask.decision ?? '';
   const answeredQuestion = ask.kind === 'question'
     && (ask.state === 'answered' || (ask.state === 'answered_in_tab' && Boolean(decision || ask.answer_chars)));
   let answer: { text: string; tone: AnswerTone };
@@ -553,7 +584,6 @@ const ROW_CHOICES_MAX = 4;
 
 export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
-  const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
@@ -663,9 +693,14 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      the level the ask showed. */
   const memory = useFactoryMemorySample(open && ask.kind === 'next_agent' && !tabOnly && !ask.secret);
   const memoryLevel = memory?.level ?? null;
-  /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
+  /* A Linear ask's ticket, sub-issues or update, which its card shows in full
+     (LinearWritePreview), and the card's heading, which names that text. */
   const linear = ask.kind === 'reaches_people' ? ask.linear_write : null;
-  const [editedTicket, setEditedTicket] = useLinearTicketDraft(ask);
+  const linearHeading = linear ? t('asks.linear.heading.' + linear.kind) : '';
+  /* The user's text for a ticket, which every copy of the card shares
+     (askDrafts). A closed card shows what was published instead. */
+  const [ticketDraft, setEditedTicket] = useLinearTicketDraft(ask);
+  const editedTicket = open ? ticketDraft : undefined;
   const focusTicketEdit = useRef(false);
   useLayoutEffect(() => {
     if (!focusTicketEdit.current) return;
@@ -673,6 +708,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     cardElement.current?.querySelector<HTMLInputElement>('.factory-ask__linear-preview input')?.focus();
   }, [editedTicket]);
   const ticket = linear?.kind === 'ticket' ? editedTicket ?? linear : null;
+  const titleTooLong = ticket !== null && overLimit(ticket.title, LINEAR_TITLE_MAX_CHARS);
+  const descriptionTooLong = ticket !== null && overLimit(ticket.description, LINEAR_DESCRIPTION_MAX_CHARS);
+  /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
   const hookPlan = isHookPlan(ask);
@@ -703,9 +741,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   useEffect(() => { restoreFailedInput(); }, [failedInput]);
   const mac = usesMacShortcuts();
   const answerShortcut = mac ? 'Meta+Enter' : 'Control+Enter';
-  /* A question's and a Claude Code plan's chord works from any field of the
-     card, since a typed answer or the plan's input holds the focus. */
-  const chordAnywhere = ask.kind === 'question' || hookPlan;
+  /* A question's, a Claude Code plan's and a Linear card's chord works from
+     any field of the card, since a typed answer, the plan's input or the
+     ticket's text holds the focus. */
+  const chordAnywhere = ask.kind === 'question' || hookPlan || Boolean(linear);
 
   /* Closing or sending the ask clears what the user picked. The reset
      follows the props during render, React's pattern for state that follows
@@ -726,16 +765,22 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     lastAnswer.current = body;
     setBusy(true);
     setFailure(null);
-    try { await onAnswer(ask.ask_id, body); }
-    catch (cause) {
+    try {
+      await onAnswer(ask.ask_id, body);
+    } catch (cause) {
       /* A refusal because the agent no longer waits is no failure to send.
          After hold_lost, the sidecar has left the ask to the agent's page or
          withdrawn it, and the next snapshot shows which. */
       if (cause instanceof AskAnswerRefused && cause.reason) setRefused(true);
       else {
         setFailure(answerFailure(ask, body, cause, coordinatorProposal));
-        /* A failed answer leaves the user where they typed it. */
-        if (isPageQuestion(ask) && (!document.activeElement || document.activeElement === document.body)) pageInput.current?.focus();
+        /* A failed answer leaves the user where they typed it. The button
+           that sent it was off meanwhile, which drops its focus, so a Linear
+           card takes the focus itself, and its chord sends again. */
+        if (!document.activeElement || document.activeElement === document.body) {
+          if (isPageQuestion(ask)) pageInput.current?.focus();
+          else if (linear) cardElement.current?.focus();
+        }
       }
     }
     finally { sending.current = false; setBusy(false); }
@@ -781,8 +826,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const answeredLine = !sentAnswer ? t('asks.pageQuestion.writtenBack') : ENDS_SENTENCE.test(sentAnswer)
     ? t('asks.pageQuestion.answeredSentence', { answer: sentAnswer })
     : t('asks.pageQuestion.answered', { answer: quotedAnswer(sentAnswer) });
-  /* While the answer sends, its box keeps focus and its text, and takes no edits. */
-  const pageSending = busy || Boolean(ask.submitting);
+  /* While a page question's answer or a ticket sends, its field keeps the
+     focus and its text, and takes no edits. */
+  const fieldSending = busy || Boolean(ask.submitting);
   /* A page question takes free text alone, sent as the reply to its one question. */
   function sendPageAnswer() {
     const text = pageAnswer.trim();
@@ -843,17 +889,24 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
   } else if (open && !tabOnly && !ask.secret && linear) {
-    const allow = () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' });
-    actions.primary = { label: <>{t('asks.linear.action.' + linear.kind)}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
-      shortcut: 'Meta+Enter', disabled: !canAnswer || (ticket !== null && !ticket.title.trim()), onClick: allow };
-    actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, onClick: () => void send({ decision: 'deny' }) };
-    if (ticket && !editedTicket) {
-      actions.tertiary = actions.secondary;
-      actions.secondary = { label: t('asks.linear.edit'), disabled: !canAnswer, onClick: () => {
-        focusTicketEdit.current = true;
-        setEditedTicket({ title: ticket.title, description: ticket.description });
-      } };
-    }
+    const describedBy = queued ? queuedLineId : undefined;
+    actions.primary = {
+      label: <>{t('asks.linear.action.' + linear.kind)}<kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
+      shortcut: answerShortcut, disabled: !canAnswer || (ticket !== null && (!ticket.title.trim() || titleTooLong || descriptionTooLong)), describedBy,
+      onClick: () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' }),
+    };
+    const decline = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    if (ticket) {
+      /* One button opens the edit and goes back to the agent's words, so it
+         keeps its place and its focus, and Not now never moves. */
+      actions.tertiary = decline;
+      actions.secondary = editedTicket
+        ? { label: t('asks.linear.agentDraft'), disabled: !canAnswer, describedBy, onClick: () => setEditedTicket(undefined) }
+        : { label: t('asks.linear.edit'), disabled: !canAnswer, describedBy, onClick: () => {
+          focusTicketEdit.current = true;
+          setEditedTicket({ title: ticket.title, description: ticket.description });
+        } };
+    } else actions.secondary = decline;
   } else if (open && !tabOnly && !ask.secret && draftPr) {
     /* A draft PR ask takes Allow once or Deny alone, with no rule and no
        note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
@@ -900,11 +953,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
 
   if (open && handoff && !tabOnly && !ask.secret && openedSeq) {
-    if (handoff.kind === 'final' && handoff.flow_agent === 'answer' && ask.work_item_id && close) {
-      const id = ask.work_item_id;
-      actions.primary = { label: t('keys.close', { ns: 'factoryInbox' }),
-        onClick: () => close([id]) };
-    } else if (handoff.kind === 'next' && !proposal) {
+    if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (approvablePlan(ask, handoff)) {
@@ -930,15 +979,16 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const card = cardElement.current;
-    if (linear && event.key === 'Enter' && !event.metaKey && event.target instanceof HTMLElement
-      && event.target.closest('button[aria-keyshortcuts="Meta+Enter"]')) {
+    /* Enter alone on the button that writes to Linear does nothing. */
+    if (linear && event.key === 'Enter' && !answerChord(event, mac) && event.target instanceof HTMLElement
+      && event.target.closest(`button[aria-keyshortcuts="${answerShortcut}"]`)) {
       event.preventDefault();
       return;
     }
     if (event.key === 'Escape') {
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
-         folded: Escape there has nothing to close. A draft PR card never
-         folds: it has no line to fold under, and its PR always shows. */
+         folded: Escape there has nothing to close. A draft PR card and a
+         Linear card never fold: what they would publish always shows. */
       if (row || planLine || draftPr || linear) return;
       event.preventDefault();
       event.stopPropagation();
@@ -948,7 +998,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
       if (actions.primary?.shortcut && !actions.primary.disabled
-        && (ask.kind === 'permission' || chordAnywhere || draftPr || linear || event.target === card)) {
+        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -1209,7 +1259,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
-            {linear && <LinearWritePreview write={linear} draft={editedTicket} disabled={!canAnswer} edit={setEditedTicket} />}
+            {linear && (linear.kind === 'ticket' && editedTicket
+              ? <LinearTicketForm write={linear} draft={editedTicket} edit={setEditedTicket} disabled={!canAnswer && !fieldSending} sending={fieldSending}
+                titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
+              : <LinearWritePreview write={linear} label={linearHeading} />)}
+            {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
             {draftPr && <DraftPrLines draft={draftPr} />}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
@@ -1218,7 +1272,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                 <span aria-hidden="true">{sourceLine(cutTitle)}</span><span className="sr-only">{sourceLine(pageTitle)}</span></p>)}
             {pageQuestion && open && !ask.sent_at && !tabOnly && !ask.secret &&
               <textarea ref={pageInput} className="field-textarea factory-ask__page-answer text-sm" rows={1} value={pageAnswer}
-                disabled={!canAnswer && !pageSending} readOnly={pageSending} aria-busy={pageSending || undefined}
+                disabled={!canAnswer && !fieldSending} readOnly={fieldSending} aria-busy={fieldSending || undefined}
                 aria-label={t('asks.yourAnswer')} placeholder={t('asks.yourAnswer')}
                 aria-describedby={radioGroupId + '-summary'} onChange={event => setPageAnswer(event.target.value)}
                 onKeyDown={event => {
@@ -1376,18 +1430,18 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const failed = draftPr?.failure ? <p className="factory-answer__note factory-answer__note--reason">
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
-       hand-off, a plan, several questions, one of more than one line, or a
-       draft PR that says why it didn't finish. A permission or a Start's picks
-       says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
+       hand-off, a plan, a Linear write, several questions, one of more than
+       one line, or a draft PR that says why it didn't finish. A permission or
+       a Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <PastTime className="factory-answer__time" at={at} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
-              : draftPr ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
+              : draftPr || linear ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
           {note ?? failed}
         </div>
@@ -1567,8 +1621,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      so it never reads as a question that still waits. A draft PR card draws
      no who-line while it is open, as the D-DraftPR board draws it: its agent
      line names who asks. In an Auto work item it draws the line too, for its
-     tag, as the Auto line board draws it. It never folds, and its line is
-     plain text. */
+     tag, as the Auto line board draws it. A Linear card always draws the
+     line, since any agent on the work item may ask and nothing else on the
+     card names it. Neither card folds, and their line is plain text. */
   const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
@@ -1581,7 +1636,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {(draftPr || linear) ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+          {(draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);

@@ -124,7 +124,8 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * follows the exit decides; with a terminal still running, its words go back
  * to their box (the returned list). A typing that stops after Cowork's first
  * key reached the terminal, or whose Enter may have gone in before the
- * terminal ended, never queues the item again: a tray send returns, and a
+ * terminal ended, never queues the item again, unless a dialog stopped it
+ * and Cowork emptied the box again (tray-send.ts, step 5): a tray send returns, and a
  * text send's record becomes `removed` with `not_delivered` and its words go
  * back to their box with that cause, since some of them may sit in the
  * agent's input. The type IPC's own typing closes the record the same way
@@ -229,7 +230,8 @@ const RETRY_MAX_MS = 30_000;
 const LOCAL_HOLD_REASONS: readonly SendHoldReason[] = ['unsent_text', 'input_not_clear', 'writer_paused'];
 /* Whether a hold comes from the user's own input as the prompt log reads
    it (unsent text, or a menu, a command or a paste with no screen blocker),
-   which only a key in the tab clears. */
+   which only a key in the tab clears, or the close of a dialog, whose hook
+   counts as a key (redirects.ts's claudeHook). */
 function heldByInput(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
   return reason === 'unsent_text' || (reason === 'input_not_clear' && screen === null);
 }
@@ -1013,7 +1015,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return { kind: 'held', reason: entry.reason, screen: entry.screen };
     }
     if (screen.clear) return null;
-    const input = terminal.promptInput({ askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, recentPrompts: [] });
+    const input = terminal.promptInput({
+      askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, recentPrompts: [],
+    });
     return input.kind === 'draft' ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
   }
 

@@ -18,7 +18,7 @@
  * start on the picks the box opened on reads as the suggestion taken.
  */
 import {
-  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick,
+  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, harnessOffers, type FactoryStartPick,
   type StartHarness, type SuggestionDepth, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -66,8 +66,8 @@ export function depthEffort(depth: SuggestionDepth, levels: readonly string[], r
    its model, or, for a Codex tab or Anton whose model the window doesn't
    know, every Codex level. A Claude or engine model the window lists with no
    levels gives none, so a depth leaves it on its default effort, as the
-   sidecar records it (`_levels` in cowork-server's
-   cowork/factory/coordinator_suggestions.py). */
+   sidecar records it (`model_levels` in cowork-server's
+   cowork/factory/model_menu.py). */
 function depthLevels(pick: FactoryStartPick, levelsFor: (pick: FactoryStartPick) => readonly string[]): readonly string[] {
   const levels = levelsFor(pick);
   const harness = pick.harness ?? 'claude_code';
@@ -109,16 +109,65 @@ export function switchedPicks(next: FactoryStartPick): OwnPicks | undefined {
   return next.model ? { model: true, effort: true } : undefined;
 }
 
+/* The user's own picks that may hold on `row`'s harness: each one on the
+   harness the user picked it on, and on another only an effort that harness
+   offers. Whether the start's model takes that effort, and its Ultracode, is
+   keptEffort's call. `picked` holds the user's picks, which `own` names. The
+   sidecar keeps the same ones when a Draft's kind changes (`_proposal_on_row`
+   in cowork-server's cowork/factory/first_start.py). */
+export function heldPicks(row: FactoryStartPick, own: OwnPicks | undefined, picked: FactoryStartPick): OwnPicks | undefined {
+  const harness = row.harness ?? 'claude_code';
+  if ((picked.harness ?? 'claude_code') === harness) return own;
+  return own?.effort && harnessOffers({ harness, effort: picked.effort }) ? { effort: true } : undefined;
+}
+
+/* What `pick`'s model keeps of the effort the user picked: the level where
+   the model takes it, and with it Ultracode, only on Claude Code and a model
+   that takes Xhigh, as the start launches it (supportedStartPick). Off Claude
+   Code the level moves without Ultracode. The sidecar keeps the same when a
+   Draft's kind changes (`_proposal_on_row`). */
+export interface KeptEffort {
+  readonly level: boolean;
+  readonly ultracode: boolean;
+}
+
+export function keptEffort(pick: FactoryStartPick, picked: Pick<FactoryStartPick, 'effort' | 'ultracode'>,
+  levelsFor: (pick: FactoryStartPick) => readonly string[]): KeptEffort {
+  const levels = depthLevels({ ...pick, effort: picked.effort }, levelsFor);
+  const level = picked.effort === null || levels.includes(picked.effort);
+  return { level, ultracode: level && picked.ultracode && (pick.harness ?? 'claude_code') === 'claude_code' && levels.includes('xhigh') };
+}
+
+/* The user's own picks that `shown`, the pick a start shows, holds: those
+   that hold on its harness, with the effort only where its model keeps the
+   user's level. The Start box sends these as `own_picks`, and no
+   "Suggested" tag goes on them. */
+export function shownOwnPicks(shown: FactoryStartPick, own: OwnPicks | undefined, picked: FactoryStartPick,
+  levelsFor: (pick: FactoryStartPick) => readonly string[]): OwnPicks | undefined {
+  const held = heldPicks(shown, own, picked);
+  if (!held?.effort || keptEffort(shown, picked, levelsFor).level) return held;
+  return held.model ? { model: true } : undefined;
+}
+
 /* The picks a start shows on the row's harness: the kind's row, the user's
    own model, the suggestion over the rest with its depth mapped on the model
-   the start shows, then the user's own effort. `picked` holds the user's
-   picks, which `own` names. */
+   the start shows, then the user's own effort where that model keeps it
+   (keptEffort). A suggested model that would keep less of that effort than
+   the row's model gives way to the row's. `picked` holds the user's picks,
+   which `own` names. */
 export function layeredPick(row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'> | null, own: OwnPicks | undefined,
   picked: FactoryStartPick | undefined, levelsFor: (pick: FactoryStartPick) => readonly string[]): FactoryStartPick {
   const ownModel = own?.model === true && picked !== undefined;
   const base = ownModel ? { ...row, model: picked.model } : row;
-  const suggested = suggestion ? suggestedPick(base, ownModel ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
-  return own?.effort && picked ? { ...suggested, effort: picked.effort, ultracode: picked.ultracode } : suggested;
+  const ownEffort = own?.effort === true ? picked : undefined;
+  const keeps = (model: string | null) => ownEffort && keptEffort({ ...base, model }, ownEffort, levelsFor);
+  const onRow = keeps(base.model);
+  const onSuggested = suggestion?.model != null ? keeps(suggestion.model) : undefined;
+  const dropsEffort = onRow !== undefined && onSuggested !== undefined
+    && ((onRow.level && !onSuggested.level) || (onRow.ultracode && !onSuggested.ultracode));
+  const suggested = suggestion ? suggestedPick(base, ownModel || dropsEffort ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
+  const kept = ownEffort && keptEffort(suggested, ownEffort, levelsFor);
+  return ownEffort && kept?.level ? { ...suggested, effort: ownEffort.effort, ultracode: kept.ultracode } : suggested;
 }
 
 /* Which of a start's picks still hold the suggestion, for their "Suggested"

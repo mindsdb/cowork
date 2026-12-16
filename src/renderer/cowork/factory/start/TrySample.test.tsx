@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectResource } from '../../code/resourceModels';
 import { sharedTranslator } from '../../../lib/i18n';
 import { FactoryStartBox } from './FactoryStartBox';
 import { readFirstStart } from './firstStart';
+import { setUpSampleProject } from './sampleProject';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
 import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -39,8 +40,16 @@ vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./st
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
-vi.mock('../../components/ProjectPicker', () => ({ default: ({ project }: { project: { name: string } | null }) =>
-  <span data-testid="project">{project?.name ?? 'none'}</span> }));
+/* The picker's name and a plain select that switches the project, as a pick in the real menu does. */
+vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
+  project: { id: string; name: string } | null; projects: { id: string; name: string }[]; onChange: (next: { id: string; name: string } | null) => void;
+}) => <>
+  <span data-testid="project">{project?.name ?? 'none'}</span>
+  <select aria-label="Switch project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value) ?? null)}>
+    <option value="">none</option>
+    {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+  </select>
+</> }));
 
 const t = sharedTranslator('factory');
 const general = { id: 'general-id', name: 'general' };
@@ -90,6 +99,17 @@ const pickExample = async (label: string) => userEvent.click(within(await exampl
 const description = () => screen.getByRole('textbox', { name: /describe the work/i });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides" with none. */
 const kind = () => screen.getByRole('combobox', { name: /^Kind/ });
+const modePill = () => screen.getByRole('combobox', { name: t('startBox.mode.menu') });
+const switchProject = (id: string) => userEvent.selectOptions(screen.getByRole('combobox', { name: 'Switch project' }), id);
+/* The status line that says the sample is being set up. */
+const waitLine = () => screen.getByText(t('trySample.preparing')).closest('[role="status"]');
+const setUpDone = () => waitFor(() => expect(screen.queryByText(t('trySample.preparing'))).toBeNull());
+/* A clone that answers only when the test says so. */
+function deferClone() {
+  let finish!: (row: ProjectResource) => void;
+  api.cloneResource.mockReturnValue(new Promise(done => { finish = done; }));
+  return (row: ProjectResource = clonedRow) => finish(row);
+}
 
 describe('Try it', () => {
   it('names the folder before anything is written', async () => {
@@ -168,6 +188,43 @@ describe('Try it', () => {
     expect(await card()).toHaveTextContent(t('trySample.cloning', { folder: '~/factory-sample' }));
     finish(clonedRow);
     await within(await card()).findByRole('status');
+  });
+
+  it('leaves text typed while the clone runs as it is, and shows no Ready card', async () => {
+    const finish = deferClone();
+    api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+    render(<FactoryStartBox {...props} projects={[general]} />);
+    await tryIt();
+    await userEvent.type(description(), 'My own work');
+    finish();
+    // The new project exists, so Open takes the card's place.
+    expect(await openSample()).toBeEnabled();
+    noCard();
+    expect(api.createProject).toHaveBeenCalledOnce();
+    expect(description()).toHaveValue('My own work');
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
+  });
+
+  it('moves focus into the text once it fills the box', async () => {
+    api.cloneResource.mockResolvedValue(clonedRow);
+    api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+    render(<FactoryStartBox {...props} projects={[general]} />);
+    await tryIt();
+    await within(await card()).findByRole('status');
+    expect(description()).toHaveFocus();
+  });
+
+  it("waits for the window's project list, so it never shows before the list loads", async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    const view = render(<FactoryStartBox {...props} projects={[]} projectsLoaded={false} />);
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+    noCard();
+    view.rerender(<FactoryStartBox {...props} projects={[general, sample]} projectsLoaded />);
+    await userEvent.click(await openSample());
+    await examples();
+    noCard();
+    expect(api.createProject).not.toHaveBeenCalled();
   });
 
   it('shows on the Start tab too, and not in a box that is not embedded in a page', async () => {
@@ -380,6 +437,40 @@ describe('Open the sample project', () => {
     expect(createStartWorkItem).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['C:\\Users\\alex\\factory-sample'],
+    ['C:\\Users\\alex\\factory-sample\\'],
+  ])('brings back a Windows checkout, %s, in its own folder', async checkout => {
+    holding([sample, { ...clonedRow, local_path: checkout }]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(await openSample());
+    await examples();
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: 'C:\\Users\\alex' }));
+  });
+
+  it('stays on the project the user switched to while the sample comes back', async () => {
+    const work = { id: 'work-id', name: 'work' };
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...props} projects={[general, sample, work]} />);
+    await userEvent.click(await openSample());
+    await switchProject(work.id);
+    finish();
+    await waitFor(() => expect(screen.getByRole('button', { name: t('trySample.open') })).toBeEnabled());
+    expect(screen.getByTestId('project')).toHaveTextContent('work');
+    noExamples();
+  });
+
+  it('moves focus into the text once it picks the sample', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(await openSample());
+    await examples();
+    expect(description()).toHaveFocus();
+  });
+
   it('finds the sample by its repository: a renamed project counts, and one that only has the name does not', async () => {
     const renamed = { id: 'renamed-id', name: 'my first agent' };
     holding([sample, { ...clonedRow, source_url: 'https://github.com/alex/factory-sample' }],
@@ -438,7 +529,7 @@ describe('the starter examples', () => {
 
   it.each([
     ['Fix a small bug', 'Small fix', 'Fix slugify in sample.py so that python3 -m unittest passes.'],
-    ['Add a feature', 'Feature', 'Add a search command to notes.py that lists the notes holding a word, in upper or lower case.'],
+    ['Add a feature', 'Feature', 'Add a search command to notes.py that lists the notes holding a word, whatever its case.'],
     ['Ask a question', 'General', 'What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.'],
     ['Review a pull request', 'PR review', 'Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.'],
     ['Debug a failing test', 'Debug', 'python3 -m unittest discover reading_time fails. Find the cause and fix it.'],
@@ -481,5 +572,86 @@ describe('the starter examples', () => {
     await pickExample('Add a feature');
     expect(await within(await examples()).findByRole('alert')).toHaveTextContent('Could not resolve host: github.com');
     expect(description()).toHaveValue('My own work');
+  });
+
+  it('keeps the mode the user picked in the Mode pill', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await userEvent.click(modePill());
+    await userEvent.click(screen.getByRole('option', { name: /^Auto/ }));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    await pickExample('Add a feature');
+    await waitFor(() => expect(kind()).toHaveTextContent('Feature'));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+  });
+
+  it('leaves text typed while the sample comes back as it is', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await userEvent.type(description(), 'My own work');
+    finish();
+    await setUpDone();
+    expect(description()).toHaveValue('My own work');
+    expect(kind()).not.toHaveTextContent('Feature');
+    expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
+  });
+
+  it('stays on the project the user switched to while the sample comes back, and says why Open is off meanwhile', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await switchProject(general.id);
+    expect(await openSample()).toBeDisabled();
+    expect(waitLine()).not.toBeNull();
+    finish();
+    await setUpDone();
+    expect(await openSample()).toBeEnabled();
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
+    expect(description()).toHaveValue('');
+    noExamples();
+  });
+
+  it('moves focus into the text once it fills the box', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Debug a failing test');
+    await waitFor(() => expect(kind()).toHaveTextContent('Debug'));
+    expect(description()).toHaveFocus();
+  });
+
+  it('keeps its status line in the page and changes only its text, under a title that names the list', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    const list = await examples();
+    expect(list).not.toHaveAttribute('aria-label');
+    expect(document.getElementById(list.getAttribute('aria-labelledby') ?? '')).toHaveTextContent(t('trySample.examples.title'));
+    const line = within(list).getByRole('status');
+    expect(line).toBeEmptyDOMElement();
+    await pickExample('Add a feature');
+    expect(within(await examples()).getByRole('status')).toBe(line);
+    expect(line).toHaveTextContent(t('trySample.preparing'));
+    finish();
+    await waitFor(() => expect(line).toBeEmptyDOMElement());
+    expect(within(await examples()).getByRole('status')).toBe(line);
+  });
+});
+
+describe('setUpSampleProject', () => {
+  it("reuses a sample project the window's list lacks, from the same read of the projects", async () => {
+    api.projects.mockResolvedValue({ items: [
+      { id: general.id, name: general.name, resources: [] },
+      { id: sample.id, name: sample.name, resources: [clonedRow] },
+    ] });
+    api.cloneResource.mockResolvedValue(clonedRow);
+    await expect(setUpSampleProject([])).resolves.toMatchObject({ projectId: sample.id });
+    expect(api.projects).toHaveBeenCalledOnce();
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex' }));
   });
 });
