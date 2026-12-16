@@ -1344,7 +1344,7 @@
       "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
       "restarted": "Cowork a redémarré avant l’envoi.",
       "switched_accounts": "Cowork a changé de compte avant l’envoi.",
-      "checkout_unavailable": "Non envoyé : Le dossier de travail enregistré de {agent} est indisponible. Envoyez vos notes au coordinateur."
+      "checkout_unavailable": "Non envoyé : le dossier de travail enregistré de {agent} est indisponible. Envoyez vos notes au coordinateur."
     },
     "screen": {
       "menuOrDialog": "Non envoyé : Cowork a vu un menu ou un dialogue dans {agent}. Fermez-le, appuyez sur Ctrl+U jusqu’à vider la saisie, puis renvoyez vos notes. S’il n’y en a aucun, Cowork ne sait pas encore lire cet onglet.",

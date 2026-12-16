@@ -1344,7 +1344,7 @@
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
       "switched_accounts": "Cowork ha cambiato account prima dell’invio.",
-      "checkout_unavailable": "Non inviato: La cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore."
+      "checkout_unavailable": "Non inviato: la cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore."
     },
     "screen": {
       "menuOrDialog": "Non inviato: Cowork ha visto un menu o un dialogo in {agent}. Chiudilo, premi Ctrl+U finché l’input è vuoto, poi reinvia le note. Se non ce n’è nessuno, Cowork non sa ancora leggere questa scheda.",
