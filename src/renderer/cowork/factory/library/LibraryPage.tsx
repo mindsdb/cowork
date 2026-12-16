@@ -6,6 +6,7 @@ import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import Kbd from '../../components/ui/Kbd';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
@@ -49,7 +50,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { blockLabelLines, labelBlocks, type BlockLabel } from '../inbox/workItemView';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
-import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
 import './library-page.css';
 
@@ -873,8 +874,21 @@ export function LibraryPage({
     const diffInPage = view === 'page' ? pageDiff : null;
     const panelLabel = t('pageView.panel');
 
+    /* Save shows in Edit while the draft holds a change no save carried, a
+       failed save's included, and stays, disabled, while a save is on its
+       way. It runs the save Cmd-S runs. Focus goes to the editor first, as
+       the button leaves once the save lands, so typing and Cmd-S go on. */
+    const saveButton = edit?.mark && <Button size="sm" variant="primary" disabled={edit.mark === 'saving'}
+      aria-keyshortcuts={usesMacShortcuts() ? 'Meta+S' : 'Control+S'}
+      onClick={() => {
+        focusEditorBox();
+        void edit.save();
+      }}>
+      {t('edit.save')}<Kbd aria-hidden="true">{shortcut('S')}</Kbd>
+    </Button>;
+
     /* The title, which wraps when it is longer than its room, then the kind,
-       and Mark unread and the switch at the row's end. */
+       and Mark unread, Save and the switch at the row's end. */
     const titleRow = <div className="library-page-title">
       <span className="library-page-title__lead">
         <h1 className="library-page-title__name" title={summary.title}>{summary.title}</h1>
@@ -882,6 +896,7 @@ export function LibraryPage({
       </span>
       <span className="library-page-title__end">
         <Button size="sm" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
+        {saveButton}
         {viewSwitch}
         <WorkspaceBarMenu>{moreMenu}</WorkspaceBarMenu>
       </span>

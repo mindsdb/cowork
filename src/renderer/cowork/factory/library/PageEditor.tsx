@@ -54,6 +54,10 @@ export interface PageEditView {
   afterBody: StatusLine[];
   /* The version the draft builds on. */
   baseVersion: number;
+  /* What the draft holds that isn't saved yet, as the workspace's mark reads
+     it, or null when there is nothing to save. The page's Save shows while
+     it is set. */
+  mark: PageEditMark | null;
   /* Saves the draft, and answers what the save left. */
   save: () => Promise<SaveOutcome>;
   /* The outline of the editor's text, for the page's "On this page" beside
@@ -989,5 +993,5 @@ export function PageEditSession({
   const outline: PageEditOutline | null = isOpen && body.kind === 'editor'
     ? { headings: documentOutline.headings, current: documentOutline.current, reveal: documentOutline.reveal } : null;
 
-  return children({ statusText, notices, body: editorBody, afterBody, baseVersion, save, outline });
+  return children({ statusText, notices, body: editorBody, afterBody, baseVersion, mark, save, outline });
 }
