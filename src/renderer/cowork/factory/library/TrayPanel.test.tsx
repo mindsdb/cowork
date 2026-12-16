@@ -5021,7 +5021,8 @@ describe('a Proposed send, whose writer ended', () => {
       });
       fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
       await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent(line));
-      const alert = within(rowOf(panel, 's1')).getByRole('alert');
+      // The row's line can land a render before its alert does.
+      const alert = await within(rowOf(panel, 's1')).findByRole('alert');
       expect(alert).toHaveTextContent(NOTES_OVERLAP_LINE);
       expect(alert).not.toHaveTextContent('Try again in a moment.');
       expect(within(rowOf(panel, 's1')).getByRole('button', { name: action })).toBeEnabled();
