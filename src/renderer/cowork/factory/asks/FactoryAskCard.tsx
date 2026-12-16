@@ -1005,6 +1005,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      plan as the agent wrote it, or the summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
+  /* A hand-off that only the terminal answers has the summary as its heading,
+     or in the box under it. */
+  const summaryShown = !ask.plan && (headings.question === summary || headings.handoffText !== null);
   const estimate = (open || history) && !ask.secret && (ask.kind === 'plan_review' || anton) && ask.estimate_text
     ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
@@ -1169,7 +1172,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {open && next && !proposal && <p role="note">{t('startBox.approvedPickUnavailable')}</p>}
             {!row && noReport}
             {!row && planShown && <>
-              {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
+              {planText && !summaryShown && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
             {/* Details shows the plan as its text, above. */}

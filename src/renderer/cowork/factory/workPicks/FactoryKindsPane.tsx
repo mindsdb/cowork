@@ -63,7 +63,7 @@ interface RowProps extends StartCatalog {
 function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarness, ...catalog }: RowProps) {
   const { t } = useTranslation('factory');
   const { availability, options } = availablePicks();
-  const { busy, error, run } = usePickWrite(projectId);
+  const { busy: writing, error, run } = usePickWrite(projectId);
   const name = t('startBox.kindLabels.' + kind);
   const path = row && storedPath(row);
   const option = options.find(item => item.path === path);
@@ -81,6 +81,8 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
   const harnessSwitch = useHarnessSwitch(row ?? DEFAULT_START_PICK, catalog, 'settings', ({ harness = 'claude_code', launch_mode, model, effort, ultracode }) => {
     if (row) save({ harness, launch_mode: harness === 'claude_code' ? launch_mode ?? 'own_login' : null, model, effort, ultracode, mode: row.mode });
   });
+  /* A change of harness that waits for Codex's models holds the row, as its write does. */
+  const busy = writing || harnessSwitch.waiting;
   const reset = {
     id: 'reset', label: <span className="work-picks-action">{t('workPicks.reset')}<small>{t('workPicks.resetHint', { kind: name })}</small></span>,
     onClick: () => { void run(async () => onStored(kind, await resetKindPick(kind, projectId))); },
