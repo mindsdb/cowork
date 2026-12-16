@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import type { GitHubRepository } from './api';
+import { connectionUnavailable } from './developerTools';
 import { useGitHubRepositories } from './useGitHubRepositories';
 import { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
@@ -76,7 +77,7 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
   const [query, setQuery] = useState('');
   const [url, setUrl] = useState('');
   const [urlOpen, setUrlOpen] = useState(!account && !onOpenConnectors);
-  const unavailable = account?.status === 'needs_reconnect' || account?.status === 'missing';
+  const unavailable = connectionUnavailable(account);
   return <section className="code-repository-picker" aria-label={t('repositoryPicker.ariaLabel')} onKeyDown={(event) => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
   }}>

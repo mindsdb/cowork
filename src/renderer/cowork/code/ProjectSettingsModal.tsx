@@ -324,6 +324,10 @@ export function ProjectSettingsModal({
     if (added.length) setSelectedConnections((current) => [...new Set([...current, ...added])]);
   }, [project?.connections]);
 
+  /* Checks a GitHub account under Connectors, so Save attaches it to the project. */
+  const attachGitHub = (connectionName: string) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])]);
+  /* Unchecks a GitHub account under Connectors that a repository's pick checked. */
+  const detachGitHub = (connectionName: string) => setSelectedConnections((current) => current.filter((key) => key !== `github:${connectionName}`));
   const accounts = useRepositoryAccounts({
     projectId: repositoryAccounts && project ? project.id : null,
     revision: reloadCount,
@@ -332,6 +336,8 @@ export function ProjectSettingsModal({
     selectedConnections,
     disabled: busy || skillsSaving,
     inView: repositoryAccounts?.inView ?? null,
+    onAttach: attachGitHub,
+    onDetach: detachGitHub,
     onError: setError,
   });
 
@@ -487,7 +493,7 @@ export function ProjectSettingsModal({
           <ProjectResourcesEditor
             connections={connections}
             onOpenConnectors={onOpenConnectors}
-            onRepositoryConnection={(connectionName) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])])}
+            onRepositoryConnection={attachGitHub}
             resources={resources}
             computers={computers}
             availability={availability}

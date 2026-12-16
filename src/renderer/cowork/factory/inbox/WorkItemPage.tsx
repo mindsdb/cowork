@@ -275,7 +275,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
   const [view, setView] = useState<View>('overview');
-  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks);
+  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks, load?.fileRead);
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
   /* Each History row names the agent that asked, as its row in Agents does,
      or by the ask's own agent name once the agent left the work item's list. */

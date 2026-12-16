@@ -6,7 +6,8 @@
  * the sidecar adds after the agent's body, so nothing here is cut or folded.
  * When the branch already has an open PR, Allow once pushes the branch and
  * that PR keeps its own title and body, which the tool's result tells the
- * agent. Once an allow opened no PR, the last line says why instead.
+ * agent. Once an allow didn't finish, the last line says why instead: a
+ * History row's Details shows it there, in full.
  */
 import { publishedBody, type DraftPr, type DraftPrFailure } from '../../../../shared/factory-contract';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -21,10 +22,13 @@ export function bodyParagraphs(body: string): string[] {
   return body.split(BLANK_LINES).filter(paragraph => paragraph.trim() !== '');
 }
 
-/** Why an allow opened no PR: what the user can fix, else the sidecar's reason. */
+/** Why an allow didn't finish: what the user can fix, else the sidecar's
+ *  reason, a sentence for the user that can say the push landed or a PR is
+ *  open. */
 export function DraftPrFailureText({ repo, failure }: { repo: string; failure: DraftPrFailure }) {
   const { t } = useTranslation('factory');
-  return <>{t('asks.draftPr.failed.' + (failure.missing ?? 'other'), { repo, owner: repo.split('/')[0], reason: failure.reason })}</>;
+  if (failure.missing === null) return <>{failure.reason}</>;
+  return <>{t('asks.draftPr.failed.' + failure.missing, { repo, owner: repo.split('/')[0], page: t('shell:sidebar.nav.connectApps') })}</>;
 }
 
 export function DraftPrLines({ draft }: { draft: DraftPr }) {
@@ -38,7 +42,7 @@ export function DraftPrLines({ draft }: { draft: DraftPr }) {
       {paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     </div>}
     {draft.merge_after.length > 0 && <p className="factory-ask__quiet">{t('asks.draftPr.mergesAfter', { prs: mergesAfter })}</p>}
-    {draft.failure ? <p role="note"><DraftPrFailureText repo={draft.repo} failure={draft.failure} /></p>
+    {draft.failure ? <p role="note" className="factory-ask__pr-failure"><DraftPrFailureText repo={draft.repo} failure={draft.failure} /></p>
       : <p className="factory-ask__quiet">{t('asks.draftPr.agentLine', { agent })}</p>}
   </>;
 }

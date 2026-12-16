@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchFactoryProjectConnections, updateFactoryProjectConnections } from '../../api';
 import type { ConnectorConnection, FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
+import { connectionUnavailable } from '../../code/developerTools';
 import type { ProjectResource, RepositoryResource } from '../../code/resourceModels';
 import { useConfirm } from '../../components/ConfirmModal';
 import Alert from '../../components/ui/Alert';
@@ -75,7 +76,7 @@ export function accountOptions(provider: Provider, inventory: ConnectorConnectio
   const options: AccountOption[] = inventory.filter((item) => item.engine === provider).map((item) => ({
     value: item.name,
     label: listedConnectionIdentity(item, inventory).subtitle || item.name,
-    disabled: item.status === 'missing' || item.status === 'needs_reconnect',
+    disabled: connectionUnavailable(item),
     status: item.status,
   }));
   /* Keep a saved name visible if its account was removed from Connect Apps and Data. */
@@ -98,10 +99,12 @@ function unavailableHint(t: TFunction, account?: AccountOption) {
  * One repository's GitHub account picker: the Project's GitHub accounts, an
  * empty choice that names what a launch uses when none is picked, and the
  * warning look while two or more accounts leave the repository without one.
- * The Projects view's Connections card and Factory's Project settings both
- * draw it.
+ * With `attachable`, it lists the user's usable accounts instead, and the
+ * caller attaches the one picked; with no GitHub account on the Project yet,
+ * the picker keeps the warning look until a pick. The Projects view's
+ * Connections card and Factory's Project settings both draw it.
  */
-export function RepositoryAccountField({ label, name, account, gitNames, gitAccounts, disabled, className, onChange }: {
+export function RepositoryAccountField({ label, name, account, gitNames, gitAccounts, attachable, disabled, className, onChange }: {
   label: ReactNode;
   /** The repository's name, which names the picker. */
   name: string;
@@ -111,28 +114,34 @@ export function RepositoryAccountField({ label, name, account, gitNames, gitAcco
   gitNames: string[];
   /** The GitHub accounts as accountOptions lists them. */
   gitAccounts: AccountOption[];
+  /** Offers the usable `gitAccounts` in place of the Project's own, and `onChange` attaches the one picked. */
+  attachable?: boolean;
   disabled?: boolean;
   className?: string;
   onChange: (account: string | null) => void;
 }) {
   const { t } = useTranslation('factory');
   const projectAccounts = gitAccounts.filter((option) => gitNames.includes(option.value));
-  const ambiguous = !account && gitNames.length > 1;
+  const offered = attachable ? gitAccounts.filter((option) => !option.disabled) : [];
+  const choices = offered.length ? offered : projectAccounts;
+  /* With no account on the Project, a launch has none to fall back on. */
+  const unset = !gitNames.length && offered.length > 0;
+  const ambiguous = !account && (gitNames.length > 1 || unset);
   let empty = { value: '', label: t('connections.none') };
   if (gitNames.length === 1) {
     const only = projectAccounts[0];
     empty = { value: '', label: only.disabled ? only.label : t('connections.useAccount', { name: only.label }) };
   }
-  if (gitNames.length > 1) empty = { value: '', label: t('connections.pickGitHub') };
-  const options: SelectOption[] = [empty, ...projectAccounts];
-  if (account && !gitNames.includes(account)) options.push({ value: account, label: account, disabled: true });
+  if (gitNames.length > 1 || unset) empty = { value: '', label: t('connections.pickGitHub') };
+  const options: SelectOption[] = [empty, ...choices];
+  if (account && !choices.some((option) => option.value === account)) options.push({ value: account, label: account, disabled: true });
   let effectiveAccount = gitNames.length === 1 ? projectAccounts[0] : undefined;
   if (account) {
     effectiveAccount = gitAccounts.find((option) => option.value === account)
       ?? { label: account, value: account, status: 'missing', disabled: true };
   }
   return <Field label={label} help={unavailableHint(t, effectiveAccount)} className={className}>
-    <Select size="sm" value={account ?? ''} ariaLabel={name} placeholder={empty.label} disabled={disabled || (!account && !gitNames.length)}
+    <Select size="sm" value={account ?? ''} ariaLabel={name} placeholder={empty.label} disabled={disabled || (!account && !choices.length)}
       className={ambiguous ? 'border-warning [&_[data-placeholder]]:text-warning-text' : undefined}
       options={options}
       onValueChange={(value) => onChange(value || null)} />

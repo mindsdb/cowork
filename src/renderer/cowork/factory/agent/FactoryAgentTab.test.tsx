@@ -119,7 +119,7 @@ vi.mock('./AgentTerminal', async () => {
 import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
-import { agent, ask, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -1981,6 +1981,28 @@ describe("an agent's History", () => {
     expect(listed()).toEqual(['sent-back']);
     expect(screen.getByRole('tab', { name: 'History 1' })).toBeVisible();
     expect(reread).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
+  });
+
+  it('reads the first page again after a change the store reports, so an allowed draft PR says why it opened no PR', async () => {
+    /* Allow once closes the ask before the push, so the window's copy and the
+       first read have no failure. The sidecar stores it once GitHub refuses
+       the push, and the state change that follows raises fileRead. */
+    const allowed = draftPrAsk('draft', { opened_seq: 7, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, state: 'answered',
+      decision: 'allow_once', answered_at: closedAt(1), closed_at: closedAt(1), grant: DRAFT_PR_GRANT });
+    const first = serveAnswers({ first: { asks: [allowed], next_before: null } });
+    const inbox = (fileRead: number) => ({ ...loaded, load: { ...loaded.load, fileRead }, asks: [allowed] });
+    const { rerender } = render(<FactoryAgentTab {...props} inbox={inbox(1)} receipt={AGENT} section="history" />);
+    const row = await within(await screen.findByRole('region', { name: /^Your answers to / })).findByRole('listitem');
+    expect(row).toHaveTextContent('Allowed once');
+    expect(row.querySelector('.factory-answer__note')).toBeNull();
+    expect(first).toHaveLength(1);
+
+    const second = serveAnswers({ first: { asks: [{ ...allowed, draft_pr: { ...allowed.draft_pr!,
+      failure: { missing: 'contents', reason: 'remote: Permission to mindsdb/cowork.git denied.' } } }], next_before: null } });
+    rerender(<FactoryAgentTab {...props} inbox={inbox(2)} receipt={AGENT} section="history" />);
+    await waitFor(() => expect(within(history()).getByRole('listitem'))
+      .toHaveTextContent('Not pushed: this project’s GitHub connection can’t push to mindsdb/cowork.'));
+    expect(second).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
   });
 
   it("reads no answers for the coordinator page's Terminal alone", async () => {

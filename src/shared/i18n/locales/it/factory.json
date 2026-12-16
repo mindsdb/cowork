@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Provalo su un esempio",
-    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila il riquadro Start con una piccola correzione. Non parte nulla finché non fai clic su Start.",
+    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila il riquadro Start con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non parte nulla finché non fai clic su Start.",
     "cloning": "Clonazione di mindsdb/factory-sample in {folder}…",
     "ready": "L’esempio è in {folder} e il riquadro Start contiene una piccola correzione sul suo progetto. Fai clic su Start quando sei pronto.",
+    "account": "Cowork ha aggiunto il tuo account GitHub {account} al progetto di esempio, così i suoi agenti e le sue attività accedono a GitHub con questo account. Puoi cambiare l’account nelle Impostazioni del progetto.",
     "failed": "Impossibile preparare l’esempio. Non è stato creato alcun progetto.",
     "button": "Prova",
     "cloningButton": "Clonazione",
@@ -430,12 +431,11 @@
       "agentLine": "{agent} ha completato le sue attività e i test passano. Nulla arriva su GitHub finché non lo consenti.",
       "failed": {
         "connection": "Nessuna PR aperta: {repo} non ha alcuna connessione GitHub. Scegline una nelle Impostazioni del progetto.",
-        "sign_in": "Nessuna PR aperta: GitHub non accetta più la connessione GitHub di questo progetto. Riconnetti GitHub in Connetti app e dati.",
+        "sign_in": "Nessuna PR aperta: GitHub non accetta più la connessione GitHub di questo progetto. Riconnetti GitHub in {page}.",
         "contents": "Push non eseguito: la connessione GitHub di questo progetto non può eseguire il push su {repo}. Il suo account deve avere accesso in scrittura al repository e il suo token deve avere Contents: Read and write, o lo scope repo.",
         "workflow": "Push non eseguito: la connessione GitHub di questo progetto non può modificare i file di workflow di GitHub Actions in {repo}. Il suo token deve avere Workflows: Read and write, o lo scope workflow.",
         "pull_requests": "Push eseguito, ma nessuna PR aperta: la connessione GitHub di questo progetto non può aprire una PR su {repo}. Il suo token deve avere Pull requests: Read and write, o lo scope repo.",
-        "organization": "Nessuna PR aperta: l’organizzazione {owner} su GitHub non ha autorizzato la connessione GitHub di questo progetto. Un proprietario di {owner} può approvarla su GitHub.",
-        "other": "Nessuna PR aperta: {reason}"
+        "organization": "Nessuna PR aperta: l’organizzazione {owner} su GitHub non ha autorizzato la connessione GitHub di questo progetto. Un proprietario di {owner} può approvarla su GitHub. Se {owner} richiede il Single Sign-On, puoi anche autorizzare tu stesso il token della connessione per {owner}."
       }
     },
     "states": {

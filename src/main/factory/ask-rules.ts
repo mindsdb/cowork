@@ -13,7 +13,9 @@
  *   (GH_ASK_GROUPS), and in the groups agents read, only the write
  *   subcommands do (GH_WRITE_COMMANDS). The lists follow gh 2.103.0's
  *   `gh help reference`, aliases included; ask-rules.test.ts checks them
- *   against that text.
+ *   against that text. cowork-server mirrors `git push` and both lists in
+ *   cowork/factory/contract.py, so its permission card offers no "Allow and
+ *   remember" on a command these rules ask before.
  *
  * gh also takes a flag before the group or between the group and its
  * subcommand, as in `gh -R owner/repo pr merge` or `gh pr --repo=o/r merge`,

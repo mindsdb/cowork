@@ -302,6 +302,27 @@ describe("a draft PR ask's push and PR", () => {
     expect(parseDraftPr(null)).toBeNull();
   });
 
+  it("reads why an allow opened no PR, a missing value this build doesn't know as none, and keeps the reason", () => {
+    expect(parseDraftPr({ ...DRAFT_PR, failure: { missing: 'contents', reason: 'No write access' } })?.failure)
+      .toEqual({ missing: 'contents', reason: 'No write access' });
+    expect(parseDraftPr({ ...DRAFT_PR, failure: { missing: null, reason: 'The branch moved.' } })?.failure)
+      .toEqual({ missing: null, reason: 'The branch moved.' });
+    expect(parseDraftPr({ ...DRAFT_PR, failure: { missing: 'billing', reason: 'GitHub suspended the account.' } })?.failure)
+      .toEqual({ missing: null, reason: 'GitHub suspended the account.' });
+    expect(parseDraftPr({ ...DRAFT_PR, failure: { reason: 'The branch moved.' } })?.failure).toEqual({ missing: null, reason: 'The branch moved.' });
+  });
+
+  it.each([
+    ['null', null],
+    ['a string', 'contents'],
+    ['a list', [{ missing: 'contents', reason: 'No write access' }]],
+    ['no reason', { missing: 'contents' }],
+    ['a numeric reason', { missing: 'contents', reason: 7 }],
+  ])('keeps the draft PR and drops a failure that is %s, which carries no reason to show', (_label, failure) => {
+    expect(parseDraftPr({ ...DRAFT_PR, failure })).toEqual(DRAFT_PR);
+    expect(readDraftPr({ ...DRAFT_PR, failure })).toEqual(DRAFT_PR);
+  });
+
   it.each([
     ['a list', [DRAFT_PR]],
     ['a string', 'mindsdb/cowork'],

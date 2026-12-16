@@ -3,9 +3,9 @@ import { useTranslation } from '../../../lib/i18n';
 import Ico from '../../components/Icons';
 import TaskModeSamples from '../../components/taskmodes/TaskModeSamples';
 import Button from '../../components/ui/Button';
-import { findSampleProjects, setUpSampleProject } from './sampleProject';
+import { findSampleProjects, setUpSampleProject, type SampleAccounts, type SampleGitHubAccount } from './sampleProject';
 import { SMALL_FIX_EXAMPLE, STARTER_EXAMPLES, type StarterExample } from './starterExamples';
-import { SampleError, TrySample, type TryState } from './TrySample';
+import { SampleAccount, SampleError, TrySample, type TryState } from './TrySample';
 
 interface ProjectChoice { id: string; name: string }
 
@@ -35,6 +35,15 @@ function useSampleProjectIds(projects: readonly ProjectChoice[]) {
   return [ids, setIds] as const;
 }
 
+/* The account the line names after a setup: the one the setup gave, else the
+   one named before while the project still holds it. A setup that couldn't
+   read the project's accounts keeps the line as it was. */
+function namedAccount(named: SampleGitHubAccount | null, { given, held }: SampleAccounts): SampleGitHubAccount | null {
+  if (given) return given;
+  if (named && held && !held.includes(named.name)) return null;
+  return named;
+}
+
 /** What the Start box offers under it on the sample repository: Try it until a
  *  sample project exists, then a button that picks that project, and the
  *  starter examples while it is picked. None of them starts work. */
@@ -42,13 +51,17 @@ export function SampleStarts({ projects, pickedId, onOpen, onExample }: SampleSt
   const { t } = useTranslation('factory');
   const [ids, setIds] = useSampleProjectIds(projects);
   const [state, setState] = useState<TryState>({ step: 'idle' });
+  /* The GitHub account a setup gave the sample project, which the card and
+     the line above the examples name. */
+  const [attached, setAttached] = useState<SampleGitHubAccount | null>(null);
 
   async function setUp(among: readonly ProjectChoice[], done: (projectId: string) => void, next: TryState) {
     if (state.step === 'working') return;
     setState({ step: 'working' });
     try {
-      const id = await setUpSampleProject(among);
+      const { projectId: id, ...accounts } = await setUpSampleProject(among);
       setIds(known => (known?.includes(id) ? known : [...known ?? [], id]));
+      setAttached(named => namedAccount(named, accounts));
       done(id);
       setState(next);
     } catch (reason) {
@@ -72,9 +85,10 @@ export function SampleStarts({ projects, pickedId, onOpen, onExample }: SampleSt
   }
   const samples = STARTER_EXAMPLES.map(example => ({ label: t(example.label), prompt: t(example.task), example }));
   return <>
-    {state.step === 'ready' && <TrySample state={state} />}
+    {state.step === 'ready' && <TrySample state={state} account={attached?.label} />}
     <section className="factory-examples" aria-label={t('trySample.examples.title')} aria-busy={state.step === 'working'}>
       <b>{t('trySample.examples.title')}</b>
+      {state.step !== 'ready' && attached && <SampleAccount className="factory-examples__account" account={attached.label} />}
       <TaskModeSamples className="" mode={{ samplesVariant: 'rows', samples }} onPick={(prompt: string) => {
         const picked = samples.find(sample => sample.prompt === prompt);
         /* The picked project alone, so its own checkout comes back if it was removed. */

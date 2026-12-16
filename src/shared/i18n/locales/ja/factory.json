@@ -311,9 +311,10 @@
   },
   "trySample": {
     "title": "サンプルで試す",
-    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。Start をクリックするまで何も始まりません。",
+    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。Start をクリックするまで何も始まりません。",
     "cloning": "mindsdb/factory-sample を {folder} にクローンしています…",
     "ready": "サンプルは {folder} にあり、Start ボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら Start をクリックしてください。",
+    "account": "Cowork はサンプルプロジェクトに GitHub アカウント {account} を追加しました。プロジェクトのエージェントとタスクはこのアカウントで GitHub にアクセスします。アカウントはプロジェクト設定で変更できます。",
     "failed": "サンプルを準備できませんでした。プロジェクトは作成されていません。",
     "button": "試す",
     "cloningButton": "クローン中",
@@ -494,12 +495,11 @@
       "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。",
       "failed": {
         "connection": "PR は作成されませんでした。{repo}にはGitHub接続がありません。プロジェクト設定で選択してください。",
-        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「アプリとデータを接続」でGitHubを再接続してください。",
+        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「{page}」でGitHubを再接続してください。",
         "contents": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} にプッシュできません。アカウントにはリポジトリへの書き込みアクセス、トークンには Contents: Read and write または repo スコープが必要です。",
         "workflow": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} の GitHub Actions ワークフローファイルを変更できません。トークンには Workflows: Read and write または workflow スコープが必要です。",
         "pull_requests": "プッシュされましたが、PR は作成されませんでした。このプロジェクトのGitHub接続は {repo} で PR を作成できません。トークンには Pull requests: Read and write または repo スコープが必要です。",
-        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。",
-        "other": "PR は作成されませんでした: {reason}"
+        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
     "states": {

@@ -8,7 +8,8 @@
    scrolls in its own box, so the card's buttons stay in view with no fill,
    with the card's own gap under the box and a fade at each edge that cuts
    it, and a next-agent card's fold of it takes no width from its words and
-   leaves the tray its cap. */
+   leaves the tray its cap. A History row keeps a failure reason's line
+   breaks and shows four lines of it. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -186,6 +187,16 @@ describe("History's rows", () => {
       const rule = declarations(asks, part);
       expect([rule.get('overflow'), rule.get('text-overflow'), rule.get('white-space')], part).toEqual(['hidden', 'ellipsis', 'nowrap']);
     }
+  });
+
+  /* Why an allowed draft PR didn't finish can hold Git's own lines. */
+  it("keeps a failure reason's line breaks and wraps a long word, clamped to four lines in the row and in full in Details", () => {
+    const row = declarations(asks, '.factory-answer__note--reason');
+    expect([row.get('white-space'), row.get('overflow-wrap'), row.get('-webkit-line-clamp'), row.get('overflow')])
+      .toEqual(['pre-line', 'anywhere', '4', 'hidden']);
+    expect([row.get('display'), row.get('-webkit-box-orient')]).toEqual(['-webkit-box', 'vertical']);
+    const details = declarations(asks, '.factory-ask__pr-failure');
+    expect([details.get('white-space'), details.get('overflow-wrap'), details.get('-webkit-line-clamp')]).toEqual(['pre-line', 'anywhere', undefined]);
   });
 
   it('gives the question a line of its own in a narrow pane', () => {

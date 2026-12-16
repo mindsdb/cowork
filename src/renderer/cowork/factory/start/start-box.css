@@ -484,6 +484,14 @@
   font-weight: 600;
 }
 
+/* The GitHub account the setup gave the sample project, under the title. */
+.factory-examples__account {
+  margin: 4px 4px 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
 /* Most set-ups answer at once, so the line waits before it shows. */
 .factory-examples__wait {
   margin: 6px 4px 0;

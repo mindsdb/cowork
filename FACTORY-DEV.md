@@ -288,6 +288,8 @@ With the matching sidecar, chat and Code use the same Projects list. The first l
 
 On a Project’s page, **Connections** lists the GitHub and Linear accounts from **Connect Apps and Data**. Select the GitHub accounts available to that Project, choose an account for each repository, and enter the Linear team key for the selected Linear connection. Save the settings. With two GitHub accounts selected, a repository without a choice shows **Pick a GitHub connection**.
 
+In Factory's Project settings, each repository's picker lists the user's usable GitHub accounts while the Project has no GitHub account ([useRepositoryAccounts.tsx](src/renderer/cowork/factory/projectSettings/useRepositoryAccounts.tsx)). A pick checks its account under Connectors, so Save attaches it before it binds the repository. The pickers keep listing the usable accounts while every checked GitHub account is one a pick checked. When a pick moves to another account or to none, the account the earlier pick checked is unchecked again, unless another repository uses it.
+
 Run `make test` to check the settings, the scoped tools, and the Codex engine configuration with the paired sidecar. When the sidecar is in a separate worktree, pass its path as `SERVER_CHECKOUT=/path/to/cowork-server-worktree`.
 
 After you remove a project's coding tasks, **Remove Code setup** clears its repositories and Code settings. Its chats and working folder stay available. Use Projects to delete the whole project.
