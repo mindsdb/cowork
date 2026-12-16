@@ -10,6 +10,7 @@ import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
 import askFirstFile from './askFirstMatrix.json';
 import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
+import askFirstRememberBase from './askFirstMatrix.base-80c56cf8.json';
 import { agent, ask, minutesAgo, snapshot } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -631,7 +632,7 @@ function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk>
 const permissionRow = (text: string) => (_: string, node: Element | null) => node?.tagName === 'SPAN' && node.textContent === text;
 const dontAsk = (agent: string) => `Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from ${agent}.`;
 const askFirstDetail = (agent: string) =>
-  `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
+  `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox. New Claude Code agents start this way until you turn it off, and your Claude Code settings stay as you set them.`;
 const askInInbox = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
 function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
   return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null,
@@ -1711,6 +1712,7 @@ interface AskFirstCell {
   harness: StartHarness;
   setting: string;
   action: 'none' | 'click';
+  remembered?: 'off';
   expected: AskFirstView;
 }
 
@@ -1736,9 +1738,35 @@ const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionRea
 };
 
 function askFirstCell(raw: (typeof askFirstFile.cells)[number]): AskFirstCell {
+  const remembered = 'remembered' in raw ? raw.remembered : undefined;
   if (!(`${raw.harness}/${raw.setting}` in ASK_FIRST_SETTINGS) || (raw.action !== 'none' && raw.action !== 'click')
+    || (remembered !== undefined && remembered !== 'off')
     || !ASK_FIRST_SHOWN.includes(raw.expected.shown as AskFirstShown)) throw new Error('Bad ask-first cell ' + raw.id);
   return raw as AskFirstCell;
+}
+
+/* The sidecar's remembered Ask in the Inbox, as a cell has it: off answers
+   off, and a cell with none answers nothing, as a sidecar that predates the
+   route does. Each cell reads it anew. A build that predates the store reads
+   nothing, which is how the base column was captured. */
+async function answerRemembered(remembered: AskFirstCell['remembered']): Promise<{ restore: () => void; saved: () => unknown[] }> {
+  const loaders = import.meta.glob<typeof import('./rememberedAskFirst')>('./rememberedAskFirst.ts');
+  const load = Object.values(loaders)[0];
+  if (load) (await load()).resetRememberedAskFirstForTests();
+  const saves: unknown[] = [];
+  const real = globalThis.fetch;
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!url.endsWith('/factory/claude-ask-first')) return real(input, init);
+    if (init?.method === 'PUT') {
+      saves.push(JSON.parse(String(init.body)));
+      return new Response(String(init.body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return remembered === 'off'
+      ? new Response(JSON.stringify({ on: false }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      : new Response('', { status: 404 });
+  });
+  return { restore: () => spy.mockRestore(), saved: () => saves };
 }
 
 const askFirstCells: readonly AskFirstCell[] = askFirstFile.cells.filter(cell => cell.surface === 'card').map(askFirstCell);
@@ -1750,6 +1778,7 @@ const askFirstCells: readonly AskFirstCell[] = askFirstFile.cells.filter(cell =>
 async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
   const { reading, fields } = ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`];
   host.readPermission.mockReset().mockResolvedValue(reading);
+  const remembered = await answerRemembered(cell.remembered);
   const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'build-12' } });
   const user = userEvent.setup();
   render(<WorkItemStartAsks asks={[handoffGate('build', fields, cell.harness)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1"
@@ -1766,11 +1795,15 @@ async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
   const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
   const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
   if (cell.action === 'click' && button) await user.click(button);
-  const detail = screen.queryAllByText(/for this agent only\./).length > 0;
+  /* What the pick does while it's on: "for this agent only." on a Codex tab
+     or the engine, and on Claude Code before the choice was remembered;
+     "come to the Inbox." on Claude Code since. */
+  const detail = screen.queryAllByText(/for this agent only\.|so its permission asks come to the Inbox\./).length > 0;
   await user.click(start);
   await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   const sent = answer.mock.calls[0][1].pick.ask_first === true;
   cleanup();
+  remembered.restore();
   return { shown, detail, sent };
 }
 
@@ -1790,9 +1823,56 @@ it('asks first by default on every Claude Code card setting, and moves no Codex 
   expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
   const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-  expect(askFirstCells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  expect(askFirstCells.filter(cell => cell.harness !== 'anton' && !cell.remembered && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
   const codex = askFirstCells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
   expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
-  expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !seen[cell.id].sent).map(cell => cell.id))
-    .toEqual([]);
+  expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !cell.remembered && !seen[cell.id].sent)
+    .map(cell => cell.id)).toEqual([]);
 }, 60_000);
+
+/* The both-ways check for the remembered choice, against the base column
+   captured at 80c56cf8c, the commit before cards read it. Every cell with
+   nothing remembered shows and sends what the base did, Claude Code's
+   included. Each Claude Code card that reads its settings and opens with the
+   choice off sends no ask_first, where the base sent it, and a click there
+   sends it again. A card that can't read the settings draws no line, and
+   sends the remembered choice, as the Start box does. */
+it('opens each Claude Code card on the remembered choice, and moves no other cell from the base', async () => {
+  const seen: Record<string, AskFirstView> = {};
+  for (const cell of askFirstCells) seen[cell.id] = await showAskFirstCell(cell);
+  const out = process.env.ASK_FIRST_REMEMBER_OUT;
+  if (out) {
+    writeFileSync(out, JSON.stringify(seen, null, 2) + '\n');
+    return;
+  }
+  const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstRememberBase;
+  expect(Object.keys(base).sort()).toEqual(askFirstCells.map(cell => cell.id).sort());
+  const plain = askFirstCells.filter(cell => !cell.remembered);
+  expect(Object.fromEntries(plain.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(plain.map(cell => [cell.id, base[cell.id]])));
+  const remembered = askFirstCells.filter(cell => cell.remembered === 'off');
+  expect(Object.fromEntries(remembered.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(remembered.map(cell => [cell.id, cell.expected])));
+  const moved = remembered.filter(cell => seen[cell.id].sent !== base[cell.id].sent).map(cell => cell.id);
+  expect(moved).toEqual(remembered.map(cell => cell.id));
+}, 90_000);
+
+/* A click on a Claude Code card saves the choice for every new Claude Code
+   agent, off and back on, and a Codex tab's click saves nothing. */
+it('saves a click on the Claude Code pick for new agents, and none on a Codex tab', async () => {
+  for (const [harness, setting] of [['claude_code', 'builtin'], ['codex_tab', 'skips']] as const) {
+    const { reading, fields } = ASK_FIRST_SETTINGS[`${harness}/${setting}`];
+    host.readPermission.mockReset().mockResolvedValue(reading);
+    const remembered = await answerRemembered(undefined);
+    const user = userEvent.setup();
+    render(<WorkItemStartAsks asks={[handoffGate('build', fields, harness)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner"
+      projectId="p1" answer={vi.fn()} />);
+    await openDetails();
+    checksTab();
+    const button = await screen.findByRole('button', { name: 'Ask in the Inbox for this agent' });
+    await user.click(button);
+    await user.click(button);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(remembered.saved()).toEqual(harness === 'claude_code' ? [{ on: false }, { on: true }] : []);
+    cleanup();
+    remembered.restore();
+  }
+});
