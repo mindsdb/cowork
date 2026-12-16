@@ -23,6 +23,7 @@ import './work-picks.css';
 interface KindsProps extends StartCatalog {
   projects: Array<{ id: string; name: string; display_name?: string | null }>;
   initialProjectId?: string | null;
+  initialFocusKind?: WorkKind;
   onOpenSkills: () => void;
 }
 
@@ -50,6 +51,7 @@ function SkillCell({ kind, skill, onOpenSkill }: { kind: WorkKind; skill: KindSk
 }
 
 interface RowProps extends StartCatalog {
+  focusHarness: boolean;
   kind: WorkKind;
   row?: KindPickRow;
   projectId: string | null;
@@ -58,7 +60,7 @@ interface RowProps extends StartCatalog {
   onStored: (kind: WorkKind, stored: KindPickRow | null) => void;
 }
 
-function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalog }: RowProps) {
+function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarness, ...catalog }: RowProps) {
   const { t } = useTranslation('factory');
   const { availability, options } = availablePicks();
   const { busy, error, run } = usePickWrite(projectId);
@@ -94,7 +96,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalo
     <td title={engineHint}>
       {row ? <div className="work-picks-controls" aria-description={engineHint}>
         <HarnessMenu availability={availability} agent={t('startBox.title')} value={option?.path ?? null} disabled={busy}
-          rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
+          focusOnMount={focusHarness} rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
             if (next === path) return;
             const harness = pathHarness(next);
             const fields = harness === row.harness ? row : DEFAULT_START_PICK;
@@ -122,6 +124,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, ...catalo
 }
 
 interface TableProps extends StartCatalog {
+  focusKind?: WorkKind;
   projectId: string | null;
   /* The skill layer read's answer, or null while it loads or can't be read. */
   layers: FactorySkillLayers | null;
@@ -139,7 +142,7 @@ function kindSkill(layers: FactorySkillLayers | null, projectId: string | null, 
   return state ? { slug, state } : null;
 }
 
-function KindTable({ projectId, layers, onOpenSkill, ...catalog }: TableProps) {
+function KindTable({ projectId, layers, onOpenSkill, focusKind, ...catalog }: TableProps) {
   const { t } = useTranslation('factory');
   const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
   const { rows, setRows, error, retry } = usePickRows(projectId, read);
@@ -154,15 +157,16 @@ function KindTable({ projectId, layers, onOpenSkill, ...catalog }: TableProps) {
     <tbody>{WORK_KINDS.map(kind => {
       const row = rows.find(item => item.work_kind === kind && item.project_id === projectId)
         ?? rows.find(item => item.work_kind === kind && item.project_id === null);
-      return <KindRow key={kind} {...catalog} kind={kind} row={row} projectId={projectId}
+      return <KindRow key={kind} {...catalog} kind={kind} row={row} projectId={projectId} focusHarness={focusKind === kind}
         skill={kindSkill(layers, projectId, kind)} onOpenSkill={onOpenSkill} onStored={onStored} />;
     })}</tbody>
   </table></div>;
 }
 
-function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog }: KindsProps) {
+function ScopedKindsPane({ projects, initialProjectId, initialFocusKind, onOpenSkills, ...catalog }: KindsProps) {
   const { t } = useTranslation('factory');
   const [projectId, setProjectId] = useState(initialProjectId ?? null);
+  const [focusKind, setFocusKind] = useState(initialFocusKind);
   const title = useId();
   const [treeRevision, setTreeRevision] = useState(0);
   /* Null reads the answer a new Project gets, which "all your projects" means. */
@@ -171,14 +175,17 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
   return <section className="work-picks-pane" aria-labelledby={title}>
     <header><h2 id={title}>{t('workPicks.kindsTitle')}</h2>
       <Select variant="pill" size="sm" ariaLabel={t('workPicks.for')} label={t('workPicks.for')}
-        value={projectId ?? ALL_PROJECTS} onValueChange={id => setProjectId(id === ALL_PROJECTS ? null : id)}
+        value={projectId ?? ALL_PROJECTS} onValueChange={id => {
+          setFocusKind(undefined);
+          setProjectId(id === ALL_PROJECTS ? null : id);
+        }}
         options={[{ value: ALL_PROJECTS, label: t('workPicks.allProjects') },
           ...projects.map(project => ({ value: project.id, label: project.display_name || project.name }))]} />
       <Button size="xs" onClick={onOpenSkills}>{t('workPicks.editSkills')}</Button>
     </header>
     <p className="work-picks-intro">{t('workPicks.intro')}</p>
     {projectId && <p className="work-picks-intro">{t('workPicks.projectPriority')}</p>}
-    <KindTable key={projectId ?? ''} projectId={projectId} {...catalog}
+    <KindTable key={projectId ?? ''} projectId={projectId} focusKind={focusKind} {...catalog}
       layers={load.status === 'ready' ? load.layers : null} onOpenSkill={slug => openSkill(slug, { projectId })} />
     {/* A Reset hands the kind's skill back to the built-in, so the column
         reads the layers again after each saved write. */}

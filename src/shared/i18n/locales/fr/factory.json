@@ -959,6 +959,11 @@
       "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork.",
       "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
+    "autoStartHold": {
+      "kind_own_login": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
+      "kind_own_key": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre propre clé de fournisseur.",
+      "openKind": "Ouvrir les réglages de l’environnement pour {kind}"
+    },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
       "setup_timed_out": "Le délai de configuration du dépôt a expiré.",

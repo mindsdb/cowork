@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import type { WorkKind } from '../../../../shared/factory-contract';
 import type { ConnectorConnection } from '../../api';
 import { codingApi } from '../../code/api';
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
@@ -27,7 +28,7 @@ export interface FactoryProjectSettingsSources {
   /** Opens Cowork's Skills page, on the skill with this label when one is
    *  given, and with its Adapt dialog open when `adapt` asks. */
   onOpenSkills: (label?: string, options?: SkillsLibraryRequestOptions) => void;
-  onOpenProjectKinds?: (projectId: string) => void;
+  onOpenProjectKinds?: (projectId: string, focusKind?: WorkKind) => void;
   /** Closes Settings and shows Factory. The skill view waits while either
    *  covers it (App's `suspended`), so opening a skill from Settings' Kinds
    *  of work calls this first. */
@@ -62,6 +63,7 @@ export interface OpenProjectSettingsOptions {
 
 interface FactoryProjectSettingsOpeners {
   openBackendSettings?: () => void;
+  openProjectKinds?: FactoryProjectSettingsSources['onOpenProjectKinds'];
   openProjectSettings: (projectId: string, options?: OpenProjectSettingsOptions) => void;
   openSkill: OpenFactorySkill;
   openSkillsLibrary: () => void;
@@ -124,6 +126,7 @@ export function FactoryProjectSettingsProvider({
   useEffect(() => { libraryOpener.current = sources.onOpenSkills; });
   const openers = useMemo<FactoryProjectSettingsOpeners>(() => ({
     openBackendSettings: sources.onOpenBackendSettings,
+    openProjectKinds: sources.onOpenProjectKinds,
     openProjectSettings: (id, options = {}) => {
       setSkill(null);
       setOpened({
@@ -145,7 +148,7 @@ export function FactoryProjectSettingsProvider({
       setOpened((open) => (open?.projectId === id && open.workspace === where ? open : null));
       setSkill({ label, projectId: id, workspace: where });
     },
-  }), [sources.onOpenBackendSettings]);
+  }), [sources.onOpenBackendSettings, sources.onOpenProjectKinds]);
   /* Settings that close, or that another opening or an account change
      replaces, tell their opener once. The effect compares with the settings it
      saw last, so a repeated run calls nothing twice. */
@@ -199,6 +202,10 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
   const openers = useContext(OpenProjectSettingsContext);
   if (!openers) throw new Error(`${hook} needs a FactoryProjectSettingsProvider above it; App mounts one at its root.`);
   return openers;
+}
+
+export function useOpenFactoryProjectKinds() {
+  return useContext(OpenProjectSettingsContext)?.openProjectKinds;
 }
 
 export function useOpenBackendSettings() {

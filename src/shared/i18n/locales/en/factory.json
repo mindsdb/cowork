@@ -959,6 +959,11 @@
       "shim_missing": "{helpers} is missing from Cowork's bin folder, so {agent} runs without some of Cowork's hooks and tools.",
       "sideload_no_worktree": "Skills and Cowork’s tools can’t load: your organization turns off Claude Code’s sideload flags, and this project has no repository to load them from. {agent} starts without them."
     },
+    "autoStartHold": {
+      "kind_own_login": "Auto is waiting to start {agent}. When this hand-off opened, the harness for {kind} used your own sign-in.",
+      "kind_own_key": "Auto is waiting to start {agent}. When this hand-off opened, the harness for {kind} used your own provider key.",
+      "openKind": "Open {kind} harness settings"
+    },
     "refusals": {
       "row_pending": "The agent started. Cowork is saving its tab.",
       "setup_timed_out": "Repository setup timed out.",

@@ -1023,6 +1023,11 @@
       "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다.",
       "sideload_no_worktree": "조직에서 Claude Code의 sideload 플래그를 꺼 두었고 이 프로젝트에는 불러올 저장소가 없어서 스킬과 Cowork의 도구를 불러올 수 없습니다. {agent}은(는) 이것들 없이 시작합니다."
     },
+    "autoStartHold": {
+      "kind_own_login": "자동 모드에서 {agent}의 시작을 보류했습니다. 이 인수인계가 열렸을 때 {kind}의 실행 환경은 개인 계정을 사용하도록 설정되어 있었습니다.",
+      "kind_own_key": "자동 모드에서 {agent}의 시작을 보류했습니다. 이 인수인계가 열렸을 때 {kind}의 실행 환경은 개인 제공업체 키를 사용하도록 설정되어 있었습니다.",
+      "openKind": "{kind}의 실행 환경 설정 열기"
+    },
     "refusals": {
       "row_pending": "에이전트가 시작되었습니다. Cowork에서 탭을 저장하고 있습니다.",
       "setup_timed_out": "저장소 설정 시간이 초과되었습니다.",

@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, WORK_ITEM_CHANGE_ACTIONS, type AskAnswer, type AskOption, type AskQuestion,
+  AUTO_START_HOLDS, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, WORK_ITEM_CHANGE_ACTIONS, type AskAnswer, type AskOption, type AskQuestion,
   type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
@@ -2653,6 +2653,26 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
     const scopes: MemoryChangeScope[] = [...MEMORY_CHANGE_SCOPES];
     expect(JSON.parse(output).sort()).toEqual(scopes.sort());
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s open-ask Auto hold values', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import AutoStartHold, OpenAsk',
+      'field = OpenAsk.model_fields["auto_start_hold"]',
+      'assert field.default is None and get_args(field.annotation) == (AutoStartHold, type(None))',
+      'print(json.dumps(get_args(AutoStartHold)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const reasons: string[] = JSON.parse(output);
+    expect(reasons).toEqual(AUTO_START_HOLDS);
+    const open_asks = [
+      ...reasons.map(reason => ({ ...ask(reason, { kind: 'next_agent' }), auto_start_hold: reason })),
+      ask('older', { kind: 'next_agent' }),
+      { ...ask('newer', { kind: 'next_agent' }), auto_start_hold: 'future_reason' },
+    ];
+    expect(parseInboxSnapshot({ ...snapshot(), open_asks }).open_asks.map(row => row.auto_start_hold))
+      .toEqual([...reasons, undefined, undefined]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {

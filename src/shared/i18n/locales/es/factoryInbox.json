@@ -579,7 +579,7 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora. Con tu propio inicio de sesión de Claude o ChatGPT, sigue esperándote."
+      "autoNote": "Auto solo inicia el siguiente agente si el entorno de su tipo de trabajo se ejecuta en MindsHub. Auto puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
     }
   },
   "todoPage": {

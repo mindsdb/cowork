@@ -196,7 +196,7 @@ describe('SettingsView — the Factory group', () => {
   it('opens Kinds of work on the requested project and routes its Skills action', async () => {
     routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
     const onOpenFactorySkills = vi.fn();
-    renderSettings({ section: 'factoryKinds', factoryKindsProjectId: alpha.id, onOpenFactorySkills });
+    renderSettings({ section: 'factoryKinds', factoryKindsEntry: { projectId: alpha.id }, onOpenFactorySkills });
     const pane = await screen.findByRole('region', { name: 'Kinds of work' });
     expect(within(pane).getByText('alpha')).toBeVisible();
     expect(within(nav()).getByRole('button', { name: 'Kinds of work' })).toHaveAttribute('aria-current', 'page');

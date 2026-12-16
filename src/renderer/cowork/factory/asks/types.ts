@@ -271,6 +271,8 @@ export interface FactoryAsk {
    * sends marked `by_auto` (useAutoAnswers). Missing for an ask that waits on
    * the user. The window never decides this itself. */
   auto?: AutoAnswer;
+  /** The next agent's kind row uses the user's personal sign-in or provider key. Display only. */
+  auto_start_hold?: AutoStartHold;
   /** A typed answer's length. The sidecar keeps the length, never the words. */
   answer_chars?: number | null;
   undoAvailable?: boolean;
@@ -343,6 +345,10 @@ export interface PlanPicks {
   readonly suggested_effort: ClaudeEffortLevel | null;
   readonly suggested_ultracode: boolean | null;
 }
+
+/* Mirrored as AutoStartHold in cowork-server's cowork/factory/ask_records.py. */
+export const AUTO_START_HOLDS = ['kind_own_login', 'kind_own_key'] as const;
+export type AutoStartHold = typeof AUTO_START_HOLDS[number];
 
 /** Mirrored as AutoAnswer's `decision` in cowork-server's
  * cowork/factory/ask_records.py. */

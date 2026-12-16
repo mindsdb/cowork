@@ -959,6 +959,11 @@
       "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。",
       "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
+    "autoStartHold": {
+      "kind_own_login": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你的个人账号。",
+      "kind_own_key": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你自己的服务提供商密钥。",
+      "openKind": "打开 {kind} 的运行环境设置"
+    },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
       "setup_timed_out": "仓库设置超时。",

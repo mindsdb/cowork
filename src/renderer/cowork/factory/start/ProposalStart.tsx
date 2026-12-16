@@ -27,6 +27,7 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
+import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 
 export interface ProposalRecovery {
   record: LaunchOpening;
@@ -83,6 +84,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
+  const openProjectKinds = useOpenFactoryProjectKinds();
   const [edited, setEdited] = useState<FactoryStartPick | null>(null);
   const [editedLine, setEditedLine] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
@@ -334,6 +336,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      words, which the sidecar records for the picked harness at the go. A
      coordinator's proposal that carries no name shows the role. */
   const offered = ask?.proposal;
+  const handoffAsk = routed ? route : ask;
+  const startHold = handoffAsk?.state === 'open' ? handoffAsk.auto_start_hold : undefined;
+  const heldKind = handoffAsk?.proposal?.work_kind;
+  const kindName = heldKind && t('startBox.kindLabels.' + heldKind);
   /* In Details they lead the Before tab, inside the composer. */
   const lead = <>
     {!hostedPermissionChanged && ask?.launch_failure_reason !== 'mindshub_cost_records_pending'
@@ -343,6 +349,13 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     </p>}
   </>;
   return <>
+    {startHold && heldKind && handoffAsk && <p className="m-0 text-sm text-ink-2">
+      {t('launch.autoStartHold.' + startHold, { agent, kind: kindName })}{' '}
+      {openProjectKinds && <button type="button" className="factory-launch-checks__action"
+        onClick={() => openProjectKinds(handoffAsk.project_id, heldKind)}>
+        {t('launch.autoStartHold.openKind', { kind: kindName })}
+      </button>}
+    </p>}
     {!details && lead}
     {/* A routed Start launches in the hand-off's checkouts, which a work item's
         repository change updates on the hand-off alone. */}

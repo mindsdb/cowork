@@ -579,7 +579,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you."
+      "autoNote": "Auto starts the next agent only when its kind’s harness runs on MindsHub. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     }
   },
   "todoPage": {

@@ -17,6 +17,7 @@ const host = vi.hoisted(() => ({
   checkBranch: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
+const openProjectKinds = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
@@ -26,6 +27,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', async importActual => ({
   ...await importActual<typeof import('../projectSettings/FactoryProjectSettings')>(), useOpenBackendSettings: () => undefined,
+  useOpenFactoryProjectKinds: () => openProjectKinds,
 }));
 vi.mock('./firstStart', async importActual => ({
   ...await importActual<typeof import('./firstStart')>(), readFirstStart: vi.fn(),
@@ -784,6 +786,20 @@ describe("a hand-off's suggested picks on the card", () => {
     ...proposed('review'), ask_id: 'ask-handoff', summary: 'Build is done.',
     handoff: { kind: 'next', flow_agent: 'build', report_written: true },
     proposal: { ...proposal, flow_agent: 'review', effort: 'high', start_line: 'Review work item 12.', ...fields },
+  });
+
+  it.each([
+    ['kind_own_login', 'your own sign-in'],
+    ['kind_own_key', 'your own provider key'],
+  ] as const)('explains %s and opens the work kind, even on a MindsHub suggestion', async (hold, source) => {
+    const ask = handoff({ work_kind: 'feature', launch_mode: 'mindshub', suggestion });
+    const { rerender } = render(cards({ ...ask, auto_start_hold: hold }));
+    expect(screen.getByText(`Auto is waiting to start Review. When this hand-off opened, the harness for Feature used ${source}.`)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Feature harness settings' }));
+    expect(openProjectKinds).toHaveBeenCalledWith('demo', 'feature');
+
+    rerender(cards({ ...ask, auto: { decision: 'start' } }));
+    expect(screen.queryByRole('button', { name: 'Open Feature harness settings' })).toBeNull();
   });
 
   it('names the suggesting agent beside the title and tags the effort pill', () => {

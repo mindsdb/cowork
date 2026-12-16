@@ -1023,6 +1023,11 @@
       "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
       "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
+    "autoStartHold": {
+      "kind_own_login": "自動モードは {agent} の起動を保留しています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のアカウントを使う設定でした。",
+      "kind_own_key": "自動モードは {agent} の起動を保留しています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のプロバイダーキーを使う設定でした。",
+      "openKind": "{kind} の実行環境の設定を開く"
+    },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
       "setup_timed_out": "リポジトリのセットアップがタイムアウトしました。",
